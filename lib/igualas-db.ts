@@ -11,12 +11,14 @@ import { guardarBorradorFactura, type LineaEntrada, type TipoFactura } from "./v
 export type Acuerdo = AcuerdoCalculo & {
   id: string; cliente_id: string; cliente: string; servicio_id: string; servicio: string; deuda: string | null;
   servicios_incluidos: string[]; notas: string | null; activo: boolean; confirmados: string[];
+  cliente_inactivo: boolean; // la empresa del cliente está inactiva o retirada en la firma: no se le factura la iguala
 };
 
 export const listarAcuerdos = (tx: Tx, soloActivos = false) => tx<Acuerdo[]>`
   SELECT a.id, a.cliente_id, c.nombre AS cliente, a.tipo, a.servicio_id, s.nombre AS servicio, a.monto::text, a.tarifa_especial::text,
          to_char(a.tarifa_hasta, 'YYYY-MM-DD') AS tarifa_hasta, a.deuda::text, a.cuota::text, to_char(a.deuda_hasta, 'YYYY-MM-DD') AS deuda_hasta,
          to_char(a.inicio, 'YYYY-MM-DD') AS inicio, a.dia_facturacion, a.servicios_incluidos, a.notas, a.activo,
+         cliente_inactivo_en_firma(a.cliente_id) AS cliente_inactivo,
          COALESCE((SELECT array_agg(to_char(x.aniversario, 'YYYY-MM-DD')) FROM aumentos_iguala x WHERE x.acuerdo_id = a.id), '{}') AS confirmados
     FROM acuerdos_cliente a JOIN clientes c ON c.id = a.cliente_id JOIN servicios s ON s.id = a.servicio_id
    WHERE (NOT ${soloActivos} OR a.activo)
@@ -30,18 +32,19 @@ const vence = (fecha: string, dias: number) => {
   return d.toISOString().slice(0, 10);
 };
 
-export type Preparacion = { creadas: number; yaEstaban: number; gratis: string[]; errores: string[] };
+export type Preparacion = { creadas: number; yaEstaban: number; gratis: string[]; errores: string[]; inactivos: string[] };
 
 // Prepara los borradores de iguala del período. Con `soloHastaHoy`, solo los de clientes cuyo día de facturación ya llegó
 // (así «se preparan solas» al abrir la pantalla desde ese día). Cada acuerdo va aparte: si uno falla, los demás siguen.
 export async function prepararIgualas(tx: Tx, d: { empresaId: string; usuarioId: string; periodo: string; hoy: string; soloHastaHoy: boolean }): Promise<Preparacion> {
-  const r: Preparacion = { creadas: 0, yaEstaban: 0, gratis: [], errores: [] };
+  const r: Preparacion = { creadas: 0, yaEstaban: 0, gratis: [], errores: [], inactivos: [] };
   for (const a of await listarAcuerdos(tx, true)) {
     if (d.soloHastaHoy && fechaFacturacion(d.periodo, a.dia_facturacion) > d.hoy) continue;
     const mes = igualaDelMes(a, d.periodo);
     if (!mes) continue;
     const [ya] = await tx`SELECT 1 FROM facturas WHERE acuerdo_id = ${a.id} AND periodo = ${d.periodo} AND NOT anulada`;
     if (ya) { r.yaEstaban++; continue; }
+    if (a.cliente_inactivo) { r.inactivos.push(a.cliente); continue; }
     if (mes.total === 0n) { r.gratis.push(a.cliente); continue; }
     try {
       await tx.savepoint(async (sp) => {
@@ -83,7 +86,7 @@ export const igualasDelPeriodo = (tx: Tx, periodo: string) => tx<FilaMes[]>`
    ORDER BY c.nombre`;
 
 export function avisosDe(acuerdos: Acuerdo[], hoy: string): (AvisoIguala & { acuerdo: Acuerdo })[] {
-  return acuerdos.filter((a) => a.activo).flatMap((a) => avisosAcuerdo(a, hoy, a.confirmados).map((x) => ({ ...x, acuerdo: a })));
+  return acuerdos.filter((a) => a.activo && !a.cliente_inactivo).flatMap((a) => avisosAcuerdo(a, hoy, a.confirmados).map((x) => ({ ...x, acuerdo: a })));
 }
 
 // Aplica el aumento de 10 % de un aniversario (lo confirma Patricia por cliente). Queda en el historial.
@@ -103,12 +106,12 @@ export async function confirmarAumento(tx: Tx, d: { empresaId: string; usuarioId
 export type LineaPlantilla = { servicioId: string | null; descripcion: string; cantidad: string; precio: string; impuestoIds: string[]; unidadId: string | null };
 export type Recurrente = {
   id: string; cliente_id: string; cliente: string; nombre: string; frecuencia: string; proxima: string | null; hasta: string | null;
-  tipo_ncf: TipoFactura | null; lineas: LineaPlantilla[]; notas: string | null; activa: boolean; total: string;
+  tipo_ncf: TipoFactura | null; lineas: LineaPlantilla[]; notas: string | null; activa: boolean; total: string; cliente_inactivo: boolean;
 };
 
 export const listarRecurrentes = (tx: Tx) => tx<Recurrente[]>`
   SELECT r.id, r.cliente_id, c.nombre AS cliente, r.nombre, r.frecuencia, to_char(r.proxima, 'YYYY-MM-DD') AS proxima,
-         to_char(r.hasta, 'YYYY-MM-DD') AS hasta, r.tipo_ncf, r.lineas, r.notas, r.activa,
+         to_char(r.hasta, 'YYYY-MM-DD') AS hasta, r.tipo_ncf, r.lineas, r.notas, r.activa, cliente_inactivo_en_firma(r.cliente_id) AS cliente_inactivo,
          (SELECT COALESCE(sum((l->>'cantidad')::numeric * (l->>'precio')::numeric), 0)::numeric(18,2)::text FROM jsonb_array_elements(r.lineas) l) AS total
     FROM facturas_recurrentes r JOIN clientes c ON c.id = r.cliente_id
    ORDER BY r.activa DESC, r.proxima NULLS LAST, c.nombre`;
@@ -138,9 +141,13 @@ const cantidadDe = (t: string) => {
   return BigInt(e) * 10000n + BigInt((dec + "0000").slice(0, 4));
 };
 
+const clienteInactivo = async (tx: Tx, clienteId: string) =>
+  (await tx<{ x: boolean }[]>`SELECT cliente_inactivo_en_firma(${clienteId}) AS x`)[0].x;
+
 async function borradorDePlantilla(tx: Tx, r: Recurrente, d: { empresaId: string; usuarioId: string }, fecha: string, periodo: string) {
   const [c] = await tx<ClienteFactura[]>`SELECT activo, rnc, ncf_predeterminado, dias_credito, tipo_ingreso FROM clientes WHERE id = ${r.cliente_id}`;
   if (!c?.activo) throw new ErrorContable("el cliente está inactivo");
+  if (await clienteInactivo(tx, r.cliente_id)) throw new ErrorContable("el cliente está inactivo en la firma");
   const facturaId = await guardarBorradorFactura(tx, {
     empresaId: d.empresaId, usuarioId: d.usuarioId, clienteId: r.cliente_id, tipo: r.tipo_ncf ?? tipoHabitual(c), fecha,
     vence: vence(fecha, c.dias_credito), moneda: "DOP", tasa: 10000n, notas: r.notas, tipoIngreso: c.tipo_ingreso,
@@ -155,11 +162,18 @@ async function borradorDePlantilla(tx: Tx, r: Recurrente, d: { empresaId: string
 
 // Prepara los borradores de las plantillas que ya tocan (hasta 12 atrasadas por plantilla) y mueve su próxima fecha.
 export async function prepararRecurrentes(tx: Tx, d: { empresaId: string; usuarioId: string; hoy: string }): Promise<Preparacion> {
-  const r: Preparacion = { creadas: 0, yaEstaban: 0, gratis: [], errores: [] };
+  const r: Preparacion = { creadas: 0, yaEstaban: 0, gratis: [], errores: [], inactivos: [] };
   for (const p of await listarRecurrentes(tx)) {
     if (!p.activa || p.frecuencia === "a_solicitud" || !p.proxima) continue;
     let proxima = p.proxima;
     const dia = Number(p.proxima.slice(8));
+    // Cliente inactivo: no se factura y la fecha avanza, para que al reactivarlo no salgan de golpe los meses en que no se le atendió.
+    if (await clienteInactivo(tx, p.cliente_id)) {
+      if (proxima <= d.hoy) r.inactivos.push(p.nombre);
+      for (let n = 0; n < 600 && proxima <= d.hoy; n++) proxima = siguienteFecha(proxima, p.frecuencia, dia);
+      if (proxima !== p.proxima) await tx`UPDATE facturas_recurrentes SET proxima = ${proxima} WHERE id = ${p.id}`;
+      continue;
+    }
     for (let n = 0; n < 12 && proxima <= d.hoy && (!p.hasta || proxima <= p.hasta); n++) {
       try {
         await tx.savepoint(async (sp) => {

@@ -104,7 +104,7 @@ test("el porcentaje de la firma empieza en 10 %, solo lo paga quien usa la aplic
 
 test("la iguala de un cliente que usa la aplicación sale con el cargo incluido; la de otro cliente, igual que antes", conBase, async () => {
   const r = await leer((tx) => prepararIgualas(tx, { empresaId: empresa, usuarioId: ana, periodo: "202612", hoy: "2026-12-30", soloHastaHoy: false }));
-  assert.deepEqual(r, { creadas: 2, yaEstaban: 0, gratis: [], errores: [] });
+  assert.deepEqual(r, { creadas: 2, yaEstaban: 0, gratis: [], errores: [], inactivos: [] });
   const filas = await leer((tx) => tx`SELECT f.id, f.cliente_id, f.subtotal::text, f.total::text, f.cargo_app_pct::text AS pct, cargo_de_factura(f.id)::text AS cargo
     FROM facturas f WHERE f.periodo = '202612'`);
   const a = filas.find((f) => f.cliente_id === clienteA), b = filas.find((f) => f.cliente_id === clienteB);

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { accesoFirma } from "@/lib/acceso";
 import { TIPOS_ALERTA } from "@/lib/alertas";
 import { alertasDeFirma, clientesDeFirma } from "@/lib/firma";
@@ -16,6 +17,8 @@ export default async function Alertas({ params, searchParams }: {
   const { fid } = await params;
   const { tipo } = await searchParams;
   const { firma, usuario } = await accesoFirma(fid, false);
+  // Las alertas son trabajo de la administración (rediseño por menú, entrega A): el resto del equipo no las ve.
+  if (!firma.administrador) redirect(`/firma/${fid}?sin_permiso=1`);
   const clientes = (await clientesDeFirma(fid, usuario.id, firma.administrador)).filter((c) => !c.propia);
   const [todas, normas] = await Promise.all([alertasDeFirma(clientes, hoyISO()), avisosNormasDeFirma(fid, hoyISO(), usuario.id, firma.administrador)]);
   const filtro = tipo && tipo in TIPOS_ALERTA ? tipo : "";

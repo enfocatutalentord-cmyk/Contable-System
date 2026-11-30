@@ -57,7 +57,8 @@ export default async function Igualas({ params, searchParams }: {
           <h1>Igualas</h1>
           <p className="sub">
             El acuerdo de cada cliente y sus facturas del mes. Desde el día de facturación de cada cliente su iguala se prepara sola
-            como borrador (sin NCF); se revisa y se emite con un clic. Usa el comprobante habitual del cliente y el ITBIS del servicio.
+            como borrador (sin NCF); se revisa y se emite con un clic. Usa el comprobante habitual del cliente y el ITBIS del servicio. A un
+            cliente inactivo o retirado en su ficha no se le prepara.
           </p>
         </div>
         {registra && !mostrarFormulario && <Link className="boton primario" href={`/e/${id}/igualas?nuevo=1`}>+ Nuevo acuerdo</Link>}
@@ -113,13 +114,15 @@ export default async function Igualas({ params, searchParams }: {
                   <td>{f.cliente}</td>
                   <td>{TIPOS_ACUERDO[f.tipo]}</td>
                   <td>
-                    {calculo ? <>{verFecha(calculo.fecha)} · RD${verMonto(calculo.total, false)}{calculo.nota && <div className="sub" style={{ margin: 0 }}>{calculo.nota}</div>}
+                    {a?.cliente_inactivo && !f.factura_id ? "Cliente inactivo: no se factura"
+                      : calculo ? <>{verFecha(calculo.fecha)} · RD${verMonto(calculo.total, false)}{calculo.nota && <div className="sub" style={{ margin: 0 }}>{calculo.nota}</div>}
                       {f.cargo_app_pct && <div className="sub" style={{ margin: 0 }}>La factura suma el cargo por la aplicación ({Number(f.cargo_app_pct)} %)</div>}</> : "Antes del inicio del contrato"}
                   </td>
                   <td>
                     {f.factura_id
-                      ? <Link href={`/e/${id}/facturas/${f.factura_id}`}>{f.estado === "emitida" ? `Emitida · ${f.ncf}` : "Borrador"}</Link>
-                      : calculo && calculo.total === 0n ? "Mes gratis" : "Sin preparar"}
+                      ? <><Link href={`/e/${id}/facturas/${f.factura_id}`}>{f.estado === "emitida" ? `Emitida · ${f.ncf}` : "Borrador"}</Link>
+                        {a?.cliente_inactivo && f.estado === "borrador" && <div className="error" style={{ margin: 0 }}>Cliente inactivo</div>}</>
+                      : a?.cliente_inactivo ? "—" : calculo && calculo.total === 0n ? "Mes gratis" : "Sin preparar"}
                   </td>
                   <td className={f.factura_id && correos.get(f.factura_id) === "no_salio" ? "error" : undefined}>
                     {f.estado !== "emitida" || !f.factura_id ? "—" : correos.get(f.factura_id) === "enviado" ? "Enviado" : correos.get(f.factura_id) === "no_salio" ? "No salió" : "Por enviar"}
@@ -202,7 +205,7 @@ export default async function Igualas({ params, searchParams }: {
           <tbody>
             {datos.acuerdos.map((a) => (
               <tr key={a.id} style={a.activo ? undefined : { opacity: 0.55 }}>
-                <td>{a.cliente}{!a.activo && " (inactivo)"}</td>
+                <td>{a.cliente}{!a.activo ? " (inactivo)" : a.cliente_inactivo ? " (cliente inactivo: no se factura)" : ""}</td>
                 <td>{TIPOS_ACUERDO[a.tipo]}</td>
                 <td>{a.servicio}</td>
                 <td className="num">{verMonto(a.monto)}</td>

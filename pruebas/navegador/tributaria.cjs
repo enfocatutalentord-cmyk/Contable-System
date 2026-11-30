@@ -132,50 +132,6 @@ const assert = (c, m) => { if (!c) throw new Error(m); };
   await captura("f2-comprobantes.png");
   paso("rangos B01 (8 dígitos) y E31 (10 dígitos), con e-CF solo para emisores electrónicos");
 
-  // 7. Probar cálculo: venta con retenciones
-  await page.goto(base + "/fiscal/probar", { waitUntil: "networkidle" });
-  await page.fill("input[name=fecha]", "2026-10-22");
-  await page.fill("input[name=monto0]", "10000");
-  await page.selectOption("select[name=impuesto0]", { label: "ITBIS 18 % (18 %)" });
-  await page.locator("label", { hasText: "ITBIS retenido 30 %" }).locator("input").check();
-  await page.locator("label", { hasText: "ISR honorarios a personas físicas 15 %" }).locator("input").check();
-  await page.getByRole("button", { name: "Calcular" }).click();
-  await ver("Resultado");
-  const cifra = async (etiqueta) => (await page.locator(".cifra", { hasText: etiqueta }).locator(".valor").textContent()).trim();
-  assert((await cifra("ITBIS")) === "1,800.00", "ITBIS 18 % de 10,000");
-  assert((await cifra("Total del comprobante")) === "11,800.00", "total");
-  assert((await cifra("Retenido")) === "2,040.00", "540 + 1,500");
-  assert((await cifra("Se cobra")) === "9,760.00", "neto");
-  assert((await page.locator("text=· cuadra").count()) === 2 && (await page.locator("text=NO CUADRA").count()) === 0, "asientos cuadrados");
-  await captura("f2-probar-venta.png");
-  paso("venta de 10,000: ITBIS 1,800, retenciones 540 + 1,500, se cobra 9,760 y los dos asientos cuadran");
-
-  // 8. Misma fecha anterior a julio: aplica la tasa vieja
-  await page.fill("input[name=fecha]", "2026-06-15");
-  await page.getByRole("button", { name: "Calcular" }).click();
-  await page.waitForURL(/fecha=2026-06-15/);
-  assert((await page.locator("label", { hasText: "ISR honorarios a personas físicas 10 %" }).count()) === 1, "en junio aplica el 10 %");
-  assert((await page.locator("label", { hasText: "ISR honorarios a personas físicas 15 %" }).count()) === 0, "en junio no existe el 15 %");
-  paso("al cambiar la fecha se ofrecen las tasas vigentes en esa fecha");
-
-  // 9. Compra de un cliente que no es contribuyente de ITBIS: ITBIS y propina van al gasto
-  await page.goto(base + "/fiscal", { waitUntil: "networkidle" });
-  await page.uncheck("input[name=contribuye_itbis]");
-  await page.getByRole("button", { name: "Guardar perfil fiscal" }).click();
-  await ver("Perfil fiscal guardado.");
-  await page.goto(base + "/fiscal/probar?operacion=compra&fecha=2026-10-22", { waitUntil: "networkidle" });
-  await page.fill("input[name=monto0]", "1000");
-  await page.selectOption("select[name=impuesto0]", { label: "ITBIS 18 % (18 %)" });
-  await page.selectOption("select[name=adicional0]", { label: "Propina legal 10 % (10 %)" });
-  await page.getByRole("button", { name: "Calcular" }).click();
-  await ver("no está marcado como contribuyente de ITBIS");
-  assert((await cifra("Total del comprobante")) === "1,280.00", "1,000 + 180 + 100");
-  const gasto = (await page.locator("tr", { hasText: "Gasto, costo o activo" }).first().textContent());
-  assert(gasto.includes("1,280.00"), "todo al gasto sin crédito de ITBIS");
-  assert((await page.locator("text=NO CUADRA").count()) === 0, "cuadra");
-  await captura("f2-probar-compra.png");
-  paso("compra sin crédito de ITBIS: ITBIS y propina al gasto, asiento cuadrado");
-
   // 10. Permiso nuevo en los perfiles de la firma
   await page.goto(B + "/empresas", { waitUntil: "networkidle" });
   const enlace = await page.locator("a[href*='/perfiles']").first().getAttribute("href");
@@ -186,7 +142,7 @@ const assert = (c, m) => { if (!c) throw new Error(m); };
   // 11. Celular
   const movil = await nueva(390);
   await movil.context().addCookies(await page.context().cookies());
-  for (const r of ["/fiscal", "/fiscal/impuestos", "/fiscal/retenciones", "/comprobantes", "/fiscal/probar?operacion=venta&monto0=100"]) {
+  for (const r of ["/fiscal", "/fiscal/impuestos", "/fiscal/retenciones", "/comprobantes"]) {
     await movil.goto(base + r, { waitUntil: "networkidle" });
     const ancho = await movil.evaluate(() => document.documentElement.scrollWidth);
     assert(ancho <= 392, `desborde en ${r}: ${ancho}`);

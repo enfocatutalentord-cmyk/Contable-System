@@ -94,15 +94,15 @@ export function Menu({ firmaId, empresaId, admin, auditoria, pestanas, soloClien
   const nombreDe = new Map(PESTANAS_CLIENTE.flatMap((s) => s.enlaces));
   type Trabajo = { firma: string; nombre: string } | { cliente: string; nombre?: string };
   const trabajos: [string, Trabajo[]][] = [
-    ["Trabajo del mes", [{ firma, nombre: "Inicio de la firma" }, { firma: `${firma}/aprobaciones`, nombre: "Por aprobar" }, { firma: `${firma}/chat`, nombre: "Chat del equipo" }, { cliente: "", nombre: "Resumen del cliente" }, { firma: `${firma}/alertas`, nombre: "Alertas" }, { firma: `${firma}/agenda`, nombre: "Agenda de citas" },
+    ["Trabajo del mes", [{ firma, nombre: "Inicio de la firma" }, { firma: `${firma}/aprobaciones`, nombre: "Por aprobar" }, { firma: `${firma}/chat`, nombre: "Chat del equipo" }, { cliente: "", nombre: "Resumen del cliente" }, ...(admin ? [{ firma: `${firma}/alertas`, nombre: "Alertas" }] : []), { firma: `${firma}/agenda`, nombre: "Agenda de citas" },
       { firma: `${firma}/tareas`, nombre: "Tareas del mes" }, { firma: `${firma}/impuestos`, nombre: "Impuestos del mes" },
       { firma: `${firma}/reportes`, nombre: "Reportes del mes" }, { firma: `${firma}/bitacora`, nombre: "Bitácora de la firma" },
       { firma: `${firma}/mensajes`, nombre: "Mensajes predeterminados" }]],
     ["Facturas y documentos", [{ firma: `${firma}/documentos`, nombre: "Documentos recibidos" }, { firma: `${firma}/facturas-subidas`, nombre: "Facturas del cliente" },
     ]],
     ["Impuestos", [{ firma: `${firma}/calendario`, nombre: "Calendario fiscal" }, { cliente: "/dgii" }, { cliente: "/notificaciones" }, { cliente: "/comprobantes" }, { cliente: "/fiscal" }, { firma: `${firma}/firmantes`, nombre: "Firmantes de e-CF" },
-      { cliente: "/fiscal/impuestos" }, { cliente: "/fiscal/retenciones" }, { cliente: "/fiscal/probar" }]],
-    ["Reportes", [{ cliente: "/estados" }, { cliente: "/reportes" }, { firma: `${firma}/analisis`, nombre: "Análisis financiero" }, ...(admin ? [{ firma: `${firma}/rentabilidad`, nombre: "Rentabilidad por cliente" }] : [])]],
+      { cliente: "/fiscal/impuestos" }, { cliente: "/fiscal/retenciones" }]],
+    ["Reportes", [{ cliente: "/estados" }, { firma: `${firma}/analisis`, nombre: "Análisis financiero" }, ...(admin ? [{ firma: `${firma}/rentabilidad`, nombre: "Rentabilidad por cliente" }] : [])]],
     ["Expediente y trámites", [{ firma: `${firma}/plantillas`, nombre: "Documentos y plantillas" }, { firma: `${firma}/firmas`, nombre: "Firma digital" }, { firma: `${firma}/tramites`, nombre: "Trámites abiertos" }, { firma: `${firma}/solicitudes`, nombre: "Solicitudes" },
       { cliente: "/expediente" }, { cliente: "/solicitudes" }, { cliente: "/recepcion" }, { cliente: "/bitacora", nombre: "Bitácora del cliente" }]],
     ["Laboral", [{ firma: `${firma}/laboral`, nombre: "Prestaciones laborales" }, { firma: `${firma}/nomina`, nombre: "Nómina y archivo TSS" }, { firma: `${firma}/cartas`, nombre: "Cartas de trabajo" }]],

@@ -40,7 +40,7 @@ export default async function Recurrentes({ params }: { params: Promise<{ id: st
             <div>
               <h2 style={{ margin: 0 }}>{p.nombre}{!p.activa && " (en pausa)"}</h2>
               <p className="sub" style={{ margin: 0 }}>
-                {p.cliente} · {FRECUENCIAS[p.frecuencia]} · RD${verMonto(p.total)} sin impuestos
+                {p.cliente}{p.cliente_inactivo ? " (cliente inactivo: no se factura)" : ""} · {FRECUENCIAS[p.frecuencia]} · RD${verMonto(p.total)} sin impuestos
                 {p.proxima && <> · próxima {verFecha(p.proxima)}</>}{p.hasta && <> · hasta {verFecha(p.hasta)}</>}
                 {" · "}{p.lineas.length} {p.lineas.length === 1 ? "línea" : "líneas"}
               </p>

@@ -1,3 +1,4 @@
+import { antesDelArranque } from "./arranque.ts";
 import type { Tx } from "./db";
 
 // Bloque 3, entrega 3b: el cronograma operativo de la firma (Documento maestro, sección 9). Cada plantilla genera sus tareas del
@@ -42,6 +43,8 @@ export const listarPlantillas = (tx: Tx, firmaId: string, seccion: SeccionTarea 
 export async function generarTareas(tx: Tx, firmaId: string, mes: string): Promise<number> {
   const plantillas = (await listarPlantillas(tx, firmaId)).filter((p) => p.activa);
   if (!plantillas.length) return 0;
+  // No se crean las tareas que terminaban antes de la fecha de arranque de la firma.
+  const [firma] = await tx<{ arranque: string | null }[]>`SELECT to_char(fecha_arranque, 'YYYY-MM-DD') AS arranque FROM firmas WHERE id = ${firmaId}`;
   const clientes = await tx<{ id: string; tiene_tss: boolean | null; tipo_cliente: string | null }[]>`
     SELECT e.id, e.tiene_tss, e.tipo_cliente FROM empresas e JOIN firmas f ON f.id = e.firma_id
      WHERE e.firma_id = ${firmaId} AND e.activa AND NOT e.contabilidad_propia
@@ -50,7 +53,7 @@ export async function generarTareas(tx: Tx, firmaId: string, mes: string): Promi
   for (const p of plantillas) {
     const para = p.alcance === "firma" ? [null]
       : clientes.filter((c) => p.alcance === "todos" || (p.alcance === "tss" && c.tiene_tss) || (p.alcance === "iguala" && c.tipo_cliente === "iguala")).map((c) => c.id);
-    for (const f of fechasDe(p, mes)) {
+    for (const f of fechasDe(p, mes).filter((x) => !antesDelArranque(x.hasta, firma?.arranque ?? null))) {
       for (const empresaId of para) {
         const r = await tx`
           INSERT INTO tareas (firma_id, plantilla_id, empresa_id, titulo, desde, hasta, periodo)
@@ -73,6 +76,7 @@ export const listarTareas = (tx: Tx, firmaId: string, mes: string, seccion: Secc
          e.nombre AS cliente, t.responsable_id, r.nombre AS responsable, h.nombre AS hecha_por, t.hecha_en
     FROM tareas t LEFT JOIN empresas e ON e.id = t.empresa_id LEFT JOIN usuarios r ON r.id = t.responsable_id LEFT JOIN usuarios h ON h.id = t.hecha_por
    WHERE t.firma_id = ${firmaId} AND to_char(t.desde, 'YYYY-MM') = ${mes}
+     AND t.hasta >= COALESCE((SELECT fecha_arranque FROM firmas WHERE id = ${firmaId}), t.hasta)
      AND (${seccion}::text IS NULL OR COALESCE((SELECT p.seccion FROM plantillas_tarea p WHERE p.id = t.plantilla_id), 'firma') = ${seccion})
    ORDER BY t.estado = 'hecha', t.desde, t.hasta, t.titulo, e.nombre NULLS FIRST`;
 

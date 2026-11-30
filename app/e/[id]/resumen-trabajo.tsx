@@ -48,7 +48,7 @@ export async function ResumenTrabajo({ id, firmaId, nombre, hoy, ve }: { id: str
         {tarjeta(ve("/recepcion") ? `${base}/recepcion` : null, "Documentos por procesar", d.documentos)}
         {tarjeta(ve("/dgii") ? `${base}/dgii` : null, `Impuestos de ${nombreMes(`${periodoImpuestos.slice(0, 4)}-${periodoImpuestos.slice(4)}`)}`,
           decl.length ? `${decl.length - faltan.length} de ${decl.length}` : "—",
-          decl.length ? (faltan.length ? `${faltan.length} por presentar${faltan.some((x) => x.estado === "vencida") ? ", alguna vencida" : ""}` : "Todo presentado") : "Sin declaraciones confirmadas en el perfil fiscal",
+          decl.length ? (faltan.length ? `${faltan.length} por presentar${faltan.some((x) => x.estado === "vencida") ? ", alguna vencida" : ""}` : "Todo presentado") : d.impuestos.anteriores.length ? "Vencían antes de la fecha de arranque de la firma" : "Sin declaraciones confirmadas en el perfil fiscal",
           faltan.some((x) => x.estado === "vencida"))}
         {tarjeta(ve("/expediente") ? `${base}/expediente` : null, "Trámites abiertos", d.tramites.abiertos,
           d.tramites.vencidos ? `${d.tramites.vencidos} con el plazo vencido` : d.tramites.proximo ? `El próximo vence el ${verFecha(d.tramites.proximo)}` : undefined, d.tramites.vencidos > 0)}

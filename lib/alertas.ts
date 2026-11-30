@@ -1,4 +1,5 @@
 import { verHora } from "./agenda.ts";
+import { antesDelArranque, arranqueDeEmpresa } from "./arranque.ts";
 import { porVencer } from "./bitacora.ts";
 import type { Tx } from "./db";
 import { avisosDe, listarAcuerdos } from "./igualas-db.ts";
@@ -45,6 +46,9 @@ export async function alertasDeEmpresa(tx: Tx, d: { empresaId: string; hoy: stri
   const alertas: Alerta[] = [];
   const poner = (tipo: string, nivel: Alerta["nivel"], texto: string, enlace: string, orden = hoy, mensaje?: Mensaje) => alertas.push({ tipo, nivel, texto, enlace, orden, mensaje });
 
+  // Lo periódico que vencía antes de la fecha de arranque de la firma no se avisa.
+  const arranque = await arranqueDeEmpresa(tx);
+
   // Comprobantes: quedan 10 o menos, o el rango vence en 30 días.
   for (const s of await tx<{ tipo: string; quedan: number; vence: string }[]>`
       SELECT tipo, (hasta - siguiente + 1)::int AS quedan, to_char(vence, 'YYYY-MM-DD') AS vence FROM secuencias_ncf WHERE activa`) {
@@ -67,7 +71,7 @@ export async function alertasDeEmpresa(tx: Tx, d: { empresaId: string; hoy: stri
     const x = MENSUALES[clave];
     if (!x || presentadas.has(`${x.formato}:${anterior}`)) continue;
     const vence = fechas[x.formato] ?? `${hoy.slice(0, 7)}-${String(x.dia).padStart(2, "0")}`;
-    if (dias(hoy, vence) > 7) continue;
+    if (dias(hoy, vence) > 7 || antesDelArranque(vence, arranque)) continue;
     poner("declaracion", dias(hoy, vence) < 0 ? "urgente" : "aviso", `${x.formato} de ${MESES[Number(anterior.slice(4)) - 1]} sin presentar: ${faltan(hoy, vence)}`, `${base}/dgii`, vence);
   }
   // IR-2: 120 días después del cierre del ejercicio; avisa 30 días antes.
@@ -100,7 +104,7 @@ export async function alertasDeEmpresa(tx: Tx, d: { empresaId: string; hoy: stri
     const periodo = fin.slice(0, 4) + fin.slice(5, 7);
     const [{ v }] = await tx<{ v: string }[]>`SELECT to_char(vencimiento_fiscal('IR-2', ${periodo}), 'YYYY-MM-DD') AS v`;
     const vence = v ?? mas(fin, 120);
-    if (!presentadas.has(`IR-2:${periodo}`) && dias(hoy, vence) <= 30) {
+    if (!presentadas.has(`IR-2:${periodo}`) && dias(hoy, vence) <= 30 && !antesDelArranque(vence, arranque)) {
       poner("declaracion", dias(hoy, vence) < 0 ? "urgente" : "aviso", `IR-2 del ejercicio ${fin.slice(0, 4)} sin presentar: ${faltan(hoy, vence)}`, `${base}/dgii/ir2`, vence);
     }
   }
@@ -176,7 +180,7 @@ export async function alertasDeEmpresa(tx: Tx, d: { empresaId: string; hoy: stri
     poner("prospecto", "aviso", "Prospecto: dar seguimiento y, cuando firme el contrato, pasarlo a cliente", `${base}/solicitudes`);
   } else if (!d.propia && e && e.estado_cliente !== "retirado") {
     // Documentos del cliente no recibidos: desde el día 10, nada subido en el mes.
-    if (Number(hoy.slice(8)) >= 10) {
+    if (Number(hoy.slice(8)) >= 10 && !antesDelArranque(hoy, arranque)) {
       const [{ n }] = await tx<{ n: number }[]>`SELECT count(*)::int AS n FROM recepciones WHERE subido_en >= date_trunc('month', ${hoy}::date)`;
       if (n === 0) poner("documentos", "aviso", "No ha enviado documentos este mes (facturas de compras para el 606)", `${base}/recepcion`, hoy,
         { clave: "facturas_606", extra: { mes: `${MESES[Number(anterior.slice(4)) - 1]} ${anterior.slice(0, 4)}` } });
@@ -185,7 +189,7 @@ export async function alertasDeEmpresa(tx: Tx, d: { empresaId: string; hoy: stri
     {
       const anio = Number(hoy.slice(0, 4)), mes = Number(hoy.slice(5, 7));
       const diaReporte = Math.min(30, new Date(Date.UTC(anio, mes, 0)).getUTCDate());
-      if (Number(hoy.slice(8)) >= diaReporte - 2) {
+      if (Number(hoy.slice(8)) >= diaReporte - 2 && !antesDelArranque(`${hoy.slice(0, 7)}-${String(diaReporte).padStart(2, "0")}`, arranque)) {
         const [r] = await tx<{ estado: string }[]>`SELECT estado FROM reportes_mensuales WHERE periodo = ${hoy.slice(0, 7).replace("-", "")}`;
         if (!r || !["aprobado", "enviado"].includes(r.estado)) {
           poner("reporte", Number(hoy.slice(8)) >= diaReporte ? "urgente" : "aviso", `Reporte mensual de ${MESES[mes - 1]}: ${r ? "falta aprobarlo y enviarlo" : "sin preparar"} (sale el ${diaReporte})`, `${base}/bitacora/reporte?mes=${hoy.slice(0, 7)}`);

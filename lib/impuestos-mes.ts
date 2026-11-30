@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { antesDelArranque, arranqueDeEmpresa } from "./arranque.ts";
 import type { Tx } from "./db";
 import { huella, nombreSeguro, TAMANO_MAXIMO, tipoPorContenido } from "./documentos.ts";
 import { OBLIGACIONES, type PerfilFiscal } from "./fiscal.ts";
@@ -51,6 +52,7 @@ export type EstadoMes = {
   declaraciones: Declaracion[]; compras: number; revisadas: number; corregir: number; documentos: number; cerrado: boolean;
   bloqueo: string | null; listo: boolean; aPagar: string;
   sugeridas: boolean; // sin obligaciones confirmadas en el perfil fiscal: se usan las sugeridas por el perfil
+  anteriores: string[]; // formatos que vencían antes de la fecha de arranque de la firma y no se trabajan
 };
 
 // Las obligaciones que le tocan a la empresa: las confirmadas en su perfil fiscal o, si no confirmó ninguna, las que sugiere el perfil
@@ -75,12 +77,17 @@ export async function estadoDelMes(tx: Tx, periodo: string, hoy: string): Promis
     SELECT formato, en_cero, monto_pagar::text, to_char(fecha_limite, 'YYYY-MM-DD') AS fecha_limite FROM envios_dgii WHERE periodo = ${periodo}`)
     .map((e) => [e.formato, e]));
   const fechas = await vencimientos(tx, periodo);
-  const declaraciones: Declaracion[] = MENSUALES.filter((m) => activas.has(m.clave)).map((m) => {
+  const todas: Declaracion[] = MENSUALES.filter((m) => activas.has(m.clave)).map((m) => {
     const e = envios.get(m.formato);
     const vence = fechas[m.formato] ?? venceMensual(periodo, m.dia);
     const estado: EstadoDeclaracion = e ? (e.en_cero ? "en_cero" : "presentada") : vence < hoy ? "vencida" : "pendiente";
     return { formato: m.formato, nombre: m.nombre, ruta: m.ruta, estado, vence, monto: e?.monto_pagar ?? null, fechaLimite: e?.fecha_limite ?? null };
   });
+  // Sin presentar y vencidas antes de la fecha de arranque: no se muestran. Lo presentado se conserva.
+  const arranque = await arranqueDeEmpresa(tx);
+  const anterior = (d: Declaracion) => !envios.has(d.formato) && antesDelArranque(d.vence, arranque);
+  const declaraciones = todas.filter((d) => !anterior(d));
+  const anteriores = todas.filter(anterior).map((d) => d.formato);
   const [c] = await tx<{ compras: number; revisadas: number; corregir: number }[]>`
     SELECT count(*)::int AS compras, count(*) FILTER (WHERE r.estado = 'revisada')::int AS revisadas,
            count(*) FILTER (WHERE r.estado = 'corregir')::int AS corregir
@@ -92,8 +99,8 @@ export async function estadoDelMes(tx: Tx, periodo: string, hoy: string): Promis
     SELECT to_char(fecha_bloqueo, 'YYYY-MM-DD') AS bloqueo FROM empresas WHERE id = empresa_actual()`;
   const cerrado = !!bloqueo && bloqueo >= hasta;
   const aPagar = deCentavos(declaraciones.reduce((s, d) => s + (d.monto ? aCentavos(d.monto) : 0n), 0n));
-  const listo = !cerrado && declaraciones.length > 0 && declaraciones.every((d) => d.estado === "presentada" || d.estado === "en_cero");
-  return { declaraciones, ...c, documentos, cerrado, bloqueo, listo, aPagar, sugeridas };
+  const listo = !cerrado && todas.length > 0 && declaraciones.every((d) => d.estado === "presentada" || d.estado === "en_cero");
+  return { declaraciones, ...c, documentos, cerrado, bloqueo, listo, aPagar, sugeridas, anteriores };
 }
 
 // Revisar una compra registrada (o pedir que se corrija, con nota). Repetirlo reemplaza la revisión anterior.

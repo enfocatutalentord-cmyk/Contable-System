@@ -26,7 +26,8 @@ export default async function InicioEmpresa({ params, searchParams }: {
   const inicioAnio = `${hoy.slice(0, 4)}-01-01`;
 
   // Empire (rediseño R2): sus avisos de cobro (igualas vencidas, acuerdos) salen aquí, no en las alertas de la Firma.
-  const propia = (await misFirmas(usuario.id)).some((f) => f.empresa_propia_id === id);
+  const deEmpire = (await misFirmas(usuario.id)).find((f) => f.empresa_propia_id === id);
+  const veAvisos = !!deEmpire?.administrador; // los avisos son alertas: solo la administración (rediseño por menú, entrega A)
   const avisosArriba = <>
     {solo_empire && <p className="aviso">Igualas, facturas recurrentes y propuestas son lo que Empire le cobra a sus clientes: están en la contabilidad de Empire, no dentro de cada cliente ni de tus otras empresas.</p>}
     {sin_contabilidad && <p className="aviso">A los clientes no se les lleva contabilidad ni se les factura (asientos, libros, catálogo, bancos, cierre, facturas, compras, cobros ni pagos). Sus facturas y compras se cargan en «Facturas del cliente», que alimenta los impuestos y los reportes; el cobro o el pago se anota en el registro de cada una.</p>}
@@ -46,7 +47,7 @@ export default async function InicioEmpresa({ params, searchParams }: {
         FROM asientos a ORDER BY a.creado DESC LIMIT 6`;
     const cxc = await antiguedad(tx, hoy);
     const cxp = await antiguedadCxp(tx, hoy);
-    const avisos = propia ? await alertasDeEmpresa(tx, { empresaId: id, hoy, propia: true }) : [];
+    const avisos = veAvisos ? await alertasDeEmpresa(tx, { empresaId: id, hoy, propia: true }) : [];
     return { cuentas, delMes: n, recientes, cxc, cxp, borradores: b, avisos };
   });
 

@@ -44,7 +44,7 @@ const abrirMenu = async (p) => {
   await captura(page, "roles-matriz.png");
   // Al Auxiliar se le quitan Cierres e Impuestos
   const aux = page.locator(".tarjeta", { has: page.locator("h2", { hasText: /^Auxiliar$/ }) });
-  for (const v of ["/cierres", "/fiscal", "/fiscal/impuestos", "/fiscal/retenciones", "/comprobantes", "/fiscal/probar"]) {
+  for (const v of ["/cierres", "/fiscal", "/fiscal/impuestos", "/fiscal/retenciones", "/comprobantes"]) {
     await aux.locator(`input[name=pestanas][value="${v}"]`).uncheck();
   }
   await aux.getByRole("button", { name: "Guardar rol" }).click();

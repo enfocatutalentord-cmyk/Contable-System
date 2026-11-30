@@ -32,7 +32,7 @@ export default async function ImpuestosDelMes({ params, searchParams }: {
   const periodo = mes.replace("-", "");
   const ver = sp.ver && sp.ver in FILTROS ? sp.ver : "todos";
   const mios = sp.mios === "1";
-  const clientes = (await clientesDeFirma(fid, usuario.id, firma.administrador)).filter((c) => c.activa && !c.propia && c.estado_cliente !== "prospecto" && (!mios || c.responsable_id === usuario.id));
+  const clientes = (await clientesDeFirma(fid, usuario.id, firma.administrador)).filter((c) => c.activa && !c.propia && c.estado_cliente !== "prospecto" && c.estado_cliente !== "retirado" && (!mios || c.responsable_id === usuario.id));
   const todas = await impuestosDeFirma(clientes, periodo, hoy);
   const filas = todas.filter((f) =>
     ver === "pendientes" ? !f.listo : ver === "listos" ? f.listo : true);
@@ -70,6 +70,9 @@ export default async function ImpuestosDelMes({ params, searchParams }: {
         <div className="tarjeta cifra"><div className="etiqueta">Compras sin revisar</div><div className="valor">{cuenta.sinRevisar}</div></div>
         <div className="tarjeta cifra"><div className="etiqueta">A pagar por los clientes</div><div className="valor">RD${verMonto(aPagar)}</div></div>
       </div>
+      {todas.some((f) => f.anteriores.length > 0) && (
+        <p className="aviso">Lo que vencía antes de la fecha de arranque de la firma no se muestra ni cuenta como pendiente.</p>
+      )}
       <div className="tabla-envoltura">
         <table className="tabla-impuestos">
           <thead>
@@ -90,7 +93,7 @@ export default async function ImpuestosDelMes({ params, searchParams }: {
                   </td>
                   {MENSUALES.map((m) => {
                     const d = f.declaraciones.find((x) => x.formato === m.formato);
-                    if (!d) return <td key={m.formato} className="sub" title="No la tiene confirmada en su perfil fiscal">—</td>;
+                    if (!d) return <td key={m.formato} className="sub" title={f.anteriores.includes(m.formato) ? "Venció antes de la fecha de arranque de la firma" : "No la tiene confirmada en su perfil fiscal"}>—</td>;
                     const listo = d.estado === "presentada" || d.estado === "en_cero";
                     return (
                       <td key={m.formato} className={`declaracion-${d.estado}`}>

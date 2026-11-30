@@ -6,6 +6,7 @@ import { ErrorContable } from "@/lib/asientos";
 import { conUsuario, db, mensajeError } from "@/lib/db";
 import { enviarCorreo } from "@/lib/correo";
 import { prepararEmpresaPropia } from "@/lib/empresa-propia";
+import { fechaValida } from "@/lib/reportes";
 import { crearEnlace, enviarEnlace, urlApp } from "@/lib/enlaces";
 import { avisarCambio, quitarDosPasos } from "@/lib/cuenta-dos-pasos";
 import { asegurarUsuario, avisoEnlace, revisarQueQuedeAdministrador } from "@/lib/equipo";
@@ -184,9 +185,12 @@ export async function guardarFirma(firmaId: string, _: Estado, fd: FormData): Pr
   if (rnc && !/^(\d{9}|\d{11})$/.test(rnc)) return { error: "El RNC debe tener 9 dígitos (o 11 si es cédula)." };
   const exigir = fd.get("exigir_dos_pasos") === "on";
   if (exigir && !usuario.dosPasos) return { error: "Para exigir la verificación en dos pasos, actívala primero en tu cuenta (Mi cuenta)." };
+  const arranque = texto(fd, "fecha_arranque");
+  if (arranque && !fechaValida(arranque)) return { error: "La fecha de «Trabajar desde» no es válida." };
   try {
     // alta_clientes: la página pública «Crear mi cuenta» de la aplicación (bloque 8a).
     await conUsuario(usuario.id, (tx) => tx`UPDATE firmas SET nombre = ${nombre}, rnc = ${rnc || null}, exigir_dos_pasos = ${exigir},
+                                                 fecha_arranque = ${arranque || null},
                                                  alta_clientes = ${fd.get("alta_clientes") === "on"} WHERE id = ${firmaId}`);
   } catch (e) {
     return { error: mensajeError(e) };

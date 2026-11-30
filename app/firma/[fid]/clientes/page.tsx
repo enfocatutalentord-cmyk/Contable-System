@@ -19,10 +19,11 @@ export default async function Clientes({ params, searchParams }: {
   const sp = await searchParams;
   const { firma, usuario } = await accesoFirma(fid);
   const origen = await urlApp();
-  const [todos, equipo] = await Promise.all([
+  const [todos, equipo, [{ arranque }]] = await Promise.all([
     clientesDeFirma(fid, usuario.id, true, true),
     db()<{ id: string; nombre: string }[]>`
       SELECT u.id, u.nombre FROM miembros_firma mf JOIN usuarios u ON u.id = mf.usuario_id WHERE mf.firma_id = ${fid} ORDER BY u.nombre`,
+    db()<{ arranque: string | null }[]>`SELECT to_char(fecha_arranque, 'YYYY-MM-DD') AS arranque FROM firmas WHERE id = ${fid}`,
   ]);
   const f = leerFiltrosLista(sp);
   const filtrando = Object.values(f).some(Boolean);
@@ -125,6 +126,11 @@ export default async function Clientes({ params, searchParams }: {
         <Formulario accion={guardarFirma.bind(null, fid)} boton="Guardar datos de la firma" className="fila">
           <label style={{ flex: "2 1 260px" }}>Nombre<input name="nombre" defaultValue={firma.nombre} required /></label>
           <label style={{ flex: "1 1 160px" }}>RNC<input name="rnc" defaultValue={firma.rnc ?? ""} inputMode="numeric" /></label>
+          <label style={{ flex: "1 1 160px" }}>Trabajar desde<input type="date" name="fecha_arranque" defaultValue={arranque ?? ""} /></label>
+          <p className="sub" style={{ flex: "1 1 100%", margin: 0 }}>
+            Las declaraciones, tareas y reportes que vencían antes de «Trabajar desde» no se avisan. Lo que sigue pendiente hoy (documentos
+            vencidos, pagos, trámites) sí. Vacío: no se corta nada.
+          </p>
           <label style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: "1 1 100%" }}>
             <input type="checkbox" name="exigir_dos_pasos" defaultChecked={firma.exigir_dos_pasos} style={{ minHeight: 0 }} />
             Exigir verificación en dos pasos a todo el equipo y a los usuarios de los clientes (quien no la tenga, la activa al entrar)

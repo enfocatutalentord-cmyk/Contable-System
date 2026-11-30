@@ -36,6 +36,7 @@ function resumen(r: Preparacion, que: string): Estado {
     r.creadas ? `${r.creadas} ${r.creadas === 1 ? "borrador preparado" : "borradores preparados"}` : `Ningún ${que} nuevo`,
     r.yaEstaban ? `${r.yaEstaban} ya estaban` : "",
     r.gratis.length ? `sin factura por mes gratis: ${r.gratis.join(", ")}` : "",
+    r.inactivos.length ? `sin factura por cliente inactivo: ${r.inactivos.join(", ")}` : "",
   ].filter(Boolean).join(" · ");
   return r.errores.length ? { error: `${partes}. No se pudieron preparar: ${r.errores.map(sinPunto).join("; ")}.` } : { ok: `${partes}.` };
 }
@@ -111,13 +112,15 @@ export async function prepararMes(empresaId: string, periodo: string): Promise<E
 export async function emitirMes(empresaId: string, periodo: string): Promise<Estado> {
   const { usuario } = await exigirPermiso(empresaId, "contabilizar", "/igualas");
   if (!esPeriodo(periodo)) return { error: "Período no válido." };
-  const borradores = await conEmpresa(empresaId, (tx) => tx<{ id: string; cliente: string }[]>`
-    SELECT f.id, c.nombre AS cliente FROM facturas f JOIN clientes c ON c.id = f.cliente_id
+  const borradores = await conEmpresa(empresaId, (tx) => tx<{ id: string; cliente: string; inactivo: boolean }[]>`
+    SELECT f.id, c.nombre AS cliente, cliente_inactivo_en_firma(c.id) AS inactivo FROM facturas f JOIN clientes c ON c.id = f.cliente_id
      WHERE f.acuerdo_id IS NOT NULL AND f.periodo = ${periodo} AND f.estado = 'borrador' ORDER BY c.nombre`);
   if (!borradores.length) return { error: `No hay borradores de iguala de ${nombrePeriodo(periodo)} por emitir.` };
   let emitidas = 0;
   const errores: string[] = [];
   for (const b of borradores) {
+    // Un borrador preparado antes de inactivar al cliente no sale con los demás; si de verdad toca cobrarlo, se emite desde la factura.
+    if (b.inactivo) { errores.push(`${b.cliente}: el cliente está inactivo en la firma (descarta el borrador o emítelo desde la factura)`); continue; }
     try {
       await conEmpresa(empresaId, (tx) => emitir(tx, { empresaId, usuarioId: usuario.id, facturaId: b.id }));
       emitidas++;

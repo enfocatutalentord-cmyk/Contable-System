@@ -48,7 +48,8 @@ export async function clientesDeFirma(firmaId: string, usuarioId: string, admini
 }
 
 // Las alertas de todos los clientes de la firma (bloque 3b), con el cliente de cada una.
-export async function alertasDeFirma(clientes: ClienteFirma[], hoy: string): Promise<(Alerta & { cliente: ClienteFirma })[]> {
+export async function alertasDeFirma(todos: ClienteFirma[], hoy: string): Promise<(Alerta & { cliente: ClienteFirma })[]> {
+  const clientes = todos.filter((c) => c.estado_cliente !== "retirado"); // al retirado ya no se le lleva nada
   const listas = await Promise.all(clientes.map((c) => conEmpresa(c.id, (tx) => alertasDeEmpresa(tx, { empresaId: c.id, hoy, propia: c.propia }))));
   return clientes.flatMap((c, i) => listas[i].map((a) => ({ ...a, cliente: c })))
     .sort((x, y) => (x.nivel === y.nivel ? x.orden.localeCompare(y.orden) : x.nivel === "urgente" ? -1 : 1));

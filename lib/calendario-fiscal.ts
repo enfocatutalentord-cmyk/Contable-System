@@ -155,10 +155,14 @@ export async function datosDeEmpresa(tx: Tx, c: { id: string; nombre: string; cr
 
 // Los eventos del mes de los clientes dados. El calendario fiscal y las prórrogas son de la firma; lo demás, de cada cliente.
 export async function calendarioDeFirma(firmaId: string, clientes: { id: string; nombre: string; creada: string }[], mes: string, hoy: string): Promise<Evento[]> {
-  const [calendario, prorrogas] = await Promise.all([
+  const [calendario, prorrogas, [firma]] = await Promise.all([
     db()<DiaCalendario[]>`SELECT formato, dia FROM calendario_fiscal WHERE firma_id = ${firmaId}`,
     db()<Prorroga[]>`SELECT formato, periodo, to_char(vence, 'YYYY-MM-DD') AS vence FROM prorrogas_fiscales WHERE firma_id = ${firmaId}`,
+    db()<{ arranque: string | null }[]>`SELECT to_char(fecha_arranque, 'YYYY-MM-DD') AS arranque FROM firmas WHERE id = ${firmaId}`,
   ]);
-  const listas = await Promise.all(clientes.map((c) => conEmpresa(c.id, async (tx) => eventosDeEmpresa(await datosDeEmpresa(tx, c), calendario, prorrogas, mes, hoy))));
+  // Lo que vencía antes de la fecha de arranque de la firma no se arrastra, igual que lo anterior al alta del cliente.
+  const arranque = firma?.arranque ?? "";
+  const listas = await Promise.all(clientes.map((c) => conEmpresa(c.id, async (tx) =>
+    eventosDeEmpresa(await datosDeEmpresa(tx, { ...c, creada: arranque > c.creada ? arranque : c.creada }), calendario, prorrogas, mes, hoy))));
   return listas.flat().sort((a, b) => a.fecha.localeCompare(b.fecha) || a.empresa.localeCompare(b.empresa) || a.titulo.localeCompare(b.titulo));
 }
