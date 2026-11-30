@@ -209,3 +209,13 @@ export async function guardarEmpleados(tx: Tx, empresaId: string, empleados: Ret
              VALUES (${empresaId}, ${i}, ${e.nombre}, ${e.cedula}, ${e.cargo}, ${e.fecha_ingreso}, ${e.sueldo})`;
   }
 }
+
+// Activar o inactivar un cliente (rediseño por menú, entrega C). Inactivo: no carga las listas, no genera iguala ni avisos; sus datos se
+// conservan. Al activarlo, si estaba retirado vuelve a activo. Corre dentro de la empresa; las de la dueña no se tocan aquí.
+export async function cambiarActivo(tx: Tx, empresaId: string, activar: boolean): Promise<boolean> {
+  const r = activar
+    ? await tx`UPDATE empresas SET activa = true, estado_cliente = CASE WHEN estado_cliente = 'retirado' THEN 'activo' ELSE estado_cliente END
+                WHERE id = ${empresaId} AND NOT contabilidad_propia`
+    : await tx`UPDATE empresas SET activa = false WHERE id = ${empresaId} AND NOT contabilidad_propia`;
+  return r.count > 0;
+}

@@ -1,13 +1,13 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Formulario } from "@/app/formulario";
-import { accesoFirma, esUuid, soloCliente } from "@/lib/acceso";
+import { accesoFirma, soloCliente } from "@/lib/acceso";
 import { CARPETAS } from "@/lib/expediente";
 import { clientesDeFirma } from "@/lib/firma";
 import { plantillasDeFirma } from "@/lib/plantillas-documento";
 import { CLAVES_ESPACIOS, ESPACIOS } from "@/lib/plantillas-word";
 import { verTamano } from "@/lib/documentos";
 import { quitarPlantillaAccion, subirPlantilla } from "../../plantillas-acciones";
+import { DocumentoHecho } from "./documento-hecho";
 
 export const metadata = { title: "Documentos y plantillas · Empire Tax & Legal" };
 
@@ -20,7 +20,6 @@ export default async function DocumentosYPlantillas({ params, searchParams }: { 
   if (await soloCliente(fid, usuario.id)) notFound(); // solo el equipo de la firma
   const plantillas = await plantillasDeFirma(fid);
   const clientes = (await clientesDeFirma(fid, usuario.id, firma.administrador)).filter((c) => c.estado_cliente !== "retirado");
-  const hecho = esUuid(sp.hecho ?? "") && esUuid(sp.e ?? "") ? { doc: sp.hecho!, empresa: sp.e!, ref: (sp.ref ?? "").slice(0, 30) } : null;
   const grupos = [...new Set(ESPACIOS.map((e) => e.grupo))];
 
   return (
@@ -31,11 +30,7 @@ export default async function DocumentosYPlantillas({ params, searchParams }: { 
         documento sale en Word, con su número de referencia (ETL-XX-AAAA-NNNN), y queda en el expediente del cliente.
       </p>
 
-      {hecho && (
-        <p className="exito" role="status" style={{ marginBottom: 16 }}>
-          Documento {hecho.ref} generado y guardado en el expediente. <a href={`/e/${hecho.empresa}/documentos/${hecho.doc}`}>Bajar el Word</a> · <Link href={`/e/${hecho.empresa}/expediente`}>Ver el expediente</Link>
-        </p>
-      )}
+      <DocumentoHecho hecho={sp.hecho} empresa={sp.e} referencia={sp.ref} />
 
       <section className="tarjeta" style={{ marginBottom: 16 }}>
         <h2 style={{ marginTop: 0 }}>Generar un documento</h2>

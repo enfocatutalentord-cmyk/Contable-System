@@ -55,7 +55,9 @@ export async function generarDocumentoAccion(firmaId: string, empresaId: string,
     return { error: e instanceof ErrorPlantilla ? e.message : mensajeError(e) };
   }
   revalidatePath(`/e/${empresaId}/expediente`);
-  redirect(`/firma/${firmaId}/plantillas?hecho=${resultado.documentoId}&e=${empresaId}&ref=${encodeURIComponent(resultado.referencia)}`);
+  // Cada pantalla se queda en la suya: las cartas vuelven a Cartas de trabajo.
+  const destino = fd.get("volver") === "cartas" ? "cartas" : "plantillas";
+  redirect(`/firma/${firmaId}/${destino}?hecho=${resultado.documentoId}&e=${empresaId}&ref=${encodeURIComponent(resultado.referencia)}`);
 }
 
 // P3i: agrega las cartas de trabajo de ejemplo (constancia, desahucio y vacaciones) que la firma todavía no tenga. Solo administradoras, como cualquier plantilla.

@@ -1,13 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { accesoFirma, esUuid } from "@/lib/acceso";
+import { accesoFirma, esUuid, exigirPermiso } from "@/lib/acceso";
 import { ErrorContable } from "@/lib/asientos";
-import { conUsuario, db, mensajeError } from "@/lib/db";
+import { conEmpresa, conUsuario, db, mensajeError } from "@/lib/db";
 import { enviarCorreo } from "@/lib/correo";
 import { prepararEmpresaPropia } from "@/lib/empresa-propia";
 import { fechaValida } from "@/lib/reportes";
 import { crearEnlace, enviarEnlace, urlApp } from "@/lib/enlaces";
+import { cambiarActivo } from "@/lib/ficha";
 import { avisarCambio, quitarDosPasos } from "@/lib/cuenta-dos-pasos";
 import { asegurarUsuario, avisoEnlace, revisarQueQuedeAdministrador } from "@/lib/equipo";
 import { esPermiso, TODOS_LOS_PERMISOS } from "@/lib/permisos";
@@ -106,6 +107,22 @@ export async function guardarAccesos(firmaId: string, personaId: string, _: Esta
   }
   revalidatePath(`/firma/${firmaId}/equipo`);
   return { ok: "Accesos guardados." };
+}
+
+// Rediseño por menú, entrega C: activar o inactivar un cliente desde la lista. Solo administradoras.
+export async function cambiarActivoCliente(firmaId: string, empresaId: string, activar: boolean, _: Estado): Promise<Estado> {
+  await accesoFirma(firmaId);
+  if (!esUuid(empresaId)) return { error: "Cliente no válido." };
+  const { empresa } = await exigirPermiso(empresaId, "empresa");
+  if (empresa.firma_id !== firmaId) return { error: "Ese cliente no es de esta firma." };
+  try {
+    if (!(await conEmpresa(empresaId, (tx) => cambiarActivo(tx, empresaId, activar)))) return { error: "Tus empresas no se inactivan desde aquí." };
+  } catch (e) {
+    return { error: mensajeError(e) };
+  }
+  revalidatePath(`/firma/${firmaId}`, "layout");
+  revalidatePath(`/e/${empresaId}`, "layout");
+  return { ok: activar ? "Activado." : "Inactivado." };
 }
 
 export async function quitarDeFirma(firmaId: string, personaId: string, _: Estado): Promise<Estado> {

@@ -58,7 +58,7 @@ export default async function InicioFirma({ params, searchParams }: {
       <div className="entre">
         <div>
           <h1>Inicio de la firma</h1>
-          <p className="sub">Hola, {usuario.nombre}. Para trabajar en un cliente, elígelo arriba en «Viendo».</p>
+          <p className="sub">Hola, {usuario.nombre}. Para trabajar en un cliente, entra por el menú Clientes.</p>
         </div>
         {firma.crear_clientes && <Link className="boton primario" href={`/firma/${fid}/clientes/nuevo`}>+ Nuevo cliente</Link>}
       </div>

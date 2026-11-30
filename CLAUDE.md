@@ -107,6 +107,7 @@ Notas de infraestructura que costaron tiempo:
   (frases a partir de `auditoria`, `lib/firma.ts`), **Clientes de la firma** (responsable `empresas.responsable_id`,
   migración 009; nombre y RNC de la firma), Personas y accesos, Roles y permisos; una pestaña de cliente pide elegirlo
   (`/firma/[fid]/elegir`). `/empresas` redirige a la firma si hay una sola. Recorrido: `pruebas/navegador/firma.cjs`.
+  Desde el 30-nov-2026 el menú y el selector son los de la entrega C del «Rediseño por menú» (ver más abajo).
 - **Roles con pestañas** (29-oct-2026, migración 010): cada rol (`perfiles`) guarda `pestanas` (rutas de `lib/pestanas.ts`;
   NULL = todas) y `para_clientes`. El menú muestra solo las del rol y `accesoEmpresa` lo revisa en el servidor con la
   dirección que pasa `proxy.ts` (encabezado `x-ruta`; también las descargas `/exportar/<reporte>`); si no la ve, lleva a la
@@ -1135,7 +1136,24 @@ No se pasa a la siguiente sin su autorización expresa.
   Patricia, `a9ee626`, migración 086 aplicada; las pantallas piden entrar y un enlace de cobro inexistente responde 404). Falta en
   producción: Patricia revisa que los acuerdos queden con el día correcto, verifica las igualas ya emitidas antes de reenviarlas y
   da «contabilizar» y la pestaña Cobros a quien registre pagos; falta probar el envío real por WhatsApp y la vista en celular.
-  Sigue la entrega C (menú nuevo) con su «sí».
+  «Sí» del 30-nov a la entrega C. **Entrega C · Menú nuevo** (sin migración): catorce menús aparte en `lib/menu.ts` (`armarMenus`,
+  pura y probada; `app/e/[id]/menu.tsx` solo la pinta): Firma, Clientes, Facturas y documentos, Impuestos, Reportes y análisis,
+  Documentos y trámites, Laboral, Cargar formatos (por ahora solo las plantillas en Word), Auditoría, Inventario, Vendario,
+  Contabilidad (Empire con su presupuesto, cobros y todas sus pantallas), Talleres y Administración. Todo cerrado al entrar y **un
+  solo menú abierto a la vez**. **Sin «Viendo»** arriba para el equipo: el cliente se elige dentro de la pestaña (selector sobre la
+  pantalla de cada cliente, `/firma/[fid]/elegir` si no hay ninguno abierto); el menú conserva el cliente abierto. Los usuarios de
+  clientes siguen igual (selector «Empresa» arriba). Pantallas repetidas = una pantalla con dos accesos. **Chat** arriba y en el
+  celular junto al botón del menú: **uno solo** (`lib/chat.ts`); lo escrito antes por cliente o trabajo se ve en la misma lista con
+  «sobre <cliente>»; se quitaron los enlaces «Conversar con el equipo». **Cartas de trabajo** se llenan y generan en su pestaña
+  (`plantillas/formulario-documento.tsx`, compartido con «Generar un documento»). **Empresas Empire** (también «Modificar, activar o
+  inactivar» en Clientes) tiene Modificar y Activar/Inactivar (`cambiarActivo`); eliminar clientes no se hizo. **Pagos de clientes**
+  desde el menú pide primero quién pagó. La ficha pasó a Clientes y Rentabilidad a Firma. Decisiones mías para que Patricia
+  confirme: el orden dentro de Contabilidad y que el menú siga con el cliente abierto. Pendiente de D en adelante: lo que Patricia
+  asigne apareciendo solo en el chat, unir las dos pantallas de facturas (F), guardar cualquier formato (H), buscar al empleado por
+  cédula. Los recorridos viejos de `pruebas/navegador/` que usan el selector de arriba no se actualizaron. Pruebas
+  `pruebas/menu.test.mjs` (563 en total). Probado en pantalla (menús, 125 enlaces de la administradora y 53 de la secretaria sin
+  fallos, pagos, elegir y cambiar cliente, chat, carta generada y bajada, inactivar y activar, usuaria cliente, celular). En las
+  ramas de trabajo, sin publicar.
 - **Nueva navegación** (aprobada por Joannie el 28-oct-2026, en 3 partes; dijo que la firma se llama **Empire Tax’N Legal**:
   lo cambia ella en Clientes de la firma › Datos de la firma, no se toca la base a mano). Parte 1 (marco único, Inicio de la
   firma, Actividad, Clientes) en `main` (`b328ea3`, 29-oct). Parte 2 (roles con pestañas, roles definidos, Facturación y menú

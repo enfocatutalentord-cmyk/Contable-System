@@ -5,7 +5,7 @@ import { PESTANAS_CLIENTE } from "@/lib/pestanas";
 
 export const metadata = { title: "Elige un cliente · Empire Tax & Legal" };
 
-// Se llega aquí al tocar una pestaña de cliente con «Todos los clientes» elegido arriba.
+// Se llega aquí al tocar en el menú una pestaña de cliente sin tener ningún cliente abierto: el cliente se elige dentro de la pestaña.
 export default async function Elegir({ params, searchParams }: { params: Promise<{ fid: string }>; searchParams: Promise<{ a?: string }> }) {
   const { fid } = await params;
   const { a } = await searchParams;
@@ -18,7 +18,7 @@ export default async function Elegir({ params, searchParams }: { params: Promise
   return (
     <>
       <h1>{pestana ? pestana[1] : "Elige un cliente"}</h1>
-      <p className="sub">¿De qué cliente? Elígelo aquí o arriba en «Viendo».</p>
+      <p className="sub">¿De qué cliente?</p>
       <div className="elegir-cliente">
         {clientes.map((c) => (
           <Link key={c.id} className="tarjeta" href={`/e/${c.id}${ruta}`}>

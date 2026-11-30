@@ -1,0 +1,162 @@
+import { FUERA_DEL_MENU, PESTANAS_CLIENTE, PESTANAS_CONTABLES, PESTANAS_SOLO_PROPIA, puedeVer } from "./pestanas.ts";
+
+// El menú del equipo (rediseño por menú, entrega C; documento «Sistema Empire · Rediseño por menú», 30-nov-2026): cada nombre es un menú
+// aparte que despliega solo lo suyo. Ya no hay selector de cliente arriba: las pantallas de un cliente piden elegirlo dentro de la pestaña
+// (o siguen con el cliente que está abierto). Una misma pantalla puede tener dos accesos, pero nunca hay dos registros.
+
+export type Propia = { id: string; nombre: string; empire: boolean };
+
+export type DatosMenu = {
+  firmaId: string;
+  empresaId: string | null;          // la empresa abierta, si la pantalla es de una
+  admin: boolean;
+  crearClientes: boolean;
+  auditoria: boolean;                // ve el historial de cambios de la empresa abierta
+  pestanas: string[] | null;         // lo que ve la persona en la empresa abierta (null = todas)
+  propias: Propia[];                 // las empresas de la dueña que la persona puede abrir
+  pestanasPropia: string[] | null | false; // lo que ve en Empire (false = sin acceso)
+};
+
+// base y ruta: para los enlaces a una pestaña de una empresa, con ellos se sabe cuál está abierta.
+export type Enlace = { href: string; nombre: string; base?: string; ruta?: string };
+export type Grupo = { titulo?: string; enlaces: Enlace[] };
+export type SeccionMenu = { clave: string; titulo: string; grupos: Grupo[]; nota?: string };
+
+// Pantallas dentro de una pestaña que tienen su propio acceso en el menú.
+const SUBRUTAS = ["/cxc/pagar"];
+const RUTAS = [...PESTANAS_CLIENTE.flatMap((s) => s.enlaces.map(([r]) => r)), ...SUBRUTAS];
+const NOMBRES = new Map(PESTANAS_CLIENTE.flatMap((s) => s.enlaces));
+
+export function armarMenus(d: DatosMenu): SeccionMenu[] {
+  const firma = `/firma/${d.firmaId}`;
+  const propia = d.propias.find((p) => p.id === d.empresaId) ?? null;
+  const cliente = d.empresaId && !propia ? `/e/${d.empresaId}` : null; // el cliente abierto
+  const empire = d.propias.find((p) => p.empire) ?? null;
+  const si = (condicion: unknown, ...enlaces: (Enlace | null)[]) => (condicion ? enlaces : []);
+  const limpios = (enlaces: (Enlace | null)[]) => enlaces.filter((e): e is Enlace => !!e);
+
+  // Pantalla de la firma.
+  const f = (ruta: string, nombre: string): Enlace => ({ href: firma + ruta, nombre });
+
+  // Pestaña de un cliente: la del cliente abierto o, sin ninguno, la pantalla para elegirlo. Sin cliente abierto no se sabe si lleva
+  // contabilidad: casi ninguno la lleva, así que esas pestañas no se ofrecen.
+  const veEnCliente = (r: string) => !PESTANAS_SOLO_PROPIA.includes(r) && !FUERA_DEL_MENU.includes(r)
+    && (cliente ? puedeVer(d.pestanas, r) && (r !== "/historial" || d.auditoria) : !PESTANAS_CONTABLES.includes(r));
+  const c = (ruta: string, nombre = NOMBRES.get(ruta) ?? ruta): Enlace | null => !veEnCliente(ruta) ? null
+    : cliente ? { href: cliente + ruta, nombre, base: cliente, ruta }
+      : { href: `${firma}/elegir?a=${encodeURIComponent(ruta || "/")}`, nombre };
+
+  // Pestaña de Empire (la empresa que le factura a los clientes). «permiso» es la pestaña que la cuida, si no es ella misma.
+  const e = (ruta: string, nombre: string, permiso = ruta): Enlace | null =>
+    empire && d.pestanasPropia !== false && puedeVer(d.pestanasPropia, permiso) ? { href: `/e/${empire.id}${ruta}`, nombre, base: `/e/${empire.id}`, ruta } : null;
+
+  const seccion = (clave: string, titulo: string, enlaces: (Enlace | null)[], nota?: string): SeccionMenu =>
+    ({ clave, titulo, grupos: limpios(enlaces).length ? [{ enlaces: limpios(enlaces) }] : [], nota });
+
+  const secciones: SeccionMenu[] = [
+    seccion("firma", "Firma", [
+      f("", "Inicio de la firma"), f("/aprobaciones", "Por aprobar"), ...si(d.admin, f("/alertas", "Alertas")), f("/agenda", "Agenda de citas"),
+      f("/tareas", "Tareas del mes"), f("/reportes", "Reportes del mes"), f("/bitacora", "Bitácora de la firma"), f("/mensajes", "Mensajes predeterminados"),
+      ...si(d.admin, f("/rentabilidad", "Rentabilidad por cliente")),
+    ]),
+    seccion("clientes", "Clientes", [
+      c("", "Resumen del cliente"), c("/empresa", "Ficha del cliente"),
+      ...si(d.crearClientes, f("/clientes/nuevo", "Nuevo cliente")), ...si(d.admin, f("/clientes", "Modificar, activar o inactivar")),
+      e("/igualas", "Facturación al cliente"), e("/cxc", "Cuentas por cobrar"),
+      // Registrar un pago pide ver los cobros y, como se abre desde Cuentas por cobrar, también esa pantalla.
+      d.pestanasPropia !== false && puedeVer(d.pestanasPropia, "/cxc") ? e("/cxc/pagar", "Pagos de clientes", "/cobros") : null,
+      c("/notificaciones", "Pago de impuestos de clientes"), f("/firmas", "Firma digital del cliente"),
+    ]),
+    seccion("facturas", "Facturas y documentos", [f("/documentos", "Documentos recibidos"), f("/facturas-subidas", "Facturas del cliente")]),
+    seccion("impuestos", "Impuestos", [
+      f("/impuestos", "Impuestos del mes"), f("/calendario", "Calendario fiscal"), c("/dgii"), c("/notificaciones"), c("/comprobantes"), c("/fiscal"),
+      f("/firmantes", "Firmantes de e-CF"), c("/fiscal/impuestos"), c("/fiscal/retenciones"),
+    ]),
+    seccion("reportes", "Reportes y análisis", [c("/estados"), f("/analisis", "Análisis financiero")]),
+    seccion("documentos", "Documentos y trámites", [
+      f("/plantillas", "Documentos y plantillas"), f("/firmas", "Firma digital"), f("/tramites", "Trámites abiertos"), f("/solicitudes", "Solicitudes"),
+      c("/expediente"), c("/solicitudes"), c("/recepcion"), c("/bitacora", "Bitácora del cliente"),
+    ]),
+    seccion("laboral", "Laboral", [f("/laboral", "Prestaciones laborales"), f("/nomina", "Nómina y archivo TSS"), f("/cartas", "Cartas de trabajo")]),
+    seccion("formatos", "Cargar formatos", [f("/plantillas", "Plantillas en Word")], "Guardar cualquier otro formato llega en una próxima entrega."),
+    seccion("auditoria", "Auditoría", [f("/auditoria", "Auditorías")]),
+    seccion("inventario", "Inventario", [f("/inventario", "Conteos de inventario")]),
+    seccion("vendario", "Vendario", [f("/vendario", "Solicitudes y clientes"), f("/vendario/salud", "Salud de la integración")]),
+    contabilidad(d, firma, empire, e),
+    seccion("talleres", "Talleres", [], "Próximamente. Se definen en una fase aparte."),
+    seccion("administracion", "Administración", [
+      ...si(d.admin, f("/clientes", "Empresas Empire"), f("/equipo", "Personas y accesos"), f("/perfiles", "Roles y permisos"), f("/normas", "Normas y tasas")),
+      f("/actividad", "Actividad"), c("/usuarios", "Usuarios y permisos"), c("/historial", "Historial de cambios"), { href: "/cuenta", nombre: "Mi cuenta" },
+    ]),
+  ];
+
+  // Una pestaña de cliente que todavía no tenga su lugar (una nueva, o la contabilidad de un cliente marcado) no se pierde.
+  if (cliente) {
+    const ubicadas = new Set(secciones.flatMap((s) => s.grupos.flatMap((g) => g.enlaces.filter((x) => x.base === cliente).map((x) => x.ruta))));
+    const otros = limpios(PESTANAS_CLIENTE.flatMap((s) => s.enlaces.map(([r]) => r))
+      .filter((r) => r !== "/facturas-subidas" && !ubicadas.has(r)).map((r) => c(r)));
+    if (otros.length) secciones.find((s) => s.clave === "clientes")!.grupos.push({ titulo: "Otros", enlaces: otros });
+  }
+  return secciones.filter((s) => s.grupos.length || s.nota);
+}
+
+// Menú «Contabilidad»: Empire con su presupuesto, sus cobros y todas sus herramientas; las demás empresas de la dueña, si quedan.
+function contabilidad(d: DatosMenu, firma: string, empire: Propia | null, e: (ruta: string, nombre: string, permiso?: string) => Enlace | null): SeccionMenu {
+  const grupos: Grupo[] = [];
+  const agregar = (titulo: string | undefined, enlaces: (Enlace | null)[]) => {
+    const l = enlaces.filter((x): x is Enlace => !!x);
+    if (l.length) grupos.push({ titulo, enlaces: l });
+  };
+  // Las pestañas de una empresa de la dueña, con sus grupos.
+  const pestanasDe = (empresa: Propia, ve: string[] | null, conResumen: boolean) => {
+    for (const s of PESTANAS_CLIENTE) {
+      agregar(s.grupo === "Cliente elegido" ? "Del día a día" : s.grupo === "Configuración del cliente" ? "Configuración" : s.grupo,
+        s.enlaces.filter(([r]) => (conResumen || r !== "") && !FUERA_DEL_MENU.includes(r) && puedeVer(ve, r)
+          && (empresa.empire || !PESTANAS_SOLO_PROPIA.includes(r)) && (r !== "/historial" || d.empresaId !== empresa.id || d.auditoria))
+          .map(([r, n]) => ({ href: `/e/${empresa.id}${r}`, nombre: r === "" ? "Resumen" : n, base: `/e/${empresa.id}`, ruta: r })));
+    }
+  };
+  if (empire && d.pestanasPropia !== false) {
+    agregar(empire.nombre, [e("", "Resumen de Empire"), d.admin ? { href: `${firma}/empire/presupuesto`, nombre: "Presupuesto" } : null]);
+    agregar("Cobros de Empire", [
+      { href: `${firma}/empire/tareas`, nombre: "Tareas de cobro" }, { href: `${firma}/empire/mensajes`, nombre: "Mensajes de cobro" },
+      d.admin ? { href: `${firma}/empire/cargo-aplicacion`, nombre: "Cargo por la aplicación" } : null,
+    ]);
+    pestanasDe(empire, d.pestanasPropia, false);
+  }
+  const otras = d.propias.filter((p) => !p.empire);
+  agregar("Otras empresas", otras.map((p) => ({ href: `/e/${p.id}`, nombre: p.nombre })));
+  const abierta = otras.find((p) => p.id === d.empresaId);
+  if (abierta) pestanasDe(abierta, d.pestanas, false);
+  agregar(undefined, [d.admin && d.propias.length ? { href: `${firma}/contabilidad`, nombre: "Agregar o quitar empresas" } : null,
+    d.admin && !d.propias.length ? { href: `${firma}/contabilidad`, nombre: "Agregar tus empresas" } : null]);
+  const nota = !d.propias.length && !d.admin ? "La contabilidad la ven quienes tienen acceso a ella." : undefined;
+  return { clave: "contabilidad", titulo: "Contabilidad", grupos, nota };
+}
+
+// El enlace de la pantalla abierta. En una empresa gana la pestaña más larga (/cxc/pagar antes que /cxc); en la firma, la dirección más larga.
+export function enlaceActivo(secciones: SeccionMenu[], ruta: string): Set<string> {
+  const todos = secciones.flatMap((s) => s.grupos.flatMap((g) => g.enlaces));
+  const deEmpresa = (x: Enlace) => {
+    if (x.ruta === "") return ruta === x.base;
+    const href = x.base! + x.ruta;
+    return ruta === href || (ruta.startsWith(href + "/") && !RUTAS.some((o) => o.length > x.ruta!.length && (ruta === x.base! + o || ruta.startsWith(x.base! + o + "/"))));
+  };
+  const deFirma = todos.filter((x) => !x.base).map((x) => x.href);
+  const activos = todos.filter((x) => {
+    if (x.base) return deEmpresa(x);
+    if (ruta === x.href) return true;
+    // El Inicio de la firma solo en su dirección exacta.
+    if (/^\/firma\/[^/]+$/.test(x.href) || !ruta.startsWith(x.href + "/")) return false;
+    return !deFirma.some((h) => h.length > x.href.length && (ruta === h || ruta.startsWith(h + "/")));
+  });
+  return new Set(activos.map((x) => x.href));
+}
+
+// El menú que se marca como el actual: el que tenga la pantalla abierta (si está en dos, gana Contabilidad cuando se está en una empresa de la
+// dueña). Si ninguno la tiene (una pantalla interior), Contabilidad cuando se está en una de esas empresas.
+export function seccionActual(secciones: SeccionMenu[], activos: Set<string>, enContabilidad: boolean): string | null {
+  const con = secciones.filter((s) => s.grupos.some((g) => g.enlaces.some((x) => activos.has(x.href)))).map((s) => s.clave);
+  if (enContabilidad && (!con.length || con.includes("contabilidad"))) return "contabilidad";
+  return con[0] ?? null;
+}

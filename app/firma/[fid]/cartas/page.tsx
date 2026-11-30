@@ -5,17 +5,24 @@ import { esCartaDeTrabajo } from "@/lib/cartas-trabajo";
 import { clientesDeFirma } from "@/lib/firma";
 import { plantillasDeFirma } from "@/lib/plantillas-documento";
 import { agregarCartasAccion } from "../../plantillas-acciones";
+import { DocumentoHecho } from "../plantillas/documento-hecho";
+import { FormularioDocumento } from "../plantillas/formulario-documento";
 
 export const metadata = { title: "Cartas de trabajo · Empire Tax & Legal" };
 
 // Cartas de trabajo (Prioridad 3, P3i): constancias, comunicaciones y avisos para los empleados de un cliente, hechos con las plantillas de Word de la P3d. Al elegir al
 // empleado de la ficha, el sistema llena su nombre, cédula, cargo, fecha de ingreso, tiempo de servicio y salario (también en letras).
-export default async function Cartas({ params }: { params: Promise<{ fid: string }> }) {
+export default async function Cartas({ params, searchParams }: {
+  params: Promise<{ fid: string }>; searchParams: Promise<{ empresa?: string; plantilla?: string; empleado?: string; hecho?: string; e?: string; ref?: string }>;
+}) {
   const { fid } = await params;
+  const sp = await searchParams;
   const { firma, usuario } = await accesoFirma(fid, false);
   if (await soloCliente(fid, usuario.id)) notFound(); // solo el equipo de la firma
   const clientes = (await clientesDeFirma(fid, usuario.id, firma.administrador)).filter((c) => c.estado_cliente !== "retirado" && c.estado_cliente !== "prospecto");
   const cartas = (await plantillasDeFirma(fid)).filter((p) => esCartaDeTrabajo(p.campos));
+  const cliente = clientes.find((c) => c.id === sp.empresa);
+  const carta = cartas.find((p) => p.id === sp.plantilla);
 
   return (
     <>
@@ -25,30 +32,39 @@ export default async function Cartas({ params }: { params: Promise<{ fid: string
         cargo, fecha de ingreso, tiempo de servicio y salario, también en letras). El documento sale en Word, con su número de referencia, y queda en el expediente del cliente.
       </p>
 
+      <DocumentoHecho hecho={sp.hecho} empresa={sp.e} referencia={sp.ref} />
+
+      {/* Todo en la misma pestaña: se elige el cliente y la carta, y abajo se llena y se genera. */}
       <section className="tarjeta" style={{ marginBottom: 16 }}>
         <h2 style={{ marginTop: 0 }}>Hacer una carta</h2>
-        {cartas.length === 0 ? (
-          <p className="sub" style={{ marginBottom: 0 }}>
+        <form key={`${sp.empresa ?? ""}:${sp.plantilla ?? ""}`} method="get" className="fila">
+          <label style={{ flex: "2 1 260px" }}>Cliente
+            <select name="empresa" required defaultValue={cliente?.id ?? ""}>
+              <option value="" disabled>Elige el cliente</option>
+              {clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+            </select>
+          </label>
+          <label style={{ flex: "2 1 260px" }}>Carta
+            <select name="plantilla" required defaultValue={carta?.id ?? ""} disabled={cartas.length === 0}>
+              <option value="" disabled>{cartas.length ? "Elige la carta" : "Todavía no hay cartas"}</option>
+              {cartas.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+            </select>
+          </label>
+          <button className="primario" type="submit" disabled={cartas.length === 0}>Continuar</button>
+        </form>
+        {cartas.length === 0 && (
+          <p className="aviso" style={{ marginBottom: 0 }}>
             Todavía no hay cartas de trabajo. {firma.administrador ? "Agrega las de ejemplo aquí abajo o sube la tuya en Documentos y plantillas." : "Pídele a una administradora que las agregue."}
           </p>
-        ) : (
-          <form method="get" action={`/firma/${fid}/plantillas/generar`} className="fila">
-            <label style={{ flex: "2 1 260px" }}>Cliente
-              <select name="empresa" required defaultValue="">
-                <option value="" disabled>Elige el cliente</option>
-                {clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
-              </select>
-            </label>
-            <label style={{ flex: "2 1 260px" }}>Carta
-              <select name="plantilla" required defaultValue="">
-                <option value="" disabled>Elige la carta</option>
-                {cartas.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
-              </select>
-            </label>
-            <button className="primario" type="submit">Continuar</button>
-          </form>
         )}
+        {clientes.length === 0 && <p className="aviso" style={{ marginBottom: 0 }}>No tienes clientes activos para hacerles una carta.</p>}
       </section>
+
+      {cliente && carta && (
+        <section style={{ marginBottom: 24 }}>
+          <FormularioDocumento firma={firma} usuario={usuario} empresaId={cliente.id} plantillaId={carta.id} empleadoId={sp.empleado} volver="cartas" />
+        </section>
+      )}
 
       {firma.administrador && (
         <section className="tarjeta" style={{ marginBottom: 16 }}>

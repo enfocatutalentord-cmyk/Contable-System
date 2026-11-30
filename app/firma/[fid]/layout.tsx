@@ -14,7 +14,8 @@ export default async function LayoutFirma({ children, params }: { children: Reac
   const chatSinLeer = await sinLeer(fid, usuario.id, clientes.map((c) => c.id));
   return (
     <Marco firma={firma} clientes={clientes} actual={null} usuario={usuario}
-      perfil={firma.administrador ? "Administrador de la firma" : "Equipo"} admin={firma.administrador} auditoria={firma.administrador}
+      perfil={firma.administrador ? "Administrador de la firma" : "Equipo"} admin={firma.administrador} crearClientes={firma.crear_clientes}
+      auditoria={firma.administrador}
       pestanasPropia={pestanasPropia} chatSinLeer={chatSinLeer}>
       {children}
     </Marco>

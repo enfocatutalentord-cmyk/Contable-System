@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from "react";
 
 // En pantallas angostas el menú se recoge detrás del botón «Menú» (como Xero y QuickBooks en móvil) y se cierra
 // solo al cambiar de pantalla. En escritorio el botón no se ve y el menú queda siempre abierto.
-export function MenuMovil({ marca, children }: { marca: React.ReactNode; children: React.ReactNode }) {
+// «acciones» va junto al botón, siempre a mano en el celular (el chat del equipo).
+export function MenuMovil({ marca, acciones, children }: { marca: React.ReactNode; acciones?: React.ReactNode; children: React.ReactNode }) {
   const [abierto, setAbierto] = useState(false);
   const ruta = usePathname();
   // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -21,6 +22,7 @@ export function MenuMovil({ marca, children }: { marca: React.ReactNode; childre
     <>
       <div className="menu-cabeza">
         {marca}
+        {acciones}
         <button type="button" className="menu-boton" aria-expanded={abierto} aria-controls="menu-cuerpo" onClick={() => setAbierto(!abierto)}>
           <span aria-hidden="true">{abierto ? "✕" : "☰"}</span> Menú
         </button>

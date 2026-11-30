@@ -6,8 +6,8 @@ import { db } from "@/lib/db";
 import { CATEGORIAS, ESTADOS_CLIENTE, MODALIDADES, ORIGENES, TIPOS_CLIENTE } from "@/lib/ficha";
 import { clientesDeFirma } from "@/lib/firma";
 import { filtrarClientes, leerFiltrosLista, resumenLista } from "@/lib/lista-maestra";
-import { hoyISO, verFecha } from "@/lib/montos";
-import { asignarResponsable, guardarFirma } from "../../acciones";
+import { hoyISO } from "@/lib/montos";
+import { asignarResponsable, cambiarActivoCliente, guardarFirma } from "../../acciones";
 
 export const metadata = { title: "Empresas Empire · Empire Tax & Legal" };
 
@@ -40,8 +40,9 @@ export default async function Clientes({ params, searchParams }: {
         <div>
           <h1>Empresas Empire</h1>
           <p className="sub">
-            La lista maestra: los datos salen de la ficha de cada cliente. El responsable es la persona del equipo que se ocupa de cada uno.
-            La etiqueta dice de dónde llegan sus datos: Vendario, Aplicación o Manual.
+            La lista maestra: los datos salen de la ficha de cada cliente. Desde aquí se modifica, se activa o se inactiva. El responsable es la
+            persona del equipo que se ocupa de cada uno. La etiqueta dice de dónde llegan sus datos: Vendario, Aplicación o Manual.
+            Un cliente inactivo no genera iguala ni avisos; sus datos se conservan.
           </p>
         </div>
         <Link className="boton primario" href={`/firma/${fid}/clientes/nuevo`}>+ Nuevo cliente</Link>
@@ -78,7 +79,7 @@ export default async function Clientes({ params, searchParams }: {
       <div className="tabla-envoltura" style={{ marginBottom: 24 }}>
         <table>
           <thead>
-            <tr><th>Cliente</th><th>Categoría</th><th>Tipo</th><th>Estado</th><th>Formalizado</th><th>Modalidad</th><th>Responsable</th><th>Cerrado hasta</th></tr>
+            <tr><th>Cliente</th><th>Categoría</th><th>Tipo</th><th>Estado</th><th>Formalizado</th><th>Modalidad</th><th>Responsable</th><th>Acciones</th></tr>
           </thead>
           <tbody>
             {clientes.map((c) => (
@@ -86,11 +87,11 @@ export default async function Clientes({ params, searchParams }: {
                 <td>
                   <Link href={`/e/${c.id}`}><strong>{c.nombre}</strong></Link>
                   <span className="etiqueta-prime" title="De dónde llegan los datos de este cliente">{ORIGENES[c.origen]}</span>
-                  <div className="sub" style={{ margin: 0 }}>{c.nombre_provisional ? "Nombre provisional · en constitución" : (c.rnc ?? "Sin RNC")} · <Link href={`/e/${c.id}/empresa`}>Ficha</Link></div>
+                  <div className="sub" style={{ margin: 0 }}>{c.nombre_provisional ? "Nombre provisional · en constitución" : (c.rnc ?? "Sin RNC")}</div>
                 </td>
                 <td>{c.categoria ? CATEGORIAS[c.categoria] : "—"}</td>
                 <td>{c.tipo_cliente ? TIPOS_CLIENTE[c.tipo_cliente] : "—"}</td>
-                <td>{c.activa ? ESTADOS_CLIENTE[c.estado_cliente] : "Inactivo en el sistema"}</td>
+                <td>{c.activa ? ESTADOS_CLIENTE[c.estado_cliente] : "Inactivo"}</td>
                 <td>{c.formalizado ? "Sí" : "No"}</td>
                 <td>{c.modalidad ? MODALIDADES[c.modalidad].replace(/^\d · /, "") : "—"}</td>
                 <td>
@@ -101,7 +102,11 @@ export default async function Clientes({ params, searchParams }: {
                     </select>
                   </Formulario>
                 </td>
-                <td>{c.fecha_bloqueo ? verFecha(c.fecha_bloqueo) : "—"}</td>
+                <td>
+                  <Link href={`/e/${c.id}/empresa`}>Modificar</Link>
+                  <Formulario accion={cambiarActivoCliente.bind(null, fid, c.id, !c.activa || c.estado_cliente === "retirado")}
+                    boton={!c.activa || c.estado_cliente === "retirado" ? "Activar" : "Inactivar"} className="fila boton-chico"><span /></Formulario>
+                </td>
               </tr>
             ))}
             {clientes.length === 0 && <tr><td colSpan={8}>{filtrando ? "Ningún cliente cumple los filtros." : "Todavía no hay clientes."}</td></tr>}

@@ -66,7 +66,7 @@ async function aplicar(tx: Tx, s: Sobre): Promise<{ estado: "procesado" | "pendi
   switch (s.type) {
     case "client.enroll": {
       const [firma] = await tx<{ id: string }[]>`SELECT id FROM firmas WHERE recibe_vendario`;
-      if (!firma) return { estado: "pendiente", motivo: "Ninguna firma recibe clientes de Vendario: márcala en Firma › Vendario" };
+      if (!firma) return { estado: "pendiente", motivo: "Ninguna firma recibe clientes de Vendario: márcala en Vendario › Solicitudes y clientes" };
       const empresa = objeto(d.company);
       const historia = objeto(d.history);
       const servicios = (d.services as unknown[]).filter((x): x is string => typeof x === "string");

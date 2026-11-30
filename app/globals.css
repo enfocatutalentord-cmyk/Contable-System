@@ -78,7 +78,7 @@ h3 { color: var(--titulo); }
 /* Solo en las vistas previas de Vercel */
 .franja-vista-previa { position: sticky; top: 0; z-index: 1000; padding: 10px 16px; background: var(--dorado); color: #14110a; text-align: center; font-size: 0.95rem; line-height: 1.35; }
 .franja-vista-previa a { color: inherit; font-weight: 700; text-decoration: underline; white-space: nowrap; }
-/* Secciones del menú con desplegable (rediseño R1) */
+/* Los menús: cada uno se despliega aparte (rediseño por menú, entrega C) */
 .menu .seccion { border-top: 1px solid rgba(255, 255, 255, 0.16); }
 .menu .seccion:first-of-type { border-top: 0; }
 .menu .seccion > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -92,10 +92,6 @@ h3 { color: var(--titulo); }
 .menu .seccion-cuerpo, .menu .subgrupo { display: flex; flex-direction: column; gap: 2px; }
 .menu .seccion-cuerpo { padding: 0 0 10px 6px; }
 .menu .seccion-cuerpo .grupo { padding-top: 10px; }
-/* Contabilidad (Prioridad 1.1): cada empresa de la dueña con sus pantallas debajo cuando está abierta. */
-.menu .empresa-propia { padding-top: 4px; }
-.menu .empresa-propia > .nombre-propia { font-weight: 700; }
-.menu .empresa-propia > .subgrupo { padding-left: 10px; }
 .menu .nota-menu { margin: 0; padding: 4px 10px 8px; font-size: 0.85rem; color: rgba(255, 255, 255, 0.7); }
 .menu .nota-menu a { padding: 0; border: 0; color: var(--dorado); }
 .menu-cabeza { display: flex; align-items: center; gap: 8px; }
@@ -122,6 +118,12 @@ h3 { color: var(--titulo); }
 .selector-cliente { display: flex; flex-direction: column; gap: 2px; font-size: 0.7rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dorado); }
 .selector-cliente select { min-width: 280px; max-width: 100%; border: 2px solid var(--dorado); font-weight: 600; font-size: 1rem; text-transform: none; letter-spacing: 0; }
 .barra-cliente .firma-nombre { margin-left: auto; color: var(--suave); font-size: 0.9rem; }
+/* El chat del equipo, arriba y siempre a mano; en el celular va junto al botón del menú. */
+.chat-boton { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; border: 1px solid var(--dorado); border-radius: 999px; padding: 6px 14px; font-weight: 650; color: var(--texto); }
+.chat-boton:hover { background: var(--fila-alterna); text-decoration: none; }
+.menu .chat-boton.chat-movil { display: none; color: #fff; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--dorado); margin-left: auto; }
+/* El cliente de la pestaña, dentro de la pantalla de trabajo. */
+.cliente-pestana { margin: 0 0 16px; }
 .inicio-firma { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 20px; align-items: start; }
 .inicio-firma h2 { margin-top: 8px; }
 .actividad { list-style: none; margin: 0; padding: 6px 16px; }
@@ -140,10 +142,16 @@ h3 { color: var(--titulo); }
 .elegir-cliente a { display: flex; flex-direction: column; gap: 4px; color: inherit; }
 .elegir-cliente a:hover { border-color: var(--dorado); text-decoration: none; }
 @media (max-width: 980px) { .inicio-firma { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 760px) { .barra-cliente { padding: 10px 16px; } .selector-cliente, .selector-cliente select { width: 100%; min-width: 0; } .barra-cliente .firma-nombre { margin-left: 0; } }
+@media (max-width: 760px) {
+  .barra-cliente { padding: 10px 16px; } .selector-cliente, .selector-cliente select { width: 100%; min-width: 0; } .barra-cliente .firma-nombre { margin-left: 0; }
+  .barra-cliente .chat-boton { display: none; }
+  .menu .chat-boton.chat-movil { display: inline-flex; }
+  .menu .chat-movil .chat-resto { display: none; }
+  .menu-cabeza .chat-movil + .menu-boton { margin-left: 0; }
+}
 .contenido { padding: 28px 32px; max-width: 1200px; width: 100%; min-width: 0; }
 @media (max-width: 760px) {
-  .app { grid-template-columns: 1fr; }
+  .app { grid-template-columns: 1fr; grid-template-rows: auto 1fr; } /* en pantallas cortas, el alto de sobra es de la pantalla de trabajo */
   .menu { border-bottom: 3px solid var(--dorado); padding: 10px 12px; position: sticky; top: 0; z-index: 20; }
   .menu .marca { padding: 0; }
   .menu .marca img { width: 44px; height: auto; }
@@ -331,35 +339,18 @@ form.it1 .tabla-envoltura { margin-bottom: 12px; }
 .panel-formulario[open] { display: flex; flex-direction: column; }
 .panel-formulario .panel-cabeza { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 2px solid var(--dorado); }
 .panel-formulario iframe { flex: 1; width: 100%; border: 0; }
-html.en-panel .menu, html.en-panel .barra-cliente { display: none; }
+html.en-panel .menu, html.en-panel .barra-cliente, html.en-panel .cliente-pestana { display: none; }
 html.en-panel .app { display: block; min-height: 0; }
 
-/* Menú fijo (Prioridad 1.4): en escritorio el menú se desplaza por su cuenta y la pantalla de trabajo queda a su lado. */
+/* Menú fijo (Prioridad 1.4): en escritorio el menú se desplaza por su cuenta y la pantalla de trabajo queda a su lado, con la barra de
+   arriba (y el chat) siempre a la vista. */
 @media (min-width: 761px) {
   .menu { position: sticky; top: 0; height: 100vh; overflow-y: auto; overscroll-behavior: contain; }
+  .barra-cliente { position: sticky; top: 0; z-index: 15; }
 }
-/* Segundo nivel del menú: cada grupo de Firma se abre con un clic. */
-.menu .subseccion > summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 8px;
-  padding: 8px 10px 6px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: rgba(255, 255, 255, 0.72); border-radius: 6px; }
-.menu .subseccion > summary::-webkit-details-marker { display: none; }
-.menu .subseccion > summary::after { content: "▸"; color: var(--dorado); font-size: 0.7rem; transition: transform 0.15s; }
-.menu .subseccion[open] > summary::after { transform: rotate(90deg); }
-.menu .subseccion > summary:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
-.menu .subseccion > summary:focus-visible { outline: 2px solid var(--dorado); outline-offset: 2px; }
-.menu .subseccion-cuerpo { display: flex; flex-direction: column; gap: 2px; }
-.menu .subseccion-cuerpo > a { padding-left: 18px; }
-
-/* Chat del equipo (P2b): lista de conversaciones a la izquierda y la abierta a la derecha; en celular, una encima de la otra. */
-.chat { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: 16px; align-items: start; }
-@media (max-width: 760px) { .chat { grid-template-columns: minmax(0, 1fr); } }
-.chat-lista { display: flex; flex-direction: column; gap: 6px; }
-.chat-hilo { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--borde); border-radius: var(--radio); background: var(--superficie); color: var(--texto); text-decoration: none; }
-.chat-hilo[aria-current="page"] { border-color: var(--acento); box-shadow: inset 3px 0 0 var(--acento); }
-.chat-hilo-titulo { display: flex; justify-content: space-between; gap: 8px; font-weight: 650; }
-.chat-hilo-ultimo { color: var(--suave); font-size: 0.85em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chat-contador, .menu .contador { background: var(--acento); color: #fff; border-radius: 999px; padding: 0 7px; font-size: 0.75rem; font-weight: 700; line-height: 1.5; min-width: 1.5em; text-align: center; }
-.chat-nueva { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
-.chat-hilo-abierto { background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+/* Chat del equipo: una sola conversación (rediseño por menú, entrega C). */
+.menu .contador, .chat-boton .contador { background: var(--acento); color: #fff; border-radius: 999px; padding: 0 7px; font-size: 0.75rem; font-weight: 700; line-height: 1.5; min-width: 1.5em; text-align: center; }
+.chat-hilo-abierto { background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; max-width: 820px; }
 .chat-mensajes { display: flex; flex-direction: column; gap: 8px; max-height: 55vh; min-height: 160px; overflow-y: auto; padding-right: 4px; }
 .chat-burbuja { max-width: min(560px, 90%); padding: 8px 12px; border-radius: 12px; background: var(--fila-alterna); border: 1px solid var(--borde); align-self: flex-start; }
 .chat-burbuja.mia { align-self: flex-end; background: var(--aviso-fondo); }

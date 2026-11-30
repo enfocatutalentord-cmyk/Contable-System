@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Formulario } from "@/app/formulario";
 import { esUuid, exigirPermiso } from "@/lib/acceso";
 import { listarCuentas } from "@/lib/cuentas";
-import { pendientesAl } from "@/lib/cxc";
+import { deudaPorCliente, pendientesAl, type DeudaCliente } from "@/lib/cxc";
 import { conEmpresa } from "@/lib/db";
 import { listarRetenciones } from "@/lib/fiscal";
 import { deCentavos, hoyISO, verFecha, verMonto } from "@/lib/montos";
@@ -19,8 +19,10 @@ export default async function PagarConVoucher({ params, searchParams }: {
   const { id } = await params;
   const sp = await searchParams;
   await exigirPermiso(id, "contabilizar", "/cobros");
-  if (!sp.cliente || !esUuid(sp.cliente)) notFound();
   const hoy = hoyISO();
+  // Desde el menú «Pagos de clientes» se llega sin cliente: se elige aquí mismo.
+  if (!sp.cliente) return <ElegirQuienPago id={id} deudas={await conEmpresa(id, (tx) => deudaPorCliente(tx, hoy))} />;
+  if (!esUuid(sp.cliente)) notFound();
   const d = await conEmpresa(id, async (tx) => ({
     cliente: (await tx<{ nombre: string }[]>`SELECT nombre FROM clientes WHERE id = ${sp.cliente!}`)[0],
     pendientes: await pendientesAl(tx, "9999-12-31", sp.cliente),
@@ -45,7 +47,7 @@ export default async function PagarConVoucher({ params, searchParams }: {
 
   return (
     <>
-      <p><Link href={`/e/${id}/cxc`}>← Cuentas por cobrar</Link></p>
+      <p><Link href={`/e/${id}/cxc/pagar`}>← Pagos de clientes</Link> · <Link href={`/e/${id}/cxc`}>Cuentas por cobrar</Link></p>
       <h1>El cliente pagó</h1>
       <p className="sub">{d.cliente.nombre}. Marca lo que paga, escribe lo que entró y sube el voucher: la deuda baja sola, empezando por la factura más vieja.</p>
       {enPesos.length === 0 ? (
@@ -95,6 +97,30 @@ export default async function PagarConVoucher({ params, searchParams }: {
       {d.pendientes.length > enPesos.length && (
         <p className="sub">Las facturas en dólares se cobran en <Link href={`/e/${id}/cobros/nuevo?cliente=${sp.cliente}`}>Registrar cobro</Link>.</p>
       )}
+    </>
+  );
+}
+
+function ElegirQuienPago({ id, deudas }: { id: string; deudas: DeudaCliente[] }) {
+  const lista = [...deudas].sort((a, b) => a.cliente.localeCompare(b.cliente, "es"));
+  return (
+    <>
+      <h1>Pagos de clientes</h1>
+      <p className="sub">Elige quién pagó. Después marcas las facturas, escribes lo que entró y subes el voucher.</p>
+      {lista.length === 0 ? (
+        <p className="aviso">Ningún cliente tiene facturas pendientes.</p>
+      ) : (
+        <form method="get" className="tarjeta fila" style={{ maxWidth: 760, alignItems: "flex-end" }}>
+          <label style={{ flex: "2 1 320px" }}>Cliente
+            <select name="cliente" required defaultValue="">
+              <option value="" disabled>Elige el cliente</option>
+              {lista.map((d) => <option key={d.clienteId} value={d.clienteId}>{d.cliente} · debe RD${verMonto(d.saldo)}</option>)}
+            </select>
+          </label>
+          <button className="primario" type="submit">Continuar</button>
+        </form>
+      )}
+      <p className="sub"><Link href={`/e/${id}/cobros`}>Ver los cobros registrados</Link></p>
     </>
   );
 }

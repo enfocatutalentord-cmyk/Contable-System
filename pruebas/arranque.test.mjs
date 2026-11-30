@@ -5,6 +5,7 @@ import { after, before, test } from "node:test";
 import postgres from "postgres";
 import { alertasDeEmpresa } from "../lib/alertas.ts";
 import { antesDelArranque } from "../lib/arranque.ts";
+import { cambiarActivo } from "../lib/ficha.ts";
 import { CATALOGO_RD, nivelDeCodigo, TIPO_POR_CLASE } from "../lib/catalogo-rd.ts";
 import { avisosDe, listarAcuerdos, listarRecurrentes, prepararIgualas, prepararRecurrenteAhora, prepararRecurrentes } from "../lib/igualas-db.ts";
 import { estadoDelMes } from "../lib/impuestos-mes.ts";
@@ -168,4 +169,20 @@ test("aislamiento: una empresa de otra firma no puede preguntar por los clientes
   assert.equal(x, false);
   const [{ a }] = await leer(ajena, (tx) => tx`SELECT arranque_firma()::text AS a`);
   assert.equal(a, null, "cada firma tiene la suya");
+});
+
+test("desde la lista se inactiva y se activa un cliente; las empresas de la dueña no se tocan", conBase, async () => {
+  const inactivo = () => leer(propia, async (tx) => (await tx`SELECT cliente_inactivo_en_firma(${facturado}) AS x`)[0].x);
+  const estado = async () => (await sql`SELECT activa, estado_cliente FROM empresas WHERE id = ${saliente}`)[0];
+  assert.equal(await leer(saliente, (tx) => cambiarActivo(tx, saliente, false)), true);
+  assert.equal((await estado()).activa, false);
+  assert.equal(await inactivo(), true, "inactivo: sin iguala ni avisos");
+  assert.equal(await leer(saliente, (tx) => cambiarActivo(tx, saliente, true)), true);
+  assert.equal((await estado()).activa, true);
+  assert.equal(await inactivo(), false);
+  await sql`UPDATE empresas SET estado_cliente = 'retirado' WHERE id = ${saliente}`;
+  await leer(saliente, (tx) => cambiarActivo(tx, saliente, true));
+  assert.deepEqual({ ...(await estado()) }, { activa: true, estado_cliente: "activo" }, "al activarlo deja de estar retirado");
+  assert.equal(await leer(propia, (tx) => cambiarActivo(tx, propia, false)), false);
+  assert.equal((await sql`SELECT activa FROM empresas WHERE id = ${propia}`)[0].activa, true);
 });

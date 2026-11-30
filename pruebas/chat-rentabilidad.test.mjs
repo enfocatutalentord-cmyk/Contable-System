@@ -1,22 +1,14 @@
-// Prioridad 2.2 (P2b): chat interno del equipo (conversaciones, sin leer y quién ve qué) y rentabilidad por cliente (tiempo de la bitácora por el costo
+// Chat del equipo (una sola conversación desde el rediseño por menú; sin leer y quién ve qué) y rentabilidad por cliente (tiempo de la bitácora por el costo
 // de la hora). Crea su propia firma y la borra al final.
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import postgres from "postgres";
 import { ErrorBitacora, leerGestion, leerMinutos, verTiempo } from "../lib/bitacora.ts";
-import { ErrorChat, HILO_GENERAL, hiloDeCliente, hiloDeTrabajo, leerHilo, leerTexto } from "../lib/chat.ts";
+import { ErrorChat, leerTexto } from "../lib/chat.ts";
 import { cobradoPorHora, costoDe, leerPeriodo, margen } from "../lib/rentabilidad.ts";
 
 const U = "11111111-2222-3333-4444-555555555555";
 const V = "66666666-7777-8888-9999-aaaaaaaaaaaa";
-
-test("las conversaciones se leen de su clave y lo que no tiene la forma se descarta", () => {
-  assert.deepEqual(leerHilo("general"), HILO_GENERAL);
-  assert.deepEqual(leerHilo(` c:${U.toUpperCase()} `), hiloDeCliente(U));
-  assert.deepEqual(leerHilo(`t:${U}:${V}`), hiloDeTrabajo(U, V));
-  assert.equal(hiloDeTrabajo(U, V).solicitudId, V);
-  for (const mala of [null, undefined, "", "x", "c:123", `t:${U}`, `c:${U}:${V}`, `general:${U}`]) assert.equal(leerHilo(mala), null, String(mala));
-});
 
 test("el mensaje conserva los renglones, no va vacío ni pasa de 2,000 caracteres", () => {
   assert.equal(leerTexto("  Hola\r\nequipo \n"), "Hola\nequipo");
@@ -105,41 +97,39 @@ after(async () => {
   }
 });
 
-test("una conversación guarda los mensajes en orden y cada quien ve los suyos sin leer", conBase, async () => {
-  await chat.enviarMensaje(firma, ana, HILO_GENERAL, "Buenos días, equipo");
-  await chat.enviarMensaje(firma, beto, HILO_GENERAL, "Buenos días, Ana\nya reviso lo del IT-1");
-  const m = await chat.mensajesDe(firma, "general");
+test("el chat guarda los mensajes en orden y cada quien ve los suyos sin leer", conBase, async () => {
+  await chat.enviarMensaje(firma, ana, "Buenos días, equipo");
+  await chat.enviarMensaje(firma, beto, "Buenos días, Ana\nya reviso lo del IT-1");
+  const m = await chat.mensajesDelEquipo(firma, []);
   assert.deepEqual(m.map((x) => [x.autor, x.texto]), [["Ana", "Buenos días, equipo"], ["Beto", "Buenos días, Ana\nya reviso lo del IT-1"]]);
   assert.equal(await chat.sinLeer(firma, ana, [clienteA, clienteB]), 1, "Ana ve solo el de Beto; lo suyo no cuenta");
   assert.equal(await chat.sinLeer(firma, beto, [clienteA, clienteB]), 0, "Beto escribió después del mensaje de Ana: quedó leído");
-  await chat.enviarMensaje(firma, ana, HILO_GENERAL, "Gracias");
+  await chat.enviarMensaje(firma, ana, "Gracias");
   assert.equal(await chat.sinLeer(firma, beto, []), 1, "el de Ana que llegó después sí cuenta");
-  await chat.marcarLeido(firma, beto, "general");
-  assert.equal(await chat.sinLeer(firma, ana, []), 0, "Ana también escribió después: quedó al día");
-  await chat.marcarLeido(firma, ana, "general");
+  await chat.marcarLeido(firma, beto, []);
+  assert.equal(await chat.sinLeer(firma, beto, []), 0);
+  await chat.marcarLeido(firma, ana, [clienteA, clienteB]);
   assert.equal(await chat.sinLeer(firma, ana, [clienteA, clienteB]), 0);
-  await chat.enviarMensaje(firma, beto, HILO_GENERAL, "Otro más");
+  await chat.enviarMensaje(firma, beto, "Otro más");
   assert.equal(await chat.sinLeer(firma, ana, []), 1, "lo nuevo vuelve a contar");
   assert.equal(await chat.sinLeer(firma, beto, []), 0, "lo suyo no cuenta");
 });
 
-test("lo de un cliente solo cuenta y se lista para quien ve a ese cliente", conBase, async () => {
-  await chat.enviarMensaje(firma, beto, hiloDeCliente(clienteA), "El cliente A mandó la factura de luz");
-  await chat.enviarMensaje(firma, beto, hiloDeCliente(clienteB), "El cliente B pidió una certificación");
-  await chat.enviarMensaje(firma, beto, hiloDeTrabajo(clienteA, trabajoA), "Falta la cédula del representante");
+test("lo escrito antes sobre un cliente se conserva en el mismo chat, solo para quien ve a ese cliente", conBase, async () => {
+  // Como se guardaba antes del rediseño: conversaciones de un cliente y de un trabajo.
+  await sql`INSERT INTO chat_mensajes (firma_id, hilo, empresa_id, autor_id, texto) VALUES (${firma}, ${`c:${clienteA}`}, ${clienteA}, ${beto}, 'El cliente A mandó la factura de luz')`;
+  await sql`INSERT INTO chat_mensajes (firma_id, hilo, empresa_id, autor_id, texto) VALUES (${firma}, ${`c:${clienteB}`}, ${clienteB}, ${beto}, 'El cliente B pidió una certificación')`;
+  await sql`INSERT INTO chat_mensajes (firma_id, hilo, empresa_id, solicitud_id, autor_id, texto)
+            VALUES (${firma}, ${`t:${clienteA}:${trabajoA}`}, ${clienteA}, ${trabajoA}, ${beto}, 'Falta la cédula del representante')`;
+  const deA = await chat.mensajesDelEquipo(firma, [clienteA]);
+  assert.deepEqual(deA.filter((x) => x.empresa_id).map((x) => x.texto), ["El cliente A mandó la factura de luz", "Falta la cédula del representante"]);
+  assert.equal((await chat.mensajesDelEquipo(firma, [])).some((x) => x.empresa_id), false, "sin ver ningún cliente solo salen los del equipo");
   const antes = await chat.sinLeer(firma, ana, [clienteA, clienteB]);
   assert.equal(await chat.sinLeer(firma, ana, [clienteA]), antes - 1, "sin el cliente B se quita su mensaje");
-  assert.equal(await chat.sinLeer(firma, ana, []), antes - 3, "sin ningún cliente solo quedan los generales");
-  const hilos = await chat.hilosDe(firma, ana, [clienteA]);
-  assert.deepEqual(hilos.map((h) => h.clave).sort(), ["general", `c:${clienteA}`, `t:${clienteA}:${trabajoA}`].sort());
-  const h = hilos.find((x) => x.clave === `t:${clienteA}:${trabajoA}`);
-  assert.equal(h.sin_leer, 1);
-  assert.equal(h.ultimo_autor, "Beto");
-  assert.equal(h.solicitud_id, trabajoA);
-  assert.equal(h.empresa_id, clienteA);
-  assert.equal((await chat.titulosDeTrabajos([{ empresaId: clienteA, solicitudId: trabajoA }])).get(trabajoA), "Activación de RNC");
-  assert.equal(await chat.existeTrabajo(clienteA, trabajoA), true);
-  assert.equal(await chat.existeTrabajo(clienteB, trabajoA), false, "el trabajo es de otro cliente");
+  assert.equal(await chat.sinLeer(firma, ana, []), antes - 3, "sin ningún cliente solo quedan los del equipo");
+  await chat.marcarLeido(firma, ana, [clienteA]);
+  assert.equal(await chat.sinLeer(firma, ana, [clienteA]), 0, "al abrir el chat queda todo leído");
+  assert.equal(await chat.sinLeer(firma, ana, [clienteA, clienteB]), 1, "lo de un cliente que no vio sigue pendiente");
 });
 
 test("la base rechaza un mensaje con la clave de otra conversación", conBase, async () => {
