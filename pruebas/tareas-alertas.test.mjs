@@ -53,8 +53,9 @@ after(async () => {
 });
 
 test("tareas del mes: una por plantilla y cliente según el alcance, sin repetir; la del cliente va a su bitácora", conBase, async () => {
-  // 5 lunes + 2 de la firma (25–27 y 30) + TSS (1) + iguala (1) + 606 a los 2 clientes + 1 + constancias a los 2 + 1 + 4 viernes.
-  assert.equal(await comoFirma((tx) => generarTareas(tx, firma, "2026-11")), 19, "la empresa propia no cuenta como cliente");
+  // 5 lunes + 3 de la firma (revisar, facturar y verificar) + TSS (1) + cobro y voucher al de iguala (2) + 606 a los 2 clientes + 1 +
+  // constancias a los 2 + 1 + 4 viernes.
+  assert.equal(await comoFirma((tx) => generarTareas(tx, firma, "2026-11")), 21, "la empresa propia no cuenta como cliente");
   assert.equal(await comoFirma((tx) => generarTareas(tx, firma, "2026-11")), 0, "abrir otra vez no repite");
   const tareas = await comoFirma((tx) => listarTareas(tx, firma, "2026-11"));
   const tss = tareas.filter((t) => t.titulo.includes("TSS"));

@@ -1119,6 +1119,21 @@ No se pasa a la siguiente sin su autorización expresa.
   producción el 30-nov-2026 («sí» de Patricia, `3a8a7fb`, migración 085 aplicada; las pantallas piden entrar). Falta en producción:
   Patricia revisa las alertas que queden (por ejemplo, la de factura electrónica). Sigue la entrega B (clientes y cobros, antes del
   25-dic) con su «sí» y las preguntas que le tocan (iguala del día 30 «esperado» o «cobrado»; condiciones del cliente nuevo).
+  «Sí» del 30-nov a la entrega B con las recomendadas (esperado el día 30 y cobrado con el pago; condiciones = iguala, día, servicios y
+  aplicación). **Entrega B · Clientes y cobros** (migración 086): `DIA_MINIMO` 25 y `DIA_MAXIMO` 30 (los acuerdos existentes se
+  ajustaron; default 25), la iguala **vence el 5** del mes siguiente (`fechaPago`, ya no los días de crédito); `verificaciones_iguala`
+  (quién verificó y qué total: si cambia se vuelve a verificar) y sin ella no sale por WhatsApp ni por correo; en Igualas columnas
+  «Verificación» y «Cobro y pago». El cobro de iguala comparte un enlace tipo «iguala»: factura + **estado de cuenta** de lo pendiente
+  (`lib/estado-cuenta-cliente.ts`, `lib/pdf-unir.ts`). **«El cliente pagó»** (`/cxc/pagar`, `lib/pago-voucher.ts`): facturas marcadas,
+  monto, cuenta, retenciones y voucher obligatorio; reparte desde la más vieja, hace el recibo y guarda el voucher; permiso
+  «contabilizar» con la pestaña Cobros (hay que dárselo a quien registre pagos). **Condiciones al crear el cliente** (solo
+  administradoras, `lib/condiciones.ts`). Presupuesto: «Esperado: igualas por cobrar», fuera del total. Cronograma de Empire: facturar
+  25–30, verificar, enviar el cobro el 30 y registrar el voucher 1–5. Alertas del ciclo (por facturar, por verificar, cobros por
+  enviar). Pruebas `pruebas/clientes-cobros.test.mjs` (553 en total). Probado en pantalla con los datos locales (verificar, enviar
+  el cobro con su enlace y PDF de 2 páginas, esperado en el presupuesto, pago con voucher, deuda rebajada, cliente nuevo con
+  condiciones); WhatsApp no se abrió de verdad y no se revisó en celular. En las ramas de trabajo, sin publicar. Para usarla en
+  producción: Patricia revisa que los acuerdos queden con el día correcto y da «contabilizar» y la pestaña Cobros a quien registre
+  pagos.
 - **Nueva navegación** (aprobada por Joannie el 28-oct-2026, en 3 partes; dijo que la firma se llama **Empire Tax’N Legal**:
   lo cambia ella en Clientes de la firma › Datos de la firma, no se toca la base a mano). Parte 1 (marco único, Inicio de la
   firma, Actividad, Clientes) en `main` (`b328ea3`, 29-oct). Parte 2 (roles con pestañas, roles definidos, Facturación y menú

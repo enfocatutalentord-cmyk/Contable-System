@@ -1,8 +1,11 @@
 import { conEmpresa } from "@/lib/db";
 import { aPdf } from "@/lib/exportar";
+import { tablaEstadoCuenta } from "@/lib/estado-cuenta-cliente";
 import { enlaceVigente } from "@/lib/mensajes-db";
+import { hoyISO } from "@/lib/montos";
 import { pdfDiagnostico } from "@/lib/pdf-diagnostico";
 import { tablaFactura, tablaPropuesta } from "@/lib/pdf-documentos";
+import { unirPdfs } from "@/lib/pdf-unir";
 import { tablaReporte, type DatosReporte } from "@/lib/reporte-mensual";
 import { tablaProyeccion, type Proyeccion } from "@/lib/proyeccion";
 
@@ -47,6 +50,16 @@ export async function GET(_: Request, { params }: { params: Promise<{ token: str
       const [r] = await tx<{ datos: DatosReporte | null; notas: string | null; periodo: string; incluir: string[] }[]>`
         SELECT datos, notas, periodo, incluir FROM reportes_mensuales WHERE id = ${e.ref_id} AND estado IN ('aprobado', 'enviado')`;
       return r?.datos ? { nombre: `reporte-${r.periodo}.pdf`, tipo: "application/pdf", datos: new Uint8Array(await aPdf(tablaReporte(r.datos, r.notas, base, r.incluir))) } : null;
+    }
+    if (e.tipo === "iguala") {
+      // El cobro de la iguala: la factura y, detrás, lo que el cliente tiene pendiente hoy.
+      const factura = await tablaFactura(tx, e.ref_id, base);
+      if (!factura) return null;
+      const [{ cliente_id }] = await tx<{ cliente_id: string }[]>`SELECT cliente_id FROM facturas WHERE id = ${e.ref_id}`;
+      const estado = await tablaEstadoCuenta(tx, cliente_id, hoyISO(), base);
+      const partes = [new Uint8Array(await aPdf(factura[1]))];
+      if (estado) partes.push(new Uint8Array(await aPdf(estado)));
+      return { nombre: `${factura[0]}-y-estado-de-cuenta.pdf`, tipo: "application/pdf", datos: new Uint8Array(await unirPdfs(partes)) };
     }
     const armado = e.tipo === "factura" ? await tablaFactura(tx, e.ref_id, base) : await tablaPropuesta(tx, e.ref_id, base);
     return armado ? { nombre: `${armado[0]}.pdf`, tipo: "application/pdf", datos: new Uint8Array(await aPdf(armado[1])) } : null;

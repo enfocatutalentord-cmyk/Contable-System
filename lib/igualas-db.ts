@@ -1,6 +1,6 @@
 import { ErrorContable } from "./asientos.ts";
 import type { Tx } from "./db";
-import { avisosAcuerdo, fechaFacturacion, igualaDelMes, nombrePeriodo, siguienteFecha, type AcuerdoCalculo, type AvisoIguala } from "./igualas.ts";
+import { avisosAcuerdo, fechaFacturacion, fechaPago, igualaDelMes, nombrePeriodo, siguienteFecha, type AcuerdoCalculo, type AvisoIguala } from "./igualas.ts";
 import { aCentavos } from "./montos.ts";
 import { cargoDelCliente, conCargo } from "./cargo-aplicacion.ts";
 import { guardarBorradorFactura, type LineaEntrada, type TipoFactura } from "./ventas.ts";
@@ -60,7 +60,7 @@ export async function prepararIgualas(tx: Tx, d: { empresaId: string; usuarioId:
         }));
         const facturaId = await guardarBorradorFactura(sp, {
           empresaId: d.empresaId, usuarioId: d.usuarioId, clienteId: a.cliente_id, tipo: tipoHabitual(c), fecha: mes.fecha,
-          vence: vence(mes.fecha, c.dias_credito), moneda: "DOP", tasa: 10000n, notas: mes.nota, lineas, tipoIngreso: c.tipo_ingreso, cargoAppPct: cargo,
+          vence: fechaPago(d.periodo), moneda: "DOP", tasa: 10000n, notas: mes.nota, lineas, tipoIngreso: c.tipo_ingreso, cargoAppPct: cargo,
         });
         await sp`UPDATE facturas SET acuerdo_id = ${a.id}, periodo = ${d.periodo} WHERE id = ${facturaId}`;
       });
@@ -75,15 +75,41 @@ export async function prepararIgualas(tx: Tx, d: { empresaId: string; usuarioId:
 export type FilaMes = {
   acuerdo_id: string; cliente: string; tipo: string; factura_id: string | null; estado: string | null; ncf: string | null; total: string | null;
   notas: string | null; cargo_app_pct: string | null; // P3b: la iguala ya lleva el cargo por la aplicación
+  cliente_id: string; saldo: string | null;
+  verificada_por: string | null; // quién la verificó, si lo verificado sigue siendo lo que dice la factura
+  cobro_enviado: string | null; // fecha del último cobro enviado por WhatsApp
 };
 
 // Las igualas de un período: cada acuerdo activo con su borrador o factura, si ya la tiene.
 export const igualasDelPeriodo = (tx: Tx, periodo: string) => tx<FilaMes[]>`
-  SELECT a.id AS acuerdo_id, c.nombre AS cliente, a.tipo, f.id AS factura_id, f.estado, f.ncf, f.total::text, f.notas, f.cargo_app_pct::text
+  SELECT a.id AS acuerdo_id, c.nombre AS cliente, a.tipo, f.id AS factura_id, f.estado, f.ncf, f.total::text, f.notas, f.cargo_app_pct::text,
+         c.id AS cliente_id, s.saldo::text,
+         (SELECT u.nombre FROM verificaciones_iguala v JOIN usuarios u ON u.id = v.verificada_por WHERE v.factura_id = f.id AND v.total = f.total) AS verificada_por,
+         (SELECT to_char(max(m.enviado_en) AT TIME ZONE 'America/Santo_Domingo', 'YYYY-MM-DD') FROM mensajes_enviados m
+           WHERE m.ref_tipo = 'factura' AND m.ref_id = f.id) AS cobro_enviado
     FROM acuerdos_cliente a JOIN clientes c ON c.id = a.cliente_id
     LEFT JOIN facturas f ON f.acuerdo_id = a.id AND f.periodo = ${periodo} AND NOT f.anulada
+    LEFT JOIN saldos_factura s ON s.factura_id = f.id
    WHERE a.activo OR f.id IS NOT NULL
    ORDER BY c.nombre`;
+
+// La secretaria revisa el monto y lo demás antes de enviar: queda quién y cuándo, y el total que vio.
+export async function verificarIguala(tx: Tx, d: { empresaId: string; usuarioId: string; facturaId: string }) {
+  const r = await tx`
+    INSERT INTO verificaciones_iguala (factura_id, empresa_id, total, verificada_por)
+    SELECT id, empresa_id, total, ${d.usuarioId} FROM facturas WHERE id = ${d.facturaId} AND acuerdo_id IS NOT NULL AND NOT anulada
+    ON CONFLICT (factura_id) DO UPDATE SET total = EXCLUDED.total, verificada_por = EXCLUDED.verificada_por, verificada_en = now()`;
+  if (r.count === 0) throw new ErrorContable("Esa factura no es una iguala vigente.");
+}
+
+// ¿Se puede enviar? Una factura que no es de iguala siempre; la de iguala, solo si está verificada con el total que tiene hoy.
+export async function puedeEnviarse(tx: Tx, facturaId: string): Promise<boolean> {
+  const [f] = await tx<{ ok: boolean }[]>`
+    SELECT f.acuerdo_id IS NULL OR EXISTS (SELECT 1 FROM verificaciones_iguala v WHERE v.factura_id = f.id AND v.total = f.total) AS ok
+      FROM facturas f WHERE f.id = ${facturaId}`;
+  return f?.ok ?? true;
+}
+export const SIN_VERIFICAR = "Esta iguala todavía no está verificada: verifícala en Igualas antes de enviarla.";
 
 export function avisosDe(acuerdos: Acuerdo[], hoy: string): (AvisoIguala & { acuerdo: Acuerdo })[] {
   return acuerdos.filter((a) => a.activo && !a.cliente_inactivo).flatMap((a) => avisosAcuerdo(a, hoy, a.confirmados).map((x) => ({ ...x, acuerdo: a })));

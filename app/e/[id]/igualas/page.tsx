@@ -6,7 +6,9 @@ import { esPeriodo, igualaDelMes, nombrePeriodo, periodoDe, SERVICIOS_INCLUIDOS,
 import { avisosDe, igualasDelPeriodo, listarAcuerdos, prepararIgualas } from "@/lib/igualas-db";
 import { hoyISO, verFecha, verMonto } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
-import { confirmarAumentoIguala, emitirMes, guardarAcuerdo, prepararMes } from "../igualas-acciones";
+import { puedeVer } from "@/lib/pestanas";
+import { confirmarAumentoIguala, emitirMes, guardarAcuerdo, prepararMes, verificarIgualaAccion } from "../igualas-acciones";
+import { EnviarWhatsApp } from "@/app/whatsapp";
 import { enviarIgualasPorCorreo } from "../correo-acciones";
 import { estadoCorreos } from "@/lib/correo-facturas";
 import { TIPOS_CLIENTE } from "@/lib/ficha";
@@ -23,7 +25,7 @@ export default async function Igualas({ params, searchParams }: {
 }) {
   const { id } = await params;
   const sp = await searchParams;
-  const { permisos, usuario, paraClientes } = await accesoEmpresa(id);
+  const { permisos, usuario, paraClientes, pestanas } = await accesoEmpresa(id);
   const hoy = hoyISO();
   const actual = periodoDe(hoy);
   const periodo = sp.periodo && esPeriodo(sp.periodo) ? sp.periodo : actual;
@@ -47,6 +49,9 @@ export default async function Igualas({ params, searchParams }: {
   const porAcuerdo = new Map(datos.acuerdos.map((a) => [a.id, a]));
   const borradores = datos.mes.filter((f) => f.estado === "borrador");
   const emitidas = datos.mes.filter((f) => f.estado === "emitida");
+  const verificadas = emitidas.filter((f) => f.verificada_por).length;
+  const cobrosEnviados = emitidas.filter((f) => f.cobro_enviado).length;
+  const cobra = puede(permisos, "contabilizar") && puedeVer(pestanas, "/cobros");
   const porEnviar = emitidas.filter((f) => f.factura_id && correos.get(f.factura_id) !== "enviado").length;
   const suma = (fs: typeof datos.mes) => fs.reduce((s, f) => s + Number(f.total ?? 0), 0);
 
@@ -56,9 +61,9 @@ export default async function Igualas({ params, searchParams }: {
         <div>
           <h1>Igualas</h1>
           <p className="sub">
-            El acuerdo de cada cliente y sus facturas del mes. Desde el día de facturación de cada cliente su iguala se prepara sola
-            como borrador (sin NCF); se revisa y se emite con un clic. Usa el comprobante habitual del cliente y el ITBIS del servicio. A un
-            cliente inactivo o retirado en su ficha no se le prepara.
+            El acuerdo de cada cliente y sus facturas del mes. Se facturan del 25 al 30: desde el día de cada cliente su iguala se prepara
+            sola como borrador (sin NCF) y se emite con un clic. Después se <strong>verifica</strong>, el día 30 se envía el cobro por WhatsApp
+            con el estado de cuenta, y del 1 al 5 se registra el pago con su voucher. A un cliente inactivo o retirado no se le prepara.
           </p>
         </div>
         {registra && !mostrarFormulario && <Link className="boton primario" href={`/e/${id}/igualas?nuevo=1`}>+ Nuevo acuerdo</Link>}
@@ -90,6 +95,8 @@ export default async function Igualas({ params, searchParams }: {
         <div className="tarjeta cifra"><div className="etiqueta">Acuerdos activos</div><div className="valor">{datos.acuerdos.filter((a) => a.activo).length}</div></div>
         <div className="tarjeta cifra"><div className="etiqueta">Borradores por emitir</div><div className="valor">{borradores.length}</div></div>
         <div className="tarjeta cifra"><div className="etiqueta">Emitidas</div><div className="valor">{emitidas.length}</div></div>
+        <div className="tarjeta cifra"><div className="etiqueta">Verificadas</div><div className="valor">{verificadas} de {emitidas.length}</div></div>
+        <div className="tarjeta cifra"><div className="etiqueta">Cobros enviados</div><div className="valor">{cobrosEnviados} de {emitidas.length}</div></div>
         <div className="tarjeta cifra"><div className="etiqueta">Total del mes con ITBIS (RD$)</div><div className="valor">{verMonto(suma(datos.mes))}</div></div>
       </div>
       <div className="fila" style={{ marginBottom: 12 }}>
@@ -104,7 +111,7 @@ export default async function Igualas({ params, searchParams }: {
       </div>
       <div className="tabla-envoltura" style={{ marginBottom: 24 }}>
         <table>
-          <thead><tr><th>Cliente</th><th>Acuerdo</th><th>Le toca</th><th>Estado</th><th>Correo</th><th className="num">Total</th></tr></thead>
+          <thead><tr><th>Cliente</th><th>Acuerdo</th><th>Le toca</th><th>Estado</th><th>Verificación</th><th>Cobro y pago</th><th>Correo</th><th className="num">Total</th></tr></thead>
           <tbody>
             {datos.mes.map((f) => {
               const a = porAcuerdo.get(f.acuerdo_id)!;
@@ -124,6 +131,20 @@ export default async function Igualas({ params, searchParams }: {
                         {a?.cliente_inactivo && f.estado === "borrador" && <div className="error" style={{ margin: 0 }}>Cliente inactivo</div>}</>
                       : a?.cliente_inactivo ? "—" : calculo && calculo.total === 0n ? "Mes gratis" : "Sin preparar"}
                   </td>
+                  <td>
+                    {!f.factura_id ? "—" : f.verificada_por ? <span className="sub">Verificada por {f.verificada_por}</span>
+                      : registra ? <Formulario accion={verificarIgualaAccion.bind(null, id, f.factura_id)} boton="Verificar" className="fila boton-chico"><span /></Formulario>
+                        : "Sin verificar"}
+                  </td>
+                  <td>
+                    {f.estado !== "emitida" || !f.factura_id ? "—" : Number(f.saldo) <= 0 ? <strong>Pagada</strong> : (
+                      <div className="fila" style={{ alignItems: "center" }}>
+                        {f.cobro_enviado && <span className="sub">Enviado el {verFecha(f.cobro_enviado)}</span>}
+                        {envia && f.verificada_por && <EnviarWhatsApp empresaId={id} clave="cobro_iguala" docRef={{ tipo: "factura", id: f.factura_id }} etiqueta={f.cobro_enviado ? "Reenviar" : "Enviar cobro"} />}
+                        {cobra && <Link href={`/e/${id}/cxc/pagar?cliente=${f.cliente_id}&factura=${f.factura_id}`}>Registrar pago</Link>}
+                      </div>
+                    )}
+                  </td>
                   <td className={f.factura_id && correos.get(f.factura_id) === "no_salio" ? "error" : undefined}>
                     {f.estado !== "emitida" || !f.factura_id ? "—" : correos.get(f.factura_id) === "enviado" ? "Enviado" : correos.get(f.factura_id) === "no_salio" ? "No salió" : "Por enviar"}
                   </td>
@@ -131,7 +152,7 @@ export default async function Igualas({ params, searchParams }: {
                 </tr>
               );
             })}
-            {datos.mes.length === 0 && <tr><td colSpan={6}>Todavía no hay acuerdos de iguala.</td></tr>}
+            {datos.mes.length === 0 && <tr><td colSpan={8}>Todavía no hay acuerdos de iguala.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -161,7 +182,7 @@ export default async function Igualas({ params, searchParams }: {
             </label>
             <label style={{ width: 150 }}>Iguala mensual (sin ITBIS)<input name="monto" inputMode="decimal" defaultValue={enEdicion?.monto ?? ""} required /></label>
             <label style={{ width: 160 }}>Inicio del contrato<input type="date" name="inicio" defaultValue={enEdicion?.inicio ?? hoy} required /></label>
-            <label style={{ width: 130 }}>Día de facturación<input type="number" name="dia_facturacion" min={1} max={31} defaultValue={enEdicion?.dia_facturacion ?? 30} /></label>
+            <label style={{ width: 160 }}>Día de facturación (25 a 30)<input type="number" name="dia_facturacion" min={25} max={30} defaultValue={enEdicion?.dia_facturacion ?? 25} /></label>
             <fieldset style={{ border: 0, padding: 0, margin: 0, flex: "1 1 100%" }}>
               <legend className="sub" style={{ margin: 0 }}>
                 Plan de Arranque o ajuste gradual: la tarifa especial (0 = mes gratis) rige hasta la fecha; después, la iguala de arriba.

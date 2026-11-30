@@ -171,6 +171,16 @@ export async function ingresosDelAnio(tx: Tx, anio: number): Promise<Record<Grup
   return meses;
 }
 
+// Las igualas de un mes (AAAAMM) ya facturadas: lo que se facturó y lo que falta por cobrar. Es lo «esperado» (rediseño por menú,
+// entrega B): no cuenta como ingreso hasta que se registra el pago, para que el presupuesto cuadre con el banco.
+export async function igualasEsperadas(tx: Tx, periodo: string): Promise<{ facturado: bigint; porCobrar: bigint }> {
+  const [r] = await tx<{ facturado: string; por_cobrar: string }[]>`
+    SELECT COALESCE(sum(f.total), 0)::text AS facturado, COALESCE(sum(s.saldo), 0)::text AS por_cobrar
+      FROM facturas f JOIN saldos_factura s ON s.factura_id = f.id
+     WHERE f.acuerdo_id IS NOT NULL AND f.periodo = ${periodo} AND f.estado = 'emitida' AND NOT f.anulada`;
+  return { facturado: aCentavos(r.facturado), porCobrar: aCentavos(r.por_cobrar) };
+}
+
 export const sumar = (m: Map<string, bigint>) => [...m.values()].reduce((a, b) => a + b, 0n);
 export const totalIngresos = (i: Record<GrupoIngreso, bigint>) => i.igualas + i.servicios + i.generales + i.anticipos + i.cargo_app;
 

@@ -5,7 +5,7 @@ import { conEmpresa } from "@/lib/db";
 import { esLaborable } from "@/lib/dias-laborables";
 import { hoyISO, verMonto } from "@/lib/montos";
 import {
-  categoriasDe, claveMonto, desviacion, diasDelMes, estadoPartida, GRUPOS_INGRESO, ingresosDelAnio, MESES, metaDiaria, metaQuincenal,
+  categoriasDe, claveMonto, desviacion, diasDelMes, estadoPartida, GRUPOS_INGRESO, igualasEsperadas, ingresosDelAnio, MESES, metaDiaria, metaQuincenal,
   montosDelAnio, necesidadDelMes, realDelAnio, sembrarCategorias, sumar, totalIngresos, type GrupoIngreso, type ListaPresupuesto,
 } from "@/lib/presupuesto";
 import {
@@ -53,6 +53,7 @@ export default async function Presupuesto({ params, searchParams }: {
     return {
       oficina: await categoriasDe(tx, "oficina"), personal: await categoriasDe(tx, "personal"),
       montos: await montosDelAnio(tx, anio), real: await realDelAnio(tx, anio), ingresos: await ingresosDelAnio(tx, anio),
+      esperado: await igualasEsperadas(tx, `${anio}${String(mes).padStart(2, "0")}`),
       pendientes: await listarPendientes(tx), opciones: await cuentasParaSalida(tx),
       metas: await listarMetas(tx, hoy), deudas: await listarDeudas(tx, hoy), cuentas: await cuentasDePresupuesto(tx),
       bancos: await saldosDeBancos(tx, `${anio}-${String(mes).padStart(2, "0")}-01`, `${anio}-${String(mes).padStart(2, "0")}-${String(diasDelMes(anio, mes)).padStart(2, "0")}`),
@@ -166,6 +167,12 @@ export default async function Presupuesto({ params, searchParams }: {
           <tbody>
             {(Object.keys(GRUPOS_INGRESO) as GrupoIngreso[]).map((g) => <tr key={g}><td>Ingresos · {GRUPOS_INGRESO[g]}</td><td className="num">{verMonto(ing[g])}</td></tr>)}
             <tr style={{ fontWeight: 700 }}><td>Total ingresos del mes</td><td className="num">{verMonto(totalIng)}</td></tr>
+            {d.esperado.facturado > 0n && (
+              <tr>
+                <td className="sub">Esperado: igualas de {MESES[mes - 1].toLowerCase()} por cobrar (de {verMonto(d.esperado.facturado)} facturado). Entra como ingreso cuando se registra el pago.</td>
+                <td className="num sub">{verMonto(d.esperado.porCobrar)}</td>
+              </tr>
+            )}
             <tr><td>(−) Gastos de oficina</td><td className="num">{verMonto(realOficina)}</td></tr>
             <tr style={{ fontWeight: 700 }}><td>» Dinero que generó la oficina (neto)</td><td className="num">{verMonto(netoOficina)}</td></tr>
             <tr><td>(−) Gastos personales y del hogar</td><td className="num">{verMonto(realPersonal)}</td></tr>

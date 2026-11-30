@@ -6,6 +6,7 @@ import { enviarConDetalle } from "@/lib/correo";
 import { igualasPorCorreo, leerDirecciones, parrafosDe, pdfFactura, plantillaCorreo, prepararCorreo, registrarCorreo } from "@/lib/correo-facturas";
 import { conEmpresa, mensajeError } from "@/lib/db";
 import { esPeriodo } from "@/lib/igualas";
+import { puedeEnviarse, SIN_VERIFICAR } from "@/lib/igualas-db";
 import type { Estado } from "../../acciones-cuenta";
 
 // Entrega A (6-nov-2026): «Enviar por correo» en las facturas y notas emitidas, y el envío de las igualas del mes.
@@ -56,6 +57,8 @@ export async function enviarFacturaPorCorreo(empresaId: string, facturaId: strin
   const cuerpo = texto(fd, "texto");
   if (!cuerpo) return { error: "Escribe el texto del correo." };
   if (/\[[^\]\n]{1,40}\]/.test(cuerpo)) return { error: "El texto todavía tiene algo entre corchetes por llenar." };
+  // La iguala sale solo verificada (rediseño por menú, entrega B).
+  if (!(await conEmpresa(empresaId, (tx) => puedeEnviarse(tx, facturaId)))) return { error: SIN_VERIFICAR };
   try {
     const r = await enviarUna({
       empresaId, facturaId, usuarioId: usuario.id, propia, para, asunto: texto(fd, "asunto"), texto: cuerpo, plantilla: await plantillaCorreo(empresa.firma_id),
@@ -73,7 +76,7 @@ export async function enviarIgualasPorCorreo(empresaId: string, periodo: string,
   const { usuario, empresa, propia } = await acceso(empresaId, "/igualas");
   if (!esPeriodo(periodo)) return { error: "Mes no válido." };
   const pendientes = await conEmpresa(empresaId, (tx) => igualasPorCorreo(tx, periodo));
-  if (!pendientes.length) return { ok: "No hay igualas emitidas de este mes por enviar." };
+  if (!pendientes.length) return { ok: "No hay igualas emitidas y verificadas de este mes por enviar." };
   const plantilla = await plantillaCorreo(empresa.firma_id);
   const enviadas: string[] = [], fallidas: string[] = [], sinCorreo: string[] = [];
   let frenado = false;

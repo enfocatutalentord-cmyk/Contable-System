@@ -37,6 +37,15 @@ export const nombrePeriodo = (periodo: string) => `${MESES[Number(periodo.slice(
 export const periodoDe = (fecha: string) => fecha.slice(0, 4) + fecha.slice(5, 7);
 export const esPeriodo = (p: string) => /^\d{4}(0[1-9]|1[0-2])$/.test(p);
 
+// Las igualas se facturan del 25 al 30 (rediseño por menú, entrega B) y el cliente paga del 1 al 5 del mes siguiente.
+export const DIA_MINIMO = 25;
+export const DIA_MAXIMO = 30;
+export const DIA_DE_PAGO = 5;
+export function fechaPago(periodo: string): string {
+  const a = Number(periodo.slice(0, 4)), m = Number(periodo.slice(4));
+  return m === 12 ? iso(a + 1, 1, DIA_DE_PAGO) : iso(a, m + 1, DIA_DE_PAGO);
+}
+
 // El día de facturación del mes (el 30 en febrero es el último día).
 export function fechaFacturacion(periodo: string, dia: number): string {
   const a = Number(periodo.slice(0, 4)), m = Number(periodo.slice(4));

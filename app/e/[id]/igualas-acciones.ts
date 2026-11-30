@@ -4,9 +4,9 @@ import { revalidatePath } from "next/cache";
 import { esUuid, exigirPermiso } from "@/lib/acceso";
 import { bitacora, ErrorContable } from "@/lib/asientos";
 import { conEmpresa, mensajeError, type Tx } from "@/lib/db";
-import { esPeriodo, FRECUENCIAS, igualaBajoMinimo, nombrePeriodo, SERVICIOS_INCLUIDOS, TIPOS_ACUERDO } from "@/lib/igualas";
+import { DIA_MAXIMO, DIA_MINIMO, esPeriodo, FRECUENCIAS, igualaBajoMinimo, nombrePeriodo, SERVICIOS_INCLUIDOS, TIPOS_ACUERDO } from "@/lib/igualas";
 import {
-  confirmarAumento, crearRecurrenteDesdeFactura, prepararIgualas, prepararRecurrenteAhora, prepararRecurrentes, type Preparacion,
+  confirmarAumento, crearRecurrenteDesdeFactura, prepararIgualas, prepararRecurrenteAhora, prepararRecurrentes, type Preparacion, verificarIguala,
 } from "@/lib/igualas-db";
 import { aCentavos, deCentavos, hoyISO, leerMonto } from "@/lib/montos";
 import { fechaValida } from "@/lib/reportes";
@@ -65,8 +65,8 @@ export async function guardarAcuerdo(empresaId: string, _: Estado, fd: FormData)
     if ((cuota === null) !== (deudaHasta === null)) throw new ErrorContable("El acuerdo especial necesita la cuota y la fecha de término");
     const inicio = fechaOpcional(fd, "inicio", "Inicio del contrato");
     if (!inicio) throw new ErrorContable("Escribe la fecha de inicio del contrato");
-    const dia = Number(texto(fd, "dia_facturacion") || "30");
-    if (!Number.isInteger(dia) || dia < 1 || dia > 31) throw new ErrorContable("El día de facturación va del 1 al 31");
+    const dia = Number(texto(fd, "dia_facturacion") || DIA_MINIMO);
+    if (!Number.isInteger(dia) || dia < DIA_MINIMO || dia > DIA_MAXIMO) throw new ErrorContable(`Las igualas se facturan del ${DIA_MINIMO} al ${DIA_MAXIMO}`);
     const incluidos = fd.getAll("incluidos").map(String).filter((k) => SERVICIOS_INCLUIDOS.some(([c]) => c === k));
     const datos = {
       cliente_id: cliente, servicio_id: servicio, tipo, monto, tarifa_especial: tarifa, tarifa_hasta: tarifaHasta,
@@ -131,6 +131,22 @@ export async function emitirMes(empresaId: string, periodo: string): Promise<Est
   revalidatePath(`/e/${empresaId}`, "layout");
   const ok = `${emitidas} ${emitidas === 1 ? "iguala emitida" : "igualas emitidas"} con su NCF y asiento`;
   return errores.length ? { error: `${ok}. No se emitieron: ${errores.join("; ")}.` } : { ok: `${ok}.` };
+}
+
+// La secretaria revisa el monto y lo demás antes de enviar la iguala (rediseño por menú, entrega B).
+export async function verificarIgualaAccion(empresaId: string, facturaId: string): Promise<Estado> {
+  const { usuario } = await exigirPermiso(empresaId, "registrar", "/igualas");
+  if (!esUuid(facturaId)) return { error: "La factura no existe." };
+  try {
+    await conEmpresa(empresaId, async (tx) => {
+      await verificarIguala(tx, { empresaId, usuarioId: usuario.id, facturaId });
+      await bitacora(tx, empresaId, usuario.id, "iguala_verificada", { facturaId });
+    });
+  } catch (e) {
+    return { error: e instanceof ErrorContable ? e.message : mensajeError(e) };
+  }
+  revalidatePath(`/e/${empresaId}`, "layout");
+  return { ok: "Verificada: ya se puede enviar." };
 }
 
 // El aumento de 10 % del aniversario se aplica solo cuando lo confirma quien edita la ficha de la empresa (Patricia).

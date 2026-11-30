@@ -4,7 +4,9 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cerrarPendiente, cerrarSesion, cifrarClave, claveCorrecta, continuarEntrada, entradaPendiente, exigirUsuario, iniciarSesion, MAX_FALLOS_CODIGO } from "@/lib/auth";
 import { avisarCambio, comprobarSegundoPaso } from "@/lib/cuenta-dos-pasos";
-import { conEmpresa, db, mensajeError } from "@/lib/db";
+import { guardarCondiciones, leerCondiciones } from "@/lib/condiciones";
+import { conEmpresa, conEmpresas, db, mensajeError } from "@/lib/db";
+import { hoyISO } from "@/lib/montos";
 import { abrirConstitucion } from "@/lib/tramites";
 import { accesoFirma } from "@/lib/acceso";
 import { crearEmpresa, crearFirma, leerFicha, limpiarRnc, rncValido } from "@/lib/empresas";
@@ -98,11 +100,18 @@ export async function nuevaEmpresa(firmaId: string, _: Estado, fd: FormData): Pr
   if (!firma.crear_clientes) return { error: "Crear clientes no está entre tus permisos. Pídeselo a una administradora." };
   const ficha = leerFicha(fd);
   if (typeof ficha === "string") return { error: ficha };
+  // Las condiciones (iguala, día, servicios, aplicación) llevan precios: las pone la administración.
+  const condiciones = firma.administrador ? leerCondiciones(fd, hoyISO()) : null;
+  if (typeof condiciones === "string") return { error: condiciones };
+  if (condiciones?.iguala && !firma.empresa_propia_id) return { error: "Para guardar la iguala primero hay que elegir la empresa que factura, en Contabilidad." };
   let id: string;
   try {
     id = await crearEmpresa({ firmaId, usuarioId: usuario.id, ficha });
     // En constitución: se abre la lista de pasos (nombre provisional, sin RNC hasta que ONAPI y la DGII aprueben).
     if (ficha.provisional) await conEmpresa(id, (tx) => abrirConstitucion(tx, id));
+    if (condiciones) {
+      await conEmpresas((tx, en) => guardarCondiciones(tx, en, { clienteEmpresaId: id, propiaId: firma.empresa_propia_id, condiciones }));
+    }
     // Quien lo crea sin ser administradora queda como responsable y, si trabaja con clientes elegidos, con este en su lista.
     if (!firma.administrador) {
       await db()`UPDATE empresas SET responsable_id = COALESCE(responsable_id, ${usuario.id}) WHERE id = ${id}`;

@@ -8,6 +8,7 @@ import { deudaPorCliente, TRAMOS } from "@/lib/cxc";
 import { conEmpresa } from "@/lib/db";
 import { aCentavos, hoyISO, verFecha, verMonto } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
+import { puedeVer } from "@/lib/pestanas";
 import { fechaValida } from "@/lib/reportes";
 import { aPesos, tasaDeTexto } from "@/lib/ventas";
 import { cobrarCargoAccion } from "../pago-impuesto-acciones";
@@ -20,7 +21,7 @@ export default async function CuentasPorCobrar({ params, searchParams }: {
 }) {
   const { id } = await params;
   const sp = await searchParams;
-  const { empresa, permisos } = await accesoEmpresa(id);
+  const { empresa, permisos, pestanas } = await accesoEmpresa(id);
   const corte = fechaValida(sp.corte) ? sp.corte : hoyISO();
   const detalle = sp.detalle === "1";
   const { deudas, cargos, bancos } = await conEmpresa(id, async (tx) => ({
@@ -28,6 +29,8 @@ export default async function CuentasPorCobrar({ params, searchParams }: {
     bancos: (await listarCuentas(tx)).filter((c) => c.tipo === "activo" && c.de_detalle && c.activa && c.codigo.startsWith("11")),
   }));
   const hoy = hoyISO();
+  // «El cliente pagó» en un paso, con su voucher (rediseño por menú, entrega B).
+  const cobra = puede(permisos, "contabilizar") && puedeVer(pestanas, "/cobros");
   const porCobrar = cargos.filter((c) => c.estado === "pendiente");
   const suma = (f: (d: (typeof deudas)[number]) => bigint) => deudas.reduce((s, d) => s + f(d), 0n);
   const tramos = TRAMOS.map((_, i) => suma((d) => d.tramos[i]));
@@ -68,7 +71,7 @@ export default async function CuentasPorCobrar({ params, searchParams }: {
         <table>
           <thead>
             <tr><th>Cliente</th><th className="num">Facturas pendientes</th><th className="num">Facturado</th><th className="num">Abonos y notas</th>
-              <th className="num">Saldo</th><th>Atraso</th></tr>
+              <th className="num">Saldo</th><th>Atraso</th>{cobra && <th />}</tr>
           </thead>
           <tbody>
             {deudas.map((d) => (
@@ -80,6 +83,7 @@ export default async function CuentasPorCobrar({ params, searchParams }: {
                   <td className="num">{verMonto(d.abonado, true)}</td>
                   <td className="num"><strong>{verMonto(d.saldo)}</strong></td>
                   <td>{atraso(d.diasAtraso)}</td>
+                  {cobra && <td className="num"><Link className="boton" href={`/e/${id}/cxc/pagar?cliente=${d.clienteId}`}>Registrar pago</Link></td>}
                 </tr>
                 {detalle && d.detalle.map((f) => {
                   const total = aPesos(aCentavos(f.total), tasaDeTexto(f.tasa));
@@ -94,17 +98,18 @@ export default async function CuentasPorCobrar({ params, searchParams }: {
                       <td className="num">{verMonto(total - f.saldoPesos, true)}</td>
                       <td className="num">{verMonto(f.saldoPesos)}</td>
                       <td>{atraso(f.dias)}</td>
+                      {cobra && <td className="num">{f.moneda === "DOP" && <Link href={`/e/${id}/cxc/pagar?cliente=${d.clienteId}&factura=${f.id}`}>Pagó esta</Link>}</td>}
                     </tr>
                   );
                 })}
               </Fragment>
             ))}
-            {deudas.length === 0 && <tr><td colSpan={6}>Ningún cliente debe nada a esa fecha.</td></tr>}
+            {deudas.length === 0 && <tr><td colSpan={cobra ? 7 : 6}>Ningún cliente debe nada a esa fecha.</td></tr>}
           </tbody>
           {deudas.length > 0 && (
             <tfoot>
               <tr><td>Total</td><td className="num">{deudas.reduce((s, d) => s + d.facturas, 0)}</td><td className="num">{verMonto(suma((d) => d.facturado))}</td>
-                <td className="num">{verMonto(suma((d) => d.abonado))}</td><td className="num">{verMonto(suma((d) => d.saldo))}</td><td /></tr>
+                <td className="num">{verMonto(suma((d) => d.abonado))}</td><td className="num">{verMonto(suma((d) => d.saldo))}</td><td />{cobra && <td />}</tr>
             </tfoot>
           )}
         </table>

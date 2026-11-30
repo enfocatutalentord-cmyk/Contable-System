@@ -333,7 +333,7 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
               </div>
               <div className="fila">
                 <label>Inicio del contrato<input name="fecha_inicio_contrato" type="date" defaultValue={v(f.fecha_inicio_contrato)} /></label>
-                <label>Día de facturación<input name="dia_facturacion" inputMode="numeric" defaultValue={v(f.dia_facturacion)} placeholder="Ej.: 30" /></label>
+                <label>Día de facturación<input name="dia_facturacion" inputMode="numeric" defaultValue={v(f.dia_facturacion)} placeholder="Ej.: 25" /></label>
                 <label style={{ flex: "1 1 300px" }}>Modalidad{seleccion("modalidad", f.modalidad, MODALIDADES)}</label>
               </div>
               <div className="fila">

@@ -3,6 +3,7 @@ import { cambiarNotificacion } from "./bitacora.ts";
 import { ponerEnlace } from "./formularios.ts";
 import { db, type Tx } from "./db.ts";
 import { nombrePeriodo } from "./igualas.ts";
+import { puedeEnviarse, SIN_VERIFICAR } from "./igualas-db.ts";
 import { fechaLarga, verHora } from "./agenda.ts";
 import { ponerEnlaceFirma } from "./firma-digital.ts";
 import { detalleParaCliente, ESTADO_PARA_CLIENTE } from "./tramites.ts";
@@ -49,7 +50,7 @@ async function deCliente(tx: Tx, clienteId: string): Promise<Destinatario> {
   return { nombre: null, empresa: c?.nombre ?? "", telefono: telefonoWa(c?.telefono), grupo: null };
 }
 
-export type Preparado = { datos: Datos; destinatario: Destinatario; enlace: { tipo: "factura" | "propuesta" | "documento" | "reporte" | "proyeccion" | "formulario" | "diagnostico" | "firma"; refId: string; titulo: string } | null };
+export type Preparado = { datos: Datos; destinatario: Destinatario; enlace: { tipo: "factura" | "iguala" | "propuesta" | "documento" | "reporte" | "proyeccion" | "formulario" | "diagnostico" | "firma"; refId: string; titulo: string } | null };
 
 // Datos del documento para llenar el mensaje y, si lleva PDF, qué se comparte por el enlace seguro. Corre en conEmpresa.
 export async function datosDe(tx: Tx, empresaId: string, ref: Ref | null): Promise<Preparado> {
@@ -58,16 +59,18 @@ export async function datosDe(tx: Tx, empresaId: string, ref: Ref | null): Promi
     return { datos: {}, destinatario, enlace: null };
   }
   if (ref.tipo === "factura") {
-    const [f] = await tx<{ cliente_id: string; ncf: string | null; total: string; saldo: string | null; periodo: string | null; fecha: string; estado: string; anulada: boolean; moneda: string }[]>`
-      SELECT f.cliente_id, f.ncf, f.total::text, s.saldo::text, f.periodo, to_char(f.fecha, 'YYYYMM') AS fecha, f.estado, f.anulada, f.moneda
+    const [f] = await tx<{ cliente_id: string; ncf: string | null; total: string; saldo: string | null; periodo: string | null; fecha: string; estado: string; anulada: boolean; moneda: string; iguala: boolean }[]>`
+      SELECT f.cliente_id, f.ncf, f.total::text, s.saldo::text, f.periodo, to_char(f.fecha, 'YYYYMM') AS fecha, f.estado, f.anulada, f.moneda,
+             f.acuerdo_id IS NOT NULL AS iguala
         FROM facturas f LEFT JOIN saldos_factura s ON s.factura_id = f.id WHERE f.id = ${ref.id}`;
     if (!f || f.estado !== "emitida" || f.anulada) throw new ErrorMensaje("Solo se envían facturas emitidas y vigentes.");
+    if (f.iguala && !(await puedeEnviarse(tx, ref.id))) throw new ErrorMensaje(SIN_VERIFICAR);
     const destinatario = await deCliente(tx, f.cliente_id);
     const pendiente = f.saldo !== null && Number(f.saldo) > 0 && Number(f.saldo) < Number(f.total);
     return {
       destinatario,
       datos: { mes: nombrePeriodo(f.periodo ?? f.fecha), monto: verMonto(pendiente ? f.saldo : f.total), número: f.ncf ?? "" },
-      enlace: { tipo: "factura", refId: ref.id, titulo: `Factura ${f.ncf}` },
+      enlace: f.iguala ? { tipo: "iguala", refId: ref.id, titulo: `Factura ${f.ncf} y estado de cuenta` } : { tipo: "factura", refId: ref.id, titulo: `Factura ${f.ncf}` },
     };
   }
   if (ref.tipo === "cobro") {
@@ -247,7 +250,7 @@ export async function quitarEnlace(tx: Tx, enlaceId: string, usuarioId: string) 
 // Para la descarga sin sesión: el enlace vigente que corresponde al token (se busca por su hash) y cuenta la descarga.
 export async function enlaceVigente(token: string) {
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
-  const [e] = await db()<{ id: string; empresa_id: string; tipo: "factura" | "propuesta" | "documento" | "reporte" | "proyeccion" | "diagnostico"; ref_id: string; titulo: string }[]>`
+  const [e] = await db()<{ id: string; empresa_id: string; tipo: "factura" | "iguala" | "propuesta" | "documento" | "reporte" | "proyeccion" | "diagnostico"; ref_id: string; titulo: string }[]>`
     UPDATE enlaces_documento SET descargas = descargas + 1, ultima_descarga = now()
      WHERE token_hash = ${hashToken(token)} AND revocado_en IS NULL AND vence > now()
      RETURNING id, empresa_id, tipo, ref_id, titulo`;

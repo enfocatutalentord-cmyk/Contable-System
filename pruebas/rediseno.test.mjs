@@ -58,8 +58,8 @@ test("los roles de clientes solo ven la aplicación", conBase, async () => {
 test("una firma nueva tiene las tareas de igualas y cobros en Contabilidad Empire", conBase, async () => {
   await sql`SELECT crear_plantillas_tarea(${firma})`;
   const filas = await sql`SELECT titulo, seccion FROM plantillas_tarea WHERE firma_id = ${firma} ORDER BY orden`;
-  assert.equal(filas.length, 10);
+  assert.equal(filas.length, 12);
   const empire = filas.filter((f) => f.seccion === "empire").map((f) => f.titulo);
-  assert.equal(empire.length, 3);
+  assert.equal(empire.length, 5); // revisar, facturar, verificar, enviar el cobro y registrar el voucher
   assert.ok(empire.every((t) => /iguala/i.test(t)));
 });
