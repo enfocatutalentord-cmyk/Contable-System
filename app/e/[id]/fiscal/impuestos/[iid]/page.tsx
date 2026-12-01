@@ -6,6 +6,7 @@ import { listarCuentas } from "@/lib/cuentas";
 import { conEmpresa } from "@/lib/db";
 import { listarImpuestos } from "@/lib/fiscal";
 import { puede } from "@/lib/permisos";
+import { llevaContabilidad } from "@/lib/reportes";
 import { guardarImpuesto } from "../../../fiscal-acciones";
 import { HistorialRegistro } from "../../../historial/registro";
 import { CamposImpuesto } from "../../campos";
@@ -14,7 +15,8 @@ export default async function EditarImpuesto({ params }: { params: Promise<{ id:
   const { id, iid } = await params;
   if (!esUuid(iid)) notFound();
   const { permisos } = await exigirPermiso(id, "impuestos");
-  const { impuesto, cuentas } = await conEmpresa(id, async (tx) => ({
+  const { impuesto, cuentas, contable } = await conEmpresa(id, async (tx) => ({
+    contable: await llevaContabilidad(tx),
     impuesto: (await listarImpuestos(tx)).find((i) => i.id === iid),
     cuentas: (await listarCuentas(tx)).filter((c) => c.de_detalle && c.activa),
   }));
@@ -25,7 +27,7 @@ export default async function EditarImpuesto({ params }: { params: Promise<{ id:
       <h1>{impuesto.nombre}</h1>
       <div className="tarjeta">
         <Formulario accion={guardarImpuesto.bind(null, id, iid)} boton="Guardar cambios" className="">
-          <CamposImpuesto d={impuesto} cuentas={cuentas} edicion />
+          <CamposImpuesto d={impuesto} cuentas={cuentas} edicion sinCuentas={!contable} />
         </Formulario>
       </div>
       {puede(permisos, "auditoria") && (

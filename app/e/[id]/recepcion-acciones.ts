@@ -60,6 +60,7 @@ export async function subirDocumentos(empresaId: string, _: Estado, fd: FormData
     });
   }
   revalidatePath(`/e/${empresaId}`, "layout");
+  revalidatePath("/firma/[fid]/facturas-subidas", "page");
   const esCliente = await soloCliente(empresa.firma_id, usuario.id);
   return { ok: `${leidos.length === 1 ? "Documento recibido" : `${leidos.length} documentos recibidos`}.${esCliente ? " Tu firma ya puede verlos." : ""}` };
 }

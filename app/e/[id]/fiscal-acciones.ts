@@ -5,8 +5,10 @@ import { redirect } from "next/navigation";
 import { esUuid, exigirPermiso } from "@/lib/acceso";
 import { bitacora, ErrorContable } from "@/lib/asientos";
 import { conEmpresa, mensajeError } from "@/lib/db";
-import { CLAVES_OBLIGACION, CODIGOS_606, COMPROBANTES, digitosSecuencia, leerPorcentaje, porcentajeTexto, TIPOS_IMPUESTO } from "@/lib/fiscal";
-import { fechaValida } from "@/lib/reportes";
+import {
+  CLAVES_OBLIGACION, CODIGOS_606, COMPROBANTES, cuentasDeImpuesto, cuentasDeRetencion, digitosSecuencia, leerPorcentaje, porcentajeTexto, TIPOS_IMPUESTO,
+} from "@/lib/fiscal";
+import { fechaValida, llevaContabilidad } from "@/lib/reportes";
 import type { Estado } from "../../acciones-cuenta";
 
 function texto(fd: FormData, campo: string): string {
@@ -79,12 +81,23 @@ export async function guardarImpuesto(empresaId: string, impuestoId: string | nu
   const tipo = texto(fd, "tipo");
   const tasa = tipo === "exento" ? 0n : leerPorcentaje(texto(fd, "tasa"));
   const vigencia = leerVigencia(fd);
-  const ventas = texto(fd, "cuenta_ventas") || null;
-  const compras = texto(fd, "cuenta_compras") || null;
+  let ventas = texto(fd, "cuenta_ventas") || null;
+  let compras = texto(fd, "cuenta_compras") || null;
   if (!nombre) return { error: "Ponle un nombre al impuesto (por ejemplo, «ITBIS 18 %»)." };
   if (!(tipo in TIPOS_IMPUESTO)) return { error: "Elige el tipo de impuesto." };
   if (tasa === null) return { error: "La tasa debe ser un porcentaje entre 0 y 100, con hasta 4 decimales." };
   if (typeof vigencia === "string") return { error: vigencia };
+  // En un cliente no se eligen cuentas (entrega F): quedan las que ya tenía o las que corresponden.
+  if (!(await conEmpresa(empresaId, llevaContabilidad))) {
+    if (tipo === "isc" && !impuestoId) return { error: "A los clientes no se les maneja el impuesto selectivo al consumo." };
+    if (tasa > 0n) {
+      const antes = impuestoId && esUuid(impuestoId)
+        ? (await conEmpresa(empresaId, (tx) => tx<{ v: string | null; c: string | null }[]>`SELECT cuenta_ventas_id AS v, cuenta_compras_id AS c FROM impuestos WHERE id = ${impuestoId}`))[0] : undefined;
+      const sugeridas = antes?.v && antes.c ? { ventas: antes.v, compras: antes.c } : await conEmpresa(empresaId, (tx) => cuentasDeImpuesto(tx, tipo));
+      if (!sugeridas) return { error: "Este cliente no tiene las cuentas del ITBIS en su catálogo: avisa a la administradora." };
+      ({ ventas, compras } = sugeridas);
+    }
+  }
   if (tasa > 0n && (!ventas || !compras)) return { error: "Elige las cuentas de ventas y de compras: el impuesto tiene tasa." };
   if ([ventas, compras].some((c) => c && !esUuid(c))) return { error: "Cuenta no válida." };
   const datos = {
@@ -118,14 +131,21 @@ export async function guardarRetencion(empresaId: string, retencionId: string | 
   const impuesto = texto(fd, "impuesto");
   const tasa = leerPorcentaje(texto(fd, "tasa"));
   const vigencia = leerVigencia(fd);
-  const porTerceros = texto(fd, "cuenta_por_terceros");
-  const aTerceros = texto(fd, "cuenta_a_terceros");
+  let porTerceros = texto(fd, "cuenta_por_terceros");
+  let aTerceros = texto(fd, "cuenta_a_terceros");
   const codigo = impuesto === "isr" && texto(fd, "codigo_606") ? Number(texto(fd, "codigo_606")) : null;
   const ir17 = impuesto === "isr" && texto(fd, "codigo_ir17") ? Number(texto(fd, "codigo_ir17")) : null;
   if (!nombre) return { error: "Ponle un nombre a la retención (por ejemplo, «ISR honorarios 15 %»)." };
   if (impuesto !== "itbis" && impuesto !== "isr") return { error: "Elige si la retención es de ITBIS o de ISR." };
   if (!tasa || tasa === 0n) return { error: "La tasa debe ser un porcentaje mayor que 0 y hasta 100." };
   if (typeof vigencia === "string") return { error: vigencia };
+  if (!(await conEmpresa(empresaId, llevaContabilidad))) {
+    const antes = retencionId && esUuid(retencionId)
+      ? (await conEmpresa(empresaId, (tx) => tx<{ p: string; a: string }[]>`SELECT cuenta_por_terceros_id AS p, cuenta_a_terceros_id AS a FROM retenciones WHERE id = ${retencionId} AND impuesto = ${impuesto}`))[0] : undefined;
+    const sugeridas = antes ? { porTerceros: antes.p, aTerceros: antes.a } : await conEmpresa(empresaId, (tx) => cuentasDeRetencion(tx, impuesto));
+    if (!sugeridas) return { error: "Este cliente no tiene las cuentas de retenciones en su catálogo: avisa a la administradora." };
+    ({ porTerceros, aTerceros } = sugeridas);
+  }
   if (!esUuid(porTerceros) || !esUuid(aTerceros)) return { error: "Elige las dos cuentas de la retención." };
   if (codigo !== null && !(codigo in CODIGOS_606)) return { error: "El tipo de retención para el 606 no es válido." };
   if (ir17 !== null && !(Number.isInteger(ir17) && ir17 >= 1 && ir17 <= 24)) return { error: "El concepto del IR-17 no es válido." };

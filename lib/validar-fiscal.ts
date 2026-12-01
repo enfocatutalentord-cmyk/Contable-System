@@ -97,7 +97,11 @@ export function revisarFactura(d: {
   }
   if (d.subtotal !== null && d.itbis !== null && d.itbis > 0n && d.subtotal > 0n) {
     const tasa = (d.itbis * 10000n) / d.subtotal; // centésimas de %
-    if (tasa < 1700n || tasa > 1900n) marcas.push({ nivel: "aviso", texto: "El ITBIS no es el 18 % del subtotal: puede llevar varias tasas o un error." });
+    const cerca = (t: bigint) => tasa >= t - 50n && tasa <= t + 50n;
+    if (tasa > 1850n) marcas.push({ nivel: "aviso", texto: "El ITBIS pasa del 18 % del subtotal: revisa los montos." });
+    else if (!cerca(1800n) && !cerca(1600n)) {
+      marcas.push({ nivel: "aviso", texto: "El ITBIS no es el 18 % ni el 16 % del subtotal: si una parte es exenta, al aprobar se separa sola. Compruébalo." });
+    }
   }
   const sinCredito = !!tipoNcf && SIN_CREDITO.includes(tipoNcf);
   if (sinCredito && d.tipo === "gasto") marcas.push({ nivel: "aviso", texto: `Es ${TIPOS_NCF[tipoNcf!].toLowerCase()} (${tipoNcf}): no da crédito fiscal; el ITBIS va al gasto.` });

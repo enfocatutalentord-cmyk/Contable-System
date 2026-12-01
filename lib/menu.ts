@@ -67,7 +67,7 @@ export function armarMenus(d: DatosMenu): SeccionMenu[] {
       d.pestanasPropia !== false && puedeVer(d.pestanasPropia, "/cxc") ? e("/cxc/pagar", "Pagos de clientes", "/cobros") : null,
       c("/notificaciones", "Pago de impuestos de clientes"), f("/firmas", "Firma digital del cliente"),
     ]),
-    seccion("facturas", "Facturas y documentos", [f("/documentos", "Documentos recibidos"), f("/facturas-subidas", "Facturas del cliente")]),
+    seccion("facturas", "Facturas y documentos", [f("/facturas-subidas", "Facturas y documentos")]),
     seccion("impuestos", "Impuestos", [
       f("/impuestos", "Impuestos del mes"), f("/calendario", "Calendario fiscal"), c("/dgii"), c("/notificaciones"), c("/comprobantes"), c("/fiscal"),
       f("/firmantes", "Firmantes de e-CF"), c("/fiscal/impuestos"), c("/fiscal/retenciones"),

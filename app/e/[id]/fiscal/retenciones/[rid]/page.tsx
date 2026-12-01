@@ -6,6 +6,7 @@ import { listarCuentas } from "@/lib/cuentas";
 import { conEmpresa } from "@/lib/db";
 import { listarRetenciones } from "@/lib/fiscal";
 import { puede } from "@/lib/permisos";
+import { llevaContabilidad } from "@/lib/reportes";
 import { guardarRetencion } from "../../../fiscal-acciones";
 import { HistorialRegistro } from "../../../historial/registro";
 import { CamposRetencion } from "../../campos";
@@ -14,7 +15,8 @@ export default async function EditarRetencion({ params }: { params: Promise<{ id
   const { id, rid } = await params;
   if (!esUuid(rid)) notFound();
   const { permisos } = await exigirPermiso(id, "impuestos");
-  const { retencion, cuentas } = await conEmpresa(id, async (tx) => ({
+  const { retencion, cuentas, contable } = await conEmpresa(id, async (tx) => ({
+    contable: await llevaContabilidad(tx),
     retencion: (await listarRetenciones(tx)).find((r) => r.id === rid),
     cuentas: (await listarCuentas(tx)).filter((c) => c.de_detalle && c.activa),
   }));
@@ -25,7 +27,7 @@ export default async function EditarRetencion({ params }: { params: Promise<{ id
       <h1>{retencion.nombre}</h1>
       <div className="tarjeta">
         <Formulario accion={guardarRetencion.bind(null, id, rid)} boton="Guardar cambios" className="">
-          <CamposRetencion d={retencion} cuentas={cuentas} edicion />
+          <CamposRetencion d={retencion} cuentas={cuentas} edicion sinCuentas={!contable} />
         </Formulario>
       </div>
       {puede(permisos, "auditoria") && (

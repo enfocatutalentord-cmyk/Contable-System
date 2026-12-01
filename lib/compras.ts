@@ -4,7 +4,7 @@
 import { anularAsientoDeDocumento, bitacora, ErrorContable, insertarAsiento, type LineaAsiento } from "./asientos.ts";
 import { aPesos, cantidadTexto, redondearDiv, tasaDeTexto, tasaTexto } from "./calculos.ts";
 import type { Tx } from "./db";
-import { aplicarTasa, COMPROBANTES, leerPorcentaje, listarImpuestos, listarRetenciones } from "./fiscal.ts";
+import { aplicarTasa, COMPROBANTES, itbisDeFactura, leerPorcentaje, listarImpuestos, listarRetenciones } from "./fiscal.ts";
 import { aCentavos, deCentavos } from "./montos.ts";
 import { llevaContabilidad } from "./reportes.ts";
 import { MOTIVOS_608, tomarNcf, type TipoNcf } from "./ventas.ts";
@@ -71,6 +71,7 @@ export async function cuentasCompras(tx: Tx): Promise<CuentasCompras> {
 export type LineaCompraEntrada = {
   descripcion: string; clase: "servicio" | "bien"; cantidad: bigint; precio: bigint; cuentaId: string | null; impuestoIds: string[];
   unidadId?: string | null; // unidad de negocio (bloque 1b)
+  itbisExacto?: bigint; // el que trae la factura del proveedor, si se registra desde ella
 };
 export type LineaCompraCalculada = LineaCompraEntrada & {
   cuentaId: string; subtotal: bigint; itbis: bigint; otros: bigint;
@@ -99,9 +100,12 @@ export async function calcularLineasCompra(tx: Tx, fecha: string, entradas: Line
       throw new ErrorContable(`${donde}: la cuenta debe ser una cuenta de detalle de gasto, costo o activo`);
     }
     const subtotal = redondearDiv(l.cantidad * l.precio, 10000n);
-    const impuestos = imps.map((i) => ({
-      impuestoId: i.id, tipo: i.tipo, tasa: i.tasa, monto: aplicarTasa(subtotal, leerPorcentaje(i.tasa)!), cuentaId: i.cuenta_compras_id,
-    }));
+    const impuestos = imps.map((i) => {
+      const calculado = aplicarTasa(subtotal, leerPorcentaje(i.tasa)!);
+      const monto = i.tipo === "itbis" ? itbisDeFactura(l.itbisExacto, calculado) : calculado;
+      if (monto === null) throw new ErrorContable(`${donde}: el ITBIS de la factura no corresponde al ${i.nombre}`);
+      return { impuestoId: i.id, tipo: i.tipo, tasa: i.tasa, monto, cuentaId: i.cuenta_compras_id };
+    });
     resultado.push({
       ...l, cuentaId, subtotal, impuestos,
       itbis: impuestos.filter((i) => i.tipo === "itbis").reduce((s, i) => s + i.monto, 0n),

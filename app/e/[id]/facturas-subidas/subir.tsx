@@ -9,7 +9,8 @@ import { leerQr } from "@/lib/validar-fiscal";
 
 // Subir una factura desde el celular (bloque 8b): foto o PDF, el código QR de la factura electrónica (se lee en el teléfono, con la
 // foto del código) o los datos escritos. Con la foto basta: si no hay tiempo de escribir, Empire completa los datos al revisarla.
-export function SubirFactura({ accion }: { accion: (e: Estado, fd: FormData) => Promise<Estado> }) {
+// `equipo`: quien la sube es de la oficina (las palabras hablan del cliente en tercera persona).
+export function SubirFactura({ accion, equipo = false }: { accion: (e: Estado, fd: FormData) => Promise<Estado>; equipo?: boolean }) {
   const [estado, enviar, enviando] = useActionState(accion, {});
   const form = useRef<HTMLFormElement>(null);
   const [tipo, setTipo] = useState<"gasto" | "ingreso">("gasto");
@@ -64,7 +65,7 @@ export function SubirFactura({ accion }: { accion: (e: Estado, fd: FormData) => 
         {(["gasto", "ingreso"] as const).map((t) => (
           <label key={t} style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: "0 0 auto" }}>
             <input type="radio" name="tipo" value={t} checked={tipo === t} onChange={() => setTipo(t)} style={{ minHeight: 0 }} />
-            {t === "gasto" ? "Un gasto o compra (me la dio un proveedor)" : "Una venta (la hice yo a un cliente)"}
+            {t === "gasto" ? `Un gasto o compra (${equipo ? "de un proveedor" : "me la dio un proveedor"})` : `Una venta (${equipo ? "del cliente" : "la hice yo a un cliente"})`}
           </label>
         ))}
       </fieldset>
@@ -82,7 +83,7 @@ export function SubirFactura({ accion }: { accion: (e: Estado, fd: FormData) => 
       <details style={{ marginTop: 8 }} open={!!qr}>
         <summary>Escribir los datos (opcional si subiste la foto)</summary>
         <div className="fila" style={{ marginTop: 8 }}>
-          <CampoRnc etiqueta={tipo === "gasto" ? "RNC o cédula del proveedor" : "RNC o cédula de tu cliente"} name="rnc" value={v.rnc} onChange={(x) => cambiar("rnc", x)}
+          <CampoRnc etiqueta={tipo === "gasto" ? "RNC o cédula del proveedor" : equipo ? "RNC o cédula del comprador" : "RNC o cédula de tu cliente"} name="rnc" value={v.rnc} onChange={(x) => cambiar("rnc", x)}
             placeholder={tipo === "ingreso" ? "Vacío si fue a consumidor final" : ""} llena={{ nombre: "nombre" }} estilo={{ flex: "1 1 200px" }} />
           <label style={{ flex: "2 1 220px" }}>Nombre<input name="nombre" maxLength={200} value={v.nombre} onChange={(e) => cambiar("nombre", e.target.value)} /></label>
           <label style={{ flex: "1 1 170px" }}>NCF<input name="ncf" value={v.ncf} onChange={(e) => cambiar("ncf", e.target.value)} placeholder="B0100000001" autoCapitalize="characters" /></label>

@@ -84,7 +84,7 @@ export default async function InicioFirma({ params, searchParams }: {
         <a className="tarjeta cifra" href={`/firma/${fid}/facturas-subidas`} style={{ color: "inherit", textDecoration: "none" }}>
           <div className="etiqueta">Facturas por revisar</div><div className="valor">{suma((r) => r.facturasPorRevisar + r.pendientesDeRegistrar).toString()}</div>
         </a>
-        <a className="tarjeta cifra" href={`/firma/${fid}/documentos`} style={{ color: "inherit", textDecoration: "none" }}>
+        <a className="tarjeta cifra" href={`/firma/${fid}/facturas-subidas`} style={{ color: "inherit", textDecoration: "none" }}>
           <div className="etiqueta">Documentos por procesar</div><div className="valor">{suma((r) => r.documentosPorProcesar).toString()}</div>
         </a>
         <a className="tarjeta cifra" href={`/firma/${fid}/tramites`} style={{ color: "inherit", textDecoration: "none" }}>

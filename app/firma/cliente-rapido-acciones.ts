@@ -39,7 +39,8 @@ export async function iniciarLevantamientoAccion(firmaId: string, _: Estado, fd:
 }
 
 // Elegir (o crear) el cliente y seguir a su pantalla de trabajo: cargar facturas, subir documentos…
-const DESTINOS = ["facturas-subidas", "recepcion", "expediente", "solicitudes", "bitacora"];
+// «revisar» se queda en «Facturas y documentos» de la firma, con ese cliente elegido para subirle lo suyo.
+const DESTINOS = ["revisar", "expediente", "solicitudes", "bitacora"];
 export async function elegirClienteYSeguir(firmaId: string, destino: string, _: Estado, fd: FormData): Promise<Estado> {
   if (!DESTINOS.includes(destino)) return { error: "Esa pantalla no existe." };
   let id: string;
@@ -48,5 +49,5 @@ export async function elegirClienteYSeguir(firmaId: string, destino: string, _: 
   } catch (e) {
     return { error: mensajeError(e) };
   }
-  redirect(`/e/${id}/${destino}`);
+  redirect(destino === "revisar" ? `/firma/${firmaId}/facturas-subidas?cliente=${id}&subir=1` : `/e/${id}/${destino}`);
 }

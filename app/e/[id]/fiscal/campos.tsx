@@ -31,29 +31,32 @@ function Vigencia({ desde, hasta, activo, edicion }: { desde?: string; hasta?: s
   );
 }
 
-export function CamposImpuesto({ d, cuentas, edicion = false }: { d?: Impuesto; cuentas: Cuenta[]; edicion?: boolean }) {
+// «sinCuentas»: en un cliente solo se dice qué impuesto lleva (sin cuentas contables ni selectivo al consumo).
+export function CamposImpuesto({ d, cuentas, edicion = false, sinCuentas = false }: { d?: Impuesto; cuentas: Cuenta[]; edicion?: boolean; sinCuentas?: boolean }) {
   return (
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 14 }}>
       <div className="fila">
         <label style={{ flex: "2 1 220px" }}>Nombre<input name="nombre" defaultValue={d?.nombre} placeholder="ITBIS 18 %" required /></label>
         <label style={{ flex: "1 1 200px" }}>Tipo
           <select name="tipo" defaultValue={d?.tipo ?? "itbis"}>
-            {Object.entries(TIPOS_IMPUESTO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            {Object.entries(TIPOS_IMPUESTO).filter(([k]) => !sinCuentas || k !== "isc" || d?.tipo === "isc").map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
         </label>
         <label style={{ width: 130 }}>Tasa (%)<input name="tasa" inputMode="decimal" defaultValue={tasa(d?.tasa)} placeholder="18" /></label>
       </div>
-      <div className="fila">
-        <SelectorCuenta nombre="cuenta_ventas" etiqueta="Cuenta en ventas" ayuda="el impuesto cobrado (por pagar)" cuentas={cuentas} valor={d?.cuenta_ventas_id} requerida={false} />
-        <SelectorCuenta nombre="cuenta_compras" etiqueta="Cuenta en compras" ayuda="el impuesto pagado que da crédito" cuentas={cuentas} valor={d?.cuenta_compras_id} requerida={false} />
-      </div>
+      {!sinCuentas && (
+        <div className="fila">
+          <SelectorCuenta nombre="cuenta_ventas" etiqueta="Cuenta en ventas" ayuda="el impuesto cobrado (por pagar)" cuentas={cuentas} valor={d?.cuenta_ventas_id} requerida={false} />
+          <SelectorCuenta nombre="cuenta_compras" etiqueta="Cuenta en compras" ayuda="el impuesto pagado que da crédito" cuentas={cuentas} valor={d?.cuenta_compras_id} requerida={false} />
+        </div>
+      )}
       <Vigencia desde={d?.vigente_desde} hasta={d?.vigente_hasta} activo={d?.activo} edicion={edicion} />
       <label>Base legal o nota<input name="nota" defaultValue={d?.nota ?? ""} placeholder="Norma o artículo que la sustenta" /></label>
     </div>
   );
 }
 
-export function CamposRetencion({ d, cuentas, edicion = false }: { d?: Retencion; cuentas: Cuenta[]; edicion?: boolean }) {
+export function CamposRetencion({ d, cuentas, edicion = false, sinCuentas = false }: { d?: Retencion; cuentas: Cuenta[]; edicion?: boolean; sinCuentas?: boolean }) {
   return (
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 14 }}>
       <div className="fila">
@@ -77,10 +80,12 @@ export function CamposRetencion({ d, cuentas, edicion = false }: { d?: Retencion
           </select>
         </label>
       </div>
-      <div className="fila">
-        <SelectorCuenta nombre="cuenta_por_terceros" etiqueta="Cuando nos retienen" ayuda="un cliente nos retiene al pagar (activo)" cuentas={cuentas} valor={d?.cuenta_por_terceros_id} />
-        <SelectorCuenta nombre="cuenta_a_terceros" etiqueta="Cuando retenemos" ayuda="retenemos a un proveedor; se paga a la DGII (pasivo)" cuentas={cuentas} valor={d?.cuenta_a_terceros_id} />
-      </div>
+      {!sinCuentas && (
+        <div className="fila">
+          <SelectorCuenta nombre="cuenta_por_terceros" etiqueta="Cuando nos retienen" ayuda="un cliente nos retiene al pagar (activo)" cuentas={cuentas} valor={d?.cuenta_por_terceros_id} />
+          <SelectorCuenta nombre="cuenta_a_terceros" etiqueta="Cuando retenemos" ayuda="retenemos a un proveedor; se paga a la DGII (pasivo)" cuentas={cuentas} valor={d?.cuenta_a_terceros_id} />
+        </div>
+      )}
       <Vigencia desde={d?.vigente_desde} hasta={d?.vigente_hasta} activo={d?.activo} edicion={edicion} />
       <label>Base legal o nota<input name="nota" defaultValue={d?.nota ?? ""} placeholder="Norma o artículo que la sustenta" /></label>
     </div>

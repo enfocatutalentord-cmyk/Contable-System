@@ -52,6 +52,7 @@ export async function leerSubidaConIa(empresaId: string, id: string): Promise<Es
   try {
     const { l, llenados } = await leerUna(empresaId, usuario.id, id);
     revalidatePath(`/e/${empresaId}/facturas-subidas`);
+    revalidatePath("/firma/[fid]/facturas-subidas", "page");
     if (!l.esFactura) return { error: "La IA dice que este archivo no parece una factura: no se llenó nada." };
     return { ok: llenados.length ? "Listo: revisa los datos contra el archivo antes de aprobar." : "No había datos vacíos que llenar; mira los avisos." };
   } catch (e) {

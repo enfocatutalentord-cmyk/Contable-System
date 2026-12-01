@@ -2,15 +2,14 @@ import Link from "next/link";
 import { Formulario } from "@/app/formulario";
 import { accesoEmpresa } from "@/lib/acceso";
 import { nombreMes } from "@/lib/bitacora";
-import { TIPOS_GASTO } from "@/lib/compras";
 import { conEmpresa } from "@/lib/db";
 import { contadorMes, ESTADOS_SUBIDA, FORMAS_SUBIDA, listarSubidas } from "@/lib/facturas-subidas";
 import { hoyISO, verFecha, verMonto } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
-import { TIPOS_NCF } from "@/lib/validar-fiscal";
-import { aprobarSubidaAccion, rechazarSubidaAccion, subirFacturaAccion } from "../facturas-subidas-acciones";
-import { leerPendientesConIa, leerSubidaConIa } from "../lectura-ia-acciones";
+import { subirFacturaAccion } from "../facturas-subidas-acciones";
+import { leerPendientesConIa } from "../lectura-ia-acciones";
 import { iaDisponible } from "@/lib/lectura-ia";
+import { RevisarSubida } from "./revisar";
 import { SubirFactura } from "./subir";
 
 const fechaHora = (d: Date) => d.toLocaleString("es-DO", { timeZone: "America/Santo_Domingo", dateStyle: "short", timeStyle: "short" });
@@ -32,9 +31,6 @@ export default async function FacturasSubidas({ params, searchParams }: { params
   const registra = revisa && puede(permisos, "contabilizar"); // al aprobar queda registrada en el 606 o el 607 (Prioridad 1.3)
   const doc = (did: string) => `/e/${id}/documentos/${did}`;
   const ia = revisa && iaDisponible();
-  // Amarillo: un dato que la IA marcó como dudoso o distinto de lo que había (8c).
-  const dudoso = (f: (typeof lista)[number], campo: string) =>
-    (f.marcas as { origen?: string; campo?: string }[]).some((m) => m.origen === "ia" && m.campo === campo) ? { background: "#FFF3C4" } : undefined;
 
   const resumen = (
     <div className="cifras">
@@ -105,7 +101,7 @@ export default async function FacturasSubidas({ params, searchParams }: { params
       {sube && (
         <details className="tarjeta" style={{ marginBottom: 16 }}>
           <summary>Subir una factura del cliente</summary>
-          <div style={{ marginTop: 12 }}><SubirFactura accion={subirFacturaAccion.bind(null, id)} /></div>
+          <div style={{ marginTop: 12 }}><SubirFactura accion={subirFacturaAccion.bind(null, id)} equipo /></div>
         </details>
       )}
 
@@ -130,50 +126,7 @@ export default async function FacturasSubidas({ params, searchParams }: { params
             </ul>
           )}
           {f.estado === "recibida" && revisa ? (
-            <>
-              {ia && f.documento && <div style={{ marginBottom: 8 }}><Formulario accion={leerSubidaConIa.bind(null, id, f.id)} boton="Leer con IA" className="fila"><span /></Formulario></div>}
-              <Formulario key={[f.rnc_contraparte, f.nombre_contraparte, f.ncf, f.fecha, f.subtotal, f.itbis].join("|")} accion={aprobarSubidaAccion.bind(null, id, f.id)} boton={registra ? "Aprobar y registrar" : "Aprobar"}>
-                <div className="fila">
-                  <label style={{ flex: "1 1 150px" }}>{f.tipo === "gasto" ? "RNC del proveedor" : "RNC del cliente"}<input name="rnc" defaultValue={f.rnc_contraparte ?? ""} inputMode="numeric" style={dudoso(f, "rnc")} /></label>
-                  <label style={{ flex: "2 1 200px" }}>Nombre<input name="nombre" defaultValue={f.nombre_contraparte ?? ""} maxLength={200} style={dudoso(f, "nombre")} /></label>
-                  <label style={{ flex: "1 1 160px" }}>NCF<input name="ncf" defaultValue={f.ncf ?? ""} required style={dudoso(f, "ncf")} /></label>
-                  <label>Fecha<input type="date" name="fecha" defaultValue={f.fecha ?? ""} required style={dudoso(f, "fecha")} /></label>
-                </div>
-                <div className="fila">
-                  <label style={{ width: 140 }}>Subtotal<input name="subtotal" inputMode="decimal" defaultValue={f.subtotal ?? ""} required style={dudoso(f, "subtotal")} /></label>
-                  <label style={{ width: 140 }}>ITBIS<input name="itbis" inputMode="decimal" defaultValue={f.itbis ?? "0.00"} style={dudoso(f, "itbis")} /></label>
-                  {f.tipo === "gasto" && <>
-                    <label style={{ flex: "2 1 240px" }}>Tipo de gasto del 606
-                      <select name="tipo_gasto" defaultValue="02">{Object.entries(TIPOS_GASTO).map(([k, t]) => <option key={k} value={k}>{k} · {t}</option>)}</select>
-                    </label>
-                    <label>Es
-                      <select name="clase" defaultValue="servicio"><option value="servicio">Servicio</option><option value="bien">Bien</option></select>
-                    </label>
-                  </>}
-                </div>
-                <p className="sub" style={{ margin: 0 }}>
-                  {registra ? (f.tipo === "gasto" ? "Queda registrada en el 606 con el proveedor, el NCF y el archivo. El pago y las retenciones se anotan después en el registro."
-                    : "Queda registrada en el 607 con este NCF (no toma número del rango). El cobro y las retenciones se anotan después en el registro.")
-                    : (f.tipo === "gasto" ? "Queda pendiente de registrar: la registra quien tiene el permiso «Contabilizar»."
-                    : "Queda pendiente de registrar con este NCF: la registra quien tiene el permiso «Contabilizar».")}
-                  {f.ncf && TIPOS_NCF[f.ncf.slice(0, 3)] && <> Comprobante {f.ncf.slice(0, 3)}: {TIPOS_NCF[f.ncf.slice(0, 3)].toLowerCase()}.</>}
-                </p>
-              </Formulario>
-              <div className="fila" style={{ marginTop: 8 }}>
-                <details style={{ flex: "1 1 260px" }}>
-                  <summary>Rechazar (que la suba de nuevo)</summary>
-                  <Formulario accion={rechazarSubidaAccion.bind(null, id, f.id, "rechazada")} boton="Rechazar" className="fila">
-                    <label style={{ flex: "1 1 220px" }}>Motivo (lo ve el cliente)<input name="motivo" required minLength={3} maxLength={500} placeholder="Ej.: la foto está borrosa" /></label>
-                  </Formulario>
-                </details>
-                <details style={{ flex: "1 1 260px" }}>
-                  <summary>Desestimar (no sirve)</summary>
-                  <Formulario accion={rechazarSubidaAccion.bind(null, id, f.id, "desestimada")} boton="Desestimar" className="fila">
-                    <label style={{ flex: "1 1 220px" }}>Motivo (lo ve el cliente)<input name="motivo" required minLength={3} maxLength={500} placeholder="Ej.: es una cotización, no una factura" /></label>
-                  </Formulario>
-                </details>
-              </div>
-            </>
+            <RevisarSubida empresaId={id} f={f} registra={registra} ia={ia} />
           ) : (
             <p style={{ margin: 0 }}>
               {f.ncf ?? "Sin NCF"} · {f.fecha ? verFecha(f.fecha) : "sin fecha"} · {f.total ? `RD$${verMonto(f.total)}` : "sin monto"}

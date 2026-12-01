@@ -157,6 +157,14 @@ export function aplicarTasa(centavos: bigint, tasa: bigint): bigint {
   return redondearDiv(centavos * tasa, 1000000n);
 }
 
+// El ITBIS de una factura de un tercero se guarda tal como viene (entrega F): las facturas redondean por renglón, así que puede diferir en
+// centavos del calculado. Más de RD$1.00 de diferencia ya no es redondeo: devuelve null.
+export function itbisDeFactura(exacto: bigint | undefined, calculado: bigint): bigint | null {
+  if (exacto === undefined) return calculado;
+  const diferencia = exacto > calculado ? exacto - calculado : calculado - exacto;
+  return exacto >= 0n && diferencia <= 100n ? exacto : null;
+}
+
 // ───── Cálculo de una operación ─────
 
 export type ImpuestoCalculo = { tasa: bigint; tipo: string };
@@ -207,6 +215,34 @@ export async function listarRetenciones(tx: Tx, vigentesAl?: string): Promise<Re
      WHERE ${vigentesAl ?? null}::date IS NULL
         OR (activo AND vigente_desde <= ${vigentesAl ?? null}::date AND (vigente_hasta IS NULL OR vigente_hasta >= ${vigentesAl ?? null}::date))
      ORDER BY activo DESC, impuesto DESC, tasa, vigente_desde DESC`;
+}
+
+// En un cliente sin contabilidad las cuentas no se eligen ni se ven (entrega F): la base las pide igual, así que se toman las de otra tasa
+// o retención igual y, si no hay ninguna, las del catálogo. Devuelve null si tampoco están en el catálogo.
+export async function cuentasDeImpuesto(tx: Tx, tipo: string): Promise<{ ventas: string; compras: string } | null> {
+  const [r] = await tx<{ ventas: string | null; compras: string | null }[]>`
+    SELECT i.cuenta_ventas_id AS ventas, i.cuenta_compras_id AS compras FROM impuestos i
+      JOIN cuentas v ON v.id = i.cuenta_ventas_id AND v.de_detalle AND v.activa
+      JOIN cuentas c ON c.id = i.cuenta_compras_id AND c.de_detalle AND c.activa
+     ORDER BY i.tipo = ${tipo} DESC, i.tipo = 'itbis' DESC, i.activo DESC, i.tasa DESC LIMIT 1`;
+  if (r?.ventas && r.compras) return { ventas: r.ventas, compras: r.compras };
+  const [k] = await tx<{ ventas: string | null; compras: string | null }[]>`
+    SELECT (SELECT id FROM cuentas WHERE codigo = '210201' AND de_detalle AND activa) AS ventas,
+           (SELECT id FROM cuentas WHERE codigo = '110401' AND de_detalle AND activa) AS compras`;
+  return k.ventas && k.compras ? { ventas: k.ventas, compras: k.compras } : null;
+}
+
+export async function cuentasDeRetencion(tx: Tx, impuesto: "itbis" | "isr"): Promise<{ porTerceros: string; aTerceros: string } | null> {
+  const [r] = await tx<{ por: string; a: string }[]>`
+    SELECT r.cuenta_por_terceros_id AS por, r.cuenta_a_terceros_id AS a FROM retenciones r
+      JOIN cuentas p ON p.id = r.cuenta_por_terceros_id AND p.de_detalle AND p.activa
+      JOIN cuentas t ON t.id = r.cuenta_a_terceros_id AND t.de_detalle AND t.activa
+     WHERE r.impuesto = ${impuesto} ORDER BY r.activo DESC LIMIT 1`;
+  if (r) return { porTerceros: r.por, aTerceros: r.a };
+  const [k] = await tx<{ por: string | null; a: string | null }[]>`
+    SELECT (SELECT id FROM cuentas WHERE codigo = ${impuesto === "itbis" ? "110404" : "110403"} AND de_detalle AND activa) AS por,
+           (SELECT id FROM cuentas WHERE codigo = ${impuesto === "itbis" ? "210202" : "210203"} AND de_detalle AND activa) AS a`;
+  return k.por && k.a ? { porTerceros: k.por, aTerceros: k.a } : null;
 }
 
 export function vigenciaTexto(desde: string, hasta: string | null, verFecha: (f: string) => string): string {

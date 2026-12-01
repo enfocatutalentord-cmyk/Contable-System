@@ -6,6 +6,7 @@ import { conEmpresa } from "@/lib/db";
 import { CODIGOS_606, CONCEPTOS_IR17, listarRetenciones, verPorcentaje, vigenciaTexto } from "@/lib/fiscal";
 import { hoyISO, verFecha } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
+import { llevaContabilidad } from "@/lib/reportes";
 import { guardarRetencion } from "../../fiscal-acciones";
 import { CamposRetencion } from "../campos";
 
@@ -15,7 +16,9 @@ export default async function Retenciones({ params, searchParams }: {
   const { id } = await params;
   const sp = await searchParams;
   const { permisos } = await accesoEmpresa(id);
-  const { retenciones, cuentas } = await conEmpresa(id, async (tx) => ({ retenciones: await listarRetenciones(tx), cuentas: await listarCuentas(tx) }));
+  const { retenciones, cuentas, contable } = await conEmpresa(id, async (tx) => ({
+    retenciones: await listarRetenciones(tx), cuentas: await listarCuentas(tx), contable: await llevaContabilidad(tx),
+  }));
   const nombreCuenta = new Map(cuentas.map((c) => [c.id, `${c.codigo} · ${c.nombre}`]));
   const editable = puede(permisos, "impuestos");
   const hoy = hoyISO();
@@ -34,7 +37,7 @@ export default async function Retenciones({ params, searchParams }: {
       {sp.guardado && <p className="exito">Retención actualizada.</p>}
       <div className="tabla-envoltura">
         <table>
-          <thead><tr><th>Nombre</th><th>Impuesto</th><th className="num">Tasa</th><th>606</th><th>IR-17</th><th>Cuando nos retienen</th><th>Cuando retenemos</th><th>Vigencia</th><th>Estado</th>{editable && <th />}</tr></thead>
+          <thead><tr><th>Nombre</th><th>Impuesto</th><th className="num">Tasa</th><th>606</th><th>IR-17</th>{contable && <><th>Cuando nos retienen</th><th>Cuando retenemos</th></>}<th>Vigencia</th><th>Estado</th>{editable && <th />}</tr></thead>
           <tbody>
             {retenciones.map((r) => {
               const vigente = r.activo && r.vigente_desde <= hoy && (!r.vigente_hasta || r.vigente_hasta >= hoy);
@@ -46,15 +49,17 @@ export default async function Retenciones({ params, searchParams }: {
                   <td title={r.codigo_606 ? CODIGOS_606[r.codigo_606] : undefined}>{r.codigo_606 ?? "—"}</td>
                   <td title={r.codigo_ir17 ? CONCEPTOS_IR17[r.codigo_ir17 - 1][0] : undefined}
                     className={r.impuesto === "isr" && !r.codigo_ir17 ? "error" : undefined}>{r.impuesto === "isr" ? r.codigo_ir17 ?? "Falta" : "—"}</td>
-                  <td>{nombreCuenta.get(r.cuenta_por_terceros_id)}</td>
-                  <td>{nombreCuenta.get(r.cuenta_a_terceros_id)}</td>
+                  {contable && <>
+                    <td>{nombreCuenta.get(r.cuenta_por_terceros_id)}</td>
+                    <td>{nombreCuenta.get(r.cuenta_a_terceros_id)}</td>
+                  </>}
                   <td>{vigenciaTexto(r.vigente_desde, r.vigente_hasta, verFecha)}</td>
                   <td>{!r.activo ? "Inactiva" : vigente ? "Vigente" : r.vigente_desde > hoy ? "Futura" : "Vencida"}</td>
                   {editable && <td className="num"><Link href={`/e/${id}/fiscal/retenciones/${r.id}`}>Editar</Link></td>}
                 </tr>
               );
             })}
-            {retenciones.length === 0 && <tr><td colSpan={9}>No hay retenciones configuradas.</td></tr>}
+            {retenciones.length === 0 && <tr><td colSpan={(contable ? 9 : 7) + (editable ? 1 : 0)}>No hay retenciones configuradas.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -62,7 +67,7 @@ export default async function Retenciones({ params, searchParams }: {
         <div className="tarjeta" style={{ marginTop: 20 }}>
           <h2 style={{ marginTop: 0 }}>Agregar retención</h2>
           <Formulario accion={guardarRetencion.bind(null, id, null)} boton="Agregar retención" className="">
-            <CamposRetencion cuentas={cuentas.filter((c) => c.de_detalle && c.activa)} />
+            <CamposRetencion cuentas={cuentas.filter((c) => c.de_detalle && c.activa)} sinCuentas={!contable} />
           </Formulario>
         </div>
       )}

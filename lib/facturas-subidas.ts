@@ -2,7 +2,7 @@ import { ErrorContable } from "./asientos.ts";
 import { guardarBorradorCompra, registrarCompra, TIPOS_GASTO, type TipoCompra } from "./compras.ts";
 import type { Tx } from "./db";
 import { huella, nombreSeguro } from "./documentos.ts";
-import { listarImpuestos } from "./fiscal.ts";
+import { aplicarTasa, listarImpuestos } from "./fiscal.ts";
 import { aCentavos, deCentavos } from "./montos.ts";
 import { leerNcf, revisarFactura, TIPOS_NCF, type DatosQr, type Marca } from "./validar-fiscal.ts";
 import { emitir, esTipoVenta, guardarBorradorFactura, type TipoFactura } from "./ventas.ts";
@@ -105,12 +105,40 @@ export async function rechazarSubida(tx: Tx, id: string, usuarioId: string, esta
   if (!r.count) throw new ErrorContable("Esa factura ya se revisó.");
 }
 
-// El ITBIS de la línea: el 18 % vigente si la factura trae ITBIS; si no, exento.
-async function impuestoDeLinea(tx: Tx, fecha: string, conItbis: boolean): Promise<string> {
+// Entrega F (rediseño por menú): la factura puede ser del 18 %, del 16 %, exenta, o traer una parte gravada y otra exenta.
+export type TasaPedida = "auto" | "18" | "16";
+export const leerTasaPedida = (v: string): TasaPedida => (v === "18" || v === "16" ? v : "auto");
+export type Tramo = { tasa: 18 | 16 | 0; base: bigint; itbis: bigint };
+
+// Cómo se reparte la factura según el ITBIS que trae. Es de una sola tasa si coincide con ella (con el redondeo por renglón: hasta medio
+// por ciento del subtotal y nunca más de RD$1.00); si el ITBIS es menor, la parte que lo produce es gravada y el resto exenta.
+export function tramosItbis(subtotal: bigint, itbis: bigint, pedida: TasaPedida = "auto"): Tramo[] {
+  if (itbis === 0n) return [{ tasa: 0, base: subtotal, itbis: 0n }];
+  const tasas: (18 | 16)[] = pedida === "auto" ? [18, 16] : [pedida === "18" ? 18 : 16];
+  const de = (base: bigint, t: number) => aplicarTasa(base, BigInt(t) * 10000n);
+  const margen = [subtotal / 200n, 100n].reduce((a, b) => (a < b ? a : b));
+  const holgura = margen > 2n ? margen : 2n;
+  const lejos = (t: number) => { const d = de(subtotal, t) - itbis; return d < 0n ? -d : d; };
+  const entera = tasas.filter((t) => lejos(t) <= holgura).sort((a, b) => (lejos(a) < lejos(b) ? -1 : 1))[0];
+  if (entera) return [{ tasa: entera, base: subtotal, itbis }];
+  const t = tasas[0];
+  if (itbis > de(subtotal, t)) throw new ErrorContable(`El ITBIS pasa del ${t} % del subtotal: revisa los montos.`);
+  // La base gravada que da exactamente ese ITBIS.
+  let base = (itbis * 100n) / BigInt(t);
+  while (de(base, t) > itbis) base -= 1n;
+  while (de(base, t) < itbis) base += 1n;
+  return [{ tasa: t, base, itbis }, { tasa: 0, base: subtotal - base, itbis: 0n }];
+}
+
+// Las líneas del registro: cada tramo con el impuesto vigente en la fecha de la factura.
+async function lineasDeFactura(tx: Tx, fecha: string, ncf: string, tramos: Tramo[]) {
   const vigentes = await listarImpuestos(tx, fecha);
-  const i = conItbis ? vigentes.find((x) => x.tipo === "itbis" && Number(x.tasa) === 18) : vigentes.find((x) => x.tipo === "exento");
-  if (!i) throw new ErrorContable(conItbis ? "No hay ITBIS del 18 % vigente en Tasas de impuestos." : "No hay un impuesto «exento» vigente en Tasas de impuestos.");
-  return i.id;
+  return tramos.map((t) => {
+    const i = t.tasa ? vigentes.find((x) => x.tipo === "itbis" && Number(x.tasa) === t.tasa) : vigentes.find((x) => x.tipo === "exento");
+    if (!i) throw new ErrorContable(t.tasa ? `No hay ITBIS del ${t.tasa} % vigente en Tasas de impuestos.` : "No hay un impuesto «exento» vigente en Tasas de impuestos.");
+    const parte = tramos.length > 1 ? ` · ${t.tasa ? `gravado ${t.tasa} %` : "exento"}` : "";
+    return { descripcion: `Factura ${ncf}${parte}`, precio: t.base, impuestoIds: [i.id], itbisExacto: t.tasa ? t.itbis : undefined };
+  });
 }
 
 // Aprobar: con los datos ya revisados, el gasto pasa a compra y el ingreso a venta con el NCF del cliente. Con «registrar» (quien
@@ -118,17 +146,17 @@ async function impuestoDeLinea(tx: Tx, fecha: string, conItbis: boolean): Promis
 // para que las registre quien aprueba. El archivo queda copiado como soporte. Quien revisa completa o corrige los datos antes.
 export async function aprobarSubida(tx: Tx, d: {
   empresaId: string; usuarioId: string; id: string; rnc: string | null; nombre: string | null; ncf: string; fecha: string; subtotal: bigint; itbis: bigint;
-  tipoGasto: string; clase: "bien" | "servicio"; registrar?: boolean;
+  tipoGasto: string; clase: "bien" | "servicio"; registrar?: boolean; tasaItbis?: TasaPedida;
 }): Promise<{ compraId: string | null; facturaId: string | null; registrada: boolean }> {
   const [s] = await tx<{ tipo: "gasto" | "ingreso"; estado: string; numero: number }[]>`SELECT tipo, estado, numero FROM facturas_subidas WHERE id = ${d.id} FOR UPDATE`;
   if (!s) throw new ErrorContable("La factura no existe");
   if (s.estado !== "recibida") throw new ErrorContable("Esa factura ya se revisó.");
   const n = leerNcf(d.ncf);
   if (!n) throw new ErrorContable("El NCF no es válido (B y 10 dígitos, o E y 12).");
-  if (d.subtotal + d.itbis <= 0n) throw new ErrorContable("Escribe los montos.");
+  if (d.subtotal <= 0n || d.itbis < 0n) throw new ErrorContable("Escribe los montos.");
   if (await ncfRepetido(tx, { tipo: s.tipo, rnc: d.rnc, ncf: n.ncf, excepto: d.id })) throw new ErrorContable(`El NCF ${n.ncf} ya está registrado.`);
   const nota = `Subida por el cliente en la aplicación (n.º ${s.numero}).`;
-  const impuesto = await impuestoDeLinea(tx, d.fecha, d.itbis > 0n);
+  const lineas = await lineasDeFactura(tx, d.fecha, n.ncf, tramosItbis(d.subtotal, d.itbis, d.tasaItbis));
   let compraId: string | null = null, facturaId: string | null = null;
 
   if (s.tipo === "gasto") {
@@ -144,7 +172,7 @@ export async function aprobarSubida(tx: Tx, d: {
     compraId = await guardarBorradorCompra(tx, {
       empresaId: d.empresaId, usuarioId: d.usuarioId, proveedorId: p.id, tipo: n.tipo as TipoCompra, ncf: n.ncf, fecha: d.fecha, vence: d.fecha,
       moneda: "DOP", tasa: 10000n, tipoGasto: d.tipoGasto, itbisAlCosto: false, notas: nota,
-      lineas: [{ descripcion: `Factura ${n.ncf}`, clase: d.clase, cantidad: 10000n, precio: d.subtotal, cuentaId: null, impuestoIds: [impuesto] }],
+      lineas: lineas.map((l) => ({ ...l, clase: d.clase, cantidad: 10000n, cuentaId: null })),
     });
   } else {
     if (!esTipoVenta(n.tipo)) throw new ErrorContable(`Un ${n.tipo} no se registra como venta desde aquí (las notas de crédito, desde la factura que modifican).`);
@@ -163,7 +191,7 @@ export async function aprobarSubida(tx: Tx, d: {
     facturaId = await guardarBorradorFactura(tx, {
       empresaId: d.empresaId, usuarioId: d.usuarioId, clienteId: cliente.id, tipo, fecha: d.fecha, vence: d.fecha, moneda: "DOP", tasa: 10000n,
       notas: `${nota} Factura hecha fuera del sistema: al emitirla conserva su NCF.`,
-      lineas: [{ servicioId: null, descripcion: `Venta según factura ${n.ncf}`, cantidad: 10000n, precio: d.subtotal, impuestoIds: [impuesto] }],
+      lineas: lineas.map((l) => ({ ...l, servicioId: null, descripcion: `Venta según ${l.descripcion.replace("Factura", "factura")}`, cantidad: 10000n })),
     });
     await tx`UPDATE facturas SET ncf_externo = ${n.ncf} WHERE id = ${facturaId}`;
   }

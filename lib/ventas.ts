@@ -3,7 +3,7 @@
 import { anularAsientoDeDocumento, bitacora, ErrorContable, insertarAsiento, type LineaAsiento } from "./asientos.ts";
 import { aPesos, cantidadTexto, redondearDiv, tasaDeTexto, tasaTexto } from "./calculos.ts";
 import type { Tx } from "./db";
-import { aplicarTasa, COMPROBANTES, leerPorcentaje, listarImpuestos, listarRetenciones, TIPOS_INGRESO } from "./fiscal.ts";
+import { aplicarTasa, COMPROBANTES, itbisDeFactura, leerPorcentaje, listarImpuestos, listarRetenciones, TIPOS_INGRESO } from "./fiscal.ts";
 import { aCentavos, deCentavos } from "./montos.ts";
 import { llevaContabilidad } from "./reportes.ts";
 
@@ -86,6 +86,7 @@ export type LineaEntrada = {
   impuestoIds: string[]; // el principal (ITBIS o exento) y, si aplica, otro cargo (propina, selectivo…)
   cuentaIngresoId?: string;
   unidadId?: string | null; // unidad de negocio (bloque 1b)
+  itbisExacto?: bigint; // el de una factura hecha fuera del sistema, tal como viene
 };
 
 export type ImpuestoCalculado = { impuestoId: string; tipo: string; tasa: string; monto: bigint; cuentaId: string | null };
@@ -130,9 +131,12 @@ export async function calcularLineas(tx: Tx, fecha: string, entradas: LineaEntra
     }
     if (l.cuentaIngresoId) cuentaIngresoId = l.cuentaIngresoId;
     const subtotal = redondearDiv(l.cantidad * l.precio, 10000n);
-    const impuestos = imps.map((i) => ({
-      impuestoId: i.id, tipo: i.tipo, tasa: i.tasa, monto: aplicarTasa(subtotal, leerPorcentaje(i.tasa)!), cuentaId: i.cuenta_ventas_id,
-    }));
+    const impuestos = imps.map((i) => {
+      const calculado = aplicarTasa(subtotal, leerPorcentaje(i.tasa)!);
+      const monto = i.tipo === "itbis" ? itbisDeFactura(l.itbisExacto, calculado) : calculado;
+      if (monto === null) throw new ErrorContable(`${donde}: el ITBIS de la factura no corresponde al ${i.nombre}`);
+      return { impuestoId: i.id, tipo: i.tipo, tasa: i.tasa, monto, cuentaId: i.cuenta_ventas_id };
+    });
     resultado.push({
       servicioId: l.servicioId, descripcion: l.descripcion, cantidad: l.cantidad, precio: l.precio, cuentaIngresoId, subtotal, impuestos,
       unidadId: l.unidadId ?? null,
