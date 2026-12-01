@@ -1,6 +1,7 @@
 import { anularAsientoDeDocumento, ErrorContable, insertarAsiento, type LineaAsiento } from "./asientos.ts";
 import type { Tx } from "./db";
 import { aCentavos, deCentavos } from "./montos.ts";
+import { cuentaDeCategoria } from "./presupuesto.ts";
 
 // Bloque 7, entrega 7a: cada salida de dinero de la empresa propia a la cuenta que le toca (Documento maestro, sección 3).
 // Empire no le paga sueldo a la socia: lo personal y el pago de sus deudas se cargan a su cuenta corriente (activo, cuenta por
@@ -9,8 +10,8 @@ import { aCentavos, deCentavos } from "./montos.ts";
 export type TipoSalida = "oficina" | "personal" | "deuda" | "ahorro" | "traspaso";
 export const TIPOS_SALIDA: Record<TipoSalida, { nombre: string; efecto: string }> = {
   oficina: { nombre: "Gasto de oficina", efecto: "Gasto de Empire por categoría: deducible, afecta el resultado." },
-  personal: { nombre: "Gasto personal o del hogar", efecto: "Va a la cuenta corriente de la socia: no es gasto, es lo que la dueña retira." },
-  deuda: { nombre: "Pago de deuda personal", efecto: "Va a la cuenta corriente de la socia: no es gasto. La deuda se sigue en el presupuesto personal." },
+  personal: { nombre: "Gasto personal de la socia", efecto: "No es gasto de Empire ni entra al presupuesto: va a la cuenta corriente de la socia." },
+  deuda: { nombre: "Pago de deuda", efecto: "Préstamo del negocio: el capital baja la deuda y los intereses son gasto." },
   ahorro: { nombre: "Ahorro", efecto: "Transferencia a la cuenta de ahorro: solo movimiento." },
   traspaso: { nombre: "Traspaso entre cuentas", efecto: "De un banco o caja a otro: solo movimiento." },
 };
@@ -70,7 +71,7 @@ export function conceptoSalida(d: DatosSalida, destino: string): { concepto: str
   switch (d.tipo) {
     case "oficina": return { concepto: `Gasto de oficina: ${destino}${extra}`, categoria: null };
     case "personal": return { concepto: `Gasto personal: ${d.categoria}${extra}`, categoria: d.categoria ?? null };
-    case "deuda": return { concepto: `Pago de deuda personal: ${d.acreedor}${extra}`, categoria: CATEGORIA_DEUDA };
+    case "deuda": return { concepto: `Pago de deuda: ${d.acreedor}${extra}`, categoria: CATEGORIA_DEUDA };
     case "ahorro": return { concepto: `Ahorro: a ${destino}${extra}`, categoria: null };
     case "traspaso": return { concepto: `Traspaso a ${destino}${extra}`, categoria: null };
   }
@@ -106,6 +107,7 @@ export async function registrarSalida(tx: Tx, empresaId: string, usuarioId: stri
     d = { ...d, acreedor: x.acreedor };
     if (x.de_negocio) { prestamo = true; d = { ...d, destinoId: x.cuenta_prestamo_id! }; cuentaInteres = x.cuenta_interes_id; }
   }
+  if (d.tipo === "oficina" && !d.destinoId && d.categoria) d = { ...d, destinoId: (await cuentaDeCategoria(tx, d.categoria)) ?? "" };
   const error = revisarSalida(d);
   if (error) throw new ErrorContable(error);
   const opciones = await cuentasParaSalida(tx);

@@ -8,41 +8,40 @@ import { aCentavos, leerMonto, verMonto } from "@/lib/montos";
 
 type Opcion = { id: string; codigo: string; nombre: string };
 type MetaOpcion = { id: string; nombre: string; cuentaId: string | null };
-type DeudaOpcion = { id: string; acreedor: string; deNegocio: boolean; prestamo: string | null; interes: string | null };
+type DeudaOpcion = { id: string; acreedor: string; prestamo: string | null; interes: string | null };
 type Tipo = "oficina" | "personal" | "deuda" | "ahorro" | "traspaso";
 
 // Registrar una salida: se elige el tipo y el sistema arma el asiento con la cuenta que le toca; se ve antes de guardarlo.
 export function FormularioSalida({ accion, tipos, efectivo, gastos, socias, unidades, categorias, categoriasOficina, metas, deudas, hoy, minimo }: {
   accion: (e: Estado, fd: FormData) => Promise<Estado>;
   tipos: [Tipo, { nombre: string; efecto: string }][];
-  efectivo: Opcion[]; gastos: Opcion[]; socias: Opcion[]; unidades: UnidadOpcion[]; categorias: string[]; categoriasOficina: string[]; metas: MetaOpcion[]; deudas: DeudaOpcion[]; hoy: string; minimo?: string;
+  efectivo: Opcion[]; gastos: Opcion[]; socias: Opcion[]; unidades: UnidadOpcion[]; categorias: string[]; categoriasOficina: { nombre: string; cuentaId: string | null }[]; metas: MetaOpcion[]; deudas: DeudaOpcion[]; hoy: string; minimo?: string;
 }) {
   const [estado, enviar, enviando] = useActionState(accion, {});
   const form = useRef<HTMLFormElement>(null);
-  const [tipo, setTipo] = useState<Tipo>("personal");
+  const [tipo, setTipo] = useState<Tipo>("oficina");
   const ahorro = efectivo.find((c) => c.codigo === "110104")?.id ?? "";
   // Sugerido: el primer banco que no sea de ahorro (las salidas casi siempre son por transferencia o cheque).
   const banco = efectivo.find((c) => /banco|popular|banreservas|bhd/i.test(c.nombre) && !/ahorro/i.test(c.nombre))?.id ?? efectivo[0]?.id ?? "";
   const [origen, setOrigen] = useState(banco);
-  const [destino, setDestino] = useState(socias[0]?.id ?? "");
+  const [destino, setDestino] = useState("");
   const [monto, setMonto] = useState("");
   const [categoria, setCategoria] = useState("");
-  const [acreedor, setAcreedor] = useState("");
   const [unidad, setUnidad] = useState("");
   const [meta, setMeta] = useState("");
   const [deuda, setDeuda] = useState("");
   const [interes, setInteres] = useState("");
 
-  const destinos = tipo === "oficina" ? gastos : tipo === "personal" || tipo === "deuda" ? socias : efectivo.filter((c) => c.id !== origen);
+  const destinos = tipo === "oficina" ? gastos : tipo === "personal" ? socias : efectivo.filter((c) => c.id !== origen);
   const cambiarTipo = (t: Tipo) => {
     setTipo(t);
-    const lista = t === "oficina" ? gastos : t === "personal" || t === "deuda" ? socias : efectivo.filter((c) => c.id !== origen);
+    const lista = t === "personal" ? socias : t === "deuda" ? [] : efectivo.filter((c) => c.id !== origen);
     setDestino(t === "ahorro" && ahorro && ahorro !== origen ? ahorro : t === "oficina" ? "" : lista[0]?.id ?? "");
   };
   useEffect(() => {
     if (estado.ok) {
       // Solo se limpia lo de esta salida; el tipo, el banco y la cuenta quedan para la siguiente.
-      setMonto(""); setCategoria(""); setAcreedor(""); setInteres("");
+      setMonto(""); setCategoria(""); setInteres("");
       for (const n of ["descripcion", "referencia"]) {
         const el = form.current?.elements.namedItem(n);
         if (el instanceof HTMLInputElement) el.value = "";
@@ -54,8 +53,14 @@ export function FormularioSalida({ accion, tipos, efectivo, gastos, socias, unid
   const centavos = aCentavos(leerMonto(monto) ?? "0");
   const d = nombre(destino), o = nombre(origen);
   const deudaElegida = tipo === "deuda" ? deudas.find((x) => x.id === deuda) : undefined;
-  const prestamo = !!deudaElegida?.deNegocio;
+  const prestamo = tipo === "deuda";
   const interesC = tipo === "deuda" ? aCentavos(leerMonto(interes) ?? "0") : 0n;
+  // Elegir la categoría pone su cuenta de gasto (se puede cambiar).
+  const cambiarCategoria = (nombre: string) => {
+    setCategoria(nombre);
+    const c = categoriasOficina.find((x) => x.nombre.trim().toUpperCase() === nombre.trim().toUpperCase());
+    if (c?.cuentaId) setDestino(c.cuentaId);
+  };
   const cambiarMeta = (id: string) => {
     setMeta(id);
     const m = metas.find((x) => x.id === id);
@@ -83,7 +88,7 @@ export function FormularioSalida({ accion, tipos, efectivo, gastos, socias, unid
           </select>
         </label>
         {!prestamo && <label style={{ flex: "1 1 260px" }}>
-          {tipo === "oficina" ? "Cuenta de gasto" : tipo === "personal" || tipo === "deuda" ? "Cuenta corriente de la socia" : "Va a"}
+          {tipo === "oficina" ? "Cuenta de gasto" : tipo === "personal" ? "Cuenta corriente de la socia" : "Va a"}
           <select name="destino" value={destino} onChange={(e) => setDestino(e.target.value)} required>
             <option value="">Elige…</option>
             {destinos.map((c) => <option key={c.id} value={c.id}>{c.codigo} · {c.nombre}</option>)}
@@ -99,8 +104,8 @@ export function FormularioSalida({ accion, tipos, efectivo, gastos, socias, unid
         )}
         {tipo === "oficina" && (
           <label style={{ flex: "1 1 220px" }}>Categoría del presupuesto
-            <input name="categoria" list="categorias-oficina" value={categoria} onChange={(e) => setCategoria(e.target.value)} maxLength={80} placeholder="Ej.: Electricidad oficina" />
-            <datalist id="categorias-oficina">{categoriasOficina.map((c) => <option key={c} value={c} />)}</datalist>
+            <input name="categoria" list="categorias-oficina" value={categoria} onChange={(e) => cambiarCategoria(e.target.value)} maxLength={80} placeholder="Ej.: Electricidad oficina" />
+            <datalist id="categorias-oficina">{categoriasOficina.map((c) => <option key={c.nombre} value={c.nombre} />)}</datalist>
           </label>
         )}
         {tipo === "ahorro" && metas.length > 0 && (
@@ -111,16 +116,13 @@ export function FormularioSalida({ accion, tipos, efectivo, gastos, socias, unid
             </select>
           </label>
         )}
-        {tipo === "deuda" && deudas.length > 0 && (
-          <label style={{ flex: "1 1 220px" }}>Deuda del presupuesto
-            <select name="deuda" value={deuda} onChange={(e) => setDeuda(e.target.value)}>
-              <option value="">Otra (escribir quién)</option>
-              {deudas.map((x) => <option key={x.id} value={x.id}>{x.acreedor}{x.deNegocio ? " · préstamo del negocio" : ""}</option>)}
+        {tipo === "deuda" && (
+          <label style={{ flex: "1 1 220px" }}>Deuda del negocio
+            <select name="deuda" required value={deuda} onChange={(e) => setDeuda(e.target.value)}>
+              <option value="" disabled>{deudas.length ? "Elige…" : "Agrégala primero en el Presupuesto"}</option>
+              {deudas.map((x) => <option key={x.id} value={x.id}>{x.acreedor}</option>)}
             </select>
           </label>
-        )}
-        {tipo === "deuda" && !deudaElegida && (
-          <label style={{ flex: "1 1 220px" }}>A quién se paga<input name="acreedor" required value={acreedor} onChange={(e) => setAcreedor(e.target.value)} maxLength={120} placeholder="Ej.: Tarjeta BHD" /></label>
         )}
         {tipo === "deuda" && (
           <label style={{ width: 160 }}>De ese pago, intereses (RD$)<input name="interes" inputMode="decimal" value={interes} onChange={(e) => setInteres(e.target.value)} placeholder="0.00" /></label>
@@ -144,13 +146,13 @@ export function FormularioSalida({ accion, tipos, efectivo, gastos, socias, unid
                 {interesC > 0n && <tr><td>{deudaElegida?.interes ?? "—"}</td><td>Intereses</td><td className="num">{verMonto(interesC)}</td><td /></tr>}
               </>
             ) : (
-              <tr><td>{d ? `${d.codigo} · ${d.nombre}` : "—"}</td><td>{tipo === "personal" ? categoria : tipo === "deuda" ? "Pago de deuda" : ""}</td><td className="num">{verMonto(centavos)}</td><td /></tr>
+              <tr><td>{d ? `${d.codigo} · ${d.nombre}` : "—"}</td><td>{tipo === "personal" ? categoria : ""}</td><td className="num">{verMonto(centavos)}</td><td /></tr>
             )}
             <tr><td>{o ? `${o.codigo} · ${o.nombre}` : "—"}</td><td /><td /><td className="num">{verMonto(centavos)}</td></tr>
           </tbody>
         </table>
       </div>
-      <div style={{ marginTop: 12 }}><button className="primario" disabled={enviando || centavos <= 0n || (!destino && !prestamo)}>{enviando ? "Guardando…" : "Registrar salida"}</button></div>
+      <div style={{ marginTop: 12 }}><button className="primario" disabled={enviando || centavos <= 0n || (prestamo ? !deudaElegida : !destino)}>{enviando ? "Guardando…" : "Registrar salida"}</button></div>
       {estado.error && <p className="error" role="alert">{estado.error}</p>}
       {estado.ok && <p className="exito" role="status">{estado.ok}</p>}
     </form>

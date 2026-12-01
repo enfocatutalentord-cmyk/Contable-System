@@ -1,6 +1,7 @@
 import type { Tx } from "./db.ts";
 import { aCentavos, deCentavos } from "./montos.ts";
 import { ErrorPresupuesto } from "./presupuesto-metas.ts";
+import { cuentaDeCategoria } from "./presupuesto.ts";
 import { registrarSalida } from "./salidas.ts";
 
 // Prioridad 1.6 (cierre): gastos pendientes de pago. Mientras están «Pendiente» no cuentan en el presupuesto, ni en el banco, ni en la
@@ -28,6 +29,7 @@ export async function agregarPendiente(tx: Tx, empresaId: string, usuarioId: str
 }) {
   if (d.tipo !== "oficina" && d.tipo !== "personal") throw new ErrorPresupuesto("Elige si es gasto de oficina o personal.");
   if (d.monto <= 0n) throw new ErrorPresupuesto("Escribe el monto.");
+  if (d.tipo === "oficina" && !d.cuentaId && d.categoria) d = { ...d, cuentaId: (await cuentaDeCategoria(tx, d.categoria)) ?? "" };
   if (!d.cuentaId) throw new ErrorPresupuesto(d.tipo === "oficina" ? "Elige la cuenta de gasto." : "Elige la cuenta corriente de la socia.");
   if (d.tipo === "personal" && !d.categoria?.trim()) throw new ErrorPresupuesto("Escribe la categoría del gasto personal.");
   const [{ id }] = await tx<{ id: string }[]>`

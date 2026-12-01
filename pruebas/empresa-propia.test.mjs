@@ -137,14 +137,14 @@ test("ficha única: si la ficha cambia, el registro de facturación cambia con e
 test("preparar la empresa propia: unidades, ingresos por unidad, bancos y cuenta corriente de la socia; sin repetir", conBase, async () => {
   await leer(propia, (tx) => tx`INSERT INTO socios_empresa (empresa_id, orden, nombre, porcentaje) VALUES (${propia}, 1, 'Patricia Paulino', 100)`);
   const r = await leer(propia, (tx) => prepararEmpresaPropia(tx, propia));
-  assert.deepEqual(r.unidades, ["Firma contable", "Laboratorio de Imperios", "Sistema"]);
+  assert.deepEqual(r.unidades, ["Firma contable", "Sistema"], "Laboratorio de Imperios va aparte: ya no es una unidad de Empire");
   assert.ok(r.cuentas.some((c) => /^4101\d\d Ingresos – Firma contable$/.test(c)), r.cuentas.join("; "));
   assert.ok(r.cuentas.some((c) => /^1101\d\d Banco Popular – cuenta corriente$/.test(c)));
   assert.ok(r.cuentas.some((c) => /^1102\d\d Cuenta corriente – Patricia Paulino$/.test(c)));
   const [socia] = await leer(propia, (tx) => tx`SELECT tipo, de_detalle FROM cuentas WHERE nombre = 'Cuenta corriente – Patricia Paulino'`);
   assert.deepEqual({ ...socia }, { tipo: "activo", de_detalle: true }, "cuenta por cobrar a la socia");
   const u = await leer(propia, (tx) => tx`SELECT u.nombre, c.nombre AS cuenta FROM unidades_negocio u JOIN cuentas c ON c.id = u.cuenta_ingreso_id ORDER BY u.orden`);
-  assert.deepEqual(u.map((x) => x.cuenta), ["Ingresos – Firma contable", "Ingresos – Laboratorio de Imperios", "Ingresos – Sistema"]);
+  assert.deepEqual(u.map((x) => x.cuenta), ["Ingresos – Firma contable", "Ingresos – Sistema"]);
   const otra = await leer(propia, (tx) => prepararEmpresaPropia(tx, propia));
   assert.deepEqual(otra, { unidades: [], cuentas: [], avisos: [] }, "la segunda vez no crea nada");
   assert.equal((await leer(ferreteria, (tx) => tx`SELECT 1 FROM unidades_negocio`)).length, 0, "las unidades son de cada empresa");
@@ -162,7 +162,7 @@ test("unidades en las líneas: la factura lleva su unidad al asiento y a su cuen
   const asiento = await leer(propia, async (tx) => {
     const facturaId = await guardarBorradorFactura(tx, {
       empresaId: propia, usuarioId: ana, clienteId: cliente, tipo: "B01", fecha: "2026-11-04", vence: "2026-12-04", moneda: "DOP", tasa: 10000n, notas: null,
-      lineas: [linea("Iguala de noviembre", 2000000n, unidades["Firma contable"]), linea("Taller Laboratorio", 500000n, unidades["Laboratorio de Imperios"]),
+      lineas: [linea("Iguala de noviembre", 2000000n, unidades["Firma contable"]), linea("Licencia del sistema", 500000n, unidades["Sistema"]),
                linea("Otro servicio", 100000n, null)],
     });
     await emitir(tx, { empresaId: propia, usuarioId: ana, facturaId });
@@ -172,7 +172,7 @@ test("unidades en las líneas: la factura lleva su unidad al asiento y a su cuen
   });
   assert.deepEqual(asiento.map((l) => [l.nombre, l.unidad, l.haber]), [
     ["Ingresos – Firma contable", "Firma contable", "20000.00"],
-    ["Ingresos – Laboratorio de Imperios", "Laboratorio de Imperios", "5000.00"],
+    ["Ingresos – Sistema", "Sistema", "5000.00"],
     ["ITBIS por pagar", null, "4680.00"],
     ["Ingresos por servicios", null, "1000.00"],
   ]);

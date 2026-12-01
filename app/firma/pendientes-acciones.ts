@@ -1,16 +1,20 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { accesoFirma, esUuid } from "@/lib/acceso";
 import { bitacora } from "@/lib/asientos";
 import { conEmpresa, mensajeError } from "@/lib/db";
-import { aCentavos, leerMonto, verMonto } from "@/lib/montos";
+import { aCentavos, leerMonto } from "@/lib/montos";
+import { pagarDesdePresupuesto } from "@/lib/presupuesto-centro";
 import { ErrorPresupuesto } from "@/lib/presupuesto-metas";
 import { agregarPendiente, descartarPendiente, marcarPagado } from "@/lib/presupuesto-pendientes";
 import { fechaValida } from "@/lib/reportes";
+import { registrarSalida } from "@/lib/salidas";
 import type { Estado } from "../acciones-cuenta";
 
-// Prioridad 1.6 del prompt de Patricia (cierre): gastos pendientes de pago y la casilla «Pagado». Solo administradores, como el presupuesto.
+// Lo que se paga y se gasta desde el presupuesto (rediseño por menú, entrega E): anotar un gasto —por pagar o ya pagado— y pagar las
+// facturas de los suplidores. Solo administradores, como el presupuesto.
 
 const texto = (fd: FormData, c: string) => String(fd.get(c) ?? "").trim();
 const msg = (e: unknown) => (e instanceof ErrorPresupuesto ? e.message : e instanceof Error && !("code" in e) ? e.message : mensajeError(e));
@@ -21,7 +25,13 @@ async function propia(firmaId: string) {
   return { usuario, empresaId: firma.empresa_propia_id };
 }
 
-export async function agregarPendienteAccion(firmaId: string, _: Estado, fd: FormData): Promise<Estado> {
+const alDia = (firmaId: string, empresaId: string) => {
+  revalidatePath(`/firma/${firmaId}/empire/presupuesto`);
+  revalidatePath(`/e/${empresaId}`, "layout");
+};
+
+// Un gasto de oficina: si todavía no se paga queda en «Por pagar»; si ya se pagó se registra su salida (con su asiento) de una vez.
+export async function anotarGastoAccion(firmaId: string, _: Estado, fd: FormData): Promise<Estado> {
   try {
     const { usuario, empresaId } = await propia(firmaId);
     const monto = leerMonto(texto(fd, "monto"));
@@ -29,19 +39,59 @@ export async function agregarPendienteAccion(firmaId: string, _: Estado, fd: For
     const fecha = texto(fd, "fecha");
     if (!fechaValida(fecha)) return { error: "La fecha no es válida." };
     const cuenta = texto(fd, "cuenta");
-    if (!esUuid(cuenta)) return { error: "Elige la cuenta de la lista." };
-    await conEmpresa(empresaId, (tx) => agregarPendiente(tx, empresaId, usuario.id, {
-      tipo: texto(fd, "tipo"), fecha, categoria: texto(fd, "categoria").slice(0, 80) || null, descripcion: texto(fd, "descripcion").slice(0, 300) || null,
-      monto: aCentavos(monto), cuentaId: cuenta,
-    }));
-    revalidatePath(`/firma/${firmaId}/empire/presupuesto`);
-    return { ok: "Gasto pendiente anotado. No resta del presupuesto ni del banco hasta que lo marques como pagado." };
+    if (cuenta && !esUuid(cuenta)) return { error: "Elige la cuenta de la lista." };
+    const categoria = texto(fd, "categoria").slice(0, 80) || null;
+    const descripcion = texto(fd, "descripcion").slice(0, 300) || null;
+    if (texto(fd, "pagado") !== "si") {
+      await conEmpresa(empresaId, (tx) => agregarPendiente(tx, empresaId, usuario.id, {
+        tipo: "oficina", fecha, categoria, descripcion, monto: aCentavos(monto), cuentaId: cuenta,
+      }));
+      alDia(firmaId, empresaId);
+      return { ok: "Anotado en «Por pagar». No resta del presupuesto ni del banco hasta que lo pagues." };
+    }
+    const origen = texto(fd, "origen");
+    if (!esUuid(origen)) return { error: "Elige de qué banco o caja salió el dinero." };
+    const s = await conEmpresa(empresaId, async (tx) => {
+      const s = await registrarSalida(tx, empresaId, usuario.id, {
+        tipo: "oficina", fecha, origenId: origen, destinoId: cuenta, monto: aCentavos(monto), categoria, descripcion,
+        referencia: texto(fd, "referencia").slice(0, 80) || null,
+      });
+      await bitacora(tx, empresaId, usuario.id, "salida_registrada", { salida: s.id });
+      return s;
+    });
+    alDia(firmaId, empresaId);
+    return { ok: `Gasto pagado: salida n.º ${s.numero}, asiento n.º ${s.asiento}.` };
   } catch (e) {
     return { error: msg(e) };
   }
 }
 
-export async function marcarPagadoAccion(firmaId: string, id: string, _: Estado, fd: FormData): Promise<Estado> {
+// Al pagar, la fila sale de «Por pagar»: se vuelve a la misma vista del presupuesto con el aviso de lo que quedó registrado.
+const volver = (firmaId: string, vista: string, hecho: string) =>
+  `/firma/${firmaId}/empire/presupuesto?${/^anio=\d{4}&mes=\d{1,2}$/.test(vista) ? `${vista}&` : ""}${hecho}#por-pagar`;
+
+// Pagar completa una factura de suplidor: queda el pago en Compras, su asiento y la deuda rebajada.
+export async function pagarCompraAccion(firmaId: string, vista: string, compraId: string, _: Estado, fd: FormData): Promise<Estado> {
+  let numero: number;
+  try {
+    const { usuario, empresaId } = await propia(firmaId);
+    if (!esUuid(compraId)) return { error: "La factura no existe." };
+    const origen = texto(fd, "origen"), fecha = texto(fd, "fecha");
+    if (!esUuid(origen)) return { error: "Elige de qué banco o caja sale el dinero." };
+    if (!fechaValida(fecha)) return { error: "La fecha del pago no es válida." };
+    const r = await conEmpresa(empresaId, (tx) => pagarDesdePresupuesto(tx, empresaId, usuario.id, compraId, {
+      origenId: origen, fecha, formaPago: texto(fd, "forma"), referencia: texto(fd, "referencia").slice(0, 80) || null,
+    }));
+    alDia(firmaId, empresaId);
+    numero = r.numero;
+  } catch (e) {
+    return { error: msg(e) };
+  }
+  redirect(volver(firmaId, vista, `pago=${numero}`));
+}
+
+export async function marcarPagadoAccion(firmaId: string, vista: string, id: string, _: Estado, fd: FormData): Promise<Estado> {
+  let numero: number;
   try {
     const { usuario, empresaId } = await propia(firmaId);
     if (!esUuid(id)) return { error: "El gasto no existe." };
@@ -53,12 +103,12 @@ export async function marcarPagadoAccion(firmaId: string, id: string, _: Estado,
       await bitacora(tx, empresaId, usuario.id, "salida_registrada", { salida: s.id, gastoPendiente: id });
       return s;
     });
-    revalidatePath(`/firma/${firmaId}/empire/presupuesto`);
-    revalidatePath(`/e/${empresaId}`, "layout");
-    return { ok: `Pagado: salida n.º ${s.numero}, asiento n.º ${s.asiento}.` };
+    alDia(firmaId, empresaId);
+    numero = s.numero;
   } catch (e) {
     return { error: msg(e) };
   }
+  redirect(volver(firmaId, vista, `salida=${numero}`));
 }
 
 export async function descartarPendienteAccion(firmaId: string, id: string, _: Estado): Promise<Estado> {

@@ -21,12 +21,12 @@ test("estado de cada partida como en las hojas del Excel", () => {
 });
 
 test("cuánto hay que buscar para cubrir el mes, por día laborable y por quincena", () => {
-  const n = necesidadDelMes(5000000n, 3000000n, 1500000n, 500000n, 300000n);
+  const n = necesidadDelMes(5000000n, 4500000n, 500000n, 300000n);
   assert.equal(n.diferencia, -300000n);
   assert.equal(n.buscar, 300000n);
   assert.equal(metaDiaria(n.buscar, 20), 15000n);
   assert.equal(metaQuincenal(n.buscar), 150000n);
-  assert.equal(necesidadDelMes(9000000n, 1n, 1n, 1n, 1n).buscar, 0n, "si sobra no hay nada que buscar");
+  assert.equal(necesidadDelMes(9000000n, 1n, 1n, 1n).buscar, 0n, "si sobra no hay nada que buscar");
   assert.equal(metaDiaria(100n, 0), 0n);
   assert.equal(diasDelMes(2026, 2), 28);
   assert.equal(diasDelMes(2028, 2), 29);
@@ -79,15 +79,15 @@ test("las categorías del Excel se cargan una vez y se pueden agregar, repetir y
   await leer((tx) => sembrarCategorias(tx, empresa));
   await leer((tx) => sembrarCategorias(tx, empresa));
   const of = await leer((tx) => categoriasDe(tx, "oficina"));
-  assert.equal(of.length, 13);
+  assert.equal(of.length, 14, "las 13 del Excel y la de la aplicación");
   assert.equal((await leer((tx) => categoriasDe(tx, "personal"))).length, 14);
   await leer((tx) => agregarCategoria(tx, empresa, "oficina", "Capacitación"));
   await leer((tx) => agregarCategoria(tx, empresa, "oficina", "  capacitación "));
-  assert.equal((await leer((tx) => categoriasDe(tx, "oficina"))).length, 14, "no repite una categoría con otro uso de mayúsculas");
+  assert.equal((await leer((tx) => categoriasDe(tx, "oficina"))).length, 15, "no repite una categoría con otro uso de mayúsculas");
   await assert.rejects(leer((tx) => agregarCategoria(tx, empresa, "oficina", "  ")), /nombre/);
   await leer((tx) => quitarCategoria(tx, of[0].id));
-  assert.equal((await leer((tx) => categoriasDe(tx, "oficina"))).length, 13);
-  assert.equal((await leer((tx) => categoriasDe(tx, "oficina", false))).length, 14, "quitar solo la esconde");
+  assert.equal((await leer((tx) => categoriasDe(tx, "oficina"))).length, 14);
+  assert.equal((await leer((tx) => categoriasDe(tx, "oficina", false))).length, 15, "quitar solo la esconde");
 });
 
 test("montos por mes: guardar, quitar con cero y copiar a otro año sin pisar lo escrito", conBase, async () => {
@@ -111,7 +111,7 @@ test("montos por mes: guardar, quitar con cero y copiar a otro año sin pisar lo
   assert.equal(m27.get(claveMonto("oficina", "Nómina", 2)), 5500000n);
 });
 
-test("lo real sale de las salidas del mes por categoría; otros años no cuentan", conBase, async () => {
+test("lo real sale de lo pagado cada mes por categoría; lo de la socia va aparte y otros años no cuentan", conBase, async () => {
   const s = (d) => leer((tx) => registrarSalida(tx, empresa, ana, { origenId: c["110103"], ...d }));
   await s({ tipo: "oficina", fecha: "2026-03-05", destinoId: c["610202"], monto: 450000n, categoria: "Electricidad oficina" });
   await s({ tipo: "oficina", fecha: "2026-03-20", destinoId: c["610202"], monto: 50000n, categoria: "Electricidad oficina" });
@@ -121,11 +121,11 @@ test("lo real sale de las salidas del mes por categoría; otros años no cuentan
   await s({ tipo: "deuda", fecha: "2026-04-01", destinoId: c["110204"], monto: 300000n, acreedor: "Tarjeta BHD" });
   await s({ tipo: "oficina", fecha: "2025-03-05", destinoId: c["610202"], monto: 111n, categoria: "Electricidad oficina" });
   const r = await leer((tx) => realDelAnio(tx, 2026));
-  assert.equal(r[2].oficina.get("Electricidad oficina"), 500000n);
-  assert.equal(r[2].oficina.get("Sin categoría"), 70000n);
+  assert.equal(r[2].oficina.get("Electricidad oficina"), 570000n, "sin categoría escrita, la pone la cuenta");
   assert.equal(sumar(r[2].oficina), 570000n);
-  assert.equal(r[2].personal.get("Vivienda"), 600000n);
+  assert.equal(r[2].socia, 600000n, "lo personal no entra al presupuesto");
   assert.equal(r[2].ahorro, 1000000n);
-  assert.equal(r[3].deuda, 300000n);
+  assert.equal(r[3].socia, 300000n, "una deuda personal también va a la socia");
+  assert.equal(r[3].deuda, 0n, "solo las deudas del negocio");
   assert.equal(r[0].ahorro, 0n);
 });

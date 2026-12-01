@@ -59,6 +59,8 @@ h1 { font-size: 1.55rem; margin: 0 0 4px; color: var(--titulo); }
 h2 { font-size: 1.15rem; margin: 24px 0 8px; color: var(--titulo); }
 h3 { color: var(--titulo); }
 .sub { color: var(--suave); margin: 0 0 20px; }
+/* Al saltar a una sección, que la barra de arriba no la tape. */
+.ancla { scroll-margin-top: 90px; }
 
 /* Estructura */
 .app { display: grid; grid-template-columns: 230px 1fr; min-height: 100vh; }

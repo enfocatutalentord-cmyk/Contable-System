@@ -77,7 +77,9 @@ test("pendiente personal va a la cuenta de la socia; descartar no deja rastro en
   await assert.rejects(nuevo({ cuentaId: "" }), /cuenta de gasto/);
   const id = await nuevo({ tipo: "personal", categoria: "Vivienda", cuentaId: c["110204"], monto: 800000n, descripcion: "Alquiler" });
   await leer((tx) => marcarPagado(tx, empresa, ana, id, { origenId: c["110103"], fecha: "2026-04-15" }));
-  assert.equal((await leer((tx) => realDelAnio(tx, 2026)))[3].personal.get("Vivienda"), 800000n);
+  const abril = (await leer((tx) => realDelAnio(tx, 2026)))[3];
+  assert.equal(abril.socia, 800000n, "va a la cuenta de la socia, fuera del presupuesto");
+  assert.equal(abril.oficina.has("Vivienda"), false);
   const otro = await nuevo({ monto: 100n });
   await leer((tx) => descartarPendiente(tx, otro));
   await assert.rejects(leer((tx) => descartarPendiente(tx, otro)), /ya no está pendiente/);

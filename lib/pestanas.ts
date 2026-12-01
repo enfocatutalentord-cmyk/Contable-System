@@ -24,7 +24,7 @@ export const PESTANAS_CLIENTE: Seccion[] = [
 ];
 
 // Pestañas que no van en el menú porque se abren desde otra (el estado de cuenta, desde Cuentas por cobrar o por pagar).
-export const FUERA_DEL_MENU = ["/cxc/estado", "/cxp/estado"];
+export const FUERA_DEL_MENU = ["/cxc/estado", "/cxp/estado", "/socia"];
 
 export const TODAS_LAS_PESTANAS = PESTANAS_CLIENTE.flatMap((s) => s.enlaces.map(([r]) => r));
 

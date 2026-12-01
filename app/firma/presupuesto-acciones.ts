@@ -5,13 +5,13 @@ import { accesoFirma, esUuid } from "@/lib/acceso";
 import { conEmpresa, mensajeError } from "@/lib/db";
 import { aCentavos, leerMonto } from "@/lib/montos";
 import {
-  agregarCategoria, copiarAnio, guardarMonto, quitarCategoria, renombrarCategoria, type ListaPresupuesto,
+  agregarCategoria, cambiarCategoria, copiarAnio, guardarMonto, quitarCategoria,
 } from "@/lib/presupuesto";
 import { ErrorPresupuesto, guardarDeuda, guardarMeta, quitarDeuda, quitarMeta } from "@/lib/presupuesto-metas";
 import { fechaValida } from "@/lib/reportes";
 import type { Estado } from "../acciones-cuenta";
 
-// Prioridad 1.6 del prompt de Patricia (20-nov-2026): el presupuesto de Empire. Solo administradores (lo personal es privado).
+// Prioridad 1.6 del prompt de Patricia (20-nov-2026): el presupuesto de Empire. Solo administradores.
 
 const texto = (fd: FormData, c: string) => String(fd.get(c) ?? "").trim();
 
@@ -61,13 +61,13 @@ export async function copiarAnioAccion(firmaId: string, anio: number, _: Estado,
   }
 }
 
-const listaValida = (v: string): v is ListaPresupuesto => v === "oficina" || v === "personal";
+const opcional = (v: string) => (v && esUuid(v) ? v : null);
 
-export async function agregarCategoriaAccion(firmaId: string, lista: string, _: Estado, fd: FormData): Promise<Estado> {
+// Las categorías del presupuesto son las de la oficina (lo personal no es de Empire), cada una con su cuenta del catálogo.
+export async function agregarCategoriaAccion(firmaId: string, _: Estado, fd: FormData): Promise<Estado> {
   try {
     const { empresaId } = await propia(firmaId);
-    if (!listaValida(lista)) return { error: "La lista no es válida." };
-    await conEmpresa(empresaId, (tx) => agregarCategoria(tx, empresaId, lista, texto(fd, "nombre")));
+    await conEmpresa(empresaId, (tx) => agregarCategoria(tx, empresaId, "oficina", texto(fd, "nombre"), opcional(texto(fd, "cuenta"))));
     revalidatePath(`/firma/${firmaId}/empire/presupuesto`);
     return { ok: "Categoría agregada." };
   } catch (e) {
@@ -75,13 +75,13 @@ export async function agregarCategoriaAccion(firmaId: string, lista: string, _: 
   }
 }
 
-export async function renombrarCategoriaAccion(firmaId: string, id: string, _: Estado, fd: FormData): Promise<Estado> {
+export async function cambiarCategoriaAccion(firmaId: string, id: string, _: Estado, fd: FormData): Promise<Estado> {
   try {
     const { empresaId } = await propia(firmaId);
     if (!esUuid(id)) return { error: "La categoría no existe." };
-    await conEmpresa(empresaId, (tx) => renombrarCategoria(tx, id, texto(fd, "nombre")));
+    await conEmpresa(empresaId, (tx) => cambiarCategoria(tx, id, texto(fd, "nombre"), opcional(texto(fd, "cuenta"))));
     revalidatePath(`/firma/${firmaId}/empire/presupuesto`);
-    return { ok: "Nombre cambiado. Lo ya gastado y presupuestado con el nombre anterior no se mueve." };
+    return { ok: "Categoría guardada." };
   } catch (e) {
     return { error: e instanceof Error && !("code" in e) ? e.message : mensajeError(e) };
   }
@@ -100,7 +100,6 @@ export async function quitarCategoriaAccion(firmaId: string, id: string, _: Esta
 }
 
 const msg = (e: unknown) => (e instanceof ErrorPresupuesto ? e.message : e instanceof Error && !("code" in e) ? e.message : mensajeError(e));
-const opcional = (v: string) => (v && esUuid(v) ? v : null);
 const montoDe = (v: string) => { const m = leerMonto(v); return m === null ? null : aCentavos(m); };
 
 export async function guardarMetaAccion(firmaId: string, id: string | null, _: Estado, fd: FormData): Promise<Estado> {

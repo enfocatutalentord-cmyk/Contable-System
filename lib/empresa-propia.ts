@@ -4,13 +4,14 @@ import type { Tx } from "./db";
 // Bloque 1, entrega 1b: la empresa propia de la firma (Empire Tax’N Legal SRL se lleva como un cliente más) y sus unidades
 // de negocio. Todo se puede volver a correr sin repetir nada: lo que ya existe (por nombre) se deja como está.
 
-export const UNIDADES_EMPRESA_PROPIA = ["Firma contable", "Laboratorio de Imperios", "Sistema"];
+// Laboratorio de Imperios ya no es una unidad de Empire (rediseño por menú, entrega E): va aparte, en otra fase.
+export const UNIDADES_EMPRESA_PROPIA = ["Firma contable", "Sistema"];
 export const BANCOS_EMPRESA_PROPIA = ["Banco Popular – cuenta corriente", "Banreservas – cuenta corriente", "BHD – cuenta corriente"];
 
 export type Preparacion = { unidades: string[]; cuentas: string[]; avisos: string[] };
 
 // Crea una cuenta de detalle bajo `padre` con el siguiente código libre, si no hay ya una con ese nombre debajo.
-async function cuentaBajo(tx: Tx, empresaId: string, padreCodigo: string, nombre: string, creadas: string[]): Promise<string | null> {
+export async function cuentaBajo(tx: Tx, empresaId: string, padreCodigo: string, nombre: string, creadas: string[]): Promise<string | null> {
   const [padre] = await tx<{ id: string; tipo: string; de_detalle: boolean }[]>`
     SELECT id, tipo, de_detalle FROM cuentas WHERE codigo = ${padreCodigo}`;
   if (!padre || padre.de_detalle) return null;

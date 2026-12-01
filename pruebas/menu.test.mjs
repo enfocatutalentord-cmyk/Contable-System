@@ -63,7 +63,8 @@ test("dentro de Empire, lo de un cliente pide elegirlo y Contabilidad lleva a su
 
 test("Contabilidad tiene todas las herramientas de Empire, aunque se esté en otra pantalla", () => {
   const rutas = new Set(enlacesDe(armarMenus(admin), "contabilidad").filter((x) => x.base === "/e/emp").map((x) => x.ruta));
-  const todas = PESTANAS_CLIENTE.flatMap((s) => s.enlaces.map(([r]) => r)).filter((r) => !["/cxc/estado", "/cxp/estado"].includes(r));
+  const todas = PESTANAS_CLIENTE.flatMap((s) => s.enlaces.map(([r]) => r)).filter((r) => !["/cxc/estado", "/cxp/estado", "/socia"].includes(r));
+  assert.ok(!rutas.has("/socia"), "la cuenta de la socia ya no está en el menú: lo personal va aparte");
   assert.deepEqual(todas.filter((r) => !rutas.has(r)), []);
 });
 

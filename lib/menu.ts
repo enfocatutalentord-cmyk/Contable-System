@@ -1,4 +1,4 @@
-import { FUERA_DEL_MENU, PESTANAS_CLIENTE, PESTANAS_CONTABLES, PESTANAS_SOLO_PROPIA, puedeVer } from "./pestanas.ts";
+import { FUERA_DEL_MENU, GRUPO_PRIVADO, PESTANAS_CLIENTE, PESTANAS_CONTABLES, PESTANAS_SOLO_PROPIA, puedeVer } from "./pestanas.ts";
 
 // El menú del equipo (rediseño por menú, entrega C; documento «Sistema Empire · Rediseño por menú», 30-nov-2026): cada nombre es un menú
 // aparte que despliega solo lo suyo. Ya no hay selector de cliente arriba: las pantallas de un cliente piden elegirlo dentro de la pestaña
@@ -110,7 +110,7 @@ function contabilidad(d: DatosMenu, firma: string, empire: Propia | null, e: (ru
   // Las pestañas de una empresa de la dueña, con sus grupos.
   const pestanasDe = (empresa: Propia, ve: string[] | null, conResumen: boolean) => {
     for (const s of PESTANAS_CLIENTE) {
-      agregar(s.grupo === "Cliente elegido" ? "Del día a día" : s.grupo === "Configuración del cliente" ? "Configuración" : s.grupo,
+      agregar(s.grupo === "Cliente elegido" ? "Del día a día" : s.grupo === "Configuración del cliente" ? "Configuración" : s.grupo === GRUPO_PRIVADO ? "Salidas de dinero" : s.grupo,
         s.enlaces.filter(([r]) => (conResumen || r !== "") && !FUERA_DEL_MENU.includes(r) && puedeVer(ve, r)
           && (empresa.empire || !PESTANAS_SOLO_PROPIA.includes(r)) && (r !== "/historial" || d.empresaId !== empresa.id || d.auditoria))
           .map(([r, n]) => ({ href: `/e/${empresa.id}${r}`, nombre: r === "" ? "Resumen" : n, base: `/e/${empresa.id}`, ruta: r })));
