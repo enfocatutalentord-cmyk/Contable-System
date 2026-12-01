@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import { alEnviar } from "@/app/enviar";
 import { DECISIONES_NOMINA, FUENTES_NOMINA, REGLAS_NOMINA, TIPOS_INGRESO } from "@/lib/nomina";
 import type { Estado } from "@/app/acciones-cuenta";
+import { buscarPorCedula } from "@/lib/empleados";
 import { calcularNominaAccion, guardarNominaEnExpediente, type EstadoNomina } from "../../nomina-acciones";
 
 export type EmpleadoNomina = { nombre: string; cedula: string; sueldo: string };
@@ -27,6 +28,12 @@ export function NominaForm({ firmaId, empresaId, empleados, puedeGuardar }: { fi
   const [guardado, guardar, guardando] = useActionState<Estado, FormData>(guardarNominaEnExpediente.bind(null, firmaId, empresaId), {});
   const [filas, setFilas] = useState<Fila[]>(empleados.length ? empleados.map((e) => ({ ...vacia(), nombre: e.nombre, cedula: e.cedula, salario: e.sueldo })) : [vacia()]);
   const cambiar = (i: number, k: keyof Fila, v: string | boolean) => setFilas(filas.map((f, j) => (j === i ? { ...f, [k]: v } : f)));
+  // Con la cédula basta: si está en la ficha, salen su nombre y su sueldo (sin pisar lo ya escrito).
+  const escribirCedula = (i: number, texto: string) => setFilas(filas.map((f, j) => {
+    if (j !== i) return f;
+    const e = buscarPorCedula(empleados, texto).empleado;
+    return { ...f, cedula: texto, nombre: f.nombre || e?.nombre || "", salario: f.salario || e?.sueldo || "" };
+  }));
   const r = estado.resultado;
   const fmt = (m: string) => Number(m).toLocaleString("es-DO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -69,7 +76,7 @@ export function NominaForm({ firmaId, empresaId, empleados, puedeGuardar }: { fi
                 <tr key={i}>
                   <td><input type="checkbox" name={`p${i}_incluir`} checked={f.incluir} onChange={(e) => cambiar(i, "incluir", e.target.checked)} aria-label={`Incluir a ${f.nombre || `empleado ${i + 1}`}`} style={{ minHeight: 0 }} /></td>
                   <td><input name={`p${i}_nombre`} value={f.nombre} onChange={(e) => cambiar(i, "nombre", e.target.value)} maxLength={120} aria-label={`Empleado ${i + 1}, nombre`} /></td>
-                  <td><input name={`p${i}_cedula`} value={f.cedula} onChange={(e) => cambiar(i, "cedula", e.target.value)} inputMode="numeric" placeholder="402-1234567-8" aria-label={`Empleado ${i + 1}, cédula`} /></td>
+                  <td><input name={`p${i}_cedula`} value={f.cedula} onChange={(e) => escribirCedula(i, e.target.value)} inputMode="numeric" placeholder="402-1234567-8" aria-label={`Empleado ${i + 1}, cédula`} /></td>
                   {CAMPOS.map((c) => (
                     <td key={c.k}><input name={`p${i}_${c.k}`} value={f[c.k] as string} onChange={(e) => cambiar(i, c.k, e.target.value)} inputMode="decimal" style={{ textAlign: "right" }} aria-label={`Empleado ${i + 1}, ${c.titulo}`} /></td>
                   ))}
@@ -84,6 +91,7 @@ export function NominaForm({ firmaId, empresaId, empleados, puedeGuardar }: { fi
           </table>
         </div>
         <div><button type="button" className="boton" onClick={() => setFilas([...filas, vacia()])}>+ Agregar empleado</button></div>
+        {empleados.length > 0 && <p className="sub" style={{ margin: 0 }}>Al escribir la cédula de un empleado de la ficha, salen su nombre y su sueldo.</p>}
         <p className="sub" style={{ margin: 0 }}>
           Aquí no se guarda nada, salvo que guardes la hoja en el expediente: cada mes se vuelven a escribir las partes que cambian (los empleados y sus sueldos vienen de la ficha del cliente si tu perfil puede verla).
           Los extranjeros sin cédula se reportan directamente en el SUIR Plus.

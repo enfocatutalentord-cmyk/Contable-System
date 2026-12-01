@@ -1226,6 +1226,17 @@ No se pasa a la siguiente sin su autorización expresa.
   con sesión iniciada en producción ni con datos reales). Falta en producción: Patricia carga los saldos del balance de la víspera y del
   último día para sacar el flujo y el patrimonio, y llena los datos del análisis. Sigue la entrega H (formatos y auditoría), que necesita
   los archivos: formatos de trabajo y reportes de auditoría.
+  «Sí» del 1-dic a la entrega H. **Entrega H · Formatos** (migración 090, `lib/formatos.ts`, `app/firma/formatos-acciones.ts`, pantalla
+  `/firma/[fid]/formatos` y descarga `/formatos/[forid]`, menú Cargar formatos › «Formatos guardados»): la firma guarda cualquier formato
+  de trabajo como respaldo (PDF, imágenes, Word, Excel, PowerPoint, OpenDocument, los de Office antiguos, CSV, texto y RTF, comprobados
+  por contenido; hasta 10 archivos y 4 MB por envío; no repite el mismo archivo), en ocho categorías, con búsqueda. Los guarda, quita
+  (se esconden; se devuelven desde «Quitados») y convierte una administradora; el equipo los ve y los baja; los usuarios de clientes no.
+  Un Word con {{espacios}} pasa a plantilla de «Documentos y plantillas» con su código y carpeta. **Empleado por cédula**
+  (`lib/empleados.ts`): en cartas, prestaciones y nómina, escribir la cédula de un empleado de la ficha trae sus datos (los sueldos
+  siguen pidiendo «empresa»; la cédula no viaja en la dirección). De paso, la hoja de Prestaciones ya no se sale de la pantalla en el
+  celular. Pruebas `pruebas/formatos.test.mjs` (602 en total). Probado en pantalla en local como administradora (subir, bajar, convertir,
+  quitar, devolver, buscar, cédula en las tres pantallas, celular); no con una persona sin administración. **Falta:** que Patricia suba
+  sus formatos reales; los **reportes de auditoría** esperan sus archivos (no se inventan).
 - **Nueva navegación** (aprobada por Joannie el 28-oct-2026, en 3 partes; dijo que la firma se llama **Empire Tax’N Legal**:
   lo cambia ella en Clientes de la firma › Datos de la firma, no se toca la base a mano). Parte 1 (marco único, Inicio de la
   firma, Actividad, Clientes) en `main` (`b328ea3`, 29-oct). Parte 2 (roles con pestañas, roles definidos, Facturación y menú

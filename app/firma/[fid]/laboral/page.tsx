@@ -28,9 +28,9 @@ export default async function Prestaciones({ params, searchParams }: { params: P
     if (puede(permisos, "empresa")) {
       puedeGuardar = puede(permisos, "adjuntar");
       guardadas = await conEmpresa(elegido.id, (tx) => prestacionesGuardadas(tx, elegido.id));
-      empleados = (await conEmpresa(elegido.id, (tx) => tx<{ nombre: string; ingreso: string | null; sueldo: string | null }[]>`
-        SELECT nombre, to_char(fecha_ingreso, 'YYYY-MM-DD') AS ingreso, sueldo::text AS sueldo FROM empleados_empresa ORDER BY orden`))
-        .map((e) => ({ nombre: e.nombre, ingreso: e.ingreso ?? "", sueldo: e.sueldo ?? "" }));
+      empleados = (await conEmpresa(elegido.id, (tx) => tx<{ nombre: string; cedula: string | null; ingreso: string | null; sueldo: string | null }[]>`
+        SELECT nombre, cedula, to_char(fecha_ingreso, 'YYYY-MM-DD') AS ingreso, sueldo::text AS sueldo FROM empleados_empresa ORDER BY orden`))
+        .map((e) => ({ nombre: e.nombre, cedula: e.cedula, ingreso: e.ingreso ?? "", sueldo: e.sueldo ?? "" }));
     }
   }
 

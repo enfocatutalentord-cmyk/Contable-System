@@ -4,9 +4,10 @@ import { useActionState, useState } from "react";
 import { alEnviar } from "@/app/enviar";
 import { DECISIONES, FUENTE, REGLAS, TERMINACIONES, type Terminacion } from "@/lib/prestaciones";
 import type { Estado } from "@/app/acciones-cuenta";
+import { buscarPorCedula } from "@/lib/empleados";
 import { calcularPrestaciones, guardarPrestacionesEnExpediente, type EstadoPrestaciones } from "../../prestaciones-acciones";
 
-export type EmpleadoFicha = { nombre: string; ingreso: string; sueldo: string };
+export type EmpleadoFicha = { nombre: string; cedula: string | null; ingreso: string; sueldo: string };
 
 const hoy = () => new Date().toISOString().slice(0, 10);
 
@@ -18,22 +19,39 @@ export function Calculadora({ firmaId, empresaId, empleados, puedeGuardar }: { f
   const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setV({ ...v, [k]: e.target.value });
   const r = estado.resultado;
 
+  const [cedula, setCedula] = useState("");
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [elegido, setElegido] = useState("");
+  const usar = (e: EmpleadoFicha) => setV({ ...v, nombre: e.nombre, ingreso: e.ingreso, sueldo: e.sueldo });
   const elegir = (i: string) => {
+    setElegido(i); setCedula(""); setAviso(null);
     const e = empleados[Number(i)];
-    if (!e) return;
-    setV({ ...v, nombre: e.nombre, ingreso: e.ingreso, sueldo: e.sueldo });
+    if (i !== "" && e) usar(e);
+  };
+  // Con la cédula basta: salen su nombre, su fecha de ingreso y su sueldo de la ficha.
+  const porCedula = (texto: string) => {
+    setCedula(texto);
+    const r = buscarPorCedula(empleados, texto);
+    setAviso(r.empleado ? `Es ${r.empleado.nombre}: sus datos vienen de la ficha.` : r.aviso);
+    if (r.empleado) { setElegido(String(empleados.indexOf(r.empleado))); usar(r.empleado); }
   };
 
   return (
     <>
-      <form onSubmit={alEnviar(enviar)} className="tarjeta" style={{ display: "grid", gap: 12, marginBottom: 16 }}>
+      <form onSubmit={alEnviar(enviar)} className="tarjeta" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12, marginBottom: 16 }}>
         {empleados.length > 0 && (
-          <label>Empleado de la ficha del cliente
-            <select defaultValue="" onChange={(e) => elegir(e.target.value)}>
-              <option value="">Escribir los datos a mano</option>
-              {empleados.map((e, i) => <option key={i} value={i}>{e.nombre}</option>)}
-            </select>
-          </label>
+          <div className="fila">
+            <label style={{ flex: "1 1 200px" }}>Cédula del empleado
+              <input value={cedula} onChange={(e) => porCedula(e.target.value)} inputMode="numeric" placeholder="402-1234567-8" autoComplete="off" />
+            </label>
+            <label style={{ flex: "2 1 260px" }}>Empleado de la ficha del cliente
+              <select value={elegido} onChange={(e) => elegir(e.target.value)}>
+                <option value="">Escribir los datos a mano</option>
+                {empleados.map((e, i) => <option key={i} value={i}>{e.nombre}</option>)}
+              </select>
+            </label>
+            {aviso && <p className="sub" role="status" style={{ flex: "1 1 100%", margin: 0 }}>{aviso}</p>}
+          </div>
         )}
         <div className="fila">
           <label style={{ flex: "2 1 220px" }}>Nombre<input name="nombre" value={v.nombre} onChange={set("nombre")} maxLength={120} /></label>

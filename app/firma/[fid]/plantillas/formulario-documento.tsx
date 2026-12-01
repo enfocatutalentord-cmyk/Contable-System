@@ -11,6 +11,7 @@ import { puede } from "@/lib/permisos";
 import { plantillaDe, valoresDeCliente } from "@/lib/plantillas-documento";
 import { ESPACIOS } from "@/lib/plantillas-word";
 import { generarDocumentoAccion } from "../../plantillas-acciones";
+import { ElegirEmpleado } from "./elegir-empleado";
 
 const NOMBRE = new Map(ESPACIOS.map((e) => [e.clave, e.nombre]));
 
@@ -48,17 +49,8 @@ export async function FormularioDocumento({ firma, usuario, empresaId, plantilla
       </p>
       {conEmpleado && (
         empleados.length > 0 ? (
-          <form method="get" className="tarjeta fila" style={{ marginBottom: 16, alignItems: "flex-end" }}>
-            <input type="hidden" name="empresa" value={cliente.id} />
-            <input type="hidden" name="plantilla" value={plantilla.id} />
-            <label style={{ flex: "2 1 260px" }}>Empleado de la ficha del cliente
-              <select name="empleado" defaultValue={elegido?.id ?? ""}>
-                <option value="">Escribir los datos a mano</option>
-                {empleados.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}
-              </select>
-            </label>
-            <button className="boton" type="submit">Usar sus datos</button>
-          </form>
+          <ElegirEmpleado key={`${cliente.id}:${plantilla.id}:${elegido?.id ?? ""}`} empresa={cliente.id} plantilla={plantilla.id} elegido={elegido?.id ?? ""}
+            empleados={empleados.map((e) => ({ id: e.id, nombre: e.nombre, cedula: e.cedula }))} />
         ) : (
           <p className="sub">
             {puedeVerEmpleados ? "Este cliente no tiene empleados en su ficha: escribe los datos del empleado abajo." : "Tu perfil no puede ver los empleados de la ficha: escribe sus datos abajo."}

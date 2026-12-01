@@ -78,7 +78,7 @@ export function armarMenus(d: DatosMenu): SeccionMenu[] {
       c("/expediente"), c("/solicitudes"), c("/recepcion"), c("/bitacora", "Bitácora del cliente"),
     ]),
     seccion("laboral", "Laboral", [f("/laboral", "Prestaciones laborales"), f("/nomina", "Nómina y archivo TSS"), f("/cartas", "Cartas de trabajo")]),
-    seccion("formatos", "Cargar formatos", [f("/plantillas", "Plantillas en Word")], "Guardar cualquier otro formato llega en una próxima entrega."),
+    seccion("formatos", "Cargar formatos", [f("/formatos", "Formatos guardados"), f("/plantillas", "Plantillas en Word")]),
     seccion("auditoria", "Auditoría", [f("/auditoria", "Auditorías")]),
     seccion("inventario", "Inventario", [f("/inventario", "Conteos de inventario")]),
     seccion("vendario", "Vendario", [f("/vendario", "Solicitudes y clientes"), f("/vendario/salud", "Salud de la integración")]),
