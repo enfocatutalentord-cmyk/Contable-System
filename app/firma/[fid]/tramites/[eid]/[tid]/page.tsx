@@ -10,7 +10,7 @@ import { hoyISO, verFecha } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
 import { puedeVer } from "@/lib/pestanas";
 import { detalleTramite, ESTADOS_PENDIENTE, ETAPAS, feriadosDe, INSTITUCIONES, porEntregar } from "@/lib/tramites";
-import { crearFormulario } from "../../../../../e/[id]/solicitudes-acciones";
+import { cambiarEstadoSolicitud, crearFormulario } from "../../../../../e/[id]/solicitudes-acciones";
 import {
   agregarNotaAccion, agregarPendienteAccion, cambiarEtapaAccion, cambiarPendienteAccion, elegirEntregaAccion, guardarComoPlantillaAccion, marcarEntregadaAccion,
 } from "../../../../tramites-acciones";
@@ -34,6 +34,7 @@ export default async function Tramite({ params, searchParams }: {
   const [d, feriados] = await Promise.all([conEmpresa(eid, async (tx) => ({
     t: await detalleTramite(tx, tid),
     levantamiento: (await tx<{ id: string; estado: string }[]>`SELECT id, estado FROM formularios WHERE tipo = 'levantamiento' AND estado <> 'descartado' ORDER BY creado DESC LIMIT 1`)[0] ?? null,
+    trabajo: (await tx<{ estado: string }[]>`SELECT s.estado FROM tramites tr JOIN solicitudes s ON s.id = tr.solicitud_id WHERE tr.id = ${tid}`)[0]?.estado ?? null,
   })), feriadosDe(fid)]);
   const t = d.t;
   if (!t) notFound();
@@ -84,7 +85,16 @@ export default async function Tramite({ params, searchParams }: {
       <section className="tarjeta" style={{ marginBottom: 16, borderColor: porEntregar(t) ? "var(--dorado)" : undefined }}>
         <h2 style={{ marginTop: 0 }}>Entrega al cliente</h2>
         {t.entrega_enviada ? (
-          <p style={{ margin: 0 }}>Entregado el {fechaHora(t.entrega_enviada)}{documento && <> · <a href={`/e/${eid}/documentos/${documento.id}`} target="_blank" rel="noreferrer">{documento.nombre}</a></>}.</p>
+          <>
+            <p style={{ margin: 0 }}>Entregado el {fechaHora(t.entrega_enviada)}{documento && <> · <a href={`/e/${eid}/documentos/${documento.id}`} target="_blank" rel="noreferrer">{documento.nombre}</a></>}.</p>
+            {/* El trámite nació de una solicitud: al cerrar ese trabajo sale su factura. */}
+            {t.solicitud_id && d.trabajo && !["entregada", "descartada"].includes(d.trabajo) && edita && veSolicitudes && (
+              <div style={{ marginTop: 12 }}>
+                <p className="sub" style={{ marginTop: 0 }}>El trabajo del que nació sigue abierto. Al marcarlo entregado se prepara su factura.</p>
+                <Formulario accion={cambiarEstadoSolicitud.bind(null, eid, t.solicitud_id, "entregada")} boton="Marcar el trabajo como entregado" className="fila boton-chico"><></></Formulario>
+              </div>
+            )}
+          </>
         ) : (
           <>
             {porEntregar(t) && <p className="aviso" style={{ marginTop: 0 }}>Está listo: falta enviarlo al cliente.</p>}

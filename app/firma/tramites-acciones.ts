@@ -51,6 +51,8 @@ export async function crearTramiteAccion(firmaId: string, _: Estado, fd: FormDat
     const pasos = pasosEscritos.length ? pasosEscritos : plantilla?.pasos ?? [];
     const fecha = /^\d{4}-\d{2}-\d{2}$/.test(texto(fd, "fecha")) ? texto(fd, "fecha") : hoyISO();
     const solicitud = texto(fd, "solicitud");
+    // Lo del trámite se revisa antes de crear un cliente nuevo: si falta algo, no queda creado a medias.
+    if (etapa === "en_espera" && (!texto(fd, "espera_motivo") || !entero(texto(fd, "espera_dias")))) throw new ErrorTramite("Escribe el motivo de la espera y los días.");
     const empresaId = await clienteDelTramite(firmaId, fd);
     const { usuario, empresa } = await exigirPermiso(empresaId, "registrar", "/expediente");
     if (empresa.firma_id !== firmaId) throw new ErrorTramite("Ese cliente no es de la firma.");

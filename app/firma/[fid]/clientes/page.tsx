@@ -5,6 +5,7 @@ import { urlApp } from "@/lib/enlaces";
 import { db } from "@/lib/db";
 import { CATEGORIAS, ESTADOS_CLIENTE, MODALIDADES, ORIGENES, TIPOS_CLIENTE } from "@/lib/ficha";
 import { clientesDeFirma } from "@/lib/firma";
+import { clientesEliminados } from "@/lib/eliminar-cliente";
 import { filtrarClientes, leerFiltrosLista, resumenLista } from "@/lib/lista-maestra";
 import { hoyISO } from "@/lib/montos";
 import { asignarResponsable, cambiarActivoCliente, guardarFirma } from "../../acciones";
@@ -19,11 +20,12 @@ export default async function Clientes({ params, searchParams }: {
   const sp = await searchParams;
   const { firma, usuario } = await accesoFirma(fid);
   const origen = await urlApp();
-  const [todos, equipo, [{ arranque }]] = await Promise.all([
+  const [todos, equipo, [{ arranque }], eliminados] = await Promise.all([
     clientesDeFirma(fid, usuario.id, true, true),
     db()<{ id: string; nombre: string }[]>`
       SELECT u.id, u.nombre FROM miembros_firma mf JOIN usuarios u ON u.id = mf.usuario_id WHERE mf.firma_id = ${fid} ORDER BY u.nombre`,
     db()<{ arranque: string | null }[]>`SELECT to_char(fecha_arranque, 'YYYY-MM-DD') AS arranque FROM firmas WHERE id = ${fid}`,
+    clientesEliminados(fid),
   ]);
   const f = leerFiltrosLista(sp);
   const filtrando = Object.values(f).some(Boolean);
@@ -40,13 +42,16 @@ export default async function Clientes({ params, searchParams }: {
         <div>
           <h1>Empresas Empire</h1>
           <p className="sub">
-            La lista maestra: los datos salen de la ficha de cada cliente. Desde aquí se modifica, se activa o se inactiva. El responsable es la
+            La lista maestra: los datos salen de la ficha de cada cliente. Desde aquí se modifica, se activa, se inactiva o, si no tiene facturas ni
+            documentos, se elimina. El responsable es la
             persona del equipo que se ocupa de cada uno. La etiqueta dice de dónde llegan sus datos: Vendario, Aplicación o Manual.
             Un cliente inactivo no genera iguala ni avisos; sus datos se conservan.
           </p>
         </div>
         <Link className="boton primario" href={`/firma/${fid}/clientes/nuevo`}>+ Nuevo cliente</Link>
       </div>
+
+      {sp.eliminado && <p className="exito" role="status">«{sp.eliminado.slice(0, 200)}» se eliminó.</p>}
 
       <div className="cifras">
         <Link className="tarjeta cifra" href={filtro("estado", "activo")}><div className="etiqueta">Clientes activos</div><div className="valor">{r.activos}</div></Link>
@@ -106,6 +111,7 @@ export default async function Clientes({ params, searchParams }: {
                   <Link href={`/e/${c.id}/empresa`}>Modificar</Link>
                   <Formulario accion={cambiarActivoCliente.bind(null, fid, c.id, !c.activa || c.estado_cliente === "retirado")}
                     boton={!c.activa || c.estado_cliente === "retirado" ? "Activar" : "Inactivar"} className="fila boton-chico"><span /></Formulario>
+                  <Link href={`/firma/${fid}/clientes/${c.id}/eliminar`}>Eliminar</Link>
                 </td>
               </tr>
             ))}
@@ -113,6 +119,17 @@ export default async function Clientes({ params, searchParams }: {
           </tbody>
         </table>
       </div>
+
+      {eliminados.length > 0 && (
+        <details className="tarjeta" style={{ maxWidth: 640, marginBottom: 16 }}>
+          <summary><strong>Clientes eliminados</strong> · {eliminados.length}</summary>
+          <ul style={{ marginBottom: 0 }}>
+            {eliminados.map((e, i) => (
+              <li key={i}>{e.nombre}{e.rnc && ` (${e.rnc})`} · {e.en.toLocaleDateString("es-DO", { timeZone: "America/Santo_Domingo" })}{e.por && ` · ${e.por}`}</li>
+            ))}
+          </ul>
+        </details>
+      )}
 
       <div className="tarjeta" id="empresa-propia" style={{ maxWidth: 640, marginBottom: 16 }}>
         <h2 style={{ marginTop: 0 }}>Tus empresas</h2>

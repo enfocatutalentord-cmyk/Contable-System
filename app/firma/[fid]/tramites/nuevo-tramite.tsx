@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import type { Estado } from "@/app/acciones-cuenta";
+import { CamposCondiciones } from "@/app/campos-condiciones";
+import { CamposFicha } from "@/app/campos-ficha";
 import { Formulario } from "@/app/formulario";
 import { SelectorClienteRapido } from "@/app/selector-cliente-rapido";
 import { pasosATexto } from "@/lib/tramites-pasos";
@@ -10,17 +12,18 @@ type Plantilla = { id: string; nombre: string; institucion: string; dias_estimad
 
 // «+ Nuevo trámite» (Prioridad 1.5 del prompt de Patricia): nombre, cliente (o alta rápida), tiempo en días laborables y estado. Al elegir un
 // trámite de la lista se llenan su institución, su tiempo y sus pasos; la primera vez que se usa un nombre, queda guardado así.
-export function NuevoTramite({ accion, plantillas, clientes, equipo, instituciones, etapas, crearClientes, hoy, inicial }: {
+export function NuevoTramite({ accion, plantillas, clientes, equipo, instituciones, etapas, crearClientes, hoy, inicial, condiciones }: {
   accion: (estado: Estado, fd: FormData) => Promise<Estado>;
   plantillas: Plantilla[]; clientes: { id: string; nombre: string }[]; equipo: { id: string; nombre: string }[];
   instituciones: Record<string, string>; etapas: Record<string, string>; crearClientes: boolean; hoy: string;
   inicial?: { cliente: string; nombre: string; solicitud: string }; // desde la agenda o desde una solicitud
+  condiciones: { hayPropia: boolean; servicios: { id: string; nombre: string; precio: string }[] } | null; // solo la administración
 }) {
   const [plantilla, setPlantilla] = useState<Plantilla | null>(null);
   const [etapa, setEtapa] = useState("pendiente");
   const pasos = plantilla ? pasosATexto(plantilla.pasos) : "";
   return (
-    <Formulario accion={accion} boton="Crear el trámite">
+    <Formulario accion={accion} boton="Crear el trámite" className="rejilla-formulario">
       <div className="fila">
         <label style={{ flex: "2 1 260px" }}>Trámite de la lista (opcional)
           <select name="plantilla" value={plantilla?.id ?? ""} onChange={(e) => setPlantilla(plantillas.find((p) => p.id === e.target.value) ?? null)}>
@@ -33,7 +36,8 @@ export function NuevoTramite({ accion, plantillas, clientes, equipo, institucion
         </label>
       </div>
       <div className="fila">
-        <SelectorClienteRapido clientes={clientes} crearClientes={crearClientes} inicial={inicial?.cliente ?? ""} />
+        <SelectorClienteRapido clientes={clientes} crearClientes={crearClientes} inicial={inicial?.cliente ?? ""}
+          completo={<><CamposFicha prefijo="cli_" />{condiciones && <CamposCondiciones {...condiciones} hoy={hoy} />}</>} />
         {inicial?.solicitud && <input type="hidden" name="solicitud" value={inicial.solicitud} />}
       </div>
       <div className="fila">

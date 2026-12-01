@@ -1,9 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { esUuid, exigirPermiso } from "@/lib/acceso";
-import { conEmpresa, db, mensajeError } from "@/lib/db";
+import { conEmpresa, conEmpresas, db, mensajeError } from "@/lib/db";
 import { urlApp } from "@/lib/enlaces";
+import { facturarAlEntregar, type AlEntregar } from "@/lib/facturar-trabajo";
 import {
   aceptarFormulario, cambiarSolicitud, descartarFormulario, ErrorFormulario, ESTADOS_SOLICITUD, nuevoToken, ORIGENES_SOLICITUD, ponerEnlace,
   PRIORIDADES, SECCIONES_FICHA, TIPOS_FORMULARIO,
@@ -101,7 +103,7 @@ export async function registrarSolicitud(empresaId: string, _: Estado, fd: FormD
 }
 
 export async function cambiarEstadoSolicitud(empresaId: string, solicitudId: string, estado: string): Promise<Estado> {
-  await exigirPermiso(empresaId, "registrar", "/solicitudes");
+  const { usuario, empresa, propia: esPropia } = await exigirPermiso(empresaId, "registrar", "/solicitudes");
   if (!esUuid(solicitudId) || !(estado in ESTADOS_SOLICITUD)) return { error: "Datos no válidos." };
   try {
     await conEmpresa(empresaId, (tx) => cambiarSolicitud(tx, solicitudId, estado));
@@ -109,7 +111,21 @@ export async function cambiarEstadoSolicitud(empresaId: string, solicitudId: str
     return { error: mensaje(e) };
   }
   volver(empresaId);
-  return { ok: `Solicitud ${ESTADOS_SOLICITUD[estado].toLowerCase()}.` };
+  if (estado !== "entregada" || esPropia) return { ok: `Solicitud ${ESTADOS_SOLICITUD[estado].toLowerCase()}.` };
+  // Al entregar, la factura queda sola en borrador (si no hay duda de que ya esté cobrada) y se muestra qué pasó con ella.
+  const [f] = await db()<{ propia: string | null }[]>`SELECT empresa_propia_id AS propia FROM firmas WHERE id = ${empresa.firma_id}`;
+  if (!f?.propia) return { ok: "Solicitud entregada." };
+  const propia = f.propia;
+  let factura: AlEntregar;
+  try {
+    factura = await conEmpresas((tx, en) => facturarAlEntregar(tx, en, { empresaId, propiaId: propia, solicitudId, usuarioId: usuario.id, hoy: hoyISO() }));
+  } catch (e) {
+    console.error(e);
+    factura = "error";
+  }
+  revalidatePath(`/e/${propia}/facturas`);
+  revalidatePath(`/e/${empresaId}/solicitudes/${solicitudId}`);
+  redirect(`/e/${empresaId}/solicitudes/${solicitudId}?factura=${factura}`);
 }
 
 // «Cotizar»: un borrador de propuesta en la empresa propia de la firma, con el servicio pedido y el precio de la categoría del

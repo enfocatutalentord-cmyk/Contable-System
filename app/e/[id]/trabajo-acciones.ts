@@ -2,12 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { esUuid, exigirPermiso } from "@/lib/acceso";
-import { conEmpresa, db, mensajeError } from "@/lib/db";
-import { cargoDelCliente, conCargo } from "@/lib/cargo-aplicacion";
-import { aCentavos, deCentavos, hoyISO } from "@/lib/montos";
-import { precioPara, preciosVigentes } from "@/lib/precios";
+import { conEmpresa, conEmpresas, db, mensajeError } from "@/lib/db";
+import { facturarSolicitud } from "@/lib/facturar-trabajo";
+import { hoyISO } from "@/lib/montos";
 import { ErrorTrabajo, leerPrecioTrabajo, leerRequisito, requisitosDeServicio } from "@/lib/trabajos";
-import { guardarBorradorFactura, type TipoFactura } from "@/lib/ventas";
 import type { Estado } from "../../acciones-cuenta";
 
 // Prioridad 2.2 (P2d): el trabajo (la solicitud) con sus requisitos, su precio y su factura.
@@ -108,40 +106,11 @@ export async function facturarTrabajo(empresaId: string, sid: string, _: Estado)
   if (!propia) return { error: "Primero marca la empresa propia de la firma (Empresas Empire)." };
   await exigirPermiso(propia, "registrar", "/facturas");
   try {
-    const [s] = await conEmpresa(empresaId, (tx) => tx<{ estado: string; servicio_id: string | null; servicio: string | null; descripcion: string; precio: string | null; factura_id: string | null }[]>`
-      SELECT estado, servicio_id, servicio, descripcion, precio::text, factura_id FROM solicitudes WHERE id = ${sid}`);
-    if (!s) return { error: "Ese trabajo no existe." };
-    if (s.factura_id) return { error: "Este trabajo ya tiene factura." };
-    if (s.estado === "descartada") return { error: "Un trabajo descartado no se factura." };
-    const hoy = hoyISO();
-    const { facturaId, precio } = await conEmpresa(propia, async (tx) => {
-      const [c] = await tx<{ id: string; categoria: string | null; activo: boolean; rnc: string | null; ncf_predeterminado: TipoFactura | null; dias_credito: number; tipo_ingreso: string }[]>`
-        SELECT id, categoria, activo, rnc, ncf_predeterminado, dias_credito, tipo_ingreso FROM clientes WHERE empresa_vinculada_id = ${empresaId}`;
-      if (!c) throw new ErrorTrabajo("Este cliente todavía no está en la facturación de la empresa propia.");
-      const [sv] = s.servicio_id ? await tx<{ id: string; nombre: string; precio: string; impuesto_id: string | null; impuesto_adicional_id: string | null; unidad_id: string | null }[]>`
-        SELECT id, nombre, precio::text, impuesto_id, impuesto_adicional_id, unidad_id FROM servicios WHERE id = ${s.servicio_id}` : [];
-      const [itbis] = await tx<{ id: string }[]>`SELECT id FROM impuestos WHERE tipo = 'itbis' AND activo ORDER BY tasa DESC LIMIT 1`;
-      const impuestoId = sv?.impuesto_id ?? itbis?.id;
-      if (!impuestoId) throw new ErrorTrabajo("La empresa propia no tiene configurado el ITBIS.");
-      const deLista = s.precio === null && !!sv; // el precio de la lista lleva el cargo por la aplicación si el cliente la usa; el acordado se respeta tal cual
-      const base = s.precio ?? (sv ? precioPara(sv.precio, (await preciosVigentes(tx, hoy)).get(sv.id), c.categoria).precio : "0.00");
-      if (aCentavos(base) <= 0n) throw new ErrorTrabajo("Escribe el precio del trabajo: el servicio no tiene precio en la lista.");
-      const cargo = deLista ? await cargoDelCliente(tx, c.id) : null;
-      const precio = cargo ? deCentavos(conCargo(aCentavos(base), cargo)) : base;
-      const vence = new Date(Date.parse(`${hoy}T00:00:00Z`) + c.dias_credito * 86400000).toISOString().slice(0, 10);
-      const facturaId = await guardarBorradorFactura(tx, {
-        empresaId: propia, usuarioId: usuario.id, clienteId: c.id, tipo: c.ncf_predeterminado ?? (c.rnc ? "B01" : "B02"), fecha: hoy, vence, moneda: "DOP", tasa: 10000n,
-        notas: `Trabajo: ${s.descripcion}`.slice(0, 500), tipoIngreso: c.tipo_ingreso, cargoAppPct: cargo,
-        lineas: [{ servicioId: sv?.id ?? null, cantidad: 10000n, precio: aCentavos(precio), unidadId: sv?.unidad_id ?? null,
-          impuestoIds: [impuestoId, ...(sv?.impuesto_adicional_id ? [sv.impuesto_adicional_id] : [])], descripcion: sv?.nombre ?? s.servicio ?? s.descripcion.slice(0, 200) }],
-      });
-      return { facturaId, precio };
-    });
-    await conEmpresa(empresaId, (tx) => tx`UPDATE solicitudes SET factura_id = ${facturaId}, facturado_en = now(), precio = COALESCE(precio, ${precio}) WHERE id = ${sid}`);
-    revalidatePath(`/e/${propia}/facturas`);
+    await conEmpresas((tx, en) => facturarSolicitud(tx, en, { empresaId, propiaId: propia, solicitudId: sid, usuarioId: usuario.id, hoy: hoyISO() }));
   } catch (e) {
     return error(e);
   }
+  revalidatePath(`/e/${propia}/facturas`);
   volver(empresaId, sid);
   return { ok: "Borrador de factura creado en Contabilidad Empire: revísalo y emítelo." };
 }

@@ -33,6 +33,11 @@ export default async function TramitesAbiertos({ params, searchParams }: {
   const listos = filas.filter((f) => porEntregar(f.t));
   const enTabla = todos ? filas : filas.filter((f) => f.t.estado === "abierto");
   const abiertos = filas.filter((f) => f.t.estado === "abierto");
+  // Para dar de alta al cliente con todos sus datos desde aquí: las condiciones llevan precios y solo las pone la administración.
+  const propiaId = firma.administrador && firma.crear_clientes ? firma.empresa_propia_id : null;
+  const servicios = propiaId ? await conEmpresa(propiaId, (tx) => tx<{ id: string; nombre: string; precio: string }[]>`
+    SELECT id, nombre, precio::text FROM servicios WHERE activo ORDER BY nombre`) : [];
+  const condiciones = firma.administrador ? { hayPropia: !!propiaId, servicios: servicios.map((s) => ({ ...s })) } : null;
   // Se llega con el cliente y el nombre ya puestos desde la agenda o desde una solicitud.
   const inicial = {
     cliente: clientes.some((c) => c.id === sp.cliente) ? sp.cliente! : "", nombre: (sp.nombre ?? "").slice(0, 120),
@@ -62,7 +67,7 @@ export default async function TramitesAbiertos({ params, searchParams }: {
         <summary><strong>+ Nuevo trámite</strong></summary>
         <div style={{ marginTop: 12 }}>
           <NuevoTramite accion={crearTramiteAccion.bind(null, fid)} plantillas={plantillas} clientes={clientes.map((c) => ({ id: c.id, nombre: c.nombre }))}
-            equipo={equipo} instituciones={INSTITUCIONES} etapas={ETAPAS} crearClientes={firma.crear_clientes} hoy={hoy} inicial={inicial} />
+            equipo={equipo} instituciones={INSTITUCIONES} etapas={ETAPAS} crearClientes={firma.crear_clientes} hoy={hoy} inicial={inicial} condiciones={condiciones} />
         </div>
       </details>
 

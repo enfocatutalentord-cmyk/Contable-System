@@ -4,6 +4,7 @@ import { Formulario } from "@/app/formulario";
 import { EnviarWhatsApp } from "@/app/whatsapp";
 import { accesoEmpresa, esUuid, soloCliente } from "@/lib/acceso";
 import { conEmpresa, db } from "@/lib/db";
+import { AL_ENTREGAR, type AlEntregar } from "@/lib/facturar-trabajo";
 import { ESTADOS_SOLICITUD, ORIGENES_SOLICITUD, PASOS_SOLICITUD, PRIORIDADES } from "@/lib/formularios";
 import { hoyISO, verFecha, verMonto } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
@@ -22,10 +23,11 @@ type Trabajo = {
 const fechaHora = (d: Date | null) => d?.toLocaleString("es-DO", { timeZone: "America/Santo_Domingo", dateStyle: "short", timeStyle: "short" }) ?? "";
 
 // El trabajo: la solicitud de un cliente con lo que se le pide (requisitos), su precio y su factura (Prioridad 2.2, P2d).
-export default async function TrabajoPantalla({ params }: { params: Promise<{ id: string; sid: string }> }) {
+export default async function TrabajoPantalla({ params, searchParams }: { params: Promise<{ id: string; sid: string }>; searchParams: Promise<{ factura?: string }> }) {
   const { id, sid } = await params;
+  const aviso = (await searchParams).factura;
   if (!esUuid(sid)) notFound();
-  const { permisos, empresa, usuario, paraClientes } = await accesoEmpresa(id);
+  const { permisos, empresa, usuario, paraClientes, propia: esPropia } = await accesoEmpresa(id);
   if (paraClientes) notFound();
   const datos = await conEmpresa(id, async (tx) => {
     const [t] = await tx<Trabajo[]>`
@@ -55,6 +57,7 @@ export default async function TrabajoPantalla({ params }: { params: Promise<{ id
   }) : null;
   const pendientes = faltan(requisitos);
   const cerrada = ["entregada", "descartada"].includes(t.estado);
+  const alEntregar = t.estado === "entregada" && aviso && Object.hasOwn(AL_ENTREGAR, aviso) ? (aviso as AlEntregar) : null;
 
   return (
     <>
@@ -65,6 +68,11 @@ export default async function TrabajoPantalla({ params }: { params: Promise<{ id
           <p className="sub">{empresa.nombre} · {ESTADOS_SOLICITUD[t.estado]} · prioridad {PRIORIDADES[t.prioridad].toLowerCase()} · {ORIGENES_SOLICITUD[t.origen]}, {fechaHora(t.creado)}{t.responsable && ` · ${t.responsable}`}</p>
         </div>
       </div>
+      {alEntregar && (
+        <p className={["creada", "ya", "propuesta_facturada"].includes(alEntregar) ? "exito" : "aviso"} role="status">
+          Trabajo entregado. {AL_ENTREGAR[alEntregar]}
+        </p>
+      )}
       {/* La solicitud es lo que se pide y se cobra; el trámite es el trabajo y nace de ella (rediseño por menú, entrega D). */}
       {deLaFirma && (tramites.length > 0 || (registra && !cerrada)) && (
         <section className="tarjeta" style={{ marginBottom: 16 }}>
@@ -150,6 +158,7 @@ export default async function TrabajoPantalla({ params }: { params: Promise<{ id
               </Formulario>
             )}
             <p className="sub">{t.precio ? `Se facturará a RD$${verMonto(t.precio)}.` : lista ? `Sin precio acordado: se factura el de la lista${t.categoria ? " para su categoría" : ""}, RD$${verMonto(lista.precio)}.` : "Escribe el precio, porque este trabajo no tiene un servicio con precio en la lista."}</p>
+            {registra && propia && !esPropia && !cerrada && <p className="sub">Al marcarlo entregado, la factura queda sola en borrador. No se crea sola si el cliente tiene iguala o si viene de una propuesta sin facturar.</p>}
             {registra && propia && t.estado !== "descartada" && <Formulario accion={facturarTrabajo.bind(null, id, t.id)} boton="Crear la factura (borrador)" className="fila"><span /></Formulario>}
           </>
         )}

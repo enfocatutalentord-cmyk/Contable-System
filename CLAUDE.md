@@ -1241,6 +1241,19 @@ No se pasa a la siguiente sin su autorización expresa.
   **Con la H quedan publicadas las entregas A a H del plan.** Del plan quedan sin hacer: eliminar un cliente (recomendado: solo sin
   facturas ni documentos), crear el cliente nuevo con todos sus datos dentro del trámite, que al entregar un servicio la factura salga
   sola, la v1.1 del acuerdo de Vendario, y las respuestas sobre el catálogo propio de Empire, qué limpiar y el nombre en documentos.
+  «Sí» del 1-dic a las tres primeras. **Pendientes del plan** (migración 091). **Eliminar un cliente** (`lib/eliminar-cliente.ts`,
+  `/firma/[fid]/clientes/[eid]/eliminar`, solo administradoras, escribiendo su nombre): impide borrar cualquier registro de trabajo (toda
+  tabla con `empresa_id` que no sea ficha o configuración, así una tabla nueva queda protegida), usuarios del cliente con acceso, o
+  facturas (aunque sean borrador), cobros, anticipos, cargos o propuestas de Empire a su nombre; si no, ofrece inactivarlo. Se borran
+  ficha, configuración, historial y la iguala sin facturar; queda en `clientes_eliminados` (lista en Empresas Empire). **Alta completa
+  desde el trámite** (`lib/cliente-nuevo.ts`, el mismo alta de «Nuevo cliente»): en «+ Nuevo trámite», «+ Cliente nuevo…» ›
+  «Registrar todos sus datos ahora» (ficha y, solo administradoras, condiciones). **Factura sola al entregar** (`lib/facturar-trabajo.ts`):
+  al marcar una solicitud «Entregada» queda el borrador en la empresa propia (también si quien entrega no factura; emitirlo sigue
+  pidiendo permiso) y se muestra qué pasó. No se crea sola si el cliente tiene iguala, si viene de una propuesta sin facturar o sin
+  precio. En un trámite ya entregado cuya solicitud sigue abierta sale «Marcar el trabajo como entregado». Ahora un borrador descartado
+  deja volver a facturar. Pruebas `pruebas/eliminar-cliente.test.mjs` y `pruebas/pendientes-plan.test.mjs` (611 en total). Probado en
+  pantalla en local como administradora (y el formulario en celular); no con una persona sin administración. **Falta:** que Patricia
+  confirme las reglas de cuándo no se factura sola y de qué impide eliminar.
 - **Nueva navegación** (aprobada por Joannie el 28-oct-2026, en 3 partes; dijo que la firma se llama **Empire Tax’N Legal**:
   lo cambia ella en Clientes de la firma › Datos de la firma, no se toca la base a mano). Parte 1 (marco único, Inicio de la
   firma, Actividad, Clientes) en `main` (`b328ea3`, 29-oct). Parte 2 (roles con pestañas, roles definidos, Facturación y menú

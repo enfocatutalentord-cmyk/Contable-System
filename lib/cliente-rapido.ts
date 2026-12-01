@@ -1,7 +1,8 @@
 import { accesoFirma, esUuid } from "./acceso";
-import { conEmpresa, db } from "./db";
-import { crearEmpresa, leerFicha } from "./empresas";
-import { abrirConstitucion } from "./tramites";
+import { crearClienteCompleto, leerClienteCompleto } from "./cliente-nuevo";
+import { conEmpresa } from "./db";
+import { leerFicha } from "./empresas";
+import { hoyISO } from "./montos";
 
 // Prioridad 2.2 (P2c.2): alta rápida de un cliente desde cualquier pantalla de trabajo (Trámites, Solicitudes, Levantamiento, Facturas del
 // cliente…). El formulario trae «empresa» (el cliente elegido o «nuevo») y, si es nuevo, su nombre y su RNC o cédula si lo tiene; con
@@ -22,6 +23,13 @@ export async function clienteDeFormulario(firmaId: string, fd: FormData, opcione
     return { id: elegido, nuevo: false };
   }
   if (!firma.crear_clientes) throw new ErrorClienteRapido("Crear clientes no está entre tus permisos: elige uno de la lista.");
+  const alta = { firmaId, usuarioId: usuario.id, administrador: firma.administrador, propiaId: firma.empresa_propia_id };
+  // «Registrar todos sus datos ahora»: la ficha completa y, si es administradora, las condiciones.
+  if (fd.get("cliente_completo") === "on") {
+    const datos = leerClienteCompleto(fd, firma.administrador, hoyISO());
+    if (typeof datos === "string") throw new ErrorClienteRapido(datos);
+    return { id: await crearClienteCompleto({ ...alta, ...datos }), nuevo: true };
+  }
   const enConstitucion = fd.get("cliente_constitucion") === "on";
   const datos = new FormData();
   datos.set("nombre", texto(fd, "cliente_nombre"));
@@ -31,13 +39,7 @@ export async function clienteDeFormulario(firmaId: string, fd: FormData, opcione
   if (enConstitucion) datos.set("en_constitucion", "on");
   const ficha = leerFicha(datos);
   if (typeof ficha === "string") throw new ErrorClienteRapido(ficha === "Escribe la razón social o el nombre de la empresa." ? "Elige el cliente o escribe el nombre del nuevo." : ficha);
-  const id = await crearEmpresa({ firmaId, usuarioId: usuario.id, ficha });
-  if (ficha.provisional) await conEmpresa(id, (tx) => abrirConstitucion(tx, id));
+  const id = await crearClienteCompleto({ ...alta, ficha, condiciones: null });
   if (opciones.prospecto) await conEmpresa(id, (tx) => tx`UPDATE empresas SET estado_cliente = 'prospecto' WHERE id = ${id}`);
-  if (!firma.administrador) {
-    await db()`UPDATE empresas SET responsable_id = COALESCE(responsable_id, ${usuario.id}) WHERE id = ${id}`;
-    await db()`UPDATE miembros_firma SET clientes = array_append(clientes, ${id}::uuid)
-                WHERE firma_id = ${firmaId} AND usuario_id = ${usuario.id} AND alcance = 'elegidos' AND NOT (${id}::uuid = ANY (clientes))`;
-  }
   return { id, nuevo: true };
 }

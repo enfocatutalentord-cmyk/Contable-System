@@ -220,6 +220,8 @@ tr.anulado td { color: var(--suave); text-decoration: line-through; }
 /* Páginas sueltas (entrar, registro, empresas) */
 .centro { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
 .formulario { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 12px; }
+/* Formulario largo a todo el ancho de su tarjeta; la columna única evita que una lista larga lo saque de la pantalla. */
+.rejilla-formulario { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; max-width: 900px; }
 
 /* Impresión de facturas y recibos */
 .documento { background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); padding: 28px; }
