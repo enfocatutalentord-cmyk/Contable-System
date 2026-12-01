@@ -31,7 +31,8 @@ import { puede } from "@/lib/permisos";
 import { fechaValida } from "@/lib/reportes";
 import { reporteConciliacion } from "@/lib/reporte-conciliacion";
 import { armarEstado, leerFiltrosEstados, TITULOS } from "@/lib/estados-pantalla";
-import { porcentaje, variacion } from "@/lib/estados";
+import { columnasResultados, porcentaje, variacion } from "@/lib/estados";
+import { cortesFaltantes } from "@/lib/estados-flujo";
 import { A1, anexoA1, anexoJ, B1 } from "@/lib/ir2";
 import { CONTACTO, datosSociedad, TABLAS_H } from "@/lib/ir2-sociedad";
 import { ejercicios } from "@/lib/cierre-ejercicio";
@@ -386,8 +387,12 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     }
     if (reporte === "estado-financiero") {
       const f = leerFiltrosEstados(sp);
+      // El flujo y el patrimonio de un cliente piden los saldos del balance al inicio y al cierre (entrega G): sin ellos no se descargan.
       const registro = !(await conEmpresa(id, (tx) => llevaContabilidad(tx)));
-      if (registro && (f.tipo === "flujo" || f.tipo === "patrimonio")) f.tipo = "resultados";
+      if (registro && (f.tipo === "flujo" || f.tipo === "patrimonio")) {
+        const faltan = await conEmpresa(id, (tx) => cortesFaltantes(tx, f.tipo === "flujo" ? columnasResultados(f.desde, f.hasta, f.comparar) : [{ desde: f.desde, hasta: f.hasta }]));
+        if (faltan.length) return null;
+      }
       const { estado, firmas, unidad } = await conEmpresa(id, (tx) => armarEstado(tx, f));
       const cols = estado.columnas;
       const dos = cols.length === 2 && !estado.sinVariacion, conPct = f.tipo === "resultados" && cols.length === 1;

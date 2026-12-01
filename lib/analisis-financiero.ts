@@ -1,11 +1,11 @@
 import type { Tx } from "./db";
 import { columnasResultados, type Comparar } from "./estados.ts";
-import { deCentavos, hoyISO, verMonto } from "./montos.ts";
-import { fechaValida, saldosPorCuenta, ultimoDiaMes, type CuentaSaldo } from "./reportes.ts";
+import { aCentavos, deCentavos, hoyISO, leerMonto, verMonto } from "./montos.ts";
+import { fechaValida, ultimoDiaMes } from "./reportes.ts";
 
-// Prioridad 3 · P3f · Análisis financiero. Razones de liquidez, endeudamiento, rentabilidad y actividad calculadas al momento con los mismos estados que
-// ya salen para el cliente (`saldosPorCuenta`: su contabilidad si la lleva, o sus facturas, compras y saldos del balance si no). Nada se inventa: si falta
-// el balance o el divisor es cero, la razón no se calcula y se dice por qué. Todo en centavos con bigint; nunca floats.
+// Prioridad 3 · P3f · Análisis financiero. Razones de liquidez, endeudamiento, rentabilidad y actividad. Rediseño por menú, entrega G: los
+// datos se llenan a mano en la misma pantalla (no se toman de los estados financieros, que pueden tener ajustes). Nada se inventa: si falta un
+// dato o el divisor es cero, la razón no se calcula y se dice por qué. Todo en centavos con bigint; nunca floats.
 
 export type Kind = "veces" | "pct" | "dias" | "monto";
 export const GRUPOS = ["liquidez", "endeudamiento", "rentabilidad", "actividad"] as const;
@@ -23,52 +23,69 @@ export const PREGUNTA_GRUPO: Record<Grupo, string> = {
 export type Comparativo = Extract<Comparar, "ninguno" | "anterior" | "anio">;
 export const COMPARATIVOS: Record<Comparativo, string> = { ninguno: "Sin comparar", anterior: "Período anterior", anio: "Mismo período del año pasado" };
 
-// Lo que sale de los estados para un período y su fecha de corte. Valores con su signo natural (positivo = lo normal).
-export type Datos = {
-  titulo: string; desde: string; hasta: string; dias: number;
-  ingresos: bigint;        // ingresos operacionales (41)
-  costo: bigint;           // costo de ventas
-  utilidadBruta: bigint;
-  utilidadNeta: bigint;    // después de todos los otros ingresos, gastos e impuesto
-  activoCorriente: bigint; inventarios: bigint; cxc: bigint; activos: bigint;
-  pasivoCorriente: bigint; pasivos: bigint; patrimonio: bigint;
-  hayBalance: boolean;     // el balance tiene saldos a la fecha de corte
-  cuadra: boolean;         // activos = pasivos + patrimonio
-};
+// Los datos que se llenan, en el orden de la pantalla. «negativo»: puede escribirse con signo menos.
+export const CAMPOS = [
+  { clave: "ingresos", nombre: "Ingresos operacionales", ayuda: "Lo vendido en el período, sin ITBIS.", negativo: false },
+  { clave: "costo", nombre: "Costo de ventas", ayuda: "Lo que costó lo vendido en el período.", negativo: false },
+  { clave: "utilidadNeta", nombre: "Utilidad neta", ayuda: "Después de todos los gastos y el impuesto. Con signo menos si fue pérdida.", negativo: true },
+  { clave: "activoCorriente", nombre: "Activos corrientes", ayuda: "Al final del período: efectivo, cuentas por cobrar, inventario y lo que se vuelve dinero en un año.", negativo: false },
+  { clave: "inventarios", nombre: "Inventarios", ayuda: "Al final del período. Escribe 0 si no maneja inventario.", negativo: false },
+  { clave: "cxc", nombre: "Cuentas por cobrar a clientes", ayuda: "Al final del período, menos lo que se da por incobrable.", negativo: false },
+  { clave: "activos", nombre: "Total de activos", ayuda: "Todo lo que tiene al final del período.", negativo: false },
+  { clave: "pasivoCorriente", nombre: "Pasivos corrientes", ayuda: "Lo que debe pagar en menos de un año.", negativo: false },
+  { clave: "pasivos", nombre: "Total de pasivos", ayuda: "Todo lo que debe, a corto y a largo plazo.", negativo: false },
+  { clave: "patrimonio", nombre: "Patrimonio", ayuda: "Lo que es de los dueños. Con signo menos si es negativo.", negativo: true },
+] as const;
+export type Campo = (typeof CAMPOS)[number]["clave"];
+export const nombreCampo = (c: Campo) => CAMPOS.find((x) => x.clave === c)!.nombre;
+export type Cifras = Record<Campo, bigint | null>;
+// Los datos de un período: lo escrito (vacío = null) y su largo en días.
+export type Datos = { titulo: string; desde: string; hasta: string; dias: number } & Cifras;
 
 const MS_DIA = 86400000;
 export const diasDelPeriodo = (desde: string, hasta: string) => Math.round((Date.parse(hasta) - Date.parse(desde)) / MS_DIA) + 1;
+export const cifrasVacias = (): Cifras => Object.fromEntries(CAMPOS.map((c) => [c.clave, null])) as Cifras;
+export const columnaDe = (titulo: string, desde: string, hasta: string, cifras: Cifras = cifrasVacias()): Datos =>
+  ({ titulo, desde, hasta, dias: diasDelPeriodo(desde, hasta), ...cifras });
 
-// Saldos de las cuentas de detalle con un prefijo de código, con el signo que se pida.
-const suma = (cuentas: CuentaSaldo[], tipo: CuentaSaldo["tipo"], campo: (c: CuentaSaldo) => bigint, prefijos?: string[]) =>
-  cuentas.filter((c) => c.de_detalle && c.tipo === tipo && (!prefijos || prefijos.some((p) => c.codigo.startsWith(p)))).reduce((s, c) => s + campo(c), 0n);
+// Lo escrito en la pantalla para una columna: campos «d<columna>_<dato>». Vacío = sin dato. Devuelve el texto del error si algo no se entiende.
+export function leerCifras(fd: FormData, columna: number): Cifras | string {
+  const r = cifrasVacias();
+  for (const c of CAMPOS) {
+    const t = String(fd.get(`d${columna}_${c.clave}`) ?? "").trim();
+    if (!t) continue;
+    const m = leerMonto(t.replace(/^-\s*/, ""));
+    if (m === null) return `«${c.nombre}»: el monto no es válido.`;
+    const v = aCentavos(m) * (t.startsWith("-") ? -1n : 1n);
+    if (v < 0n && !c.negativo) return `«${c.nombre}» no puede ser negativo.`;
+    r[c.clave] = v;
+  }
+  return r;
+}
 
-// Pura: arma los datos de un período desde los saldos del movimiento (estado de resultados) y los de la fecha de corte (situación financiera).
-export function datosDeSaldos(titulo: string, desde: string, hasta: string, movimiento: CuentaSaldo[], corte: CuentaSaldo[]): Datos {
-  const neto = (c: CuentaSaldo) => c.debe - c.haber;
-  const ingresos = -suma(movimiento, "ingreso", neto, ["41"]);
-  const ingresosTotales = -suma(movimiento, "ingreso", neto);
-  const costo = suma(movimiento, "costo", neto);
-  const gastos = suma(movimiento, "gasto", neto);
-  const activos = suma(corte, "activo", (c) => c.final);
-  const pasivos = -suma(corte, "pasivo", (c) => c.final);
-  const cuentasPatrimonio = -suma(corte, "patrimonio", (c) => c.final);
-  // Como en el estado de situación: el patrimonio suma lo que las cuentas de resultados tengan sin cerrar (ingresos − costos − gastos hasta el corte).
-  const resultados = -(suma(corte, "ingreso", (c) => c.final) + suma(corte, "costo", (c) => c.final) + suma(corte, "gasto", (c) => c.final));
-  const patrimonio = cuentasPatrimonio + resultados;
-  return {
-    titulo, desde, hasta, dias: diasDelPeriodo(desde, hasta),
-    ingresos, costo, utilidadBruta: ingresos - costo, utilidadNeta: ingresosTotales - costo - gastos,
-    activoCorriente: suma(corte, "activo", (c) => c.final, ["11"]),
-    inventarios: suma(corte, "activo", (c) => c.final, ["1103"]),
-    // Cuentas por cobrar a clientes menos la estimación de incobrables (no cuentan las de empleados ni la cuenta corriente de la socia).
-    cxc: suma(corte, "activo", (c) => c.final, ["110201", "110203"]),
-    activos,
-    pasivoCorriente: -suma(corte, "pasivo", (c) => c.final, ["21"]),
-    pasivos, patrimonio,
-    hayBalance: activos !== 0n || pasivos !== 0n || cuentasPatrimonio !== 0n,
-    cuadra: activos === pasivos + patrimonio,
-  };
+export async function cifrasGuardadas(tx: Tx, desde: string, hasta: string): Promise<{ cifras: Cifras; por: string | null; en: Date | null }> {
+  const [f] = await tx<{ datos: Record<string, unknown>; por: string | null; en: Date }[]>`
+    SELECT d.datos, u.nombre AS por, d.actualizado_en AS en FROM analisis_datos d LEFT JOIN usuarios u ON u.id = d.actualizado_por
+     WHERE d.empresa_id = empresa_actual() AND d.desde = ${desde} AND d.hasta = ${hasta}`;
+  const cifras = cifrasVacias();
+  for (const c of CAMPOS) {
+    const v = f?.datos[c.clave];
+    if (typeof v === "string" && /^-?\d+\.\d{2}$/.test(v)) cifras[c.clave] = aCentavos(v);
+  }
+  return { cifras, por: f?.por ?? null, en: f?.en ?? null };
+}
+
+// Guarda los datos de un período; si quedan todos vacíos, se quita.
+export async function guardarCifras(tx: Tx, p: { empresaId: string; usuarioId: string; desde: string; hasta: string; cifras: Cifras }) {
+  const datos = Object.fromEntries(CAMPOS.flatMap((c) => (p.cifras[c.clave] === null ? [] : [[c.clave, deCentavos(p.cifras[c.clave]!)]])));
+  if (!Object.keys(datos).length) {
+    await tx`DELETE FROM analisis_datos WHERE empresa_id = ${p.empresaId} AND desde = ${p.desde} AND hasta = ${p.hasta}`;
+    return;
+  }
+  await tx`
+    INSERT INTO analisis_datos (empresa_id, desde, hasta, datos, actualizado_por)
+    VALUES (${p.empresaId}, ${p.desde}, ${p.hasta}, ${tx.json(datos)}, ${p.usuarioId})
+    ON CONFLICT (empresa_id, desde, hasta) DO UPDATE SET datos = EXCLUDED.datos, actualizado_por = EXCLUDED.actualizado_por, actualizado_en = now()`;
 }
 
 // ───────────── Formato sin floats ─────────────
@@ -109,89 +126,96 @@ export type Razon = {
   clave: string; grupo: Grupo; nombre: string; kind: Kind;
   formula: string;      // con palabras, para que se vea de dónde sale
   mide: string;         // qué dice, sin juzgar
+  usa: Campo[];         // los datos que hay que llenar para calcularla
   valores: Valor[];     // uno por período
 };
 
-const FALTA_BALANCE = "Faltan los saldos del balance a esa fecha";
-
-type Definicion = { clave: string; grupo: Grupo; nombre: string; kind: Kind; formula: string; mide: string; calcular: (d: Datos) => Valor };
+type Definicion = Omit<Razon, "valores"> & { calcular: (d: Record<Campo, bigint> & { dias: number }) => Valor };
 const dato = (n: bigint): Valor => ({ num: n });
 const no = (motivo: string): Valor => ({ motivo });
-// Una razón de balance: sin balance no se calcula; el divisor tiene que ser mayor que cero.
-const conBalance = (d: Datos, divisor: bigint, sinDivisor: string, f: () => bigint): Valor =>
-  !d.hayBalance ? no(FALTA_BALANCE) : divisor > 0n ? dato(f()) : no(sinDivisor);
+// El divisor tiene que ser mayor que cero.
+const sobre = (divisor: bigint, sinDivisor: string, f: () => bigint): Valor => (divisor > 0n ? dato(f()) : no(sinDivisor));
 
 export const DEFINICIONES: Definicion[] = [
   { clave: "corriente", grupo: "liquidez", nombre: "Razón corriente", kind: "veces", formula: "Activos corrientes ÷ Pasivos corrientes",
-    mide: "Cuántos pesos tiene en activos de corto plazo por cada peso que debe a corto plazo.",
-    calcular: (d) => conBalance(d, d.pasivoCorriente, "No hay pasivos corrientes", () => dividir(d.activoCorriente, d.pasivoCorriente, 100n)) },
+    mide: "Cuántos pesos tiene en activos de corto plazo por cada peso que debe a corto plazo.", usa: ["activoCorriente", "pasivoCorriente"],
+    calcular: (d) => sobre(d.pasivoCorriente, "No hay pasivos corrientes", () => dividir(d.activoCorriente, d.pasivoCorriente, 100n)) },
   { clave: "acida", grupo: "liquidez", nombre: "Prueba ácida", kind: "veces", formula: "(Activos corrientes − Inventarios) ÷ Pasivos corrientes",
-    mide: "Lo mismo que la razón corriente, sin contar el inventario, que tarda más en convertirse en efectivo.",
-    calcular: (d) => conBalance(d, d.pasivoCorriente, "No hay pasivos corrientes", () => dividir(d.activoCorriente - d.inventarios, d.pasivoCorriente, 100n)) },
+    mide: "Lo mismo que la razón corriente, sin contar el inventario, que tarda más en convertirse en efectivo.", usa: ["activoCorriente", "inventarios", "pasivoCorriente"],
+    calcular: (d) => sobre(d.pasivoCorriente, "No hay pasivos corrientes", () => dividir(d.activoCorriente - d.inventarios, d.pasivoCorriente, 100n)) },
   { clave: "capital", grupo: "liquidez", nombre: "Capital de trabajo", kind: "monto", formula: "Activos corrientes − Pasivos corrientes",
-    mide: "Lo que le queda de corto plazo después de pagar lo que debe a corto plazo.",
-    calcular: (d) => (d.hayBalance ? dato(d.activoCorriente - d.pasivoCorriente) : no(FALTA_BALANCE)) },
+    mide: "Lo que le queda de corto plazo después de pagar lo que debe a corto plazo.", usa: ["activoCorriente", "pasivoCorriente"],
+    calcular: (d) => dato(d.activoCorriente - d.pasivoCorriente) },
 
   { clave: "deuda_total", grupo: "endeudamiento", nombre: "Deuda total", kind: "monto", formula: "Total de pasivos",
-    mide: "Todo lo que debe, a corto y a largo plazo.",
-    calcular: (d) => (d.hayBalance ? dato(d.pasivos) : no(FALTA_BALANCE)) },
+    mide: "Todo lo que debe, a corto y a largo plazo.", usa: ["pasivos"], calcular: (d) => dato(d.pasivos) },
   { clave: "endeudamiento", grupo: "endeudamiento", nombre: "Endeudamiento", kind: "pct", formula: "Total de pasivos ÷ Total de activos",
-    mide: "Qué parte de lo que tiene está financiada con deuda.",
-    calcular: (d) => conBalance(d, d.activos, "No hay activos", () => dividir(d.pasivos, d.activos, 1000n)) },
+    mide: "Qué parte de lo que tiene está financiada con deuda.", usa: ["pasivos", "activos"],
+    calcular: (d) => sobre(d.activos, "No hay activos", () => dividir(d.pasivos, d.activos, 1000n)) },
   { clave: "deuda_patrimonio", grupo: "endeudamiento", nombre: "Deuda sobre patrimonio", kind: "veces", formula: "Total de pasivos ÷ Patrimonio",
-    mide: "Cuántos pesos debe por cada peso que es de los dueños.",
-    calcular: (d) => conBalance(d, d.patrimonio, "El patrimonio es cero o negativo", () => dividir(d.pasivos, d.patrimonio, 100n)) },
+    mide: "Cuántos pesos debe por cada peso que es de los dueños.", usa: ["pasivos", "patrimonio"],
+    calcular: (d) => sobre(d.patrimonio, "El patrimonio es cero o negativo", () => dividir(d.pasivos, d.patrimonio, 100n)) },
 
-  { clave: "margen_bruto", grupo: "rentabilidad", nombre: "Margen bruto", kind: "pct", formula: "Utilidad bruta ÷ Ingresos operacionales",
-    mide: "Lo que queda de cada peso vendido después de pagar el costo de lo vendido.",
-    calcular: (d) => (d.ingresos > 0n ? dato(dividir(d.utilidadBruta, d.ingresos, 1000n)) : no("No hay ingresos en el período")) },
+  { clave: "margen_bruto", grupo: "rentabilidad", nombre: "Margen bruto", kind: "pct", formula: "(Ingresos operacionales − Costo de ventas) ÷ Ingresos operacionales",
+    mide: "Lo que queda de cada peso vendido después de pagar el costo de lo vendido.", usa: ["ingresos", "costo"],
+    calcular: (d) => sobre(d.ingresos, "No hay ingresos en el período", () => dividir(d.ingresos - d.costo, d.ingresos, 1000n)) },
   { clave: "margen_neto", grupo: "rentabilidad", nombre: "Margen neto", kind: "pct", formula: "Utilidad neta ÷ Ingresos operacionales",
-    mide: "Lo que queda de cada peso vendido después de todos los costos, gastos e impuesto.",
-    calcular: (d) => (d.ingresos > 0n ? dato(dividir(d.utilidadNeta, d.ingresos, 1000n)) : no("No hay ingresos en el período")) },
+    mide: "Lo que queda de cada peso vendido después de todos los costos, gastos e impuesto.", usa: ["utilidadNeta", "ingresos"],
+    calcular: (d) => sobre(d.ingresos, "No hay ingresos en el período", () => dividir(d.utilidadNeta, d.ingresos, 1000n)) },
   { clave: "roa", grupo: "rentabilidad", nombre: "Rendimiento sobre activos (ROA)", kind: "pct", formula: "Utilidad neta ÷ Total de activos",
-    mide: "Cuánto gana el negocio por cada peso que tiene invertido en activos. Es del período, no llevado a un año.",
-    calcular: (d) => conBalance(d, d.activos, "No hay activos", () => dividir(d.utilidadNeta, d.activos, 1000n)) },
+    mide: "Cuánto gana el negocio por cada peso que tiene invertido en activos. Es del período, no llevado a un año.", usa: ["utilidadNeta", "activos"],
+    calcular: (d) => sobre(d.activos, "No hay activos", () => dividir(d.utilidadNeta, d.activos, 1000n)) },
   { clave: "roe", grupo: "rentabilidad", nombre: "Rendimiento sobre patrimonio (ROE)", kind: "pct", formula: "Utilidad neta ÷ Patrimonio",
-    mide: "Cuánto ganan los dueños por cada peso que tienen en el negocio. Es del período, no llevado a un año.",
-    calcular: (d) => conBalance(d, d.patrimonio, "El patrimonio es cero o negativo", () => dividir(d.utilidadNeta, d.patrimonio, 1000n)) },
+    mide: "Cuánto ganan los dueños por cada peso que tienen en el negocio. Es del período, no llevado a un año.", usa: ["utilidadNeta", "patrimonio"],
+    calcular: (d) => sobre(d.patrimonio, "El patrimonio es cero o negativo", () => dividir(d.utilidadNeta, d.patrimonio, 1000n)) },
 
   { clave: "dias_cobro", grupo: "actividad", nombre: "Días de cobro", kind: "dias", formula: "Cuentas por cobrar ÷ Ingresos operacionales × Días del período",
-    mide: "En promedio, cuántos días pasan entre vender y cobrar.",
-    calcular: (d) => (!d.hayBalance ? no(FALTA_BALANCE) : d.ingresos > 0n ? dato(dividir(d.cxc * BigInt(d.dias), d.ingresos, 10n)) : no("No hay ingresos en el período")) },
+    mide: "En promedio, cuántos días pasan entre vender y cobrar.", usa: ["cxc", "ingresos"],
+    calcular: (d) => sobre(d.ingresos, "No hay ingresos en el período", () => dividir(d.cxc * BigInt(d.dias), d.ingresos, 10n)) },
   { clave: "rotacion_inventario", grupo: "actividad", nombre: "Rotación de inventario", kind: "veces", formula: "Costo de ventas ÷ Inventarios",
-    mide: "Cuántas veces se vendió y repuso el inventario en el período.",
-    calcular: (d) => (!d.hayBalance ? no(FALTA_BALANCE) : d.inventarios <= 0n ? no("No tiene inventario") : d.costo > 0n ? dato(dividir(d.costo, d.inventarios, 100n)) : no("No hay costo de ventas en el período")) },
+    mide: "Cuántas veces se vendió y repuso el inventario en el período.", usa: ["costo", "inventarios"],
+    calcular: (d) => (d.inventarios <= 0n ? no("No tiene inventario") : sobre(d.costo, "No hay costo de ventas en el período", () => dividir(d.costo, d.inventarios, 100n))) },
   { clave: "rotacion_activos", grupo: "actividad", nombre: "Rotación de activos", kind: "veces", formula: "Ingresos operacionales ÷ Total de activos",
-    mide: "Cuántos pesos vende por cada peso que tiene en activos, en el período.",
-    calcular: (d) => conBalance(d, d.activos, "No hay activos", () => dividir(d.ingresos, d.activos, 100n)) },
+    mide: "Cuántos pesos vende por cada peso que tiene en activos, en el período.", usa: ["ingresos", "activos"],
+    calcular: (d) => sobre(d.activos, "No hay activos", () => dividir(d.ingresos, d.activos, 100n)) },
 ];
 
 export function calcularRazones(columnas: Datos[]): Razon[] {
-  return DEFINICIONES.map(({ calcular, ...r }) => ({ ...r, valores: columnas.map(calcular) }));
+  return DEFINICIONES.map(({ calcular, ...r }) => ({
+    ...r,
+    valores: columnas.map((d) => {
+      const faltan = r.usa.filter((c) => d[c] === null);
+      return faltan.length ? no(`Falta: ${faltan.map((c) => nombreCampo(c).toLowerCase()).join(", ")}`) : calcular(d as Record<Campo, bigint> & { dias: number });
+    }),
+  }));
 }
 
-// ───────────── Del estado del cliente a las razones ─────────────
+// Lo que no cuadra entre los datos escritos de un período.
+export function revisarCifras(d: Datos): string[] {
+  const avisos: string[] = [];
+  const hay = (...c: Campo[]) => c.every((x) => d[x] !== null);
+  if (hay("activos", "pasivos", "patrimonio") && d.activos !== d.pasivos! + d.patrimonio!) avisos.push("El total de activos no es igual a los pasivos más el patrimonio.");
+  if (hay("activoCorriente", "activos") && d.activoCorriente! > d.activos!) avisos.push("Los activos corrientes pasan del total de activos.");
+  if (hay("pasivoCorriente", "pasivos") && d.pasivoCorriente! > d.pasivos!) avisos.push("Los pasivos corrientes pasan del total de pasivos.");
+  if (hay("inventarios", "cxc", "activoCorriente") && d.inventarios! + d.cxc! > d.activoCorriente!) avisos.push("El inventario más las cuentas por cobrar pasan de los activos corrientes.");
+  return avisos;
+}
 
 export type Analisis = {
   columnas: Datos[];
   razones: Razon[];
-  sinBalance: string[];   // períodos cuyo corte no tiene saldos de balance
-  noCuadra: string[];     // períodos cuyo balance no cuadra
-  sinIngresos: boolean;   // el período elegido no tiene ingresos
+  sinDatos: string[];   // períodos sin ningún dato escrito
+  avisos: string[];     // lo que no cuadra, con su período
 };
 
 export async function armarAnalisis(tx: Tx, desde: string, hasta: string, comparar: Comparativo): Promise<Analisis> {
-  const cols = columnasResultados(desde, hasta, comparar);
-  const columnas = await Promise.all(cols.map(async (c) => {
-    const [movimiento, corte] = await Promise.all([saldosPorCuenta(tx, c.desde, c.hasta, true), saldosPorCuenta(tx, c.hasta, c.hasta)]);
-    return datosDeSaldos(c.titulo, c.desde, c.hasta, movimiento, corte);
-  }));
+  const columnas: Datos[] = [];
+  for (const c of columnasResultados(desde, hasta, comparar)) columnas.push(columnaDe(c.titulo, c.desde, c.hasta, (await cifrasGuardadas(tx, c.desde, c.hasta)).cifras));
   return {
     columnas,
     razones: calcularRazones(columnas),
-    sinBalance: columnas.filter((d) => !d.hayBalance).map((d) => d.titulo),
-    noCuadra: columnas.filter((d) => d.hayBalance && !d.cuadra).map((d) => d.titulo),
-    sinIngresos: columnas[0].ingresos <= 0n,
+    sinDatos: columnas.filter((d) => CAMPOS.every((c) => d[c.clave] === null)).map((d) => d.titulo),
+    avisos: columnas.flatMap((d) => revisarCifras(d).map((a) => `${d.titulo}: ${a}`)),
   };
 }
 

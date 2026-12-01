@@ -1,8 +1,8 @@
-import { armarAnalisis, GRUPOS, NOMBRES_GRUPO, observacionesDe, PREGUNTA_GRUPO, verCambio, verRazon, type Comparativo, type Valor, COMPARATIVOS } from "./analisis-financiero.ts";
+import { armarAnalisis, CAMPOS, GRUPOS, NOMBRES_GRUPO, observacionesDe, PREGUNTA_GRUPO, verCambio, verRazon, type Comparativo, type Valor, COMPARATIVOS } from "./analisis-financiero.ts";
 import type { Tx } from "./db";
 import { armarPdf } from "./exportar.ts";
 import { imagenLegible } from "./imagenes-pdf.ts";
-import { verFecha } from "./montos.ts";
+import { deCentavos, verFecha, verMonto } from "./montos.ts";
 
 const VERDE = "#003D19", DORADO = "#B88A40";
 
@@ -56,9 +56,23 @@ export async function docAnalisis(tx: Tx, p: { empresaId: string; empresa: strin
   });
 
   const avisos = [
-    ...(analisis.sinBalance.length ? [`Faltan los saldos del balance al ${analisis.sinBalance.join(" y al ")}: las razones que los usan no se calcularon.`] : []),
-    ...(analisis.noCuadra.length ? [`El balance de ${analisis.noCuadra.join(" y de ")} no cuadra: revisar antes de usar estas razones.`] : []),
+    ...(analisis.sinDatos.length ? [`Sin datos en ${analisis.sinDatos.join(" y en ")}: sus razones no se calcularon.`] : []),
+    ...analisis.avisos,
   ];
+  // Los datos con los que se calculó, para que quien lee vea la base.
+  const datosUsados = { unbreakable: true, stack: [
+    h2("Datos usados"),
+    {
+      table: {
+        headerRows: 1, widths: ["*", ...analisis.columnas.map(() => "auto")],
+        body: [
+          [cabecera("Dato", "left"), ...analisis.columnas.map((c) => cabecera(c.titulo))],
+          ...CAMPOS.map((c) => [c.nombre, ...analisis.columnas.map((d) => ({ text: d[c.clave] === null ? "—" : verMonto(deCentavos(d[c.clave]!)), alignment: "right" }))]),
+        ],
+      },
+      layout: { hLineWidth: (i: number) => (i === 1 ? 0.8 : 0.3), vLineWidth: () => 0, hLineColor: (i: number) => (i === 1 ? DORADO : "#cccccc"), paddingTop: () => 2, paddingBottom: () => 2 },
+    },
+  ] };
 
   const contenido = [
     { columns: [
@@ -69,10 +83,11 @@ export async function docAnalisis(tx: Tx, p: { empresaId: string; empresa: strin
     { text: "Análisis financiero", bold: true, fontSize: 20, color: VERDE },
     { text: `Del ${verFecha(p.desde)} al ${verFecha(p.hasta)} · ${COMPARATIVOS[p.comparar]}`, margin: [0, 2, 0, 0] },
     ...avisos.map((a) => ({ text: a, color: "#8a5a00", margin: [0, 6, 0, 0] })),
+    datosUsados,
     ...grupos,
     ...(obs.textos.general ? [{ unbreakable: true, stack: [h2("Conclusión"), { text: limpiar(obs.textos.general), lineHeight: 1.25 }] }] : []),
     { text: "Cómo leer este informe", bold: true, color: VERDE, margin: [0, 16, 0, 2] },
-    { text: "Los saldos del balance son los del cierre de cada período, no promedios. La rentabilidad y las rotaciones son del período, sin llevarlas a un año: para compararlas, usa períodos del mismo largo. Cada razón muestra su fórmula; si falta un dato, no se calcula y se muestra «—».", color: "#555555", fontSize: 8, lineHeight: 1.2 },
+    { text: "Los datos los escribió la firma para este análisis. Los de activos, pasivos y patrimonio son los del cierre de cada período, no promedios. La rentabilidad y las rotaciones son del período, sin llevarlas a un año: para compararlas, usa períodos del mismo largo. Cada razón muestra su fórmula; si falta un dato, no se calcula y se muestra «—».", color: "#555555", fontSize: 8, lineHeight: 1.2 },
     { text: limpiar(`Preparado por ${p.preparadoPor} · Empire Tax & Legal`), italics: true, color: "#666666", margin: [0, 10, 0, 0], fontSize: 8 },
   ];
 

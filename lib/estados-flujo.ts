@@ -1,11 +1,13 @@
 import type { TipoCuenta } from "./catalogo-rd.ts";
 import type { Tx } from "./db";
-import type { Columna, Estado, Fila } from "./estados.ts";
+import { inicioEjercicio, type Columna, type Estado, type Fila } from "./estados.ts";
 import { aCentavos } from "./montos.ts";
+import { llevaContabilidad, saldosPorCuenta } from "./reportes.ts";
 
 // Estado de flujos de efectivo por el método indirecto (NIIF para PYMES, Sección 7) y estado de cambios en el patrimonio
 // (Sección 6), desde los asientos contabilizados. Los asientos de cierre del ejercicio (origen «cierre») solo llevan
-// resultados a patrimonio: no son movimientos del período.
+// resultados a patrimonio: no son movimientos del período. A un cliente sin contabilidad (rediseño por menú, entrega G) le salen
+// de sus saldos del balance al inicio y al cierre, y de sus facturas y compras.
 
 export type Actividad = "efectivo" | "operacion" | "ajuste" | "inversion" | "financiamiento";
 export const ACTIVIDADES: Record<Actividad, string> = {
@@ -23,9 +25,57 @@ export function actividadSugerida(codigo: string, tipo: TipoCuenta, nombre: stri
   return "operacion";
 }
 
-type Saldo = { id: string; codigo: string; nombre: string; tipo: TipoCuenta; actividad: Actividad | null; inicial: bigint; mov: bigint; cierre: bigint };
+type Saldo = {
+  id: string; codigo: string; nombre: string; tipo: TipoCuenta; actividad: Actividad | null; inicial: bigint; mov: bigint; cierre: bigint;
+  etiqueta?: string; // cómo se llama la línea en el flujo, si no es el nombre de la cuenta
+};
+
+// La cuenta donde el formulario de saldos guarda «Resultados de años anteriores».
+const ANTERIORES = "310301";
+export const diaAntes = (f: string) => new Date(Date.parse(f) - 86400000).toISOString().slice(0, 10);
+
+// Las fechas de saldos del balance que hacen falta para el flujo y el patrimonio de un cliente sin contabilidad: la víspera de cada
+// período y su último día. Devuelve las que no se han guardado.
+export async function cortesFaltantes(tx: Tx, columnas: Pick<Columna, "desde" | "hasta">[]): Promise<string[]> {
+  const necesarias = [...new Set(columnas.flatMap((c) => [diaAntes(c.desde), c.hasta]))];
+  const hay = new Set((await tx<{ fecha: string }[]>`SELECT to_char(fecha, 'YYYY-MM-DD') AS fecha FROM saldos_registro`).map((r) => r.fecha));
+  return necesarias.filter((f) => !hay.has(f)).sort();
+}
+
+// Los saldos de un cliente sin contabilidad: dos fotos del balance (la víspera y el último día, cada una con el resultado de su
+// ejercicio) y los ingresos, costos y gastos del período. Lo que sale de las cuentas de resultados sin ser del período es el traspaso a
+// «Resultados de años anteriores»; el resto del cambio de esa cuenta son dividendos u otros ajustes.
+async function saldosDeCliente(tx: Tx, desde: string, hasta: string): Promise<Saldo[]> {
+  const [{ mes_cierre }] = await tx<{ mes_cierre: number }[]>`SELECT mes_cierre FROM empresas WHERE id = empresa_actual()`;
+  const vispera = diaAntes(desde);
+  const [ini, fin, periodo, actividades] = await Promise.all([
+    saldosPorCuenta(tx, inicioEjercicio(vispera, mes_cierre), vispera),
+    saldosPorCuenta(tx, inicioEjercicio(hasta, mes_cierre), hasta),
+    saldosPorCuenta(tx, desde, hasta, true),
+    tx<{ id: string; actividad_flujo: Actividad | null }[]>`SELECT id, actividad_flujo FROM cuentas WHERE actividad_flujo IS NOT NULL`,
+  ]);
+  const de = (l: typeof ini) => new Map(l.map((c) => [c.id, c]));
+  const antes = de(ini), mov = de(periodo), elegida = new Map(actividades.map((a) => [a.id, a.actividad_flujo]));
+  const saldos: Saldo[] = fin.filter((c) => c.de_detalle).map((c) => {
+    const inicial = antes.get(c.id)?.final ?? 0n;
+    const base = { id: c.id, codigo: c.codigo, nombre: c.nombre, tipo: c.tipo, actividad: elegida.get(c.id) ?? actividadSugerida(c.codigo, c.tipo, c.nombre), inicial };
+    if (!esResultado(c.tipo)) return { ...base, mov: c.final - inicial, cierre: 0n };
+    const m = mov.get(c.id);
+    const delPeriodo = m ? m.debe - m.haber : 0n;
+    return { ...base, mov: delPeriodo, cierre: c.final - inicial - delPeriodo };
+  });
+  const traspaso = saldos.filter((c) => esResultado(c.tipo)).reduce((a, c) => a + c.cierre, 0n);
+  const acumulados = saldos.find((c) => c.codigo === ANTERIORES);
+  if (acumulados) {
+    acumulados.cierre = -traspaso;
+    acumulados.mov += traspaso;
+    acumulados.etiqueta = "Dividendos y otros movimientos de resultados";
+  }
+  return saldos;
+}
 
 async function saldos(tx: Tx, desde: string, hasta: string): Promise<Saldo[]> {
+  if (!(await llevaContabilidad(tx))) return saldosDeCliente(tx, desde, hasta);
   const filas = await tx<{ id: string; codigo: string; nombre: string; tipo: TipoCuenta; actividad_flujo: Actividad | null; inicial: string; mov: string; cierre: string }[]>`
     SELECT c.id, c.codigo, c.nombre, c.tipo, c.actividad_flujo,
            COALESCE(sum(l.debe - l.haber) FILTER (WHERE a.fecha < ${desde}), 0)::text AS inicial,
@@ -61,7 +111,7 @@ export async function flujoEfectivo(tx: Tx, columnas: Columna[]): Promise<Estado
       let f = lineas[act].get(c.codigo);
       if (!f) {
         // En el método indirecto, el aumento de un activo usa efectivo y el aumento de un pasivo o del patrimonio lo provee.
-        const texto = act === "operacion" ? `${c.tipo === "activo" ? "(Aumento) disminución" : "Aumento (disminución)"} en ${c.nombre.toLowerCase()}` : c.nombre;
+        const texto = c.etiqueta ?? (act === "operacion" ? `${c.tipo === "activo" ? "(Aumento) disminución" : "Aumento (disminución)"} en ${c.nombre.toLowerCase()}` : c.nombre);
         f = { tipo: "cuenta", texto: `${c.codigo} ${texto}`, cuentaId: c.id, valores: cero() };
         lineas[act].set(c.codigo, f);
       }

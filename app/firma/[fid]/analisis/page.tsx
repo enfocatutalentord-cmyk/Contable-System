@@ -2,20 +2,20 @@ import { notFound } from "next/navigation";
 import { Formulario } from "@/app/formulario";
 import { accesoFirma, esUuid, exigirPermiso, soloCliente } from "@/lib/acceso";
 import {
-  armarAnalisis, COMPARATIVOS, GRUPOS, leerFiltrosAnalisis, NOMBRES_GRUPO, observacionesDe, PREGUNTA_GRUPO, verCambio, verRazon, type Valor,
+  armarAnalisis, CAMPOS, COMPARATIVOS, DEFINICIONES, GRUPOS, leerFiltrosAnalisis, NOMBRES_GRUPO, observacionesDe, PREGUNTA_GRUPO, verCambio, verRazon, type Valor,
 } from "@/lib/analisis-financiero";
 import { conEmpresa } from "@/lib/db";
 import { clientesDeFirma } from "@/lib/firma";
 import { analisisGuardados } from "@/lib/pdf-analisis";
 import { puede } from "@/lib/permisos";
-import { llevaContabilidad } from "@/lib/reportes";
-import { guardarInformeAnalisis } from "../../analisis-acciones";
+import { deCentavos, verMonto } from "@/lib/montos";
+import { guardarDatosAnalisis, guardarInformeAnalisis } from "../../analisis-acciones";
 import { Observaciones } from "./observaciones";
 
 export const metadata = { title: "Análisis financiero · Empire Tax & Legal" };
 
-// Análisis financiero (Prioridad 3, P3f): las razones de liquidez, endeudamiento, rentabilidad y actividad de un cliente, con las fórmulas a la vista, el
-// comparativo y las observaciones de la firma. Salen de los mismos estados del cliente; el cliente se elige aquí adentro.
+// Análisis financiero (Prioridad 3, P3f; rediseño por menú, entrega G): las razones de liquidez, endeudamiento, rentabilidad y actividad de un
+// cliente, con las fórmulas a la vista, el comparativo y las observaciones de la firma. Los datos se llenan aquí mismo.
 export default async function AnalisisFinanciero({ params, searchParams }: { params: Promise<{ fid: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { fid } = await params;
   const sp = await searchParams;
@@ -31,7 +31,6 @@ export default async function AnalisisFinanciero({ params, searchParams }: { par
     const r = await conEmpresa(elegido.id, async (tx) => ({
       analisis: await armarAnalisis(tx, f.desde, f.hasta, f.comparar),
       obs: await observacionesDe(tx, f.desde, f.hasta),
-      contabilidad: await llevaContabilidad(tx),
       guardados: await analisisGuardados(tx, elegido.id),
     }));
     return { ...r, puedeEscribir: puede(permisos, "registrar"), puedeBajar: puede(permisos, "exportar"), puedeGuardar: puede(permisos, "adjuntar") };
@@ -45,8 +44,8 @@ export default async function AnalisisFinanciero({ params, searchParams }: { par
     <>
       <h1>Análisis financiero</h1>
       <p className="sub">
-        Las razones que muestran cómo está un cliente: si puede pagar lo que debe, cuánto debe, cuánto gana y qué tan rápido cobra. Salen de los mismos estados financieros del cliente
-        (sus facturas, compras y los saldos de su balance) y cada razón trae su fórmula. No se juzga con números de referencia: tú pones las observaciones.
+        Las razones que muestran cómo está un cliente: si puede pagar lo que debe, cuánto debe, cuánto gana y qué tan rápido cobra. Elige el cliente y el período,
+        llena sus datos abajo y el sistema calcula cada razón con su fórmula. Los datos no se toman de los estados financieros, que pueden tener ajustes.
       </p>
 
       <form method="get" className="tarjeta fila" style={{ marginBottom: 16, alignItems: "flex-end" }}>
@@ -69,7 +68,7 @@ export default async function AnalisisFinanciero({ params, searchParams }: { par
       {!detalle && <p className="sub">Elige un cliente y el período para ver su análisis.</p>}
 
       {elegido && detalle && (() => {
-        const { analisis: a, obs, contabilidad } = detalle;
+        const { analisis: a, obs } = detalle;
         const dos = a.columnas.length === 2;
         return (
           <>
@@ -78,17 +77,34 @@ export default async function AnalisisFinanciero({ params, searchParams }: { par
               {detalle.puedeBajar && <a className="boton" href={`/firma/${fid}/analisis/pdf?${consulta}`} target="_blank" rel="noopener noreferrer">Informe en PDF</a>}
             </div>
 
-            {a.sinBalance.length > 0 && (
-              <p className="aviso" role="status">
-                Faltan los saldos del balance al {a.sinBalance.join(" y al ")}. Sin ellos no se calculan las razones que usan activos, pasivos o patrimonio (liquidez, endeudamiento,
-                rendimientos y rotaciones) y no se inventan.{" "}
-                <a href={`/e/${elegido.id}/estados?tipo=balance`}>{contabilidad ? "Revisa su contabilidad" : "Cárgalos en Estados financieros › Saldos del balance"}</a>.
+            <section className="tarjeta" style={{ marginBottom: 16 }}>
+              <h2 style={{ marginTop: 0 }}>Datos para el análisis</h2>
+              <p className="sub">
+                En pesos. Lo que dejes vacío no se calcula. Cada dato dice en qué razones se usa.{!detalle.puedeEscribir && " Tu perfil solo puede verlos."}
               </p>
-            )}
-            {a.noCuadra.length > 0 && (
-              <p className="aviso" role="status">El balance de {a.noCuadra.join(" y de ")} no cuadra (activos distinto de pasivos más patrimonio): revísalo antes de confiar en estas razones.</p>
-            )}
-            {a.sinIngresos && <p className="aviso" role="status">El período elegido no tiene ingresos operacionales: los márgenes, los días de cobro y las rotaciones no se calculan.</p>}
+              <Formulario key={consulta} accion={guardarDatosAnalisis.bind(null, fid, elegido.id, f.desde, f.hasta, f.comparar)}
+                boton={detalle.puedeEscribir ? "Guardar y calcular" : ""} className="">
+                {CAMPOS.map((campo) => (
+                  <div key={campo.clave} className="fila" style={{ alignItems: "flex-start", borderBottom: "1px solid var(--borde)", padding: "10px 0" }}>
+                    <div style={{ flex: "2 1 260px" }}>
+                      <strong>{campo.nombre}</strong>
+                      <div className="sub" style={{ margin: 0 }}>{campo.ayuda}</div>
+                      <div className="sub" style={{ margin: 0 }}>Se usa en: {DEFINICIONES.filter((r) => r.usa.includes(campo.clave)).map((r) => r.nombre).join(", ")}.</div>
+                    </div>
+                    {a.columnas.map((c, i) => (
+                      <label key={c.titulo} style={{ flex: "1 1 130px", maxWidth: 200 }}>{c.titulo}
+                        <input key={String(c[campo.clave])} name={`d${i}_${campo.clave}`} inputMode="decimal" readOnly={!detalle.puedeEscribir}
+                          defaultValue={c[campo.clave] === null ? "" : verMonto(deCentavos(c[campo.clave]!))} aria-label={`${campo.nombre} · ${c.titulo}`}
+                          style={{ textAlign: "right" }} />
+                      </label>
+                    ))}
+                  </div>
+                ))}
+              </Formulario>
+            </section>
+
+            {a.sinDatos.length > 0 && <p className="aviso" role="status">Todavía no hay datos de {a.sinDatos.join(" ni de ")}: llénalos arriba y guarda.</p>}
+            {a.avisos.map((x) => <p key={x} className="aviso" role="status">{x} Revísalo antes de confiar en las razones.</p>)}
 
             {GRUPOS.map((g) => {
               const filas = a.razones.filter((r) => r.grupo === g);
@@ -120,15 +136,15 @@ export default async function AnalisisFinanciero({ params, searchParams }: { par
             })}
 
             <p className="sub">
-              Los saldos del balance son los del cierre de cada período (no promedios). La rentabilidad y las rotaciones son del período elegido, sin llevarlas a un año: para
-              compararlas, usa períodos del mismo largo.
+              Activos, pasivos y patrimonio son los del cierre de cada período (no promedios). La rentabilidad y las rotaciones son del período elegido, sin llevarlas a un año:
+              para compararlas, usa períodos del mismo largo.
             </p>
 
             <section className="tarjeta" style={{ marginBottom: 16 }}>
               <h2 style={{ marginTop: 0 }}>Informe en el expediente</h2>
               <p className="sub">
-                El informe en PDF de este período y esta comparación (con el logo del cliente y lo que escribiste abajo) se guarda en la carpeta <strong>05 · Reportes</strong> del
-                expediente de {elegido.nombre}. Guarda primero las observaciones. Cada vez que se guarda queda una copia nueva.
+                El informe en PDF de este período y esta comparación (con el logo del cliente, los datos, las razones y lo que escribas abajo) se guarda en la carpeta
+                <strong> 05 · Reportes</strong> del expediente de {elegido.nombre}. Guarda primero los datos y las observaciones. Cada vez que se guarda queda una copia nueva.
               </p>
               <ul style={{ margin: "0 0 10px", paddingLeft: 18 }}>
                 {detalle.guardados.map((g) => (

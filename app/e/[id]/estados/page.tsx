@@ -6,6 +6,8 @@ import { accesoEmpresa } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
 import { COMPARAR, porcentaje, variacion, type Fila } from "@/lib/estados";
 import { armarEstado, consultaEstados, leerFiltrosEstados, TITULOS, type TipoEstado } from "@/lib/estados-pantalla";
+import { cortesFaltantes } from "@/lib/estados-flujo";
+import { columnasResultados } from "@/lib/estados";
 import { verFecha, verMonto } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
 import { borrarCorte, guardarFirmasEstados, guardarSaldosRegistro } from "../estados-acciones";
@@ -14,7 +16,7 @@ import { CONCEPTOS_BALANCE, corteA, cortesDe, sugeridosA } from "@/lib/saldos-re
 
 export const metadata = { title: "Estados financieros · Empire Tax & Legal" };
 
-// Estado de resultados y estado de situación financiera, con comparativos y clic al libro mayor de cada cuenta.
+// Los cuatro estados, con comparativos y clic al libro mayor de cada cuenta.
 export default async function Estados({ params, searchParams }: {
   params: Promise<{ id: string }>;
   searchParams: Promise<Record<string, string | undefined>>;
@@ -24,11 +26,14 @@ export default async function Estados({ params, searchParams }: {
   const { empresa, permisos, pestanas } = await accesoEmpresa(id);
   const f = leerFiltrosEstados(sp);
   // Cliente sin contabilidad (rediseño R5): sus estados salen de las facturas, las compras y los saldos del formulario. El flujo de
-  // efectivo y los cambios en el patrimonio necesitan asientos: se ofrecen solo donde se lleva contabilidad.
+  // efectivo y los cambios en el patrimonio (entrega G) necesitan además los saldos al inicio y al cierre de cada período.
   const registro = !(await conEmpresa(id, (tx) => llevaContabilidad(tx)));
-  if (registro && (f.tipo === "flujo" || f.tipo === "patrimonio")) f.tipo = "resultados";
+  const deDosFechas = registro && (f.tipo === "flujo" || f.tipo === "patrimonio");
+  const faltan = deDosFechas
+    ? await conEmpresa(id, (tx) => cortesFaltantes(tx, f.tipo === "flujo" ? columnasResultados(f.desde, f.hasta, f.comparar) : [{ desde: f.desde, hasta: f.hasta }]))
+    : [];
   const { estado, firmas, unidades, unidad } = await conEmpresa(id, (tx) => armarEstado(tx, f));
-  const fechaCorte = /^\d{4}-\d{2}-\d{2}$/.test(sp.corte_saldos ?? "") ? sp.corte_saldos! : f.tipo === "balance" ? f.corte : estado.columnas[0].hasta;
+  const fechaCorte = /^\d{4}-\d{2}-\d{2}$/.test(sp.corte_saldos ?? "") ? sp.corte_saldos! : f.tipo === "balance" ? f.corte : faltan[0] ?? estado.columnas[0].hasta;
   const saldos = registro ? await conEmpresa(id, async (tx) => {
     const cortes = await cortesDe(tx);
     return { cortes, exacto: cortes.find((c) => c.fecha === fechaCorte) ?? null, vigente: corteA(cortes, fechaCorte), sugeridos: await sugeridosA(tx, fechaCorte) };
@@ -53,10 +58,10 @@ export default async function Estados({ params, searchParams }: {
             {registro ? <>de sus facturas emitidas, sus compras registradas y los saldos del balance · preparados por {empresa.firma}</> : "de los asientos contabilizados"}
           </p>
         </div>
-        {puede(permisos, "exportar") && <Descargar href={`/e/${id}/exportar/estado-financiero?${consultaEstados(f)}`} />}
+        {puede(permisos, "exportar") && !faltan.length && <Descargar href={`/e/${id}/exportar/estado-financiero?${consultaEstados(f)}`} />}
       </div>
       <nav className="fila" style={{ marginBottom: 12 }} aria-label="Estado">
-        {(Object.keys(TITULOS) as TipoEstado[]).filter((t) => !registro || t === "resultados" || t === "balance").map((t) => (
+        {(Object.keys(TITULOS) as TipoEstado[]).map((t) => (
           <Link key={t} className={`boton${t === f.tipo ? " primario" : ""}`} href={enlaceTipo(t)}>{TITULOS[t]}</Link>
         ))}
       </nav>
@@ -101,16 +106,29 @@ export default async function Estados({ params, searchParams }: {
       <h2 style={{ marginBottom: 4 }}>{TITULOS[f.tipo]}{unidad && ` · ${unidad}`}</h2>
       <p className="sub">
         {f.tipo === "balance" ? `Al ${verFecha(cols[0].hasta)}` : `Del ${verFecha(cols[0].desde)} al ${verFecha(cols[0].hasta)}`}
-        {f.tipo === "flujo" && " · método indirecto; la actividad de cada cuenta se cambia en el Catálogo de cuentas"}
+        {f.tipo === "flujo" && (registro ? " · método indirecto, con los saldos del balance al inicio y al cierre y las facturas y compras del período"
+          : " · método indirecto; la actividad de cada cuenta se cambia en el Catálogo de cuentas")}
+        {f.tipo === "patrimonio" && registro && " · con los saldos del balance al inicio y al cierre y el resultado de las facturas y compras"}
         {f.tipo !== "patrimonio" && puedeVer(pestanas, "/mayor") && " · toca una cuenta para ver su libro mayor"}
       </p>
-      {estado.cuadraEfectivo?.some((c) => !c) && (
-        <p className="aviso">El efectivo al final no coincide con el saldo de las cuentas de efectivo. Revisa en el Catálogo qué cuentas están marcadas como «Efectivo y equivalentes».</p>
+      {faltan.length > 0 && (
+        <p className="aviso">
+          Para este estado hacen falta los saldos del balance al{" "}
+          {faltan.map((x, i) => (
+            <span key={x}>{i > 0 && (i === faltan.length - 1 ? " y al " : ", al ")}<Link href={`/e/${id}/estados?${consultaEstados(f)}&corte_saldos=${x}#saldos`}>{verFecha(x)}</Link></span>
+          ))}. Toca la fecha, escribe los saldos abajo y guárdalos.
+        </p>
+      )}
+      {!faltan.length && estado.cuadraEfectivo?.some((c) => !c) && (
+        <p className="aviso">
+          {registro ? "El efectivo al final no coincide con el escrito en los saldos del balance: revisa que el balance cuadre al inicio y al cierre."
+            : "El efectivo al final no coincide con el saldo de las cuentas de efectivo. Revisa en el Catálogo qué cuentas están marcadas como «Efectivo y equivalentes»."}
+        </p>
       )}
       {estado.cuadra && estado.cuadra.some((c) => !c) && (
         <p className="aviso">El activo no es igual al pasivo más el patrimonio en alguna fecha. {registro ? "Revisa los saldos del balance de abajo." : "Revisa la balanza de comprobación."}</p>
       )}
-      <div className="tabla-envoltura">
+      {!faltan.length && <div className="tabla-envoltura">
         <table className="estado-financiero">
           <thead>
             <tr>
@@ -135,7 +153,7 @@ export default async function Estados({ params, searchParams }: {
             })}
           </tbody>
         </table>
-      </div>
+      </div>}
 
       {saldos && (
         <section className="tarjeta" style={{ marginTop: 20 }} id="saldos">

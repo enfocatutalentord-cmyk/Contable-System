@@ -6,6 +6,7 @@ import postgres from "postgres";
 import { insertarAsiento } from "../lib/asientos.ts";
 import { CATALOGO_RD, nivelDeCodigo, TIPO_POR_CLASE } from "../lib/catalogo-rd.ts";
 import { balanceGeneral, estadoResultados } from "../lib/estados.ts";
+import { cambiosPatrimonio, cortesFaltantes, flujoEfectivo } from "../lib/estados-flujo.ts";
 import { llevaContabilidad, saldosPorCuenta } from "../lib/reportes.ts";
 import { leerSaldos } from "../lib/saldos-registro.ts";
 
@@ -110,4 +111,54 @@ test("el balance toma el formulario y cuadra con el resultado del ejercicio", co
   assert.equal(fila("Total pasivos y patrimonio"), 2428000n, "10,000 capital + 10,000 años anteriores + 4,280 del ejercicio");
   assert.deepEqual(b.cuadra, [true]);
   assert.equal(b.filas.some((f) => f.texto === "Resultados de ejercicios anteriores sin cerrar"), false);
+});
+
+test("el flujo de efectivo de un cliente pide los saldos al inicio y al cierre", conBase, async () => {
+  const col = { titulo: "2026", desde: "2026-01-01", hasta: "2026-12-31" };
+  assert.deepEqual(await leer((tx) => cortesFaltantes(tx, [col])), ["2025-12-31"], "el de cierre ya está");
+});
+
+test("flujo de un cliente: sale de los dos balances y de sus facturas y compras, y el efectivo coincide", conBase, async () => {
+  // Al 31-12-2025: efectivo 12,000 y capital 10,000 + años anteriores 2,000. Sin ventas en 2025.
+  await leer((tx) => tx`INSERT INTO saldos_registro (empresa_id, fecha, montos) VALUES (${empresa}, '2025-12-31',
+    ${tx.json({ efectivo: "12000.00", capital: "10000.00", acumulados: "2000.00" })})`);
+  const col = { titulo: "2026", desde: "2026-01-01", hasta: "2026-12-31" };
+  assert.deepEqual(await leer((tx) => cortesFaltantes(tx, [col])), []);
+  const e = await leer((tx) => flujoEfectivo(tx, [col]));
+  const fila = (parte) => e.filas.find((f) => f.texto.includes(parte))?.valores[0];
+  assert.equal(fila("Utilidad (pérdida) neta"), 428000n);
+  assert.equal(fila("cuentas por cobrar"), -428000n, "lo vendido y no cobrado");
+  assert.equal(fila("Efectivo neto de las actividades de operación"), 0n);
+  assert.equal(fila("Dividendos y otros movimientos de resultados"), 800000n, "los años anteriores subieron 8,000 sin venir de resultados registrados");
+  assert.equal(fila("Efectivo y equivalentes al inicio"), 1200000n);
+  assert.equal(fila("Efectivo y equivalentes al final"), 2000000n);
+  assert.deepEqual(e.cuadraEfectivo, [true]);
+
+  const p = await leer((tx) => cambiosPatrimonio(tx, col.desde, col.hasta));
+  const total = (parte) => p.filas.find((f) => f.texto.includes(parte)).valores.at(-1);
+  assert.equal(total("Saldo al inicio"), 1200000n);
+  assert.equal(total("Resultado del período"), 428000n);
+  assert.equal(total("Traspaso de resultados"), 0n, "2025 no tuvo resultado que pasar");
+  assert.equal(total("Aportes, reservas"), 800000n);
+  assert.equal(total("Saldo al final"), 2428000n, "igual al patrimonio del balance");
+});
+
+test("al cambiar de año, el resultado anterior pasa a «años anteriores» sin contarse como efectivo", conBase, async () => {
+  // Al 31-12-2027: lo de 2026 (4,280) ya está dentro de «años anteriores» (14,280); en 2027 no hubo movimientos.
+  await leer((tx) => tx`INSERT INTO saldos_registro (empresa_id, fecha, montos) VALUES (${empresa}, '2027-12-31',
+    ${tx.json({ efectivo: "24280.00", cxc: "0.00", capital: "10000.00", acumulados: "14280.00" })})`);
+  const col = { titulo: "2027", desde: "2027-01-01", hasta: "2027-12-31" };
+  const e = await leer((tx) => flujoEfectivo(tx, [col]));
+  const fila = (parte) => e.filas.find((f) => f.texto.includes(parte))?.valores[0] ?? 0n;
+  assert.equal(fila("Utilidad (pérdida) neta"), 0n);
+  assert.equal(fila("Dividendos y otros movimientos de resultados"), 0n, "el traspaso no es un movimiento de efectivo");
+  assert.equal(fila("Efectivo y equivalentes al inicio"), 2000000n);
+  assert.equal(fila("Efectivo y equivalentes al final"), 2428000n);
+  assert.deepEqual(e.cuadraEfectivo, [true], "20,000 + 4,280 cobrados = 24,280");
+  const p = await leer((tx) => cambiosPatrimonio(tx, col.desde, col.hasta));
+  const fp = (parte) => p.filas.find((f) => f.texto.includes(parte)).valores;
+  assert.equal(fp("Traspaso de resultados").at(-1), 0n, "sale de resultados y entra en resultados acumulados");
+  assert.equal(fp("Traspaso de resultados").at(-2), -428000n);
+  assert.equal(fp("Saldo al final").at(-1), 2428000n);
+  await leer((tx) => tx`DELETE FROM saldos_registro WHERE fecha IN ('2025-12-31', '2027-12-31')`);
 });
