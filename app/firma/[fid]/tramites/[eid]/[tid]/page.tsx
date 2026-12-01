@@ -5,19 +5,22 @@ import { EnviarWhatsApp } from "@/app/whatsapp";
 import { accesoEmpresa, accesoFirma, esUuid, soloCliente } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
 import { laborablesEntre } from "@/lib/dias-laborables";
+import { ESTADOS_FORMULARIO } from "@/lib/formularios";
 import { hoyISO, verFecha } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
-import { detalleTramite, ETAPAS, feriadosDe, INSTITUCIONES } from "@/lib/tramites";
+import { puedeVer } from "@/lib/pestanas";
+import { detalleTramite, ESTADOS_PENDIENTE, ETAPAS, feriadosDe, INSTITUCIONES, porEntregar } from "@/lib/tramites";
+import { crearFormulario } from "../../../../../e/[id]/solicitudes-acciones";
 import {
-  agregarNotaAccion, agregarPendienteAccion, cambiarEtapaAccion, guardarComoPlantillaAccion, marcarPendienteAccion,
+  agregarNotaAccion, agregarPendienteAccion, cambiarEtapaAccion, cambiarPendienteAccion, elegirEntregaAccion, guardarComoPlantillaAccion, marcarEntregadaAccion,
 } from "../../../../tramites-acciones";
 
 export const metadata = { title: "Trámite · Empire Tax & Legal" };
 
 const fechaHora = (d: Date) => d.toLocaleString("es-DO", { timeZone: "America/Santo_Domingo", dateStyle: "short", timeStyle: "short" });
 
-// Un trámite (Prioridad 1.5 del prompt de Patricia): estado, plazo en días laborables, pendientes que se tachan, la cronología de notas con
-// fecha y los documentos. Todo el equipo con acceso al cliente lo ve.
+// Un trámite (Prioridad 1.5 del prompt de Patricia; rediseño por menú, entrega D): estado, plazo en días laborables, cada paso con su estado
+// y sus días de espera, la entrega al cliente, la cronología de notas con fecha y los documentos. Todo el equipo con acceso al cliente lo ve.
 export default async function Tramite({ params, searchParams }: {
   params: Promise<{ fid: string; eid: string; tid: string }>; searchParams: Promise<{ creado?: string }>;
 }) {
@@ -25,16 +28,29 @@ export default async function Tramite({ params, searchParams }: {
   const sp = await searchParams;
   if (!esUuid(eid) || !esUuid(tid)) notFound();
   const { usuario } = await accesoFirma(fid, false);
-  const { empresa, permisos } = await accesoEmpresa(eid);
+  const { empresa, permisos, pestanas } = await accesoEmpresa(eid);
   const equipo = !(await soloCliente(fid, usuario.id));
   if (empresa.firma_id !== fid) notFound();
-  const [t, feriados] = await Promise.all([conEmpresa(eid, (tx) => detalleTramite(tx, tid)), feriadosDe(fid)]);
+  const [d, feriados] = await Promise.all([conEmpresa(eid, async (tx) => ({
+    t: await detalleTramite(tx, tid),
+    levantamiento: (await tx<{ id: string; estado: string }[]>`SELECT id, estado FROM formularios WHERE tipo = 'levantamiento' AND estado <> 'descartado' ORDER BY creado DESC LIMIT 1`)[0] ?? null,
+  })), feriadosDe(fid)]);
+  const t = d.t;
   if (!t) notFound();
   const hoy = hoyISO();
   const edita = puede(permisos, "registrar");
+  const veSolicitudes = puedeVer(pestanas, "/solicitudes");
+  const envia = equipo && puede(permisos, "exportar");
   const n = laborablesEntre(hoy, t.plazo, feriados);
   const abierto = t.estado === "abierto";
   const hechos = t.pendientes.filter((p) => p.hecho).length;
+  const documento = t.volantes.find((x) => x.id === t.entrega_documento_id);
+  const opcionesEntrega = (
+    <>
+      <option value="">{t.volantes.length ? "Sin documento" : "Adjunta primero el documento con una nota"}</option>
+      {t.volantes.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
+    </>
+  );
 
   return (
     <>
@@ -51,76 +67,129 @@ export default async function Tramite({ params, searchParams }: {
             {empresa.nombre}{t.institucion !== "otra" && ` · ${INSTITUCIONES[t.institucion]}`} · desde el {verFecha(t.fecha)}
             {t.dias_estimados && ` · ${t.dias_estimados} días laborables`} · {t.responsable ? `responsable: ${t.responsable}` : "sin responsable"}
           </p>
+          {t.solicitud_id && veSolicitudes && <p className="sub" style={{ marginTop: 0 }}>Nació de la solicitud <Link href={`/e/${eid}/solicitudes/${t.solicitud_id}`}>{t.solicitud}</Link>.</p>}
         </div>
         {edita && <Formulario accion={guardarComoPlantillaAccion.bind(null, fid, eid, tid)} boton="Guardar como plantilla" className="fila"><></></Formulario>}
       </div>
 
-      {equipo && puede(permisos, "exportar") && (
+      <div className="cifras">
+        <div className="tarjeta cifra"><div className="etiqueta">Estado</div><div className="valor" style={{ fontSize: "1.2rem" }}>{ETAPAS[t.etapa]}</div>
+          {t.etapa === "en_espera" && t.espera_motivo && <div className="sub">{t.espera_motivo}{t.espera_hasta && ` · hasta el ${verFecha(t.espera_hasta)}`}</div>}</div>
+        <div className="tarjeta cifra"><div className="etiqueta">Entrega estimada</div><div className="valor" style={{ fontSize: "1.2rem", color: abierto && n <= 2 ? "var(--peligro)" : undefined }}>{verFecha(t.plazo)}</div>
+          {abierto && <div className="sub">{n < 0 ? `venció hace ${-n} días laborables` : n === 0 ? "vence hoy" : `faltan ${n} días laborables`}</div>}</div>
+        <div className="tarjeta cifra"><div className="etiqueta">Pasos</div><div className="valor" style={{ fontSize: "1.2rem" }}>{hechos} de {t.pendientes.length}</div></div>
+      </div>
+
+      {/* La entrega: al terminar, la secretaria solo tiene que darle a enviar. */}
+      <section className="tarjeta" style={{ marginBottom: 16, borderColor: porEntregar(t) ? "var(--dorado)" : undefined }}>
+        <h2 style={{ marginTop: 0 }}>Entrega al cliente</h2>
+        {t.entrega_enviada ? (
+          <p style={{ margin: 0 }}>Entregado el {fechaHora(t.entrega_enviada)}{documento && <> · <a href={`/e/${eid}/documentos/${documento.id}`} target="_blank" rel="noreferrer">{documento.nombre}</a></>}.</p>
+        ) : (
+          <>
+            {porEntregar(t) && <p className="aviso" style={{ marginTop: 0 }}>Está listo: falta enviarlo al cliente.</p>}
+            {edita && (
+              <Formulario accion={elegirEntregaAccion.bind(null, fid, eid, tid)} boton="Guardar el documento" className="fila">
+                <label style={{ flex: "2 1 280px" }}>Documento que se entrega<select key={t.entrega_documento_id ?? "sin"} name="entrega" defaultValue={t.entrega_documento_id ?? ""}>{opcionesEntrega}</select></label>
+              </Formulario>
+            )}
+            {t.etapa !== "completado" ? (
+              <p className="sub" style={{ marginBottom: 0 }}>Cuando el trámite esté «Completado», aquí sale el botón para enviar la entrega.</p>
+            ) : (
+              <div className="fila" style={{ alignItems: "center", marginTop: 8 }}>
+                {envia && t.entrega_documento_id && <EnviarWhatsApp empresaId={eid} clave="entrega_tramite" docRef={{ tipo: "entrega", id: tid }} etiqueta="Enviar la entrega por WhatsApp" />}
+                {edita && porEntregar(t) && <Formulario accion={marcarEntregadaAccion.bind(null, fid, eid, tid)} boton="Ya se entregó por otro medio" className="fila boton-chico"><></></Formulario>}
+              </div>
+            )}
+          </>
+        )}
+      </section>
+
+      {envia && (
         <div className="tarjeta" style={{ marginBottom: 16 }}>
           <p style={{ marginTop: 0 }}>
             <strong>Aviso al cliente:</strong>{" "}
             {t.etapa_avisada === t.etapa ? `ya se le avisó que el trámite está «${ETAPAS[t.etapa]}».` : t.etapa_avisada ? `se le avisó «${ETAPAS[t.etapa_avisada]}»; falta avisarle que ahora está «${ETAPAS[t.etapa]}».` : `todavía no se le ha avisado el estado («${ETAPAS[t.etapa]}»).`}
+            {abierto && " El mensaje le dice cuándo se le entrega."}
           </p>
           <EnviarWhatsApp empresaId={eid} clave="estado_tramite" docRef={{ tipo: "tramite", id: tid }} etiqueta="Avisarle el estado por WhatsApp" />
         </div>
       )}
 
-      <div className="cifras">
-        <div className="tarjeta cifra"><div className="etiqueta">Estado</div><div className="valor" style={{ fontSize: "1.2rem" }}>{ETAPAS[t.etapa]}</div>
-          {t.etapa === "en_espera" && t.espera_motivo && <div className="sub">{t.espera_motivo}{t.espera_hasta && ` · hasta el ${verFecha(t.espera_hasta)}`}</div>}</div>
-        <div className="tarjeta cifra"><div className="etiqueta">Plazo</div><div className="valor" style={{ fontSize: "1.2rem", color: abierto && n <= 2 ? "var(--peligro)" : undefined }}>{verFecha(t.plazo)}</div>
-          {abierto && <div className="sub">{n < 0 ? `venció hace ${-n} días laborables` : n === 0 ? "vence hoy" : `faltan ${n} días laborables`}</div>}</div>
-        <div className="tarjeta cifra"><div className="etiqueta">Pendientes</div><div className="valor" style={{ fontSize: "1.2rem" }}>{hechos} de {t.pendientes.length}</div></div>
-      </div>
-
       {edita && (
         <details className="tarjeta" style={{ marginBottom: 16 }}>
-          <summary><strong>Cambiar el estado</strong></summary>
+          <summary><strong>Cambiar el estado del trámite</strong></summary>
           <Formulario accion={cambiarEtapaAccion.bind(null, fid, eid, tid)} boton="Guardar el estado">
             <div className="fila">
               <label>Estado
-                <select name="etapa" defaultValue={t.etapa === "completado" ? "completado" : t.etapa}>
+                <select key={t.etapa} name="etapa" defaultValue={t.etapa}>
                   {Object.entries(ETAPAS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                 </select>
               </label>
               <label style={{ flex: "3 1 260px" }}>Si es «En espera»: motivo<input name="espera_motivo" maxLength={300} placeholder="Ej.: esperando que el cliente mande el correo" /></label>
               <label style={{ width: 150 }}>Días de espera (laborables)<input name="espera_dias" type="number" min={1} max={365} /></label>
             </div>
-            <label>Si es «Completado»: respuesta o resultado (opcional)<input name="respuesta" maxLength={1000} /></label>
+            <div className="fila">
+              <label style={{ flex: "2 1 260px" }}>Si es «Completado»: documento que se entrega<select key={`${t.entrega_documento_id ?? "sin"}:${t.volantes.length}`} name="entrega" defaultValue={t.entrega_documento_id ?? ""}>{opcionesEntrega}</select></label>
+              <label style={{ flex: "3 1 260px" }}>Si es «Completado»: respuesta o resultado (opcional)<input name="respuesta" maxLength={1000} /></label>
+            </div>
           </Formulario>
         </details>
       )}
 
       <div className="inicio-firma">
         <section>
-          <h2>Pendientes</h2>
-          <ul style={{ listStyle: "none", padding: 0, margin: "0 0 12px", display: "grid", gap: 6 }}>
+          <h2>Pasos</h2>
+          <ol style={{ listStyle: "none", padding: 0, margin: "0 0 12px", display: "grid", gap: 8 }}>
             {t.pendientes.map((p) => (
-              <li key={p.id} className="fila" style={{ alignItems: "center", gap: 8 }}>
+              <li key={p.id} className="tarjeta" style={{ padding: "10px 12px" }}>
+                <div style={p.hecho ? { textDecoration: "line-through", color: "var(--suave)" } : p.vence && p.vence < hoy ? { color: "var(--peligro)" } : undefined}>
+                  <strong>{p.texto}</strong>
+                </div>
+                <div className="sub" style={{ margin: "2px 0 0" }}>
+                  <span style={!p.hecho && p.estado === "espera_cliente" ? { color: "var(--dorado)", fontWeight: 600 } : undefined}>{ESTADOS_PENDIENTE[p.estado]}</span>
+                  {p.vence && ` · ${p.hecho ? "era para el" : "toca el"} ${verFecha(p.vence)}`}
+                  {p.espera_dias && ` · después, ${p.espera_dias} día${p.espera_dias > 1 ? "s" : ""} de espera antes del siguiente`}
+                  {p.hecho && p.quien && p.hecho_en && ` · lo hizo ${p.quien} el ${fechaHora(p.hecho_en)}`}
+                </div>
                 {edita && (
-                  <Formulario accion={marcarPendienteAccion.bind(null, fid, eid, tid, p.id, !p.hecho)} boton={p.hecho ? "Reabrir" : "Tachar"} className="fila boton-chico"><></></Formulario>
+                  <Formulario accion={cambiarPendienteAccion.bind(null, fid, eid, tid, p.id)} boton="Guardar" className="fila boton-chico">
+                    <select key={p.estado} name="estado" defaultValue={p.estado} aria-label={`Estado de ${p.texto}`}>
+                      {Object.entries(ESTADOS_PENDIENTE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                    </select>
+                  </Formulario>
                 )}
-                <span style={p.hecho ? { textDecoration: "line-through", color: "var(--suave)" } : p.vence && p.vence < hoy ? { color: "var(--peligro)" } : undefined}>
-                  {p.texto}
-                  {p.vence && <span className="sub"> · {p.hecho ? "" : "toca "}el {verFecha(p.vence)}</span>}
-                  {p.hecho && p.quien && p.hecho_en && <span className="sub"> · lo tachó {p.quien} el {fechaHora(p.hecho_en)}</span>}
-                </span>
               </li>
             ))}
-            {t.pendientes.length === 0 && <li className="sub">Sin pendientes.</li>}
-          </ul>
+            {t.pendientes.length === 0 && <li className="sub">Sin pasos.</li>}
+          </ol>
           {edita && (
-            <Formulario accion={agregarPendienteAccion.bind(null, fid, eid, tid)} boton="Agregar pendiente" className="fila">
-              <label style={{ flex: "3 1 220px" }}>Pendiente<input name="texto" required maxLength={300} placeholder="Ej.: falta la clave de la Oficina Virtual" /></label>
-              <label style={{ width: 140 }}>Día laborable (opcional)<input name="dia" type="number" min={0} max={365} /></label>
+            <Formulario accion={agregarPendienteAccion.bind(null, fid, eid, tid)} boton="Agregar paso" className="fila">
+              <label style={{ flex: "3 1 220px" }}>Paso<input name="texto" required maxLength={300} placeholder="Ej.: activar la clave en la DGII" /></label>
+              <label style={{ width: 130 }}>Día laborable (opcional)<input name="dia" type="number" min={0} max={365} /></label>
+              <label style={{ width: 170 }}>Espera antes del siguiente (días)<input name="espera" type="number" min={1} max={365} /></label>
             </Formulario>
           )}
 
           <h2 style={{ marginTop: 20 }}>Documentos</h2>
           <ul style={{ margin: 0, paddingLeft: 18 }}>
-            {t.volantes.map((d) => <li key={d.id}><a href={`/e/${eid}/documentos/${d.id}`} target="_blank" rel="noreferrer">{d.nombre}</a>{d.descripcion && <span className="sub"> · {d.descripcion}</span>}</li>)}
+            {t.volantes.map((x) => <li key={x.id}><a href={`/e/${eid}/documentos/${x.id}`} target="_blank" rel="noreferrer">{x.nombre}</a>{x.descripcion && <span className="sub"> · {x.descripcion}</span>}</li>)}
             {t.volantes.length === 0 && <li className="sub">Sin documentos. Se adjuntan con una nota.</li>}
           </ul>
+
+          <h2 style={{ marginTop: 20 }}>Datos del cliente</h2>
+          <p style={{ marginTop: 0 }}>
+            <Link href={`/e/${eid}/empresa`}>Su ficha</Link> · <Link href={`/e/${eid}/expediente`}>Su expediente</Link>
+            {veSolicitudes && <> · {d.levantamiento
+              ? <Link href={`/e/${eid}/solicitudes/levantamiento/${d.levantamiento.id}`}>Levantamiento: {ESTADOS_FORMULARIO[d.levantamiento.estado]?.toLowerCase()}</Link>
+              : <span className="sub">sin levantamiento</span>}</>}
+          </p>
+          {edita && veSolicitudes && !d.levantamiento && (
+            <Formulario accion={crearFormulario.bind(null, eid)} boton="Hacer el levantamiento" className="fila boton-chico">
+              <input type="hidden" name="tipo" value="levantamiento" />
+              <label>Versión<select name="modo" defaultValue="simple"><option value="simple">Simple</option><option value="completo">Completo</option></select></label>
+            </Formulario>
+          )}
         </section>
 
         <section>

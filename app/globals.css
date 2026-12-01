@@ -375,6 +375,7 @@ html.en-panel .app { display: block; min-height: 0; }
 .cal-pago { border-left-color: #2f6f8f; }
 .cal-renovacion { border-left-color: var(--dorado); }
 .cal-comprobantes, .cal-certificado { border-left-color: #7a5aa6; }
+.cal-tramite { border-left-color: #2f7fb8; }
 .cal-hecho { background: transparent; color: var(--ok); }
 .cal-vencido { background: var(--peligro); border-color: var(--peligro); color: #fff; }
 .cal-vencido small { color: #fff; }

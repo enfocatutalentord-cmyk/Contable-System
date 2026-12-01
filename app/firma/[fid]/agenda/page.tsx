@@ -6,11 +6,13 @@ import { EnviarWhatsApp } from "@/app/whatsapp";
 import { accesoFirma, soloCliente } from "@/lib/acceso";
 import { DURACIONES, ESTADOS_CITA, fechaLarga, listarCitas, MODALIDADES, terminaA, verHora, type Cita } from "@/lib/agenda";
 import { moverMes, nombreMes } from "@/lib/bitacora";
-import { conEmpresa } from "@/lib/db";
+import { conEmpresa, conUsuario } from "@/lib/db";
+import { recordatoriosEntre, veTarea } from "@/lib/tareas";
 import { clientesDeFirma, equipoDe } from "@/lib/firma";
 import { hoyISO } from "@/lib/montos";
 import { nombreCorto } from "@/lib/nombre-corto";
-import { cancelarCitaAccion, crearCitaAccion, moverCitaAccion, realizarCitaAccion } from "../../agenda-acciones";
+import { cancelarCitaAccion, crearCitaAccion, crearRecordatorioAccion, moverCitaAccion, realizarCitaAccion } from "../../agenda-acciones";
+import { marcarTareaAccion } from "../../tareas-acciones";
 
 export const metadata = { title: "Agenda de citas · Empire Tax & Legal" };
 
@@ -42,6 +44,10 @@ export default async function Agenda({ params, searchParams }: { params: Promise
   const desde = [`${mes}-01`, hoy].sort()[0], hasta = [finDeMes(mes), sumar(hoy, 30)].sort().reverse()[0];
   const filas: Fila[] = (await Promise.all(clientes.map((c) => conEmpresa(c.id, async (tx) => (await listarCitas(tx, desde, hasta)).map((x) => ({ ...x, cliente: c.nombre })))))).flat()
     .sort((a, b) => a.fecha.localeCompare(b.fecha) || a.hora.localeCompare(b.hora));
+  // Recordatorios: los de la persona y los que anotó; una administradora ve todos.
+  const recordatorios = (await conUsuario(usuario.id, (tx) => recordatoriosEntre(tx, fid, desde, hasta)))
+    .filter((r) => veTarea(r, usuario.id, firma.administrador) && (!elegido || r.empresa_id === elegido.id) && (!r.empresa_id || todos.some((c) => c.id === r.empresa_id)));
+  const recordatoriosDelDia = recordatorios.filter((r) => r.desde === diaElegido);
   const delMes = filas.filter((c) => c.fecha.slice(0, 7) === mes);
   const porDia = new Map<string, Fila[]>();
   for (const c of delMes) porDia.set(c.fecha, [...(porDia.get(c.fecha) ?? []), c]);
@@ -66,6 +72,8 @@ export default async function Agenda({ params, searchParams }: { params: Promise
             {c.notas && <div className="sub" style={{ margin: "4px 0 0", whiteSpace: "pre-wrap" }}>{c.notas}</div>}
             {c.motivo_cancelacion && <div className="sub" style={{ margin: 0 }}>Motivo: {c.motivo_cancelacion}</div>}
             {c.movida_veces > 0 && <div className="sub" style={{ margin: 0 }}>Movida {c.movida_veces} {c.movida_veces === 1 ? "vez" : "veces"}</div>}
+            {/* Lo que salga de la cita se carga como trámite, para que no quede pendiente fuera del sistema. */}
+            <div><Link href={`/firma/${fid}/tramites?${new URLSearchParams({ nuevo: "1", cliente: c.empresa_id, nombre: c.titulo.slice(0, 120) })}`}>Crear un trámite de esta cita</Link></div>
           </div>
           <span className={`etiqueta-cita cita-${c.estado}`}>{ESTADOS_CITA[c.estado]}</span>
         </div>
@@ -134,6 +142,24 @@ export default async function Agenda({ params, searchParams }: { params: Promise
         </Formulario>
       </details>
 
+      <details className="tarjeta" style={{ marginBottom: 16 }}>
+        <summary><strong>+ Nuevo recordatorio</strong></summary>
+        <Formulario accion={crearRecordatorioAccion.bind(null, fid)} boton="Guardar el recordatorio" className="fila">
+          <label style={{ flex: "3 1 260px" }}>Qué recordar<input name="que" required maxLength={200} placeholder="Ej.: llamar al cliente por los documentos" /></label>
+          <label>Fecha<input type="date" name="fecha" defaultValue={diaElegido < hoy ? hoy : diaElegido} min={hoy} required /></label>
+          <label>Hora (opcional)<input type="time" name="hora" /></label>
+          {firma.administrador && (
+            <label>Para quién<select name="persona" defaultValue={usuario.id}>{equipo.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}</select></label>
+          )}
+          <label style={{ flex: "2 1 220px" }}>Cliente (opcional)
+            <select name="empresa" defaultValue={elegido?.id ?? ""}>
+              <option value="">Ninguno</option>
+              {todos.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+            </select>
+          </label>
+        </Formulario>
+      </details>
+
       <nav className="fila" style={{ marginBottom: 12, alignItems: "center" }} aria-label="Mes">
         <Link className="boton" href={enlace({ mes: moverMes(mes, -1) })}>← {nombreMes(moverMes(mes, -1))}</Link>
         <strong style={{ textTransform: "capitalize" }}>{nombreMes(mes)}</strong>
@@ -153,20 +179,35 @@ export default async function Agenda({ params, searchParams }: { params: Promise
 
       <h2>{fechaLarga(diaElegido).replace(/^./, (c) => c.toUpperCase())}{diaElegido === hoy && " · hoy"}</h2>
       {delDia.length === 0 ? <p className="sub">No hay citas este día.</p> : delDia.map(tarjeta)}
+      {recordatoriosDelDia.length > 0 && (
+        <section className="tarjeta" style={{ marginBottom: 10 }}>
+          <h3 style={{ marginTop: 0 }}>Recordatorios del día</h3>
+          {recordatoriosDelDia.map((r) => (
+            <div key={r.id} className="fila" style={{ alignItems: "center", gap: 8 }}>
+              <span style={r.estado === "hecha" ? { textDecoration: "line-through", color: "var(--suave)" } : undefined}>
+                {r.hora && <strong>{verHora(r.hora)} · </strong>}{r.titulo}{r.cliente && ` · ${r.cliente}`}{r.responsable_id !== usuario.id && r.responsable && <span className="sub"> · para {r.responsable}</span>}
+              </span>
+              <Formulario accion={marcarTareaAccion.bind(null, fid, r.id, r.estado !== "hecha")} boton={r.estado === "hecha" ? "Reabrir" : "Hecho"} className="fila boton-chico"><span /></Formulario>
+            </div>
+          ))}
+        </section>
+      )}
 
       <div className="cal-rejilla" style={{ marginTop: 20 }}>
         {SEMANA.map((d) => <div key={d} className="cal-semana">{d}</div>)}
         {celdas.map((f, i) => {
           if (!f) return <div key={i} className="cal-dia fuera vacio" />;
           const ev = porDia.get(f) ?? [];
+          const notas = recordatorios.filter((r) => r.desde === f);
           return (
-            <div key={f} className={`cal-dia${f === hoy ? " hoy" : ""}${ev.length ? "" : " vacio"}`}>
+            <div key={f} className={`cal-dia${f === hoy ? " hoy" : ""}${ev.length || notas.length ? "" : " vacio"}`}>
               <Link href={enlace({ dia: f })} className="cal-numero" data-nombre={DIA_LARGO[new Date(`${f}T00:00:00Z`).getUTCDay()]}>{Number(f.slice(8))}</Link>
               {ev.map((c) => (
                 <Link key={c.id} href={enlace({ dia: f })} className={`cal-chip cal-cita-${c.estado}`} title={`${verHora(c.hora)} · ${c.titulo} · ${c.cliente}`}>
                   {verHora(c.hora)}{!elegido && <small>{nombreCorto(c.cliente)}</small>}
                 </Link>
               ))}
+              {notas.map((r) => <Link key={r.id} href={enlace({ dia: f })} className="cal-chip cal-recordatorio" title={r.titulo}>{r.estado === "hecha" ? "✓ " : ""}{r.titulo}</Link>)}
             </div>
           );
         })}

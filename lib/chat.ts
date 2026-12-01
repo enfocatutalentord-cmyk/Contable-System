@@ -16,16 +16,25 @@ export function leerTexto(bruto: string): string {
   return t;
 }
 
-export type Mensaje = { id: string; autor_id: string; autor: string; texto: string; creado: Date; empresa_id: string | null };
+export type Mensaje = { id: string; autor_id: string; autor: string; texto: string; creado: Date; empresa_id: string | null; enlace: string | null };
 
-export async function enviarMensaje(firmaId: string, autorId: string, texto: string): Promise<string> {
+// «de» lo llevan los avisos del sistema (una asignación, una entrega lista): el cliente del que se habla, que decide quién lo ve, y la
+// pantalla a la que lleva.
+export async function enviarMensaje(firmaId: string, autorId: string, texto: string, de: { empresaId?: string | null; enlace?: string } = {}): Promise<string> {
   const t = leerTexto(texto);
+  const empresaId = de.empresaId ?? null;
   const [{ id }] = await db()<{ id: string }[]>`
-    INSERT INTO chat_mensajes (firma_id, hilo, autor_id, texto) VALUES (${firmaId}, 'general', ${autorId}, ${t}) RETURNING id`;
+    INSERT INTO chat_mensajes (firma_id, hilo, empresa_id, autor_id, texto, enlace)
+    VALUES (${firmaId}, ${empresaId ? `c:${empresaId}` : "general"}, ${empresaId}, ${autorId}, ${t}, ${de.enlace ?? null}) RETURNING id`;
   // Quien escribe tiene la conversación a la vista: lo del equipo queda leído hasta aquí.
   await db()`
     INSERT INTO chat_lecturas (usuario_id, firma_id, hilo, leido_hasta) VALUES (${autorId}, ${firmaId}, 'general', clock_timestamp())
     ON CONFLICT (usuario_id, firma_id, hilo) DO UPDATE SET leido_hasta = clock_timestamp()`;
+  if (empresaId) {
+    await db()`
+      INSERT INTO chat_lecturas (usuario_id, firma_id, hilo, leido_hasta) VALUES (${autorId}, ${firmaId}, ${`c:${empresaId}`}, clock_timestamp())
+      ON CONFLICT (usuario_id, firma_id, hilo) DO UPDATE SET leido_hasta = clock_timestamp()`;
+  }
   return id;
 }
 
@@ -33,7 +42,7 @@ export async function enviarMensaje(firmaId: string, autorId: string, texto: str
 // que ella ve.
 export const mensajesDelEquipo = (firmaId: string, empresaIds: string[], limite = 200) => db()<Mensaje[]>`
   SELECT * FROM (
-    SELECT m.id, m.autor_id, u.nombre AS autor, m.texto, m.creado, m.empresa_id
+    SELECT m.id, m.autor_id, u.nombre AS autor, m.texto, m.creado, m.empresa_id, m.enlace
       FROM chat_mensajes m JOIN usuarios u ON u.id = m.autor_id
      WHERE m.firma_id = ${firmaId} AND (m.empresa_id IS NULL OR m.empresa_id::text = ANY(${empresaIds}::text[]))
      ORDER BY m.creado DESC, m.id LIMIT ${limite}) x

@@ -66,6 +66,10 @@ test("el mensaje del trámite sale armado con su estado y el trámite nuevo qued
   const texto = md.armarTexto(pl.texto, p, null);
   assert.match(texto, /^Buenos días, .*Le contamos cómo va su trámite «Activación de RNC»: ya lo registramos\. Lo iniciaremos/);
   assert.ok(!/\[(trámite|estado|detalle)\]/.test(texto), "no queda nada entre corchetes");
+  // Con la entrega todavía por delante, el mensaje dice cuándo (el de arriba ya pasó: no se promete una fecha vencida).
+  await leer((tx) => tx`UPDATE tramites SET plazo = '2099-12-18' WHERE id = ${tramite}`);
+  assert.match((await leer((tx) => md.datosDe(tx, empresa, { tipo: "tramite", id: tramite }))).datos.detalle, /Estimamos entregárselo el 18\/12\/2099\.$/);
+  await leer((tx) => tx`UPDATE tramites SET plazo = '2026-11-30' WHERE id = ${tramite}`);
 });
 
 test("al enviarlo queda avisado ese estado, un cambio de estado vuelve a pedir el aviso y deshacer lo devuelve", conBase, async () => {

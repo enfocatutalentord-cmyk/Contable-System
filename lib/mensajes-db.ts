@@ -8,7 +8,7 @@ import { fechaLarga, verHora } from "./agenda.ts";
 import { ponerEnlaceFirma } from "./firma-digital.ts";
 import { detalleParaCliente, ESTADO_PARA_CLIENTE } from "./tramites.ts";
 import { type Datos, HORAS_DESHACER, llenar, telefonoWa } from "./mensajes.ts";
-import { verFecha, verMonto } from "./montos.ts";
+import { hoyISO, verFecha, verMonto } from "./montos.ts";
 
 // Bloque 3, entrega 3c: lo de los mensajes de WhatsApp que toca la base (plantillas de la firma, datos de cada documento,
 // enlaces seguros de 30 días y el registro de lo enviado, que pasa a la bitácora).
@@ -16,7 +16,8 @@ import { verFecha, verMonto } from "./montos.ts";
 export class ErrorMensaje extends Error {}
 
 export type Plantilla = { id: string; clave: string; orden: number; nombre: string; texto: string; editado_por: string | null; editado: string | null };
-export type Ref = { tipo: "factura" | "cobro" | "propuesta" | "notificacion" | "reporte" | "proyeccion" | "expediente" | "formulario" | "diagnostico" | "tramite" | "cita" | "firma"; id: string };
+export const TIPOS_REF = ["factura", "cobro", "propuesta", "notificacion", "reporte", "proyeccion", "expediente", "formulario", "diagnostico", "tramite", "cita", "firma", "entrega"] as const;
+export type Ref = { tipo: (typeof TIPOS_REF)[number]; id: string };
 export type Destinatario = { nombre: string | null; empresa: string; telefono: string | null; grupo: string | null };
 
 export const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
@@ -127,11 +128,23 @@ export async function datosDe(tx: Tx, empresaId: string, ref: Ref | null): Promi
   }
   if (ref.tipo === "tramite") {
     // Estado del trámite (P2e.3): el mensaje sale armado con el estado de hoy y no lleva enlace.
-    const [t] = await tx<{ tipo: string; institucion: string; etapa: string; espera_motivo: string | null; espera_hasta: string | null; respuesta: string | null }[]>`
-      SELECT tipo, institucion, etapa, espera_motivo, to_char(espera_hasta, 'YYYY-MM-DD') AS espera_hasta, respuesta FROM tramites WHERE id = ${ref.id}`;
+    const [t] = await tx<{ tipo: string; institucion: string; etapa: string; espera_motivo: string | null; espera_hasta: string | null; respuesta: string | null; plazo: string }[]>`
+      SELECT tipo, institucion, etapa, espera_motivo, to_char(espera_hasta, 'YYYY-MM-DD') AS espera_hasta, respuesta, to_char(plazo, 'YYYY-MM-DD') AS plazo
+        FROM tramites WHERE id = ${ref.id}`;
     if (!t) throw new ErrorMensaje("Ese trámite no existe.");
     const destinatario = (await contactoDeEmpresa(empresaId)) ?? { nombre: null, empresa: "", telefono: null, grupo: null };
-    return { destinatario, datos: { "trámite": t.tipo, estado: ESTADO_PARA_CLIENTE[t.etapa] ?? t.etapa, detalle: detalleParaCliente(t) }, enlace: null };
+    return { destinatario, datos: { "trámite": t.tipo, estado: ESTADO_PARA_CLIENTE[t.etapa] ?? t.etapa, detalle: detalleParaCliente({ ...t, plazo: t.plazo >= hoyISO() ? t.plazo : null }) }, enlace: null }; // una fecha ya pasada no se le promete
+  }
+  if (ref.tipo === "entrega") {
+    // La entrega de un trámite terminado (entrega D): el mensaje lleva el enlace seguro al documento que se entrega.
+    const [t] = await tx<{ tipo: string; etapa: string; documento_id: string | null; documento: string | null }[]>`
+      SELECT t.tipo, t.etapa, d.id AS documento_id, d.nombre AS documento
+        FROM tramites t LEFT JOIN documentos d ON d.id = t.entrega_documento_id AND NOT d.eliminado WHERE t.id = ${ref.id}`;
+    if (!t) throw new ErrorMensaje("Ese trámite no existe.");
+    if (t.etapa !== "completado") throw new ErrorMensaje("La entrega se envía cuando el trámite está completado.");
+    if (!t.documento_id) throw new ErrorMensaje("Elige primero el documento que se entrega.");
+    const destinatario = (await contactoDeEmpresa(empresaId)) ?? { nombre: null, empresa: "", telefono: null, grupo: null };
+    return { destinatario, datos: { "trámite": t.tipo }, enlace: { tipo: "documento", refId: t.documento_id, titulo: `${t.tipo}: ${t.documento}`.slice(0, 190) } };
   }
   if (ref.tipo === "firma") {
     // Pedir la firma de un documento (P3e): el enlace es el de la página para firmar (/firmar/…), no una descarga.
@@ -203,6 +216,11 @@ export async function registrarEnvio(tx: Tx, d: {
     VALUES (${d.empresaId}, ${d.clave}, ${d.nombre}, ${texto}, ${d.destino}, ${d.destino === "contacto" ? d.telefono : null},
             ${d.ref?.tipo ?? null}, ${d.ref?.id ?? null}, ${enlaceId}, ${d.usuarioId}) RETURNING id`;
   if (d.ref?.tipo === "tramite") await tx`UPDATE tramites SET etapa_avisada = etapa WHERE id = ${d.ref.id}`;
+  // La entrega queda enviada solo si el mensaje salió con el enlace al documento.
+  if (d.ref?.tipo === "entrega") {
+    if (!enlaceId) throw new ErrorMensaje("El mensaje tiene que llevar el enlace del documento.");
+    await tx`UPDATE tramites SET entrega_enviada = now(), etapa_avisada = etapa WHERE id = ${d.ref.id}`;
+  }
   if (d.ref?.tipo === "cita") await tx`UPDATE citas SET recordatorio_enviado = now() WHERE id = ${d.ref.id}`;
   if (d.ref?.tipo === "reporte") await tx`UPDATE reportes_mensuales SET estado = 'enviado', enviado_en = now() WHERE id = ${d.ref.id} AND estado = 'aprobado'`;
   if (d.ref?.tipo === "notificacion") {
@@ -226,6 +244,10 @@ export async function deshacerEnvio(tx: Tx, d: { mensajeId: string; usuarioId: s
   if (m.ref_tipo === "tramite" && m.ref_id) {
     // No se sabe de qué estado era el aviso que queda: se vuelve a pedir el aviso del estado de hoy.
     await tx`UPDATE tramites SET etapa_avisada = NULL WHERE id = ${m.ref_id}`;
+  }
+  if (m.ref_tipo === "entrega" && m.ref_id) {
+    const [otro] = await tx`SELECT 1 FROM mensajes_enviados WHERE ref_tipo = 'entrega' AND ref_id = ${m.ref_id}`;
+    if (!otro) await tx`UPDATE tramites SET entrega_enviada = NULL, etapa_avisada = NULL WHERE id = ${m.ref_id}`;
   }
   if (m.ref_tipo === "cita" && m.ref_id) {
     const [otro] = await tx`SELECT 1 FROM mensajes_enviados WHERE ref_tipo = 'cita' AND ref_id = ${m.ref_id}`;

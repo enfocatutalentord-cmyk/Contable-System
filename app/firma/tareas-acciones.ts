@@ -6,7 +6,8 @@ import { conUsuario, mensajeError } from "@/lib/db";
 import { ALCANCES, marcarTarea, SECCIONES_TAREA } from "@/lib/tareas";
 import type { Estado } from "../acciones-cuenta";
 
-// Bloque 3, entrega 3b: tareas del mes (cualquiera del equipo) y cronograma (lo ajusta un administrador de la firma).
+// Bloque 3, entrega 3b: tareas del mes (cualquiera del equipo) y cronograma (lo ajusta un administrador de la firma). Quién hace cada una se
+// define en Personas y accesos › «Responsable de» (rediseño por menú, entrega D).
 
 async function equipo(firmaId: string) {
   const { usuario } = await accesoFirma(firmaId, false);
@@ -24,21 +25,6 @@ export async function marcarTareaAccion(firmaId: string, tareaId: string, hecha:
   }
   revalidatePath(`/firma/${firmaId}`, "layout");
   return { ok: hecha ? "Tarea hecha." : "Tarea reabierta." };
-}
-
-export async function asignarTarea(firmaId: string, tareaId: string, _: Estado, fd: FormData): Promise<Estado> {
-  const usuario = await equipo(firmaId);
-  const responsable = String(fd.get("responsable") ?? "");
-  if (!esUuid(tareaId) || (responsable && !esUuid(responsable))) return { error: "Datos no válidos." };
-  await conUsuario(usuario.id, async (tx) => {
-    if (responsable) {
-      const [m] = await tx`SELECT 1 FROM miembros_firma WHERE firma_id = ${firmaId} AND usuario_id = ${responsable}`;
-      if (!m) throw new Error("Esa persona no es del equipo");
-    }
-    await tx`UPDATE tareas SET responsable_id = ${responsable || null} WHERE id = ${tareaId} AND firma_id = ${firmaId}`;
-  });
-  revalidatePath(`/firma/${firmaId}`, "layout");
-  return { ok: "Responsable guardado." };
 }
 
 const entero = (fd: FormData, c: string, max: number) => {

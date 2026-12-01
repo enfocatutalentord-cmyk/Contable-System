@@ -9,6 +9,8 @@ import { prepararEmpresaPropia } from "@/lib/empresa-propia";
 import { fechaValida } from "@/lib/reportes";
 import { crearEnlace, enviarEnlace, urlApp } from "@/lib/enlaces";
 import { cambiarActivo } from "@/lib/ficha";
+import { hoyISO } from "@/lib/montos";
+import { guardarResponsabilidades, soltarResponsabilidades } from "@/lib/responsables";
 import { avisarCambio, quitarDosPasos } from "@/lib/cuenta-dos-pasos";
 import { asegurarUsuario, avisoEnlace, revisarQueQuedeAdministrador } from "@/lib/equipo";
 import { esPermiso, TODOS_LOS_PERMISOS } from "@/lib/permisos";
@@ -125,11 +127,27 @@ export async function cambiarActivoCliente(firmaId: string, empresaId: string, a
   return { ok: activar ? "Activado." : "Inactivado." };
 }
 
+// «Responsable de» (entrega D): qué renglones del cronograma le tocan a una persona y si envía las entregas de los trámites.
+export async function guardarResponsableDe(firmaId: string, personaId: string, _: Estado, fd: FormData): Promise<Estado> {
+  const { usuario } = await accesoFirma(firmaId);
+  if (!esUuid(personaId)) return { error: "Persona no válida." };
+  try {
+    await conUsuario(usuario.id, (tx) => guardarResponsabilidades(tx, {
+      firmaId, personaId, plantillas: fd.getAll("responsabilidad").map(String).filter(esUuid), entregas: fd.get("entregas") === "on", hoy: hoyISO(),
+    }));
+  } catch (e) {
+    return { error: mensajeError(e) };
+  }
+  revalidatePath(`/firma/${firmaId}`, "layout");
+  return { ok: "Guardado. Las tareas pendientes de este mes en adelante quedaron repartidas así." };
+}
+
 export async function quitarDeFirma(firmaId: string, personaId: string, _: Estado): Promise<Estado> {
   const { usuario } = await accesoFirma(firmaId);
   try {
     await conUsuario(usuario.id, async (tx) => {
       await tx`DELETE FROM miembros WHERE usuario_id = ${personaId} AND empresa_id IN (SELECT id FROM empresas WHERE firma_id = ${firmaId})`;
+      await soltarResponsabilidades(tx, firmaId, personaId);
       await tx`DELETE FROM miembros_firma WHERE firma_id = ${firmaId} AND usuario_id = ${personaId}`;
       await revisarQueQuedeAdministrador(tx, firmaId);
     });

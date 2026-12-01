@@ -4,6 +4,8 @@ import { db } from "@/lib/db";
 import Link from "next/link";
 import { SupervisionFirma } from "./supervision";
 import { PermisosPersona } from "./permisos-persona";
+import { ResponsableDe } from "./responsable-de";
+import { responsabilidadesDe, responsableEntregas } from "@/lib/responsables";
 import { PERMISOS } from "@/lib/permisos";
 import { PESTANAS_CLIENTE, PESTANAS_PRIVADAS, ROLES_ESCONDIDOS, SOLO_EMPRESAS_PROPIAS } from "@/lib/pestanas";
 import { agregarPersona, enviarAcceso, guardarAccesos, guardarPermisosPersona, quitarDeFirma, reiniciarDosPasos } from "../../acciones";
@@ -13,6 +15,7 @@ export const metadata = { title: "Personas y accesos · Empire Tax & Legal" };
 export default async function Equipo({ params }: { params: Promise<{ fid: string }> }) {
   const { fid } = await params;
   const { firma, usuario } = await accesoFirma(fid);
+  const [responsabilidades, entregas] = await Promise.all([responsabilidadesDe(fid), responsableEntregas(fid)]);
   const [personas, empresas, perfiles, accesos] = await Promise.all([
     db()<{ id: string; nombre: string; email: string; administrador: boolean; verificado: boolean; dos_pasos: boolean;
            permisos_clientes: string[] | null; pestanas_clientes: string[] | null; alcance: string; clientes: string[];
@@ -56,7 +59,7 @@ export default async function Equipo({ params }: { params: Promise<{ fid: string
       <p className="sub">
         Los administradores de la firma ven todo. A las demás personas se les da, cliente por cliente, un rol: los <b>roles del equipo</b>
         son para la gente de la firma y los <b>roles para clientes</b>, para los usuarios de cada empresa, que solo ven su empresa.
-        Qué pestañas ve cada rol se define en «Roles y permisos».
+        Qué pestañas ve cada rol se define en «Roles y permisos». En «Responsable de» se elige qué trabajo le cae a cada persona.
       </p>
 
       {!firma.exigir_dos_pasos && sinDosPasos.length > 0 && (
@@ -118,6 +121,7 @@ export default async function Equipo({ params }: { params: Promise<{ fid: string
               </div>
             )}
           </div>
+          {titulo === "Equipo de la firma" && <ResponsableDe fid={fid} personaId={p.id} nombre={p.nombre.split(" ")[0]} lista={responsabilidades} entregas={entregas} />}
           {titulo === "Equipo de la firma" && !p.administrador && (
             <details style={{ margin: "12px 0" }} open={!!(p.permisos_clientes || p.permisos_empire) || undefined}>
               <summary>

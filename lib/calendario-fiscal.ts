@@ -1,21 +1,24 @@
 import { conEmpresa, db, type Tx } from "./db.ts";
 import { obligacionesActivas } from "./impuestos-mes.ts";
 import { NOMBRE_FORMATO } from "./normas-reglas.ts";
+import { porEntregar } from "./tramites.ts";
 
 // Prioridad 3 · P3a: calendario fiscal y renovaciones. Junta en un solo calendario por mes lo que vence de cada cliente: las declaraciones (606, 607,
 // 608, IT-1, IR-17, IR-2), el anticipo del ISR y la TSS, y las renovaciones (registro mercantil, nombre comercial, asamblea, otros documentos,
-// rangos de comprobantes y certificados de firma). No guarda nada: todo se calcula con el calendario fiscal de la firma (Normas y tasas), sus
-// prórrogas y lo que ya registra cada cliente. Las fechas salen de las mismas reglas que Impuestos del mes y las alertas.
+// rangos de comprobantes y certificados de firma), y desde el rediseño por menú (entrega D) las entregas de los trámites y sus pasos. No
+// guarda nada: todo se calcula con el calendario fiscal de la firma (Normas y tasas), sus prórrogas y lo que ya registra cada cliente. Las
+// fechas salen de las mismas reglas que Impuestos del mes y las alertas.
 
 export type DiaCalendario = { formato: string; dia: number | null };
 export type Prorroga = { formato: string; periodo: string; vence: string };
 
-export type Tipo = "declaracion" | "pago" | "renovacion" | "comprobantes" | "certificado";
+export type Tipo = "declaracion" | "pago" | "renovacion" | "comprobantes" | "certificado" | "tramite";
 export type Estado = "hecho" | "vencido" | "por_vencer" | "pendiente" | "recordatorio";
 export type Evento = { fecha: string; empresaId: string; empresa: string; tipo: Tipo; titulo: string; corto: string; detalle: string | null; estado: Estado; enlace: string };
 
 export const DIAS_POR_VENCER = 7; // una declaración sin presentar se marca «por vencer» desde 7 días antes
 export const DIAS_ATRASADO = 90; // cuánto hacia atrás se muestran las declaraciones atrasadas
+export const DIAS_AVISO_TRAMITE = 5; // una entrega o un paso de trámite se marca «por vencer» desde 5 días antes
 const DIA_DEFECTO: Record<string, number> = { "606": 15, "607": 15, "608": 15, "IT-1": 20, "IR-17": 10, "IR-2": 120, Anticipo: 15 };
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const CLAVE_A_FORMATO: Record<string, string> = { f606: "606", f607: "607", f608: "608", it1: "IT-1", ir17: "IR-17", anticipo: "Anticipo" };
@@ -51,6 +54,8 @@ export type DatosEmpresa = {
   ncf: { tipo: string; vence: string; quedan: number }[];
   certificados: { titular: string; vence: string }[];
   tss: { periodo: string; pagada: boolean }[];
+  firmaId?: string;
+  tramites?: { id: string; tipo: string; plazo: string; etapa: string; porEntregar: boolean; pasos: { texto: string; vence: string }[] }[];
 };
 
 function estadoDeclaracion(fecha: string, hecho: boolean, hoy: string): Estado {
@@ -129,14 +134,35 @@ export function eventosDeEmpresa(d: DatosEmpresa, calendario: DiaCalendario[], p
     const estado = estadoRenovacion(n.vence, 30, hoy);
     if (dentro(n.vence)) poner({ fecha: n.vence, tipo: "comprobantes", titulo: `Rango de comprobantes ${n.tipo}`, corto: `Comprobantes ${n.tipo}`, detalle: n.quedan <= 0 ? "Se agotaron" : `Quedan ${n.quedan}`, estado, enlace: `${base}/comprobantes` });
   }
+  // Trámites: la fecha de entrega y los pasos con día. Lo vencido sin terminar sigue saliendo; lo ya entregado, marcado en su mes.
+  for (const t of d.tramites ?? []) {
+    const enlace = `/firma/${d.firmaId}/tramites/${d.id}/${t.id}`;
+    const abierto = t.etapa !== "completado";
+    const estado: Estado = abierto ? estadoRenovacion(t.plazo, DIAS_AVISO_TRAMITE, hoy) : t.porEntregar ? (t.plazo < hoy ? "vencido" : "por_vencer") : "hecho";
+    if (dentro(t.plazo) || (estado === "vencido" && t.plazo < desde)) {
+      poner({ fecha: t.plazo, tipo: "tramite", titulo: `${abierto ? "Entrega" : t.porEntregar ? "Falta entregar" : "Entregado"}: ${t.tipo}`, corto: t.tipo, detalle: null, estado, enlace });
+    }
+    for (const paso of abierto ? t.pasos : []) {
+      const e = estadoRenovacion(paso.vence, DIAS_AVISO_TRAMITE, hoy);
+      if (dentro(paso.vence) || (e === "vencido" && paso.vence < desde)) {
+        poner({ fecha: paso.vence, tipo: "tramite", titulo: `Paso: ${paso.texto}`, corto: paso.texto, detalle: `Trámite «${t.tipo}»`, estado: e, enlace });
+      }
+    }
+  }
   return eventos.sort((a, b) => a.fecha.localeCompare(b.fecha) || a.titulo.localeCompare(b.titulo));
 }
 
 export async function datosDeEmpresa(tx: Tx, c: { id: string; nombre: string; creada: string }): Promise<DatosEmpresa> {
-  const [e] = await tx<{ mes_cierre: number; tiene_tss: boolean; registro: string | null; comercial: string | null; asamblea: string | null }[]>`
-    SELECT mes_cierre, COALESCE(tiene_tss, false) AS tiene_tss, to_char(vence_registro_mercantil, 'YYYY-MM-DD') AS registro,
+  const [e] = await tx<{ firma_id: string; mes_cierre: number; tiene_tss: boolean; registro: string | null; comercial: string | null; asamblea: string | null }[]>`
+    SELECT firma_id, mes_cierre, COALESCE(tiene_tss, false) AS tiene_tss, to_char(vence_registro_mercantil, 'YYYY-MM-DD') AS registro,
            to_char(vence_nombre_comercial, 'YYYY-MM-DD') AS comercial, to_char(fecha_asamblea, 'YYYY-MM-DD') AS asamblea
       FROM empresas WHERE id = ${c.id}`;
+  // Los trámites abiertos, los que falta entregar y los entregados en los últimos meses.
+  const filas = await tx<{ id: string; tipo: string; plazo: string; etapa: string; etapa_avisada: string | null; entrega_documento_id: string | null; entrega_enviada: Date | null; pasos: { texto: string; vence: string }[] }[]>`
+    SELECT t.id, t.tipo, to_char(t.plazo, 'YYYY-MM-DD') AS plazo, t.etapa, t.etapa_avisada, t.entrega_documento_id, t.entrega_enviada,
+           COALESCE((SELECT json_agg(json_build_object('texto', p.texto, 'vence', to_char(p.vence, 'YYYY-MM-DD')) ORDER BY p.vence)
+                       FROM pendientes_tramite p WHERE p.tramite_id = t.id AND NOT p.hecho AND p.vence IS NOT NULL), '[]') AS pasos
+      FROM tramites t WHERE t.estado = 'abierto' OR t.plazo >= now() - interval '12 months'`;
   const { activas } = await obligacionesActivas(tx);
   const [presentados, ncf, vencimientos, certificados, tss] = await Promise.all([
     tx<{ formato: string; periodo: string }[]>`SELECT formato, periodo FROM envios_dgii`,
@@ -150,6 +176,7 @@ export async function datosDeEmpresa(tx: Tx, c: { id: string; nombre: string; cr
   return {
     id: c.id, nombre: c.nombre, creada: c.creada, mesCierre: e?.mes_cierre ?? 12, tieneTss: !!e?.tiene_tss, obligaciones: [...activas],
     presentados, registro: e?.registro ?? null, comercial: e?.comercial ?? null, asamblea: e?.asamblea ?? null, vencimientos, ncf, certificados, tss,
+    firmaId: e?.firma_id, tramites: filas.map((t) => ({ id: t.id, tipo: t.tipo, plazo: t.plazo, etapa: t.etapa, porEntregar: porEntregar(t), pasos: t.pasos })),
   };
 }
 

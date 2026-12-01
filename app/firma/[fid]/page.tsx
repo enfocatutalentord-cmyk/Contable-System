@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { accesoEmpresa, accesoFirma, soloCliente } from "@/lib/acceso";
 import { listarAprobaciones } from "@/lib/aprobaciones";
-import { conEmpresa, db } from "@/lib/db";
+import { conEmpresa, conUsuario, db } from "@/lib/db";
+import { hoyISO } from "@/lib/montos";
+import { generarTareas, misPendientes } from "@/lib/tareas";
 import { puede } from "@/lib/permisos";
 import { clientesDeFirma, resumenCliente } from "@/lib/firma";
 import { estadoPadron } from "@/lib/padron-db";
@@ -27,6 +29,14 @@ export default async function InicioFirma({ params, searchParams }: {
     if (!puede((await accesoEmpresa(c.id)).permisos, "aprobar")) return 0;
     return (await conEmpresa(c.id, (tx) => listarAprobaciones(tx, ["pendiente"]))).filter((a) => a.solicitadoPorId !== usuario.id).length;
   }))).reduce((a, b) => a + b, 0);
+  // Lo que le toca hoy a esta persona (entrega D). La primera vez que alguien entra en el mes, las tareas del cronograma se generan aquí,
+  // para que le salgan sin abrir otra pantalla; después las mantiene «Tareas del mes».
+  const hoy = hoyISO();
+  const misTareas = await conUsuario(usuario.id, async (tx) => {
+    const [ya] = await tx`SELECT 1 FROM tareas WHERE firma_id = ${fid} AND tipo = 'cronograma' AND to_char(desde, 'YYYY-MM') = ${hoy.slice(0, 7)} LIMIT 1`;
+    if (!ya) await generarTareas(tx, fid, hoy.slice(0, 7));
+    return misPendientes(tx, fid, usuario.id, hoy);
+  });
   // Solicitudes nuevas de Vendario (aviso al equipo contable, acuerdo §11).
   const [vendario] = await soloCliente(fid, usuario.id) ? [{ n: 0 }] : await db()<{ n: number }[]>`
     SELECT count(*)::int AS n FROM vendario_clientes WHERE firma_id = ${fid} AND estado = 'solicitud'`;
@@ -64,6 +74,9 @@ export default async function InicioFirma({ params, searchParams }: {
       </div>
 
       <div className="cifras">
+        <a className="tarjeta cifra" href={`/firma/${fid}/tareas?mias=1`} style={{ color: "inherit", textDecoration: "none" }}>
+          <div className="etiqueta">Mis tareas para hoy</div><div className="valor" style={misTareas ? { color: "var(--dorado)" } : undefined}>{misTareas}</div>
+        </a>
         <div className="tarjeta cifra"><div className="etiqueta">Clientes activos</div><div className="valor">{activos}</div></div>
         <a className="tarjeta cifra" href={`/firma/${fid}/aprobaciones`} style={{ color: "inherit", textDecoration: "none" }}>
           <div className="etiqueta">Por aprobar</div><div className="valor" style={porAprobar ? { color: "var(--dorado)" } : undefined}>{porAprobar}</div>

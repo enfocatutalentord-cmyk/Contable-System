@@ -128,11 +128,17 @@ export async function alertasDeEmpresa(tx: Tx, d: { empresaId: string; hoy: stri
       poner("tramite", "aviso", `${que}: terminó el tiempo de espera (${t.espera_motivo ?? "respuesta"}) el ${verFecha(t.espera_hasta)}`, enlaceTramite(t.id), t.espera_hasta);
     }
   }
+  // La entrega de un trámite terminado que todavía no ha salido (entrega D).
+  for (const t of await tx<{ id: string; tipo: string }[]>`
+      SELECT id, tipo FROM tramites WHERE etapa = 'completado' AND entrega_documento_id IS NOT NULL AND entrega_enviada IS NULL`) {
+    poner("tramite", "urgente", `Trámite «${t.tipo}»: está listo, falta enviarle la entrega al cliente`, enlaceTramite(t.id));
+  }
   // Estado del trámite sin avisarle al cliente (P2e.3): un cambio de estado queda pendiente hasta que se envía el mensaje (los cerrados, por dos semanas).
   if (!d.propia) {
     for (const t of await tx<{ id: string; tipo: string; etapa: string }[]>`
         SELECT id, tipo, etapa FROM tramites
-         WHERE etapa_avisada IS DISTINCT FROM etapa AND (estado = 'abierto' OR cerrado_en > now() - interval '14 days')`) {
+         WHERE etapa_avisada IS DISTINCT FROM etapa AND (estado = 'abierto' OR cerrado_en > now() - interval '14 days')
+           AND NOT (etapa = 'completado' AND entrega_documento_id IS NOT NULL AND entrega_enviada IS NULL)`) {
       poner("tramite", "aviso", `Trámite «${t.tipo}»: avisarle al cliente que ${({ pendiente: "ya se registró", en_proceso: "está en proceso", en_espera: "está en espera de respuesta", completado: "quedó listo" } as Record<string, string>)[t.etapa]}`,
         enlaceTramite(t.id));
     }

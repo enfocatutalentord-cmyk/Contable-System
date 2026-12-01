@@ -12,12 +12,15 @@ export const metadata = { title: "Calendario fiscal · Empire Tax & Legal" };
 
 const SEMANA = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
 const DIA_LARGO = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
-const VER: Record<string, string> = { todo: "Todo", impuestos: "Declaraciones y pagos", renovaciones: "Renovaciones" };
+const VER: Record<string, string> = { todo: "Todo", impuestos: "Declaraciones y pagos", renovaciones: "Renovaciones", tramites: "Trámites" };
+const DE_CADA: Record<string, (t: string) => boolean> = {
+  impuestos: (t) => t === "declaracion" || t === "pago", tramites: (t) => t === "tramite", renovaciones: (t) => !["declaracion", "pago", "tramite"].includes(t),
+};
 
 // Lo que dice cada estado según qué es: una declaración se presenta; un pago se paga; una renovación se renueva.
 function textoEstado(e: Evento): string {
-  const hecha = e.tipo === "declaracion" ? "Presentada" : e.tipo === "pago" ? "Pagada" : "Renovada";
-  const vigente = e.tipo === "declaracion" ? "Pendiente" : "Vigente";
+  const hecha = e.tipo === "declaracion" ? "Presentada" : e.tipo === "pago" ? "Pagada" : e.tipo === "tramite" ? "Entregado" : "Renovada";
+  const vigente = e.tipo === "declaracion" || e.tipo === "tramite" ? "Pendiente" : "Vigente";
   return ({ hecho: hecha, vencido: e.tipo === "declaracion" || e.tipo === "pago" ? "Vencida" : "Vencido", por_vencer: "Por vencer", pendiente: vigente, recordatorio: "Recordatorio" } as Record<Estado, string>)[e.estado];
 }
 
@@ -36,7 +39,7 @@ export default async function CalendarioFiscal({ params, searchParams }: { param
   const elegido = todos.find((c) => c.id === sp.cliente) ?? null;
   const clientes = elegido ? [elegido] : todos;
   const todosLosEventos = await calendarioDeFirma(fid, clientes.map((c) => ({ id: c.id, nombre: c.nombre, creada: c.creada })), mes, hoy);
-  const eventos = todosLosEventos.filter((e) => ver === "todo" || (ver === "impuestos" ? e.tipo === "declaracion" || e.tipo === "pago" : e.tipo !== "declaracion" && e.tipo !== "pago"));
+  const eventos = todosLosEventos.filter((e) => ver === "todo" || DE_CADA[ver](e.tipo));
   const [tss] = await db()<{ dia: number | null }[]>`SELECT dia FROM calendario_fiscal WHERE firma_id = ${fid} AND formato = 'TSS'`;
 
   const desde = `${mes}-01`, hasta = finDeMes(mes);
@@ -69,8 +72,8 @@ export default async function CalendarioFiscal({ params, searchParams }: { param
     <>
       <h1>Calendario fiscal</h1>
       <p className="sub">
-        Lo que vence en {nombreMes(mes)} {elegido ? `de ${elegido.nombre}` : "de todos los clientes"}: declaraciones, pagos y renovaciones. Las fechas salen del
-        calendario fiscal de Normas y tasas y de lo que cada cliente tiene registrado; lo que ya se presentó queda marcado.
+        Lo que vence en {nombreMes(mes)} {elegido ? `de ${elegido.nombre}` : "de todos los clientes"}: declaraciones, pagos, renovaciones y las entregas y
+        pasos de los trámites. Las fechas salen del calendario fiscal de Normas y tasas y de lo que cada cliente tiene registrado; lo hecho queda marcado.
       </p>
       <nav className="fila" style={{ marginBottom: 12, alignItems: "center" }} aria-label="Mes">
         <Link className="boton" href={enlace({ mes: moverMes(mes, -1) })}>← {nombreMes(moverMes(mes, -1))}</Link>
@@ -93,7 +96,7 @@ export default async function CalendarioFiscal({ params, searchParams }: { param
 
       <div className="cifras">
         <div className="tarjeta cifra"><div className="etiqueta">Vencen este mes</div><div className="valor">{cuenta.delMes}</div></div>
-        <div className="tarjeta cifra"><div className="etiqueta">Ya presentadas o renovadas</div><div className="valor">{cuenta.hechas}</div></div>
+        <div className="tarjeta cifra"><div className="etiqueta">Ya presentadas, renovadas o entregadas</div><div className="valor">{cuenta.hechas}</div></div>
         <div className="tarjeta cifra"><div className="etiqueta">Por vencer (7 días o aviso)</div><div className="valor">{cuenta.porVencer}</div></div>
         <div className="tarjeta cifra"><div className="etiqueta">Vencidas</div><div className="valor" style={cuenta.vencidas ? { color: "var(--peligro)" } : undefined}>{cuenta.vencidas}</div></div>
       </div>
@@ -107,6 +110,7 @@ export default async function CalendarioFiscal({ params, searchParams }: { param
       <div className="cal-leyenda" aria-label="Leyenda">
         <span className="cal-chip cal-declaracion">Declaración</span><span className="cal-chip cal-pago">Anticipo o TSS</span>
         <span className="cal-chip cal-renovacion">Renovación</span><span className="cal-chip cal-comprobantes">Comprobantes o certificado</span>
+        <span className="cal-chip cal-tramite">Trámite</span>
         <span className="cal-chip cal-hecho">✓ Hecha</span><span className="cal-chip cal-por_vencer">Por vencer</span>
         <span className="cal-chip cal-vencido">Vencida</span><span className="cal-chip cal-recordatorio">Recordatorio</span>
       </div>
@@ -130,7 +134,7 @@ export default async function CalendarioFiscal({ params, searchParams }: { param
       {atrasados.length > 0 && (
         <section style={{ marginTop: 24 }}>
           <h2>Atrasado de meses anteriores</h2>
-          <p className="sub">Declaraciones de los últimos 90 días que siguen sin presentar y renovaciones vencidas que no se han renovado.</p>
+          <p className="sub">Declaraciones de los últimos 90 días que siguen sin presentar, renovaciones vencidas que no se han renovado y trámites atrasados.</p>
           <div className="tabla-envoltura">
             <table>
               <thead><tr><th>Venció</th>{!elegido && <th>Cliente</th>}<th>Qué</th><th>Estado</th><th></th></tr></thead>

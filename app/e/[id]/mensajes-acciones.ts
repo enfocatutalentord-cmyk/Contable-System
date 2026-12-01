@@ -6,13 +6,11 @@ import { conEmpresa, mensajeError } from "@/lib/db";
 import { urlApp } from "@/lib/enlaces";
 import { CAMPOS, type Datos, faltantes } from "@/lib/mensajes";
 import {
-  armarTexto, datosDe, deshacerEnvio, ErrorMensaje, nuevoToken, plantillasDe, type Ref, registrarEnvio,
+  armarTexto, datosDe, deshacerEnvio, ErrorMensaje, nuevoToken, plantillasDe, type Ref, registrarEnvio, TIPOS_REF,
 } from "@/lib/mensajes-db";
 
 // Bloque 3, entrega 3c: «Enviar por WhatsApp». Se arma el mensaje, la persona lo revisa y abre WhatsApp; al abrirlo queda en la
 // bitácora (con un deshacer). Pide el permiso «exportar» (comparte un PDF) y no lo usan los usuarios de los clientes.
-
-const TIPOS_REF = ["factura", "cobro", "propuesta", "notificacion", "reporte", "proyeccion", "expediente", "formulario", "diagnostico", "tramite", "cita", "firma"];
 
 async function acceso(empresaId: string) {
   const a = await exigirPermiso(empresaId, "exportar");

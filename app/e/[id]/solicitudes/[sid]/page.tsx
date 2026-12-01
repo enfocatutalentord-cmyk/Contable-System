@@ -9,6 +9,7 @@ import { hoyISO, verFecha, verMonto } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
 import { precioPara, preciosVigentes } from "@/lib/precios";
 import { ESTADOS_REQUISITO, faltan, listarRequisitos, textoRequisitos } from "@/lib/trabajos";
+import { ETAPAS } from "@/lib/tramites";
 import { cambiarEstadoSolicitud } from "../../solicitudes-acciones";
 import { agregarRequisito, cargarRequisitos, facturarTrabajo, guardarPrecioTrabajo, marcarRequisito } from "../../trabajo-acciones";
 
@@ -31,10 +32,12 @@ export default async function TrabajoPantalla({ params }: { params: Promise<{ id
       SELECT s.id, s.origen, s.tipo, s.servicio_id, s.servicio, s.descripcion, s.para_que, to_char(s.fecha_requerida, 'YYYY-MM-DD') AS fecha_requerida, s.prioridad, s.estado,
              u.nombre AS responsable, s.creado, s.precio::text, s.factura_id, s.propuesta_numero, e.categoria
         FROM solicitudes s LEFT JOIN usuarios u ON u.id = s.responsable_id JOIN empresas e ON e.id = s.empresa_id WHERE s.id = ${sid}`;
-    return t ? { t, requisitos: await listarRequisitos(tx, sid) } : null;
+    const tramites = await tx<{ id: string; tipo: string; etapa: string; plazo: string }[]>`
+      SELECT id, tipo, etapa, to_char(plazo, 'YYYY-MM-DD') AS plazo FROM tramites WHERE solicitud_id = ${sid} ORDER BY creado`;
+    return t ? { t, requisitos: await listarRequisitos(tx, sid), tramites } : null;
   });
   if (!datos) notFound();
-  const { t, requisitos } = datos;
+  const { t, requisitos, tramites } = datos;
   const [{ propia }] = await db()<{ propia: string | null }[]>`SELECT empresa_propia_id AS propia FROM firmas WHERE id = ${empresa.firma_id}`;
   const registra = puede(permisos, "registrar");
   const deLaFirma = !(await soloCliente(empresa.firma_id, usuario.id));
@@ -62,6 +65,22 @@ export default async function TrabajoPantalla({ params }: { params: Promise<{ id
           <p className="sub">{empresa.nombre} · {ESTADOS_SOLICITUD[t.estado]} · prioridad {PRIORIDADES[t.prioridad].toLowerCase()} · {ORIGENES_SOLICITUD[t.origen]}, {fechaHora(t.creado)}{t.responsable && ` · ${t.responsable}`}</p>
         </div>
       </div>
+      {/* La solicitud es lo que se pide y se cobra; el trámite es el trabajo y nace de ella (rediseño por menú, entrega D). */}
+      {deLaFirma && (tramites.length > 0 || (registra && !cerrada)) && (
+        <section className="tarjeta" style={{ marginBottom: 16 }}>
+          <h2 style={{ marginTop: 0 }}>Trámite</h2>
+          {tramites.map((x) => (
+            <p key={x.id} style={{ margin: "0 0 6px" }}>
+              <Link href={`/firma/${empresa.firma_id}/tramites/${id}/${x.id}`}>{x.tipo}</Link> · {ETAPAS[x.etapa]} · entrega estimada el {verFecha(x.plazo)}
+            </p>
+          ))}
+          {registra && !cerrada && (
+            <Link className="boton" href={`/firma/${empresa.firma_id}/tramites?${new URLSearchParams({ nuevo: "1", cliente: id, nombre: (t.servicio ?? t.descripcion).slice(0, 120), solicitud: t.id })}`}>
+              {tramites.length ? "Crear otro trámite" : "Crear el trámite de este trabajo"}
+            </Link>
+          )}
+        </section>
+      )}
       <section className="tarjeta" style={{ marginBottom: 16 }}>
         <p style={{ marginTop: 0 }}>{t.descripcion}</p>
         {t.para_que && <p className="sub">Para: {t.para_que}</p>}

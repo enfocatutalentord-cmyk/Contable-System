@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { accesoFirma, esUuid, exigirPermiso, soloCliente } from "@/lib/acceso";
 import { cancelarCita, crearCita, leerCita, leerMovimiento, moverCita, realizarCita } from "@/lib/agenda";
 import { clienteDeFormulario } from "@/lib/cliente-rapido";
-import { conEmpresa, mensajeError } from "@/lib/db";
+import { conEmpresa, conUsuario, mensajeError } from "@/lib/db";
+import { crearTareaSuelta, ErrorTarea } from "@/lib/tareas";
 import { equipoDe } from "@/lib/firma";
 import { hoyISO } from "@/lib/montos";
 import type { Estado } from "../acciones-cuenta";
@@ -35,6 +36,28 @@ export async function crearCitaAccion(firmaId: string, _: Estado, fd: FormData):
   }
   listo(firmaId, empresaId);
   return { ok: "Cita guardada." };
+}
+
+// Recordatorios, además de las citas (rediseño por menú, entrega D). Cada quien se anota los suyos; una administradora, a cualquiera.
+export async function crearRecordatorioAccion(firmaId: string, _: Estado, fd: FormData): Promise<Estado> {
+  const { usuario, firma } = await accesoFirma(firmaId, false);
+  if (await soloCliente(firmaId, usuario.id)) return { error: "La agenda es del equipo de la firma." };
+  const persona = firma.administrador ? String(fd.get("persona") ?? usuario.id) : usuario.id;
+  const empresa = String(fd.get("empresa") ?? "");
+  if (!esUuid(persona)) return { error: "Elige para quién es." };
+  try {
+    // Un recordatorio sobre un cliente solo se anota si la persona lo ve.
+    if (esUuid(empresa)) await exigirPermiso(empresa, "ver");
+    await conUsuario(usuario.id, (tx) => crearTareaSuelta(tx, {
+      firmaId, tipo: "recordatorio", titulo: String(fd.get("que") ?? ""), fecha: String(fd.get("fecha") ?? ""), hora: String(fd.get("hora") ?? "") || null,
+      responsableId: persona, empresaId: esUuid(empresa) ? empresa : null, creadoPor: usuario.id,
+    }));
+  } catch (e) {
+    if (e && typeof e === "object" && "digest" in e) throw e; // redirecciones de permisos
+    return { error: e instanceof ErrorTarea ? e.message : mensajeError(e) };
+  }
+  revalidatePath(`/firma/${firmaId}`, "layout");
+  return { ok: "Recordatorio guardado." };
 }
 
 async function deLaCita(empresaId: string, citaId: string) {

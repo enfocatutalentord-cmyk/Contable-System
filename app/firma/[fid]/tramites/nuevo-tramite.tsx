@@ -4,19 +4,21 @@ import { useState } from "react";
 import type { Estado } from "@/app/acciones-cuenta";
 import { Formulario } from "@/app/formulario";
 import { SelectorClienteRapido } from "@/app/selector-cliente-rapido";
+import { pasosATexto } from "@/lib/tramites-pasos";
 
-type Plantilla = { id: string; nombre: string; institucion: string; dias_estimados: number; pasos: { texto: string; dia: number | null }[] };
+type Plantilla = { id: string; nombre: string; institucion: string; dias_estimados: number; pasos: { texto: string; dia: number | null; espera?: number | null }[] };
 
 // «+ Nuevo trámite» (Prioridad 1.5 del prompt de Patricia): nombre, cliente (o alta rápida), tiempo en días laborables y estado. Al elegir un
 // trámite de la lista se llenan su institución, su tiempo y sus pasos; la primera vez que se usa un nombre, queda guardado así.
-export function NuevoTramite({ accion, plantillas, clientes, equipo, instituciones, etapas, crearClientes, hoy }: {
+export function NuevoTramite({ accion, plantillas, clientes, equipo, instituciones, etapas, crearClientes, hoy, inicial }: {
   accion: (estado: Estado, fd: FormData) => Promise<Estado>;
   plantillas: Plantilla[]; clientes: { id: string; nombre: string }[]; equipo: { id: string; nombre: string }[];
   instituciones: Record<string, string>; etapas: Record<string, string>; crearClientes: boolean; hoy: string;
+  inicial?: { cliente: string; nombre: string; solicitud: string }; // desde la agenda o desde una solicitud
 }) {
   const [plantilla, setPlantilla] = useState<Plantilla | null>(null);
   const [etapa, setEtapa] = useState("pendiente");
-  const pasos = plantilla ? plantilla.pasos.map((p) => (p.dia === null ? p.texto : `${p.texto} | ${p.dia}`)).join("\n") : "";
+  const pasos = plantilla ? pasosATexto(plantilla.pasos) : "";
   return (
     <Formulario accion={accion} boton="Crear el trámite">
       <div className="fila">
@@ -27,11 +29,12 @@ export function NuevoTramite({ accion, plantillas, clientes, equipo, institucion
           </select>
         </label>
         <label style={{ flex: "2 1 260px" }}>Nombre del trámite
-          <input key={`n${plantilla?.id}`} name="nombre" defaultValue={plantilla?.nombre ?? ""} required={!plantilla} maxLength={120} placeholder="Ej.: Cambio de correo en la DGII" />
+          <input key={`n${plantilla?.id}`} name="nombre" defaultValue={plantilla?.nombre ?? inicial?.nombre ?? ""} required={!plantilla} maxLength={120} placeholder="Ej.: Cambio de correo en la DGII" />
         </label>
       </div>
       <div className="fila">
-        <SelectorClienteRapido clientes={clientes} crearClientes={crearClientes} />
+        <SelectorClienteRapido clientes={clientes} crearClientes={crearClientes} inicial={inicial?.cliente ?? ""} />
+        {inicial?.solicitud && <input type="hidden" name="solicitud" value={inicial.solicitud} />}
       </div>
       <div className="fila">
         <label>Institución
@@ -61,8 +64,8 @@ export function NuevoTramite({ accion, plantillas, clientes, equipo, institucion
           <label style={{ width: 160 }}>Días de espera (laborables)<input name="espera_dias" type="number" min={1} max={365} required /></label>
         </div>
       )}
-      <label>Pasos (uno por línea; si tiene día, después de «|»: el día laborable desde el inicio)
-        <textarea key={`p${plantilla?.id}`} name="pasos" rows={4} defaultValue={pasos} placeholder={"Pedir la clave al cliente | 1\nDepositar la solicitud | 3\nRetirar la respuesta | 10"} />
+      <label>Pasos (uno por línea: «paso | día laborable desde el inicio | días de espera antes del siguiente»; los dos números son opcionales)
+        <textarea key={`p${plantilla?.id}`} name="pasos" rows={4} defaultValue={pasos} placeholder={"Pedir la clave al cliente | 1\nDepositar la solicitud | 3 | 5\nRetirar la respuesta"} />
       </label>
     </Formulario>
   );

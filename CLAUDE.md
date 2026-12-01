@@ -1155,6 +1155,25 @@ No se pasa a la siguiente sin su autorización expresa.
   fallos, pagos, elegir y cambiar cliente, chat, carta generada y bajada, inactivar y activar, usuaria cliente, celular). En `main` y
   producción el 30-nov-2026 («sí» de Patricia, `4cad061`; sirve los estilos nuevos y las pantallas piden entrar; no se probó con
   sesión iniciada en producción). Sigue la entrega D (trámites y responsables) con su «sí».
+  «Sí» del 30-nov a la entrega D. **Entrega D · Trámites y responsables** (migración 087): **«Responsable de»** en Personas y accesos
+  (`lib/responsables.ts`): cada renglón del cronograma tiene una responsable (`plantillas_tarea.responsable_id`) y sus tareas le caen
+  solas (sin nadie, las de un cliente van a quien es responsable del cliente); aparte, quién envía las entregas
+  (`firmas.responsable_entregas_id`). **Tareas del mes** sin elegir responsable por tarea: la administradora ve todo (filtro por
+  persona); las demás, lo suyo, lo sin responsable y lo que anotaron (`veTarea`); «Mis tareas para hoy» en el Inicio (con «Solo las
+  mías» junta Firma y cobros). `tareas.tipo`: cronograma, asignada (formulario «Asignar algo» en el chat, solo administradoras, con
+  aviso en el chat), recordatorio (Agenda › «+ Nuevo recordatorio»; salen en el día y la rejilla) y entrega. **Trámites**: cada paso
+  Pendiente / En proceso / Esperando al cliente / Hecho con **días de espera antes del siguiente** («paso | día | espera»,
+  `lib/tramites-pasos.ts`); el mensaje de estado dice la fecha de entrega si no ha pasado; **entrega**: se elige el documento y, al
+  completar, `avisarEntregaLista` publica en el chat (`chat_mensajes.enlace`) y crea la tarea para quien envía; botón «Enviar la
+  entrega por WhatsApp» (mensaje `entrega_tramite`, texto escrito por mí para que Patricia lo revise; enlace seguro al documento) o
+  «Ya se entregó por otro medio»; «Listos por entregar» arriba de la lista; el trigger `tramites_entrega` cierra o reabre la tarea; la
+  087 dio por entregados los completados anteriores. El trámite muestra los datos del cliente y permite hacer el levantamiento; nace
+  de una solicitud («Crear el trámite de este trabajo») o de una cita. Trámites y pasos en el **Calendario fiscal** (filtro
+  «Trámites») y alerta «falta enviarle la entrega». Pruebas `pruebas/tramites-responsables.test.mjs` (573 en total). Probado en
+  pantalla (responsable de, asignar en el chat, recordatorio, trámite con paso en espera, documento, completar, entrega con su enlace
+  y PDF, calendario, solicitud → trámite, secretaria, celular sin desborde); WhatsApp no se abrió de verdad. Quedó fuera: crear el
+  cliente nuevo con todos sus datos dentro del trámite (se completa en su ficha y el levantamiento se crea desde el trámite). En las
+  ramas de trabajo, sin publicar.
 - **Nueva navegación** (aprobada por Joannie el 28-oct-2026, en 3 partes; dijo que la firma se llama **Empire Tax’N Legal**:
   lo cambia ella en Clientes de la firma › Datos de la firma, no se toca la base a mano). Parte 1 (marco único, Inicio de la
   firma, Actividad, Clientes) en `main` (`b328ea3`, 29-oct). Parte 2 (roles con pestañas, roles definidos, Facturación y menú
