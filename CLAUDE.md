@@ -1275,8 +1275,12 @@ No se pasa a la siguiente sin su autorización expresa.
   cliente con sus archivos; probado en local: 12 de 12 documentos con la misma huella). Lecciones: el usuario dueño de la base se salta las reglas
   por empresa (RLS), así que toda consulta por empresa filtra además por `empresa_id` (el primer intento del exportador repetía los datos de todas las
   empresas en cada una); en PowerShell 5.1 las comillas dobles dentro de `sh -c` se pierden, por eso `ejecutar.sh`. Las direcciones de conexión de Neon
-  no se escriben en el chat ni en archivos: las pega quien tiene el acceso cuando el script la pide. **Falta:** las capas 2, 3 y 4 en producción (las
-  hace quien tenga acceso a Neon), los dos prompts de Patricia y qué más se conserva (sugerido: facturas emitidas de Empire y sus comprobantes,
+  no se escriben en el chat ni en archivos: las pega quien tiene el acceso cuando el script la pide. **Capa 2 hecha el 6-dic-2026 a las 6:52 p. m.:** rama de Neon `respaldo-2026-12-06` (hija de `main`, con todos los datos de ese momento, sin
+  fecha de borrado; el formulario de Neon trae «Auto-delete: After 1 day» por defecto, hay que cambiarlo a «Never»). Datos de Neon que importan:
+  proyecto `neon-aquamarine-house` (el de Vercel `contable-system`), plan Launch, **PostgreSQL 18** (por eso las herramientas usan la imagen
+  `postgres:18`: con una más vieja `pg_dump` falla), región AWS US East 1, **historial de solo 6 horas**, usuario dueño `neondb_owner`, base `neondb`;
+  las ramas `preview/claude/...` las crea Vercel sola con una copia de los datos de producción. **Falta:** las capas 3 y 4 en producción (las
+  corre quien pegue la dirección directa de `main` en la terminal), los dos prompts de Patricia y qué más se conserva (sugerido: facturas emitidas de Empire y sus comprobantes,
   personas y accesos, igualas, trámites e historial).
 - **Nueva navegación** (aprobada por Joannie el 28-oct-2026, en 3 partes; dijo que la firma se llama **Empire Tax’N Legal**:
   lo cambia ella en Clientes de la firma › Datos de la firma, no se toca la base a mano). Parte 1 (marco único, Inicio de la

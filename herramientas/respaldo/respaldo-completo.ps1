@@ -7,7 +7,7 @@
 # Pide la dirección de conexión DIRECTA de Neon (no se muestra al pegarla y no se guarda en ningún lado).
 param(
   [string]$Carpeta = (Join-Path $HOME "Respaldos-Empire"),
-  [string]$Imagen = "postgres:17"   # Debe ser igual o más nueva que la versión de PostgreSQL de Neon.
+  [string]$Imagen = "postgres:18"   # Debe ser igual o más nueva que la versión de PostgreSQL de Neon.
 )
 $ErrorActionPreference = "Stop"
 
@@ -48,7 +48,7 @@ try {
 
   Write-Host "3/3 Sacando el respaldo completo (puede tardar unos minutos)..." -ForegroundColor Cyan
   docker run --rm -e PGURL -v "${destino}:/salida" -v "${herramientas}:/herramientas:ro" $Imagen sh /herramientas/ejecutar.sh pg_dump --format=custom --compress=6 --file=/salida/base.dump
-  if ($LASTEXITCODE -ne 0) { throw "pg_dump falló. Si dice 'server version mismatch', corre de nuevo con -Imagen postgres:17 (o la versión de Neon)." }
+  if ($LASTEXITCODE -ne 0) { throw "pg_dump falló. Si dice 'server version mismatch', corre de nuevo con -Imagen postgres:18 (o la versión de Neon)." }
 } finally {
   Remove-Item Env:\PGURL -ErrorAction SilentlyContinue
   $url = $null

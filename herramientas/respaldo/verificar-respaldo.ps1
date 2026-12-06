@@ -5,7 +5,7 @@
 # Uso:  .\herramientas\respaldo\verificar-respaldo.ps1 -Respaldo "C:\...\Respaldos-Empire\respaldo-AAAAMMDD-HHMM"
 param(
   [Parameter(Mandatory = $true)][string]$Respaldo,
-  [string]$Imagen = "postgres:17"   # La misma que se usó para sacar el respaldo.
+  [string]$Imagen = "postgres:18"   # La misma que se usó para sacar el respaldo.
 )
 $ErrorActionPreference = "Stop"
 $Respaldo = (Resolve-Path $Respaldo).Path
