@@ -1283,7 +1283,9 @@ No se pasa a la siguiente sin su autorización expresa.
   (`base.dump` 113.7 MB, PostgreSQL 18.7 de Neon): restaurado en una base temporal, **«TODO COINCIDE»**: las 135 tablas con las mismas filas y la misma
   huella de los documentos. Lo que había en producción ese día: 44 empresas, 174 documentos, 1 firma, 6 usuarios, 7 compras, 1 factura, 6 trámites,
   2 conexiones de Vendario. Esa carpeta está solo en el disco de esta computadora: **falta copiarla a un segundo lugar** (disco externo o nube
-  privada). **Falta:** la capa 4 (`exportar-legible.mjs`, con la dirección directa de `main` en la variable de la ventana) y la copia a un segundo lugar, los dos prompts de Patricia y qué más se conserva (sugerido: facturas emitidas de Empire y sus comprobantes,
+  privada). **Capa 4 hecha el 6-dic-2026 (7:06 p. m.):** `C:\Users\Manau\Respaldos-Empire\respaldo-legible-20261206-1906` (107 MB): `datos.xlsx` con 44 empresas, 1 contacto,
+  3 usuarios de la firma, 110 accesos, 1 factura y la lista de documentos, más los 174 documentos en una carpeta por empresa; los 174 archivos
+  coinciden con su huella y su tamaño, sin avisos. **Falta:** copiar las dos carpetas de `Respaldos-Empire` a un segundo lugar, los dos prompts de Patricia y qué más se conserva (sugerido: facturas emitidas de Empire y sus comprobantes,
   personas y accesos, igualas, trámites e historial).
 - **Nueva navegación** (aprobada por Joannie el 28-oct-2026, en 3 partes; dijo que la firma se llama **Empire Tax’N Legal**:
   lo cambia ella en Clientes de la firma › Datos de la firma, no se toca la base a mano). Parte 1 (marco único, Inicio de la
