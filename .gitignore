@@ -5,3 +5,9 @@ node_modules
 !.env.example
 next-env.d.ts
 *.tsbuildinfo
+
+# Respaldos: traen cédulas, sueldos y documentos de clientes; nunca van a GitHub.
+respaldos/
+Respaldos-Empire/
+respaldo-legible-*/
+*.dump
