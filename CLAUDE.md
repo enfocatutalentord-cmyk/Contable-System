@@ -1279,8 +1279,11 @@ No se pasa a la siguiente sin su autorización expresa.
   fecha de borrado; el formulario de Neon trae «Auto-delete: After 1 day» por defecto, hay que cambiarlo a «Never»). Datos de Neon que importan:
   proyecto `neon-aquamarine-house` (el de Vercel `contable-system`), plan Launch, **PostgreSQL 18** (por eso las herramientas usan la imagen
   `postgres:18`: con una más vieja `pg_dump` falla), región AWS US East 1, **historial de solo 6 horas**, usuario dueño `neondb_owner`, base `neondb`;
-  las ramas `preview/claude/...` las crea Vercel sola con una copia de los datos de producción. **Falta:** las capas 3 y 4 en producción (las
-  corre quien pegue la dirección directa de `main` en la terminal), los dos prompts de Patricia y qué más se conserva (sugerido: facturas emitidas de Empire y sus comprobantes,
+  las ramas `preview/claude/...` las crea Vercel sola con una copia de los datos de producción. **Capa 3 hecha y verificada el 6-dic-2026 (7:01 p. m.):** `C:\Users\Manau\Respaldos-Empire\respaldo-20261206-1901`
+  (`base.dump` 113.7 MB, PostgreSQL 18.7 de Neon): restaurado en una base temporal, **«TODO COINCIDE»**: las 135 tablas con las mismas filas y la misma
+  huella de los documentos. Lo que había en producción ese día: 44 empresas, 174 documentos, 1 firma, 6 usuarios, 7 compras, 1 factura, 6 trámites,
+  2 conexiones de Vendario. Esa carpeta está solo en el disco de esta computadora: **falta copiarla a un segundo lugar** (disco externo o nube
+  privada). **Falta:** la capa 4 (`exportar-legible.mjs`, con la dirección directa de `main` en la variable de la ventana) y la copia a un segundo lugar, los dos prompts de Patricia y qué más se conserva (sugerido: facturas emitidas de Empire y sus comprobantes,
   personas y accesos, igualas, trámites e historial).
 - **Nueva navegación** (aprobada por Joannie el 28-oct-2026, en 3 partes; dijo que la firma se llama **Empire Tax’N Legal**:
   lo cambia ella en Clientes de la firma › Datos de la firma, no se toca la base a mano). Parte 1 (marco único, Inicio de la
