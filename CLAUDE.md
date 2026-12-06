@@ -1291,8 +1291,15 @@ No se pasa a la siguiente sin su autorización expresa.
   (encontrados en `Downloads`, 3-dic-2026): `prompt-estructura-plataforma.md` es una plantilla de estructura y diseño (barra superior con buscador
   Ctrl+K, menú lateral por áreas, lista y ficha, sistema de diseño claro/oscuro, roles por capacidad, auditoría, módulos y 8 fases) hecha para la
   plataforma de Enfoca, con huecos para nombre, rubro, país y colores; `prompt-sesion-navegador.md` **no es del sistema de Empire** (es para investigar las
-  cuentas y cobros de servicios de Enfoca/Goemhy): el segundo prompt de Patricia, el de cómo será el sistema, **todavía no está**. Choque a resolver:
-  ese prompt dice «nada se borra de verdad, se anula con motivo» y «Eliminar un cliente» (entrega de hoy) borra de verdad, los dos prompts de Patricia y qué más se conserva (sugerido: facturas emitidas de Empire y sus comprobantes,
+  cuentas y cobros de servicios de Enfoca/Goemhy): el segundo, **«Sistema Empire - Recopilacion general.pdf»** (3-dic-2026, 20 págs., cargado
+  por Patricia el 6-dic y leído completo), es el de cómo será el sistema: 16 menús desplegables independientes, usuarios Patricia (todo), Jenises (todo menos
+  Contabilidad, presupuesto y Reportes del negocio) y Rayza (auxiliar, solo lo asignado), dos íconos de alertas arriba, igualas que se generan solas con
+  suspensión al tercer mes y reactivación con cargo del 10 %, presupuesto como registro único, agenda de la auxiliar, solicitudes con tipos, trámites con un
+  documento por paso, descuentos que autoriza Patricia, Reportes del negocio con gráficas, Consultas DGII y verificación del 606, Vendario como sistema de
+  los clientes, y Laboratorio de Imperios y Talleres en una fase aparte. **Propuesta de estructura y plan de 12 entregas** (comparación con lo que hay, opción
+  A recomendada, 11 preguntas) en https://claude.ai/artifact/F4Mj7E2VSukmFvuJNkE7kn, escrita el 6-dic-2026 y **esperando el «sí» de Patricia**: hasta
+  entonces no se crea la rama `reconstruccion` ni se borra nada. Sobre el choque «nada se borra de verdad» de la plantilla: el documento de Patricia sí
+  pide «eliminar» clientes, así que se mantiene eliminar solo a un cliente sin movimientos (propuesto en la pregunta 6), los dos prompts de Patricia y qué más se conserva (sugerido: facturas emitidas de Empire y sus comprobantes,
   personas y accesos, igualas, trámites e historial).
 - **Nueva navegación** (aprobada por Joannie el 28-oct-2026, en 3 partes; dijo que la firma se llama **Empire Tax’N Legal**:
   lo cambia ella en Clientes de la firma › Datos de la firma, no se toca la base a mano). Parte 1 (marco único, Inicio de la
