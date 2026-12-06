@@ -31,7 +31,7 @@ Hace falta Docker Desktop encendido. En PowerShell, en la carpeta del proyecto:
 cd C:\Users\Manau\Projects\Contable-System\.claude\worktrees\retomar-sistema-proyecto-fb672c
 .\herramientas\respaldo\respaldo-completo.ps1
 ```
-Pide la dirección directa de Neon. Deja una carpeta `respaldo-AAAAMMDD-HHMM` dentro de `Documentos\Respaldos-Empire` (o la que elijas con `-Carpeta`) con
+Pide la dirección directa de Neon. Deja una carpeta `respaldo-AAAAMMDD-HHMM` dentro de `C:\Users\<tu usuario>\Respaldos-Empire` (o la que elijas con `-Carpeta`) con
 `base.dump` (todo), su huella y la cuenta de filas de cada tabla. Después, **obligatorio**:
 
 ```powershell
