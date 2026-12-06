@@ -16,7 +16,7 @@ export default async function LayoutFirma({ children, params }: { children: Reac
     <Marco firma={firma} clientes={clientes} actual={null} usuario={usuario}
       perfil={firma.administrador ? "Administrador de la firma" : "Equipo"} admin={firma.administrador} crearClientes={firma.crear_clientes}
       auditoria={firma.administrador}
-      pestanasPropia={pestanasPropia} chatSinLeer={chatSinLeer}>
+      pestanasPropia={pestanasPropia} chatSinLeer={chatSinLeer} sinNegocio={firma.sin_negocio}>
       {children}
     </Marco>
   );

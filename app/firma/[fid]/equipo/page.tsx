@@ -20,10 +20,10 @@ export default async function Equipo({ params }: { params: Promise<{ fid: string
     db()<{ id: string; nombre: string; email: string; administrador: boolean; verificado: boolean; dos_pasos: boolean;
            permisos_clientes: string[] | null; pestanas_clientes: string[] | null; alcance: string; clientes: string[];
            permisos_empire: string[] | null; pestanas_empire: string[] | null; crear_clientes: boolean; plantillas: string[];
-           permisos_por: string | null; permisos_en: Date | null }[]>`
+           permisos_por: string | null; permisos_en: Date | null; sin_negocio: boolean }[]>`
       SELECT u.id, u.nombre, u.email, mf.administrador, u.correo_verificado IS NOT NULL AS verificado,
              u.dos_pasos_desde IS NOT NULL AS dos_pasos, mf.permisos_clientes, mf.pestanas_clientes, mf.alcance, mf.clientes::text[] AS clientes,
-             mf.permisos_empire, mf.pestanas_empire, mf.crear_clientes, mf.plantillas, mf.permisos_por, mf.permisos_en
+             mf.permisos_empire, mf.pestanas_empire, mf.crear_clientes, mf.plantillas, mf.permisos_por, mf.permisos_en, mf.sin_negocio
         FROM miembros_firma mf JOIN usuarios u ON u.id = mf.usuario_id
        WHERE mf.firma_id = ${fid} ORDER BY mf.administrador DESC, u.nombre`,
     db()<{ id: string; nombre: string }[]>`SELECT id, nombre FROM empresas WHERE firma_id = ${fid} AND activa ORDER BY nombre`,
@@ -144,6 +144,9 @@ export default async function Equipo({ params }: { params: Promise<{ fid: string
           <Formulario accion={guardarAccesos.bind(null, fid, p.id)} boton="Guardar accesos" className="">
             <label style={{ flexDirection: "row", alignItems: "center", gap: 6, margin: "12px 0" }}>
               <input type="checkbox" name="administrador" defaultChecked={p.administrador} style={{ minHeight: 0 }} /> Administrador de la firma (todos los clientes, todos los permisos)
+            </label>
+            <label style={{ flexDirection: "row", alignItems: "center", gap: 6, margin: "0 0 12px" }}>
+              <input type="checkbox" name="sin_negocio" defaultChecked={p.sin_negocio} style={{ minHeight: 0 }} /> Sin Contabilidad Empire, presupuesto ni reportes del negocio (no los ve ni los abre)
             </label>
             {empresas.length > 0 && (
               <div className="tabla-envoltura" style={{ marginBottom: 12 }}>

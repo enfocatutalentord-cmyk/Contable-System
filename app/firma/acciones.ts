@@ -89,7 +89,11 @@ export async function guardarAccesos(firmaId: string, personaId: string, _: Esta
     await conUsuario(usuario.id, async (tx) => {
       const [m] = await tx`SELECT 1 FROM miembros_firma WHERE firma_id = ${firmaId} AND usuario_id = ${personaId}`;
       if (!m) throw new ErrorContable("Esa persona no es parte de la firma");
-      await tx`UPDATE miembros_firma SET administrador = ${fd.get("administrador") === "on"}
+      // «Sin negocio»: no ve Contabilidad Empire, el presupuesto ni los reportes del negocio (migración 092). Una administradora no se lo pone a sí misma
+      // por descuido ni se lo quita: quien lo cambia es otra.
+      const sinNegocio = fd.get("sin_negocio") === "on";
+      if (personaId === usuario.id && sinNegocio) throw new ErrorContable("No te puedes quitar a ti misma la contabilidad de Empire");
+      await tx`UPDATE miembros_firma SET administrador = ${fd.get("administrador") === "on"}, sin_negocio = ${sinNegocio}
                WHERE firma_id = ${firmaId} AND usuario_id = ${personaId}`;
       await revisarQueQuedeAdministrador(tx, firmaId);
       const empresas = await tx<{ id: string }[]>`SELECT id FROM empresas WHERE firma_id = ${firmaId}`;

@@ -20,7 +20,7 @@ const facturaA = async (firmaId: string, empresaId: string): Promise<Estado> => 
 };
 
 export async function agregarEmpresaPropia(firmaId: string, _: Estado, fd: FormData): Promise<Estado> {
-  const { usuario, firma } = await accesoFirma(firmaId);
+  const { usuario, firma } = await accesoFirma(firmaId, true, true);
   const modo = texto(fd, "modo");
   let empresaId: string;
   try {
@@ -66,7 +66,7 @@ export async function elegirQueFactura(firmaId: string, empresaId: string): Prom
 
 // Devolver una empresa a la lista de clientes (por si se agregó por error). La que factura a los clientes no se devuelve.
 export async function devolverAClientes(firmaId: string, empresaId: string): Promise<Estado> {
-  const { usuario, firma } = await accesoFirma(firmaId);
+  const { usuario, firma } = await accesoFirma(firmaId, true, true);
   if (!esUuid(empresaId)) return { error: "Datos no válidos." };
   if (firma.empresa_propia_id === empresaId) return { error: "Esta es la que factura a los clientes: elige otra para facturar antes de devolverla." };
   try {

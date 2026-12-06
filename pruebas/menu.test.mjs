@@ -1,4 +1,4 @@
-// Rediseño por menú, entrega C: catorce menús independientes, sin el selector «Viendo». Se prueba la estructura (sin base).
+// Rediseño por menú (entrega C) y reconstrucción (entrega 1): dieciséis menús independientes, sin el selector «Viendo». Se prueba la estructura (sin base).
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { armarMenus, enlaceActivo, seccionActual } from "../lib/menu.ts";
@@ -12,19 +12,23 @@ const enlace = (menus, clave, nombre) => enlacesDe(menus, clave).find((x) => x.n
 const todos = (menus) => menus.flatMap((s) => s.grupos.flatMap((g) => g.enlaces));
 const delCliente = pestanasEn(null, false, false); // lo que ve una administradora en un cliente
 
-test("son catorce menús aparte, en el orden del documento de rediseño", () => {
-  assert.deepEqual(armarMenus(admin).map((s) => s.titulo), ["Firma", "Clientes", "Facturas y documentos", "Impuestos", "Reportes y análisis",
-    "Documentos y trámites", "Laboral", "Cargar formatos", "Auditoría", "Inventario", "Vendario", "Contabilidad", "Talleres", "Administración"]);
+test("son dieciséis menús aparte, en el orden del documento de Patricia (3-dic-2026)", () => {
+  assert.deepEqual(armarMenus(admin).map((s) => s.titulo), ["Firma", "Clientes", "Facturación", "Facturas y documentos", "Impuestos", "Reportes y análisis",
+    "Documentos y trámites", "Laboral", "Cargar formatos", "Auditoría", "Inventario", "Vendario", "Contabilidad", "Laboratorio de Imperios", "Talleres", "Administración"]);
 });
 
 test("cada menú despliega lo suyo: el chat no está en ninguno, la ficha va en Clientes y la rentabilidad en Firma", () => {
   const m = armarMenus(admin);
-  assert.deepEqual(nombresDe(m, "firma"), ["Inicio de la firma", "Por aprobar", "Alertas", "Agenda de citas", "Tareas del mes", "Reportes del mes",
+  // Las alertas ya no están en el menú: van en los dos íconos de la barra de arriba.
+  assert.deepEqual(nombresDe(m, "firma"), ["Inicio de la firma", "Solicitudes", "Por aprobar", "Agenda de citas", "Tareas del mes", "Reportes del mes",
     "Bitácora de la firma", "Mensajes predeterminados", "Rentabilidad por cliente"]);
-  assert.deepEqual(nombresDe(m, "clientes"), ["Resumen del cliente", "Ficha del cliente", "Nuevo cliente", "Modificar, activar o inactivar", "Facturación al cliente",
-    "Cuentas por cobrar", "Pagos de clientes", "Pago de impuestos de clientes", "Firma digital del cliente"]);
-  assert.deepEqual(nombresDe(m, "impuestos"), ["Impuestos del mes", "Calendario fiscal", "Reportes DGII", "Notificaciones de pago", "Comprobantes NCF",
-    "Perfil fiscal", "Firmantes de e-CF", "Tasas de impuestos", "Retenciones"]);
+  assert.deepEqual(nombresDe(m, "clientes"), ["Resumen del cliente", "Ficha del cliente", "Documentos del cliente", "Nuevo cliente", "Modificar, activar o inactivar",
+    "Cuentas por cobrar", "Pagos de clientes", "Firma digital", "Expediente", "Bitácora del cliente"]);
+  assert.deepEqual(nombresDe(m, "facturacion"), ["Catálogo de servicios", "Facturar", "Facturas emitidas", "Igualas", "Facturas recurrentes", "Propuestas", "Abonos y pagos"]);
+  assert.deepEqual(nombresDe(m, "impuestos"), ["Impuestos del mes", "Calendario fiscal", "Reportes DGII", "Notificaciones y pago de impuestos", "Comprobantes NCF",
+    "Perfil fiscal", "Firmantes de e-CF", "Tasas", "Retenciones"]);
+  assert.deepEqual(nombresDe(m, "documentos"), ["Trámites abiertos", "Documentos y plantillas", "Formularios"]);
+  assert.equal(todos(m).some((x) => x.nombre === "Alertas"), false);
   assert.deepEqual(nombresDe(m, "reportes"), ["Estados financieros", "Análisis financiero"]);
   assert.equal(todos(m).some((x) => x.href.includes("/chat")), false);
   assert.equal(nombresDe(m, "administracion").includes("Ficha del cliente"), false);
@@ -32,10 +36,11 @@ test("cada menú despliega lo suyo: el chat no está en ninguno, la ficha va en 
   for (const n of ["Probar cálculo", "Centro de reportes"]) assert.equal(todos(m).some((x) => x.nombre === n), false);
 });
 
-test("sin ser administradora no salen Alertas, Rentabilidad, la lista de clientes ni lo de administrar la firma", () => {
+test("sin ser administradora no salen Rentabilidad, la lista de clientes ni lo de administrar la firma", () => {
   const m = armarMenus({ ...admin, admin: false, crearClientes: false, pestanasPropia: false });
-  assert.equal(nombresDe(m, "firma").some((n) => n === "Alertas" || n === "Rentabilidad por cliente"), false);
-  assert.deepEqual(nombresDe(m, "clientes"), ["Resumen del cliente", "Ficha del cliente", "Pago de impuestos de clientes", "Firma digital del cliente"]);
+  assert.equal(nombresDe(m, "firma").some((n) => n === "Rentabilidad por cliente"), false);
+  assert.deepEqual(nombresDe(m, "clientes"), ["Resumen del cliente", "Ficha del cliente", "Documentos del cliente", "Firma digital", "Expediente", "Bitácora del cliente"]);
+  assert.equal(armarMenus({ ...admin, admin: false, pestanasPropia: false }).some((s) => s.clave === "facturacion"), false, "sin acceso a Empire no hay Facturación");
   assert.deepEqual(nombresDe(m, "administracion"), ["Actividad", "Usuarios y permisos", "Historial de cambios", "Mi cuenta"]);
   assert.deepEqual(todos(m).filter((x) => x.href.startsWith("/e/emp")), [], "sin acceso a Empire no hay enlaces a ella");
 });
@@ -58,7 +63,23 @@ test("dentro de Empire, lo de un cliente pide elegirlo y Contabilidad lleva a su
   assert.equal(enlace(m, "contabilidad", "Reportes DGII").href, "/e/emp/dgii");
   assert.equal(enlace(m, "contabilidad", "Presupuesto").href, "/firma/f/empire/presupuesto");
   assert.equal(enlace(m, "clientes", "Pagos de clientes").href, "/e/emp/cxc/pagar");
-  assert.equal(enlace(m, "clientes", "Facturación al cliente").href, "/e/emp/igualas");
+  assert.equal(enlace(m, "facturacion", "Igualas").href, "/e/emp/igualas");
+});
+
+test("Facturar y Facturas emitidas no se marcan a la vez", () => {
+  const m = armarMenus(admin);
+  const activos = (ruta) => [...enlaceActivo(m, ruta)].sort();
+  assert.deepEqual(activos("/e/emp/facturas/nueva"), ["/e/emp/facturas/nueva"]);
+  assert.deepEqual(activos("/e/emp/facturas"), ["/e/emp/facturas"]);
+  assert.deepEqual(activos("/e/emp/facturas/abc"), ["/e/emp/facturas"]);
+});
+
+test("quien lleva la marca «sin negocio» conserva la facturación de Empire pero no ve Contabilidad, Laboratorio ni Rentabilidad", () => {
+  const m = armarMenus({ ...admin, sinNegocio: true, pestanasPropia: ["/facturas", "/servicios", "/igualas", "/cobros", "/cxc"] });
+  assert.deepEqual(m.filter((s) => ["contabilidad", "laboratorio"].includes(s.clave)), []);
+  assert.equal(nombresDe(m, "firma").includes("Rentabilidad por cliente"), false);
+  assert.ok(nombresDe(m, "facturacion").includes("Facturar") && nombresDe(m, "facturacion").includes("Igualas"));
+  assert.equal(todos(m).some((x) => x.href.includes("/empire/presupuesto")), false);
 });
 
 test("Contabilidad tiene todas las herramientas de Empire, aunque se esté en otra pantalla", () => {

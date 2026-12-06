@@ -1,7 +1,6 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { accesoFirma } from "@/lib/acceso";
-import { TIPOS_ALERTA } from "@/lib/alertas";
+import { grupoDeAlerta, TIPOS_ALERTA } from "@/lib/alertas";
 import { alertasDeFirma, clientesDeFirma } from "@/lib/firma";
 import { hoyISO } from "@/lib/montos";
 import { avisosNormasDeFirma } from "@/lib/normas";
@@ -12,32 +11,38 @@ export const metadata = { title: "Alertas · Empire Tax & Legal" };
 // Alertas de todos los clientes (bloque 3b, Documento maestro, sección 9): primero lo urgente. Se calculan con lo registrado y
 // desaparecen solas cuando se resuelve lo que avisan.
 export default async function Alertas({ params, searchParams }: {
-  params: Promise<{ fid: string }>; searchParams: Promise<{ tipo?: string }>;
+  params: Promise<{ fid: string }>; searchParams: Promise<{ tipo?: string; grupo?: string }>;
 }) {
   const { fid } = await params;
-  const { tipo } = await searchParams;
+  const { tipo, grupo } = await searchParams;
+  // Las alertas las ven las administradoras y la auxiliar (documento de Patricia, 3-dic-2026); cada quien, las de los clientes que ve. Los
+  // usuarios de clientes no llegan aquí: el menú de la firma los lleva a su empresa.
   const { firma, usuario } = await accesoFirma(fid, false);
-  // Las alertas son trabajo de la administración (rediseño por menú, entrega A): el resto del equipo no las ve.
-  if (!firma.administrador) redirect(`/firma/${fid}?sin_permiso=1`);
   const clientes = (await clientesDeFirma(fid, usuario.id, firma.administrador)).filter((c) => !c.propia);
   const [todas, normas] = await Promise.all([alertasDeFirma(clientes, hoyISO()), avisosNormasDeFirma(fid, hoyISO(), usuario.id, firma.administrador)]);
+  // «Pendientes» e «Impuestos del mes» son las dos campanas de la barra de arriba; cada una abre su parte.
+  const grupoElegido = grupo === "impuestos" || grupo === "pendientes" ? grupo : "";
+  const deGrupo = grupoElegido ? todas.filter((a) => grupoDeAlerta(a.tipo) === grupoElegido) : todas;
   const filtro = tipo && tipo in TIPOS_ALERTA ? tipo : "";
-  const visibles = filtro ? todas.filter((a) => a.tipo === filtro) : todas;
+  const visibles = filtro ? deGrupo.filter((a) => a.tipo === filtro) : deGrupo;
   const urgentes = todas.filter((a) => a.nivel === "urgente").length;
-  const cuenta = (t: string) => todas.filter((a) => a.tipo === t).length;
+  const cuenta = (t: string) => deGrupo.filter((a) => a.tipo === t).length;
+  const g = grupoElegido ? `grupo=${grupoElegido}&` : "";
 
   return (
     <>
-      <h1>Alertas</h1>
+      <h1>{grupoElegido === "impuestos" ? "Alertas · Impuestos del mes" : grupoElegido === "pendientes" ? "Alertas · Pendientes" : "Alertas"}</h1>
       <p className="sub">
         Lo que vence o falta en cada cliente: comprobantes, declaraciones, notificaciones de pago, documentos, formalización, registro
         mercantil y ONAPI, contratos e igualas y fechas de fidelidad. Desaparecen solas cuando se resuelve lo que avisan.
         {" "}{todas.length ? `${todas.length} alerta${todas.length > 1 ? "s" : ""}${urgentes ? `, ${urgentes} urgente${urgentes > 1 ? "s" : ""}` : ""}.` : "No hay alertas."}
       </p>
       <nav className="fila" style={{ marginBottom: 12 }} aria-label="Tipo">
-        <Link className={`boton${!filtro ? " primario" : ""}`} href={`/firma/${fid}/alertas`}>Todas ({todas.length})</Link>
+        <Link className={`boton${!grupoElegido && !filtro ? " primario" : ""}`} href={`/firma/${fid}/alertas`}>Todas ({todas.length})</Link>
+        <Link className={`boton${grupoElegido === "pendientes" && !filtro ? " primario" : ""}`} href={`/firma/${fid}/alertas?grupo=pendientes`}>Pendientes ({todas.filter((a) => grupoDeAlerta(a.tipo) === "pendientes").length})</Link>
+        <Link className={`boton${grupoElegido === "impuestos" && !filtro ? " primario" : ""}`} href={`/firma/${fid}/alertas?grupo=impuestos`}>Impuestos del mes ({todas.filter((a) => grupoDeAlerta(a.tipo) === "impuestos").length})</Link>
         {Object.entries(TIPOS_ALERTA).filter(([k]) => cuenta(k)).map(([k, v]) => (
-          <Link key={k} className={`boton${filtro === k ? " primario" : ""}`} href={`/firma/${fid}/alertas?tipo=${k}`}>{v} ({cuenta(k)})</Link>
+          <Link key={k} className={`boton${filtro === k ? " primario" : ""}`} href={`/firma/${fid}/alertas?${g}tipo=${k}`}>{v} ({cuenta(k)})</Link>
         ))}
       </nav>
       {normas.length > 0 && (

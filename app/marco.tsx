@@ -1,17 +1,20 @@
 import Link from "next/link";
 import type { Usuario } from "@/lib/auth";
+import { armarMenus } from "@/lib/menu";
 import { salir } from "./acciones-cuenta";
+import { AlertasBarra } from "./alertas-barra";
+import { BotonMenu } from "./boton-menu";
+import { Buscador } from "./buscador";
 import { Menu } from "./e/[id]/menu";
-import { MarcaMenu } from "./marca";
-import { MenuMovil } from "./menu-movil";
+import { MenuUsuario } from "./menu-usuario";
 import { SelectorCliente } from "./selector-cliente";
 import { EnPanel } from "./panel-formulario";
 import { nombreCorto } from "@/lib/nombre-corto";
 
-// Marco único de la aplicación: el mismo menú en toda la firma y, arriba, el chat del equipo (rediseño por menú, entrega C). Ya no hay
-// selector de cliente arriba para el equipo: cada pantalla de cliente lo elige dentro de la pestaña. Los usuarios de los clientes con más
-// de una empresa sí la cambian arriba.
-export function Marco({ firma, clientes, actual, usuario, perfil, admin, crearClientes = false, auditoria, pestanas = null, pestanasPropia = false, soloCliente = false, chatSinLeer = 0, franja, children }: {
+// Marco único de la aplicación (reconstrucción, entrega 1): barra de arriba con la marca, el buscador (Ctrl+K), el chat del equipo, los dos
+// íconos de alertas y el menú de la persona; a la izquierda, un menú aparte por cada trabajo. El cliente se elige dentro de cada pestaña; los
+// usuarios de los clientes con más de una empresa sí la cambian bajo la barra.
+export function Marco({ firma, clientes, actual, usuario, perfil, admin, crearClientes = false, auditoria, pestanas = null, pestanasPropia = false, soloCliente = false, chatSinLeer = 0, sinNegocio = false, franja, children }: {
   firma: { id: string; nombre: string };
   clientes: { id: string; nombre: string; propia?: boolean; empire?: boolean }[];
   actual: string | null;
@@ -24,39 +27,52 @@ export function Marco({ firma, clientes, actual, usuario, perfil, admin, crearCl
   pestanasPropia?: string[] | null | false; // lo que ve la persona en la empresa propia (false = sin acceso)
   soloCliente?: boolean;
   chatSinLeer?: number; // mensajes del chat del equipo sin leer
+  sinNegocio?: boolean; // sin Contabilidad Empire, presupuesto ni reportes del negocio (migración 092)
   franja?: React.ReactNode; // aviso fijo arriba (supervisión de la plataforma)
   children: React.ReactNode;
 }) {
   // Las empresas de la dueña van en «Contabilidad» (Prioridad 1.1), sin «SRL» al final para que el menú quede corto.
   const propias = soloCliente ? [] : clientes.filter((c) => c.propia).map((p) => ({ id: p.id, nombre: nombreCorto(p.nombre), empire: !!p.empire }));
-  const chat = (clase: string) => soloCliente ? null : (
-    <Link href={`/firma/${firma.id}/chat`} className={`chat-boton ${clase}`}>
-      <span aria-hidden="true">💬</span><span>Chat<span className="chat-resto"> del equipo</span></span>
-      {chatSinLeer > 0 && <span className="contador" aria-label={`${chatSinLeer} mensajes sin leer`}>{chatSinLeer}</span>}
-    </Link>
-  );
+  const datosMenu = { firmaId: firma.id, empresaId: actual, admin, crearClientes, auditoria, pestanas, propias, pestanasPropia, sinNegocio };
+  // Las pantallas del menú también se buscan desde el buscador de arriba.
+  const pantallas = soloCliente ? [] : armarMenus(datosMenu).flatMap((m) => m.grupos.flatMap((g) => g.enlaces.map((x) => ({ nombre: x.nombre, href: x.href, seccion: m.titulo }))));
   return (
-    <div className="app">
+    <>
       <EnPanel />
-      <nav className="menu" aria-label="Menú principal">
-        <MenuMovil marca={<MarcaMenu />} acciones={chat("chat-movil")}>
-          <Menu firmaId={firma.id} empresaId={actual} admin={admin} crearClientes={crearClientes} auditoria={auditoria} pestanas={pestanas}
-            soloCliente={soloCliente} propias={propias} pestanasPropia={pestanasPropia} />
-          <div className="pie">
-            <Link href="/cuenta">{usuario.nombre}</Link> · {perfil}
-            <form action={salir}><button style={{ marginTop: 8 }}>Salir</button></form>
-          </div>
-        </MenuMovil>
-      </nav>
-      <div className="principal">
-        {franja}
-        <header className="barra-cliente">
-          {soloCliente && <SelectorCliente firmaId={firma.id} clientes={clientes} actual={actual} etiqueta="Empresa" />}
-          <span className="firma-nombre">{firma.nombre}</span>
-          {chat("chat-escritorio")}
-        </header>
-        <main className="contenido">{children}</main>
+      <header className="barra-superior">
+        <BotonMenu />
+        <Link href="/empresas" className="marca-superior" aria-label="Empire Tax & Legal · Inicio">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/marca/simbolo-inverso.svg" alt="" width={39} height={36} />
+          <span className="titulo"><strong>EMPIRE TAX &amp; LEGAL</strong><span>Sistema contable</span></span>
+        </Link>
+        <span className="espacio" />
+        {!soloCliente && <Buscador firmaId={firma.id} pantallas={pantallas} />}
+        <span className="espacio" />
+        <div className="acciones-superior">
+          {!soloCliente && (
+            <Link href={`/firma/${firma.id}/chat`} className="icono-barra" aria-label={chatSinLeer ? `Chat del equipo, ${chatSinLeer} sin leer` : "Chat del equipo"}>
+              <span aria-hidden="true">💬</span><span className="texto-icono">Chat</span>
+              {chatSinLeer > 0 && <span className="contador-barra">{chatSinLeer}</span>}
+            </Link>
+          )}
+          {!soloCliente && <AlertasBarra firmaId={firma.id} />}
+          <MenuUsuario nombre={usuario.nombre} perfil={perfil} firma={firma.nombre}
+            salir={<form action={salir}><button className="opcion">Salir</button></form>} />
+        </div>
+      </header>
+      <div className="app">
+        <nav className="menu" id="menu-principal" aria-label="Menú principal">
+          <Menu {...datosMenu} soloCliente={soloCliente} />
+        </nav>
+        <div className="principal">
+          {franja}
+          {soloCliente && (
+            <div className="barra-cliente"><SelectorCliente firmaId={firma.id} clientes={clientes} actual={actual} etiqueta="Empresa" /></div>
+          )}
+          <main className="contenido">{children}</main>
+        </div>
       </div>
-    </div>
+    </>
   );
 }

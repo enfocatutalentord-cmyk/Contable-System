@@ -8,7 +8,7 @@ import type { Estado } from "../acciones-cuenta";
 
 // Prioridad 2.2 (P2b): el costo de la hora de trabajo con el que se mide la rentabilidad por cliente. Solo administradoras.
 export async function guardarCostoHora(firmaId: string, _: Estado, fd: FormData): Promise<Estado> {
-  const { usuario } = await accesoFirma(firmaId);
+  const { usuario } = await accesoFirma(firmaId, true, true);
   const bruto = String(fd.get("costo_hora") ?? "").trim();
   let valor: string | null = null;
   if (bruto !== "") {

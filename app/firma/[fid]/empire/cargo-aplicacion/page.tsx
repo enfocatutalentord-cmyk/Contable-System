@@ -14,7 +14,7 @@ export const metadata = { title: "Cargo por la aplicación · Empire Tax & Legal
 export default async function CargoAplicacion({ params, searchParams }: { params: Promise<{ fid: string }>; searchParams: Promise<{ mes?: string }> }) {
   const { fid } = await params;
   const sp = await searchParams;
-  const { firma } = await accesoFirma(fid);
+  const { firma } = await accesoFirma(fid, true, true);
   const hoy = hoyISO();
   const mes = /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.mes ?? "") ? sp.mes! : hoy.slice(0, 7);
   const [{ cargo_aplicacion }] = await db()<{ cargo_aplicacion: string }[]>`SELECT cargo_aplicacion::text FROM firmas WHERE id = ${fid}`;

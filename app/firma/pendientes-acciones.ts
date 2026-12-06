@@ -20,7 +20,7 @@ const texto = (fd: FormData, c: string) => String(fd.get(c) ?? "").trim();
 const msg = (e: unknown) => (e instanceof ErrorPresupuesto ? e.message : e instanceof Error && !("code" in e) ? e.message : mensajeError(e));
 
 async function propia(firmaId: string) {
-  const { usuario, firma } = await accesoFirma(firmaId);
+  const { usuario, firma } = await accesoFirma(firmaId, true, true);
   if (!firma.empresa_propia_id) throw new ErrorPresupuesto("Primero elige la empresa que factura en Contabilidad.");
   return { usuario, empresaId: firma.empresa_propia_id };
 }

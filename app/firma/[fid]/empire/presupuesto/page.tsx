@@ -36,7 +36,7 @@ export default async function Presupuesto({ params, searchParams }: {
 }) {
   const { fid } = await params;
   const sp = await searchParams;
-  const { firma } = await accesoFirma(fid);
+  const { firma } = await accesoFirma(fid, true, true);
   const empresaId = firma.empresa_propia_id;
   if (!empresaId) {
     return (

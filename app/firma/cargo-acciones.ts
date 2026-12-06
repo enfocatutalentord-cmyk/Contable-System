@@ -9,7 +9,7 @@ import type { Estado } from "../acciones-cuenta";
 // Prioridad 3 · P3b: el porcentaje del cargo por la aplicación (uno para toda la firma). Solo administradoras. Lo ya facturado no cambia: cada factura
 // guarda el porcentaje con el que se hizo.
 export async function guardarPorcentajeCargo(firmaId: string, _: Estado, fd: FormData): Promise<Estado> {
-  const { usuario } = await accesoFirma(firmaId);
+  const { usuario } = await accesoFirma(firmaId, true, true);
   let pct: string;
   try {
     pct = leerPorcentajeCargo(String(fd.get("porcentaje") ?? ""));

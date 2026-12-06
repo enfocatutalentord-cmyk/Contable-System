@@ -3,6 +3,9 @@ import { FUERA_DEL_MENU, GRUPO_PRIVADO, PESTANAS_CLIENTE, PESTANAS_CONTABLES, PE
 // El menú del equipo (rediseño por menú, entrega C; documento «Sistema Empire · Rediseño por menú», 30-nov-2026): cada nombre es un menú
 // aparte que despliega solo lo suyo. Ya no hay selector de cliente arriba: las pantallas de un cliente piden elegirlo dentro de la pestaña
 // (o siguen con el cliente que está abierto). Una misma pantalla puede tener dos accesos, pero nunca hay dos registros.
+// Reconstrucción, entrega 1 (documento «Sistema Empire · Recopilación general», 3-dic-2026): 16 menús, cada uno un desplegable aparte. Las alertas ya no
+// están en el menú: van en los dos íconos de la barra de arriba. Lo que el documento nombra y todavía no existe (Tipos de solicitud, Consultas DGII,
+// Reportes del negocio, Laboratorio de Imperios) llega en su entrega y por ahora no se ofrece.
 
 export type Propia = { id: string; nombre: string; empire: boolean };
 
@@ -15,6 +18,7 @@ export type DatosMenu = {
   pestanas: string[] | null;         // lo que ve la persona en la empresa abierta (null = todas)
   propias: Propia[];                 // las empresas de la dueña que la persona puede abrir
   pestanasPropia: string[] | null | false; // lo que ve en Empire (false = sin acceso)
+  sinNegocio?: boolean;              // marca de la persona (migración 092): sin Contabilidad Empire, presupuesto ni reportes del negocio
 };
 
 // base y ruta: para los enlaces a una pestaña de una empresa, con ellos se sabe cuál está abierta.
@@ -23,7 +27,7 @@ export type Grupo = { titulo?: string; enlaces: Enlace[] };
 export type SeccionMenu = { clave: string; titulo: string; grupos: Grupo[]; nota?: string };
 
 // Pantallas dentro de una pestaña que tienen su propio acceso en el menú.
-const SUBRUTAS = ["/cxc/pagar"];
+const SUBRUTAS = ["/cxc/pagar", "/facturas/nueva"];
 const RUTAS = [...PESTANAS_CLIENTE.flatMap((s) => s.enlaces.map(([r]) => r)), ...SUBRUTAS];
 const NOMBRES = new Map(PESTANAS_CLIENTE.flatMap((s) => s.enlaces));
 
@@ -55,34 +59,37 @@ export function armarMenus(d: DatosMenu): SeccionMenu[] {
 
   const secciones: SeccionMenu[] = [
     seccion("firma", "Firma", [
-      f("", "Inicio de la firma"), f("/aprobaciones", "Por aprobar"), ...si(d.admin, f("/alertas", "Alertas")), f("/agenda", "Agenda de citas"),
+      f("", "Inicio de la firma"), f("/solicitudes", "Solicitudes"), f("/aprobaciones", "Por aprobar"), f("/agenda", "Agenda de citas"),
       f("/tareas", "Tareas del mes"), f("/reportes", "Reportes del mes"), f("/bitacora", "Bitácora de la firma"), f("/mensajes", "Mensajes predeterminados"),
-      ...si(d.admin, f("/rentabilidad", "Rentabilidad por cliente")),
+      ...si(d.admin && !d.sinNegocio, f("/rentabilidad", "Rentabilidad por cliente")),
     ]),
     seccion("clientes", "Clientes", [
-      c("", "Resumen del cliente"), c("/empresa", "Ficha del cliente"),
+      c("", "Resumen del cliente"), c("/empresa", "Ficha del cliente"), c("/recepcion", "Documentos del cliente"),
       ...si(d.crearClientes, f("/clientes/nuevo", "Nuevo cliente")), ...si(d.admin, f("/clientes", "Modificar, activar o inactivar")),
-      e("/igualas", "Facturación al cliente"), e("/cxc", "Cuentas por cobrar"),
+      e("/cxc", "Cuentas por cobrar"),
       // Registrar un pago pide ver los cobros y, como se abre desde Cuentas por cobrar, también esa pantalla.
       d.pestanasPropia !== false && puedeVer(d.pestanasPropia, "/cxc") ? e("/cxc/pagar", "Pagos de clientes", "/cobros") : null,
-      c("/notificaciones", "Pago de impuestos de clientes"), f("/firmas", "Firma digital del cliente"),
+      f("/firmas", "Firma digital"), c("/expediente"), c("/bitacora", "Bitácora del cliente"),
+    ]),
+    // Lo que Empire le factura a sus clientes (no su contabilidad): el catálogo de servicios, facturar, las facturas emitidas, las igualas y los abonos.
+    seccion("facturacion", "Facturación", [
+      e("/servicios", "Catálogo de servicios"), e("/facturas/nueva", "Facturar", "/facturas"), e("/facturas", "Facturas emitidas"),
+      e("/igualas", "Igualas"), e("/recurrentes", "Facturas recurrentes"), e("/propuestas", "Propuestas"), e("/cobros", "Abonos y pagos"),
     ]),
     seccion("facturas", "Facturas y documentos", [f("/facturas-subidas", "Facturas y documentos")]),
     seccion("impuestos", "Impuestos", [
-      f("/impuestos", "Impuestos del mes"), f("/calendario", "Calendario fiscal"), c("/dgii"), c("/notificaciones"), c("/comprobantes"), c("/fiscal"),
-      f("/firmantes", "Firmantes de e-CF"), c("/fiscal/impuestos"), c("/fiscal/retenciones"),
+      f("/impuestos", "Impuestos del mes"), f("/calendario", "Calendario fiscal"), c("/dgii"), c("/notificaciones", "Notificaciones y pago de impuestos"), c("/comprobantes"),
+      c("/fiscal"), f("/firmantes", "Firmantes de e-CF"), c("/fiscal/impuestos", "Tasas"), c("/fiscal/retenciones"),
     ]),
     seccion("reportes", "Reportes y análisis", [c("/estados"), f("/analisis", "Análisis financiero")]),
-    seccion("documentos", "Documentos y trámites", [
-      f("/plantillas", "Documentos y plantillas"), f("/firmas", "Firma digital"), f("/tramites", "Trámites abiertos"), f("/solicitudes", "Solicitudes"),
-      c("/expediente"), c("/solicitudes"), c("/recepcion"), c("/bitacora", "Bitácora del cliente"),
-    ]),
+    seccion("documentos", "Documentos y trámites", [f("/tramites", "Trámites abiertos"), f("/plantillas", "Documentos y plantillas"), c("/solicitudes", "Formularios")]),
     seccion("laboral", "Laboral", [f("/laboral", "Prestaciones laborales"), f("/nomina", "Nómina y archivo TSS"), f("/cartas", "Cartas de trabajo")]),
     seccion("formatos", "Cargar formatos", [f("/formatos", "Formatos guardados"), f("/plantillas", "Plantillas en Word")]),
     seccion("auditoria", "Auditoría", [f("/auditoria", "Auditorías")]),
     seccion("inventario", "Inventario", [f("/inventario", "Conteos de inventario")]),
     seccion("vendario", "Vendario", [f("/vendario", "Solicitudes y clientes"), f("/vendario/salud", "Salud de la integración")]),
-    contabilidad(d, firma, empire, e),
+    d.sinNegocio ? seccion("contabilidad", "Contabilidad", []) : contabilidad(d, firma, empire, e),
+    d.sinNegocio ? seccion("laboratorio", "Laboratorio de Imperios", []) : seccion("laboratorio", "Laboratorio de Imperios", [], "Próximamente. Su contabilidad aparte se define en una fase aparte."),
     seccion("talleres", "Talleres", [], "Próximamente. Se definen en una fase aparte."),
     seccion("administracion", "Administración", [
       ...si(d.admin, f("/clientes", "Empresas Empire"), f("/equipo", "Personas y accesos"), f("/perfiles", "Roles y permisos"), f("/normas", "Normas y tasas")),

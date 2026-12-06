@@ -21,6 +21,9 @@ export const TIPOS_ALERTA: Record<string, string> = {
   vencimiento: "Documentos que vencen", cita: "Citas",
   reporte: "Reporte mensual",
 };
+// Las dos campanas de la barra de arriba (reconstrucción, entrega 1): «Impuestos del mes» (las declaraciones por presentar) y «Pendientes» (todo lo demás).
+export type GrupoAlerta = "impuestos" | "pendientes";
+export const grupoDeAlerta = (tipo: string): GrupoAlerta => (tipo === "declaracion" ? "impuestos" : "pendientes");
 // Último plazo de la factura electrónica para micro, pequeños y no clasificados (Aviso DGII 14-25 + prórroga del Aviso 06-26).
 export const FECHA_ECF = "2026-11-15";
 

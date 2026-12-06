@@ -14,7 +14,7 @@ export const metadata = { title: "Rentabilidad por cliente · Empire Tax & Legal
 export default async function Rentabilidad({ params, searchParams }: { params: Promise<{ fid: string }>; searchParams: Promise<{ mes?: string; anio?: string }> }) {
   const { fid } = await params;
   const sp = await searchParams;
-  const { firma, usuario } = await accesoFirma(fid);
+  const { firma, usuario } = await accesoFirma(fid, true, true);
   const hoy = hoyISO();
   const p = leerPeriodo(sp.mes, sp.anio, hoy);
   const [{ costo_hora }] = await db()<{ costo_hora: string | null }[]>`SELECT costo_hora::text FROM firmas WHERE id = ${fid}`;

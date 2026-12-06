@@ -4,7 +4,7 @@ import { cache } from "react";
 import { exigirUsuario, type Usuario } from "./auth";
 import { db } from "./db";
 import { leerNiveles, puede, TODOS_LOS_PERMISOS, type Permiso } from "./permisos";
-import { esRegistroDeCliente, PESTANAS_CONTABLES, PESTANAS_SOLO_PROPIA, pestanaDeRuta, pestanasDelRol, pestanasEn, puedeVer } from "./pestanas";
+import { esRegistroDeCliente, PESTANAS_CONTABLES, PESTANAS_FACTURACION_EMPIRE, PESTANAS_SOLO_PROPIA, pestanaDeRuta, pestanasDelRol, pestanasEn, puedeVer, TODAS_LAS_PESTANAS } from "./pestanas";
 import { esDuenaPlataforma, supervisionVigente, type Supervision } from "./plataforma";
 import { alcanceIncluye } from "./permisos-persona.ts";
 
@@ -37,12 +37,12 @@ export const accesoEmpresa = cache(async (empresaId: string): Promise<Acceso> =>
   if (!UUID.test(empresaId)) notFound();
   const [fila] = await db()<(Empresa & { exigir_dos_pasos: boolean; suspendida: boolean; administrador: boolean; perfil: string | null; permisos: string[] | null; pestanas: string[] | null; para_clientes: boolean | null; rol_administrador: boolean | null; es_propia: boolean; es_empire: boolean; lleva_contabilidad: boolean;
     responsable_id: string | null; mf_permisos_clientes: string[] | null; mf_pestanas_clientes: string[] | null; mf_alcance: string; mf_clientes: string[];
-    mf_permisos_empire: string[] | null; mf_pestanas_empire: string[] | null })[]>`
+    mf_permisos_empire: string[] | null; mf_pestanas_empire: string[] | null; mf_sin_negocio: boolean })[]>`
     SELECT e.id, e.nombre, e.rnc, e.moneda, to_char(e.fecha_bloqueo, 'YYYY-MM-DD') AS fecha_bloqueo, e.firma_id,
            f.nombre AS firma, e.requiere_aprobacion, e.activa, f.exigir_dos_pasos, f.suspendida_en IS NOT NULL AS suspendida, mf.administrador, p.nombre AS perfil, p.permisos, p.pestanas, p.para_clientes,
            (p.sistema AND p.nombre = 'Administrador') AS rol_administrador, e.contabilidad_propia AS es_propia, e.id IS NOT DISTINCT FROM f.empresa_propia_id AS es_empire, e.lleva_contabilidad, e.responsable_id,
            mf.permisos_clientes AS mf_permisos_clientes, mf.pestanas_clientes AS mf_pestanas_clientes, mf.alcance AS mf_alcance,
-           mf.clientes::text[] AS mf_clientes, mf.permisos_empire AS mf_permisos_empire, mf.pestanas_empire AS mf_pestanas_empire
+           mf.clientes::text[] AS mf_clientes, mf.permisos_empire AS mf_permisos_empire, mf.pestanas_empire AS mf_pestanas_empire, mf.sin_negocio AS mf_sin_negocio
       FROM empresas e
       JOIN firmas f ON f.id = e.firma_id
       JOIN miembros_firma mf ON mf.firma_id = e.firma_id AND mf.usuario_id = ${usuario.id}
@@ -60,16 +60,20 @@ export const accesoEmpresa = cache(async (empresaId: string): Promise<Acceso> =>
     : fila.es_propia ? (fila.mf_permisos_empire ? { permisos: fila.mf_permisos_empire, pestanas: fila.mf_pestanas_empire ?? [""] } : null)
     : fila.mf_permisos_clientes && alcanceIncluye({ alcance: fila.mf_alcance, clientes: fila.mf_clientes ?? [] }, fila, usuario.id)
       ? { permisos: fila.mf_permisos_clientes, pestanas: fila.mf_pestanas_clientes ?? [""] } : null;
+  // «Sin negocio» (migración 092): las empresas propias que no facturan no se abren, aunque administre la firma; en Empire solo ve su facturación.
+  const sinNegocio = fila.es_propia && fila.mf_sin_negocio;
+  if (sinNegocio && !fila.es_empire) redirect(`/firma/${fila.firma_id}?sin_permiso=1`);
   if (!fila.administrador && !fila.permisos && !propios) notFound();
   const { administrador, perfil, permisos: permisosRol, pestanas: pestanasRol, para_clientes, exigir_dos_pasos, suspendida, rol_administrador, es_propia, es_empire, lleva_contabilidad,
-    responsable_id: _r, mf_permisos_clientes: _a, mf_pestanas_clientes: _b, mf_alcance: _c, mf_clientes: _d, mf_permisos_empire: _e, mf_pestanas_empire: _f, ...empresa } = fila;
-  void [_r, _a, _b, _c, _d, _e, _f];
+    responsable_id: _r, mf_permisos_clientes: _a, mf_pestanas_clientes: _b, mf_alcance: _c, mf_clientes: _d, mf_permisos_empire: _e, mf_pestanas_empire: _f, mf_sin_negocio: _g, ...empresa } = fila;
+  void [_r, _a, _b, _c, _d, _e, _f, _g];
   const permisos = propios ? propios.permisos : permisosRol;
   const pestanas = propios ? propios.pestanas : pestanasRol;
   // Firma suspendida desde la Consola de la plataforma: nadie de la firma entra (los datos se conservan).
   if (suspendida) redirect("/suspendida");
   exigirDosPasos(usuario, exigir_dos_pasos);
-  const visibles = pestanasEn(propios ? pestanas : pestanasDelRol(pestanas, administrador || !!rol_administrador), es_empire, es_propia || lleva_contabilidad);
+  const todasVisibles = pestanasEn(propios ? pestanas : pestanasDelRol(pestanas, administrador || !!rol_administrador), es_empire, es_propia || lleva_contabilidad);
+  const visibles = sinNegocio ? (todasVisibles ?? TODAS_LAS_PESTANAS).filter((r) => PESTANAS_FACTURACION_EMPIRE.includes(r)) : todasVisibles;
   // Si el rol no ve la pestaña pedida, se le lleva a la primera que sí ve (la revisión es en el servidor, no solo en el menú).
   const ruta = (await headers()).get("x-ruta") ?? "";
   const resto = ruta.startsWith(`/e/${empresaId}`) ? ruta.slice(`/e/${empresaId}`.length) : null;
@@ -131,27 +135,31 @@ export const pideAprobacion = (acceso: Acceso, permiso: Permiso) => acceso.conAp
 // false = no tiene acceso a ella.
 export async function pestanasDePropia(propiaId: string | null, usuarioId: string, administrador: boolean): Promise<string[] | null | false> {
   if (!propiaId) return false;
-  if (administrador) return null;
-  const [mf] = await db()<{ pestanas: string[] | null; permisos: string[] | null }[]>`
-    SELECT mf.pestanas_empire AS pestanas, mf.permisos_empire AS permisos FROM miembros_firma mf JOIN empresas e ON e.firma_id = mf.firma_id
+  const [mf] = await db()<{ pestanas: string[] | null; permisos: string[] | null; sin_negocio: boolean }[]>`
+    SELECT mf.pestanas_empire AS pestanas, mf.permisos_empire AS permisos, mf.sin_negocio FROM miembros_firma mf JOIN empresas e ON e.firma_id = mf.firma_id
      WHERE e.id = ${propiaId} AND mf.usuario_id = ${usuarioId}`;
-  if (mf?.permisos) return mf.pestanas ?? [""];
+  // Con la marca «sin negocio» solo ve la facturación de Empire (mismo corte que en accesoEmpresa).
+  const recortar = (v: string[] | null) => (mf?.sin_negocio ? (v ?? TODAS_LAS_PESTANAS).filter((r) => PESTANAS_FACTURACION_EMPIRE.includes(r)) : v);
+  if (administrador) return recortar(null);
+  if (mf?.permisos) return recortar(mf.pestanas ?? [""]);
   const [m] = await db()<{ pestanas: string[] | null; rol_administrador: boolean }[]>`
     SELECT p.pestanas, (p.sistema AND p.nombre = 'Administrador') AS rol_administrador
       FROM miembros m JOIN perfiles p ON p.id = m.perfil_id WHERE m.empresa_id = ${propiaId} AND m.usuario_id = ${usuarioId}`;
-  return m ? pestanasDelRol(m.pestanas, m.rol_administrador) : false;
+  return m ? recortar(pestanasDelRol(m.pestanas, m.rol_administrador)) : false;
 }
 
-export type Firma = { id: string; nombre: string; rnc: string | null; administrador: boolean; exigir_dos_pasos: boolean; suspendida: boolean; empresa_propia_id: string | null; alta_clientes: boolean; crear_clientes: boolean };
+// sin_negocio: la persona no ve Contabilidad Empire, el presupuesto ni los reportes del negocio (migración 092), aunque administre la firma.
+export type Firma = { id: string; nombre: string; rnc: string | null; administrador: boolean; exigir_dos_pasos: boolean; suspendida: boolean; empresa_propia_id: string | null; alta_clientes: boolean; crear_clientes: boolean; sin_negocio: boolean };
 
 export const misFirmas = cache(async (usuarioId: string): Promise<Firma[]> => {
   return db()<Firma[]>`
     SELECT f.id, f.nombre, f.rnc, mf.administrador, f.exigir_dos_pasos, f.suspendida_en IS NOT NULL AS suspendida, f.empresa_propia_id, f.alta_clientes,
-           mf.administrador OR mf.crear_clientes AS crear_clientes FROM miembros_firma mf JOIN firmas f ON f.id = mf.firma_id
+           mf.administrador OR mf.crear_clientes AS crear_clientes, mf.sin_negocio FROM miembros_firma mf JOIN firmas f ON f.id = mf.firma_id
      WHERE mf.usuario_id = ${usuarioId} ORDER BY f.nombre`;
 });
 
-export async function accesoFirma(firmaId: string, soloAdministrador = true): Promise<{ usuario: Usuario; firma: Firma }> {
+// delNegocio: pantallas de Contabilidad Empire, presupuesto y reportes del negocio; quien lleva la marca «sin negocio» no entra (aunque administre).
+export async function accesoFirma(firmaId: string, soloAdministrador = true, delNegocio = false): Promise<{ usuario: Usuario; firma: Firma }> {
   const usuario = await exigirUsuario();
   if (!UUID.test(firmaId)) notFound();
   const firma = (await misFirmas(usuario.id)).find((f) => f.id === firmaId);
@@ -159,6 +167,7 @@ export async function accesoFirma(firmaId: string, soloAdministrador = true): Pr
   if (firma.suspendida) redirect("/suspendida");
   exigirDosPasos(usuario, firma.exigir_dos_pasos);
   if (soloAdministrador && !firma.administrador) redirect("/empresas?sin_permiso=1");
+  if (delNegocio && firma.sin_negocio) redirect(`/firma/${firmaId}?sin_permiso=1`);
   return { usuario, firma };
 }
 

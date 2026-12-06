@@ -1,0 +1,29 @@
+import { grupoDeAlerta, type GrupoAlerta } from "./alertas.ts";
+
+// Lo que muestran los dos íconos de alertas de la barra de arriba (reconstrucción, entrega 1): cuántas hay de cada grupo y las primeras para
+// leerlas sin salir de la pantalla. Parte pura: el cálculo de las alertas y su copia temporal están en lib/resumen-alertas.ts.
+
+export type ItemAlerta = { cliente: string; texto: string; enlace: string; urgente: boolean };
+export type GrupoResumen = { total: number; urgentes: number; items: ItemAlerta[] };
+export type ResumenAlertas = { impuestos: GrupoResumen; pendientes: GrupoResumen };
+
+export const MAX_ITEMS = 8;
+
+// Arma el resumen a partir de alertas ya calculadas (pura, para probarla).
+export function resumir(alertas: { tipo: string; nivel: "urgente" | "aviso"; texto: string; enlace: string; cliente: string }[]): ResumenAlertas {
+  const vacio = (): GrupoResumen => ({ total: 0, urgentes: 0, items: [] });
+  const r: Record<GrupoAlerta, GrupoResumen> = { impuestos: vacio(), pendientes: vacio() };
+  for (const a of alertas) {
+    const g = r[grupoDeAlerta(a.tipo)];
+    g.total++;
+    if (a.nivel === "urgente") g.urgentes++;
+  }
+  // Lo urgente primero; dentro de cada nivel se respeta el orden en que llegan.
+  for (const k of ["impuestos", "pendientes"] as const) {
+    r[k].items = [...alertas.filter((a) => grupoDeAlerta(a.tipo) === k)]
+      .sort((x, y) => Number(y.nivel === "urgente") - Number(x.nivel === "urgente"))
+      .slice(0, MAX_ITEMS).map((a) => ({ cliente: a.cliente, texto: a.texto, enlace: a.enlace, urgente: a.nivel === "urgente" }));
+  }
+  return r;
+}
+

@@ -11,7 +11,7 @@ export const metadata = { title: "Contabilidad · Empire Tax & Legal" };
 // directo, o se pasan desde la lista de clientes sin perder nada. Solo para administradores de la firma.
 export default async function Contabilidad({ params }: { params: Promise<{ fid: string }> }) {
   const { fid } = await params;
-  const { firma, usuario } = await accesoFirma(fid);
+  const { firma, usuario } = await accesoFirma(fid, true, true);
   const todas = await clientesDeFirma(fid, usuario.id, true, true);
   const propias = todas.filter((c) => c.propia);
   const clientes = todas.filter((c) => !c.propia);

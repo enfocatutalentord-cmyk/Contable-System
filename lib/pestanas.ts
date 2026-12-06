@@ -48,6 +48,10 @@ export const PESTANAS_CONTABLES = ["/asientos", "/plantillas", "/cierres", "/dia
   // compras se cargan en «Facturas del cliente»; el registro de cada una se abre desde ahí (ver `esRegistroDeCliente`).
   "/facturas", "/clientes", "/servicios", "/compras", "/proveedores", "/certificado"];
 
+// Lo que sí ve en Empire quien lleva la marca «sin negocio» (Jenises, documento de Patricia del 3-dic-2026): facturar y cobrar a los clientes, pero
+// no la contabilidad, el presupuesto ni los reportes del negocio. Las demás empresas propias (contabilidad aparte) no las abre.
+export const PESTANAS_FACTURACION_EMPIRE = ["/facturas", "/servicios", "/igualas", "/recurrentes", "/propuestas", "/anticipos", "/cobros", "/cxc", "/cxc/estado", "/clientes", "/certificado"];
+
 // El registro de una factura o compra de un cliente (el que quedó al aprobarla en «Facturas del cliente»): se abre con el permiso de esa
 // pantalla para ver sus datos y anotar el cobro o el pago con sus retenciones (606, 607, IT-1, IR-17). No es facturar.
 export const esRegistroDeCliente = (resto: string) => /^\/(facturas|compras)\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\/|$)/.test(resto);
