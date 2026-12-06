@@ -17,7 +17,13 @@ if (-not $url) {
   $seguro = Read-Host "Pega la dirección de conexión DIRECTA de Neon (no se ve al pegar) y da Enter" -AsSecureString
   $url = [System.Net.NetworkCredential]::new("", $seguro).Password
 }
-if ($url -notmatch "^postgres(ql)?://") { throw "Esa no parece una dirección de conexión de PostgreSQL (debe empezar con postgres://)." }
+# Neon muestra la dirección de varias formas (sola, entre comillas, dentro de "psql '...'" o como DATABASE_URL=...): se busca y se limpia.
+$hallada = [regex]::Match($url, "postgres(ql)?://[^\s'""`]+")
+if (-not $hallada.Success) {
+  $inicio = $url.Trim().Substring(0, [Math]::Min(8, $url.Trim().Length))
+  throw "No encontré una dirección de conexión de PostgreSQL en lo que pegaste (lo pegado empieza con '$inicio' y tiene $($url.Trim().Length) caracteres). Debe contener algo que empiece con postgresql://"
+}
+$url = $hallada.Value
 if ($url -match "-pooler") { throw "Esa es la conexión con 'pooler'. Hace falta la DIRECTA: en Neon, quita la casilla 'Connection pooling' y copia otra vez." }
 
 docker info *> $null

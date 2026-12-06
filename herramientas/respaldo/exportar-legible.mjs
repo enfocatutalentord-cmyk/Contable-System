@@ -13,9 +13,14 @@ import path from "node:path";
 import ExcelJS from "exceljs";
 import postgres from "postgres";
 
-const url = process.env.DATABASE_URL;
+// La dirección puede venir sola, entre comillas o dentro de "psql '...'": se busca y se limpia.
+const url = (process.env.DATABASE_URL ?? "").match(/postgres(?:ql)?:\/\/[^\s'"`]+/)?.[0];
 if (!url) {
-  console.error("Falta DATABASE_URL (la dirección de conexión directa de Neon).");
+  console.error("Falta DATABASE_URL, o no contiene una dirección de PostgreSQL (la dirección de conexión directa de Neon, que empieza con postgresql://).");
+  process.exit(1);
+}
+if (url.includes("-pooler")) {
+  console.error("Esa es la conexión con 'pooler'. Hace falta la DIRECTA: en Neon, quita la casilla 'Connection pooling' y copia otra vez.");
   process.exit(1);
 }
 const sql = postgres(url, { max: 1, prepare: false, onnotice: () => {} });
