@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Formulario } from "@/app/formulario";
+import { Chip, Cifra, Cifras, Pagina, Panel, Vacio, type Tono } from "@/app/ui/componentes";
 import { accesoFirma, soloCliente } from "@/lib/acceso";
 import { db } from "@/lib/db";
 import { ESTADOS } from "@/lib/vendario-sobre";
@@ -35,67 +36,83 @@ export default async function SaludVendario({ params }: { params: Promise<{ fid:
            (SELECT count(*)::int FROM vendario_mensajes WHERE estado IN ('recibido', 'pendiente')) AS pendientes,
            (SELECT count(*)::int FROM vendario_envios s JOIN vendario_clientes v ON v.id = s.vendario_cliente_id WHERE v.firma_id = ${fid} AND s.estado IN ('fallido', 'rechazado')) AS fallidos`;
 
+  const malo = (e: string) => e === "fallido" || e === "rechazado";
+  const tonoMsg = (e: string): Tono => (e === "procesado" ? "ok" : e === "error" ? "peligro" : "aviso");
+
   return (
-    <>
-      <p><Link href={`/firma/${fid}/vendario`}>← Vendario</Link></p>
-      <h1>Salud de la integración</h1>
-      <p className="sub">
-        Últimas 24 horas: {r24.recibidos} mensajes recibidos y {r24.rechazos} rechazados al llegar (firma, hora o mensaje inválido). {r24.pendientes} mensajes esperan
-        procesarse (se reintenta cada 5 minutos). {r24.fallidos} envíos a Vendario fallidos.
-      </p>
-      {r24.fallidos > 0 && <p className="aviso">Hay envíos a Vendario que no llegaron: el cliente no ve esos cambios hasta reenviarlos.</p>}
+    <Pagina
+      migas={[{ texto: "Vendario", href: `/firma/${fid}/vendario` }, { texto: "Salud de la integración" }]}
+      titulo="Salud de la integración"
+      descripcion="Últimos mensajes recibidos y enviados, rechazos al llegar y envíos fallidos (con «Reenviar»). Lo que espera procesarse se reintenta cada 5 minutos."
+    >
+      <Cifras>
+        <Cifra etiqueta="Recibidos (24 h)" valor={r24.recibidos} />
+        <Cifra etiqueta="Rechazados al llegar (24 h)" valor={r24.rechazos} tono={r24.rechazos ? "aviso" : "neutro"} />
+        <Cifra etiqueta="Esperan procesarse" valor={r24.pendientes} tono={r24.pendientes ? "aviso" : "neutro"} />
+        <Cifra etiqueta="Envíos fallidos" valor={r24.fallidos} tono={r24.fallidos ? "peligro" : "ok"} />
+      </Cifras>
+      {r24.fallidos > 0 && <p className="ui-nota error" role="alert">Hay envíos a Vendario que no llegaron: el cliente no ve esos cambios hasta reenviarlos.</p>}
 
-      <h2>Enviados a Vendario</h2>
-      <div className="tabla-envoltura">
-        <table>
-          <thead><tr><th>Cuándo</th><th>Cliente</th><th>Estado</th><th>Resultado</th>{firma.administrador && <th />}</tr></thead>
-          <tbody>
-            {envios.map((s) => (
-              <tr key={s.id} style={s.estado === "fallido" || s.estado === "rechazado" ? { color: "var(--peligro)" } : undefined}>
-                <td>{fechaHora(s.creado_en)}</td><td><Link href={`/firma/${fid}/vendario/${s.vid}`}>{s.cliente ?? "—"}</Link></td>
-                <td>{ESTADOS[s.estado_servicio]?.texto ?? s.estado_servicio}</td>
-                <td>
-                  {s.estado === "enviado" ? "Enviado" : s.estado === "pendiente" ? `Por enviar${s.intentos ? ` · intento ${s.intentos + 1} el ${fechaHora(s.proximo_intento)}` : ""}`
-                    : s.estado === "rechazado" ? "Rechazado por Vendario" : "Falló tras 7 intentos"}
-                  {s.estado !== "enviado" && (s.codigo || s.respuesta) && <div className="sub">{s.codigo ? `${s.codigo} · ` : ""}{s.respuesta}</div>}
-                </td>
-                {firma.administrador && <td>{(s.estado === "fallido" || s.estado === "rechazado") && <Formulario accion={reenviarEnvio.bind(null, fid, s.id)} boton="Reenviar" className="fila"><span /></Formulario>}</td>}
-              </tr>
-            ))}
-            {envios.length === 0 && <tr><td colSpan={firma.administrador ? 5 : 4}>Todavía no se ha enviado nada.</td></tr>}
-          </tbody>
-        </table>
-      </div>
+      <div style={{ display: "grid", gap: 14 }}>
+        <Panel titulo="Enviados a Vendario">
+          {envios.length === 0 ? <Vacio icono="documento" titulo="Todavía no se ha enviado nada" /> : (
+            <div className="ui-tabla">
+              <table>
+                <thead><tr><th>Cuándo</th><th>Cliente</th><th>Estado</th><th>Resultado</th>{firma.administrador && <th />}</tr></thead>
+                <tbody>
+                  {envios.map((s) => (
+                    <tr key={s.id}>
+                      <td>{fechaHora(s.creado_en)}</td><td><Link href={`/firma/${fid}/vendario/${s.vid}`}>{s.cliente ?? "—"}</Link></td>
+                      <td>{ESTADOS[s.estado_servicio]?.texto ?? s.estado_servicio}</td>
+                      <td>
+                        {s.estado === "enviado" ? <Chip tono="ok">Enviado</Chip>
+                          : s.estado === "pendiente" ? <Chip tono="aviso">Por enviar{s.intentos ? ` · intento ${s.intentos + 1} el ${fechaHora(s.proximo_intento)}` : ""}</Chip>
+                          : s.estado === "rechazado" ? <Chip tono="peligro">Rechazado por Vendario</Chip> : <Chip tono="peligro">Falló tras 7 intentos</Chip>}
+                        {s.estado !== "enviado" && (s.codigo || s.respuesta) && <div className="sub">{s.codigo ? `${s.codigo} · ` : ""}{s.respuesta}</div>}
+                      </td>
+                      {firma.administrador && <td>{malo(s.estado) && <Formulario accion={reenviarEnvio.bind(null, fid, s.id)} boton="Reenviar" className="fila"><span /></Formulario>}</td>}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Panel>
 
-      <h2>Recibidos de Vendario</h2>
-      <div className="tabla-envoltura">
-        <table>
-          <thead><tr><th>Cuándo</th><th>Cliente</th><th>Mensaje</th><th>Seq</th><th>Estado</th></tr></thead>
-          <tbody>
-            {recibidos.map((m) => (
-              <tr key={m.id}>
-                <td>{fechaHora(m.recibido_en)}</td>
-                <td>{m.vid ? <Link href={`/firma/${fid}/vendario/${m.vid}`}>{m.cliente ?? "—"}</Link> : "Sin cliente todavía"}</td>
-                <td><code>{m.tipo}</code>{m.evento && <span className="sub"> · {m.evento}</span>}</td><td>{m.seq ?? "—"}</td>
-                <td>{{ recibido: "Por procesar", procesado: "Procesado", pendiente: "Pendiente", error: "Error" }[m.estado]}{m.motivo && <div className="sub">{m.motivo}</div>}</td>
-              </tr>
-            ))}
-            {recibidos.length === 0 && <tr><td colSpan={5}>Todavía no ha llegado nada.</td></tr>}
-          </tbody>
-        </table>
-      </div>
+        <Panel titulo="Recibidos de Vendario">
+          {recibidos.length === 0 ? <Vacio icono="documento" titulo="Todavía no ha llegado nada" /> : (
+            <div className="ui-tabla">
+              <table>
+                <thead><tr><th>Cuándo</th><th>Cliente</th><th>Mensaje</th><th>Seq</th><th>Estado</th></tr></thead>
+                <tbody>
+                  {recibidos.map((m) => (
+                    <tr key={m.id}>
+                      <td>{fechaHora(m.recibido_en)}</td>
+                      <td>{m.vid ? <Link href={`/firma/${fid}/vendario/${m.vid}`}>{m.cliente ?? "—"}</Link> : "Sin cliente todavía"}</td>
+                      <td><code>{m.tipo}</code>{m.evento && <span className="sub"> · {m.evento}</span>}</td><td>{m.seq ?? "—"}</td>
+                      <td><Chip tono={tonoMsg(m.estado)}>{{ recibido: "Por procesar", procesado: "Procesado", pendiente: "Pendiente", error: "Error" }[m.estado] ?? m.estado}</Chip>{m.motivo && <div className="sub">{m.motivo}</div>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Panel>
 
-      <h2>Rechazados al llegar</h2>
-      <p className="sub">Firma que no coincide, hora fuera de los 5 minutos o mensaje inválido. No se guarda el contenido.</p>
-      <div className="tabla-envoltura">
-        <table>
-          <thead><tr><th>Cuándo</th><th>Respuesta</th><th>Motivo</th><th>Desde</th></tr></thead>
-          <tbody>
-            {rechazos.map((r) => <tr key={r.id}><td>{fechaHora(r.recibido_en)}</td><td>{r.codigo}</td><td>{r.motivo}</td><td>{r.ip ?? "—"}</td></tr>)}
-            {rechazos.length === 0 && <tr><td colSpan={4}>Ninguno.</td></tr>}
-          </tbody>
-        </table>
+        <Panel titulo="Rechazados al llegar">
+          <p className="sub" style={{ marginTop: 0 }}>Firma que no coincide, hora fuera de los 5 minutos o mensaje inválido. No se guarda el contenido.</p>
+          {rechazos.length === 0 ? <Vacio icono="check" titulo="Ninguno" /> : (
+            <div className="ui-tabla">
+              <table>
+                <thead><tr><th>Cuándo</th><th>Respuesta</th><th>Motivo</th><th>Desde</th></tr></thead>
+                <tbody>
+                  {rechazos.map((r) => <tr key={r.id}><td>{fechaHora(r.recibido_en)}</td><td>{r.codigo}</td><td>{r.motivo}</td><td>{r.ip ?? "—"}</td></tr>)}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Panel>
       </div>
-    </>
+    </Pagina>
   );
 }

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Formulario } from "@/app/formulario";
+import { Chip, Cifra, Cifras, Pagina, Vacio, type Tono } from "@/app/ui/componentes";
 import { accesoFirma, esUuid, soloCliente } from "@/lib/acceso";
 import { db } from "@/lib/db";
 import { verFecha, verMonto } from "@/lib/montos";
@@ -9,6 +10,7 @@ import { reprocesarVendario } from "../../../../vendario-acciones";
 
 export const metadata = { title: "Eventos de Vendario · Empire Tax & Legal" };
 
+const TONO: Record<string, Tono> = { esperando: "aviso", contabilizado: "ok", pendiente: "peligro", despues_de_baja: "neutro", descartado: "neutro" };
 const ESTADO: Record<string, string> = {
   esperando: "Por registrar", contabilizado: "Registrado", pendiente: "Pendiente", despues_de_baja: "Después de la baja", descartado: "Descartado",
 };
@@ -42,46 +44,56 @@ export default async function EventosVendario({ params, searchParams }: {
   const base = `/firma/${fid}/vendario/${vid}/eventos`;
   const e = c.empresa_id ? `/e/${c.empresa_id}` : null;
 
+  const totalPend = meses.reduce((s, m) => s + m.pendientes, 0);
+  const totalEv = meses.reduce((s, m) => s + m.n, 0);
+
   return (
-    <>
-      <p><Link href={`/firma/${fid}/vendario/${vid}`}>← {c.nombre ?? "Cliente de Vendario"}</Link></p>
-      <h1>Eventos de Vendario</h1>
-      <p className="sub">
-        Cada operación que mandó Vendario y lo que se creó en Empire. Lo pendiente no se pierde: se reprocesa solo cada 5 minutos o con el botón.
-      </p>
-      <div className="fila" style={{ gap: 8, flexWrap: "wrap" }}>
-        <Link className={soloPendientes ? "boton primario" : "boton"} href={`${base}?estado=pendientes`}>Solo pendientes ({meses.reduce((s, m) => s + m.pendientes, 0)})</Link>
+    <Pagina
+      migas={[{ texto: "Vendario", href: `/firma/${fid}/vendario` }, { texto: c.nombre ?? "Cliente de Vendario", href: `/firma/${fid}/vendario/${vid}` }, { texto: "Eventos" }]}
+      titulo="Eventos de Vendario"
+      descripcion="Cada operación que mandó Vendario y lo que se creó en Empire. Lo pendiente no se pierde: se reprocesa solo cada 5 minutos o con el botón."
+    >
+      <Cifras>
+        <Cifra etiqueta="Eventos recibidos" valor={totalEv} />
+        <Cifra etiqueta="Pendientes" valor={totalPend} tono={totalPend ? "peligro" : "ok"} />
+        <Cifra etiqueta="Meses con movimiento" valor={meses.length} />
+      </Cifras>
+      <div className="ui-pastillas" style={{ marginBottom: 14 }} role="navigation" aria-label="Mes o pendientes">
+        <Link className="ui-pastilla" aria-current={soloPendientes ? "true" : undefined} href={`${base}?estado=pendientes`}>Solo pendientes ({totalPend})</Link>
         {meses.map((m) => (
-          <Link key={m.mes} className={!soloPendientes && m.mes === mes ? "boton primario" : "boton"} href={`${base}?mes=${m.mes}`}>
+          <Link key={m.mes} className="ui-pastilla" aria-current={!soloPendientes && m.mes === mes ? "true" : undefined} href={`${base}?mes=${m.mes}`}>
             {m.mes} ({m.n}{m.pendientes ? `, ${m.pendientes} pend.` : ""})
           </Link>
         ))}
       </div>
-      <div className="tabla-envoltura" style={{ marginTop: 12 }}>
-        <table>
-          <thead><tr><th>Seq</th><th>Fecha</th><th>Evento</th><th>Total</th><th>Estado</th><th>En Empire</th><th /></tr></thead>
-          <tbody>
-            {eventos.map((x) => (
-              <tr key={x.id}>
-                <td>{x.seq ?? "—"}</td>
-                <td>{x.fecha ? verFecha(x.fecha) : "—"}{x.historico && <div className="sub">histórico</div>}</td>
-                <td>{NOMBRE_EVENTO[x.tipo] ?? x.tipo}<div className="sub">{[x.ncf, x.numero].filter(Boolean).join(" · ")}</div></td>
-                <td>{x.total ? verMonto(x.total) : "—"}</td>
-                <td style={x.estado === "pendiente" ? { color: "var(--peligro)" } : undefined}>{ESTADO[x.estado] ?? x.estado}{x.motivo && <div className="sub">{x.motivo}</div>}</td>
-                <td>
-                  {e && x.factura_id && <div><Link href={`${e}/facturas/${x.factura_id}`}>Factura</Link></div>}
-                  {e && x.compra_id && <div><Link href={`${e}/compras/${x.compra_id}`}>Compra</Link></div>}
-                  {e && x.asiento_id && <div><Link href={`${e}/asientos/${x.asiento_id}`}>Asiento {x.asiento ?? ""}</Link></div>}
-                </td>
-                <td>{(x.estado === "pendiente" || x.estado === "esperando") && c.empresa_id && (
-                  <Formulario accion={reprocesarVendario.bind(null, fid, vid, x.id)} boton="Reprocesar" className="fila"><span /></Formulario>
-                )}</td>
-              </tr>
-            ))}
-            {eventos.length === 0 && <tr><td colSpan={7}>{soloPendientes ? "No hay pendientes." : "No hay eventos en este mes."}</td></tr>}
-          </tbody>
-        </table>
-      </div>
-    </>
+      {eventos.length === 0 ? (
+        <div className="ui-panel"><Vacio icono="documento" titulo={soloPendientes ? "No hay pendientes" : "No hay eventos en este mes"} /></div>
+      ) : (
+        <div className="ui-tabla">
+          <table>
+            <thead><tr><th>Seq</th><th>Fecha</th><th>Evento</th><th className="num">Total</th><th>Estado</th><th>En Empire</th><th /></tr></thead>
+            <tbody>
+              {eventos.map((x) => (
+                <tr key={x.id}>
+                  <td>{x.seq ?? "—"}</td>
+                  <td>{x.fecha ? verFecha(x.fecha) : "—"}{x.historico && <div className="sub">histórico</div>}</td>
+                  <td>{NOMBRE_EVENTO[x.tipo] ?? x.tipo}<div className="sub">{[x.ncf, x.numero].filter(Boolean).join(" · ")}</div></td>
+                  <td className="num">{x.total ? verMonto(x.total) : "—"}</td>
+                  <td><Chip tono={TONO[x.estado] ?? "neutro"}>{ESTADO[x.estado] ?? x.estado}</Chip>{x.motivo && <div className="sub">{x.motivo}</div>}</td>
+                  <td>
+                    {e && x.factura_id && <div><Link href={`${e}/facturas/${x.factura_id}`}>Factura</Link></div>}
+                    {e && x.compra_id && <div><Link href={`${e}/compras/${x.compra_id}`}>Compra</Link></div>}
+                    {e && x.asiento_id && <div><Link href={`${e}/asientos/${x.asiento_id}`}>Asiento {x.asiento ?? ""}</Link></div>}
+                  </td>
+                  <td>{(x.estado === "pendiente" || x.estado === "esperando") && c.empresa_id && (
+                    <Formulario accion={reprocesarVendario.bind(null, fid, vid, x.id)} boton="Reprocesar" className="fila"><span /></Formulario>
+                  )}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Pagina>
   );
 }

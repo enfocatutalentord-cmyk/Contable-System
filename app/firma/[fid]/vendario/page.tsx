@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Formulario } from "@/app/formulario";
+import { Chip, Cifra, Cifras, Pagina, Panel, Vacio } from "@/app/ui/componentes";
 import { accesoFirma, soloCliente } from "@/lib/acceso";
 import { db } from "@/lib/db";
 import { urlApp } from "@/lib/enlaces";
@@ -33,62 +34,75 @@ export default async function Vendario({ params }: { params: Promise<{ fid: stri
   const origen = await urlApp();
   const listo = { v2e: clavesDe(process.env.V2E_SECRET).length > 0, e2v: clavesDe(process.env.E2V_SECRET).length > 0, cron: !!process.env.CRON_SECRET };
 
-  const tabla = (lista: Fila[], vacio: string, solicitud = false) => (
-    <div className="tabla-envoltura">
+  const tabla = (lista: Fila[], solicitud = false) => (
+    <div className="ui-tabla">
       <table>
-        <thead><tr><th>Empresa</th><th>Servicios</th><th>{solicitud ? "Llegó" : "Responsable"}</th><th>{solicitud ? "Estado" : "Al día hasta"}</th><th>Eventos por registrar</th></tr></thead>
+        <thead><tr><th>Empresa</th><th>Servicios</th><th>{solicitud ? "Llegó" : "Responsable"}</th><th>{solicitud ? "Estado" : "Al día hasta"}</th><th className="num">Eventos por registrar</th></tr></thead>
         <tbody>
           {lista.map((f) => (
             <tr key={f.id}>
-              <td><Link href={`/firma/${fid}/vendario/${f.id}`}>{f.nombre ?? "Sin nombre"}</Link>{f.rnc && <span className="sub"> · {f.rnc}</span>}
+              <td><Link href={`/firma/${fid}/vendario/${f.id}`}><strong>{f.nombre ?? "Sin nombre"}</strong></Link>{f.rnc && <span className="sub"> · {f.rnc}</span>}
                 {f.empresa && f.empresa_id && <div className="sub">En Empire: <Link href={`/e/${f.empresa_id}`}>{f.empresa}</Link></div>}</td>
               <td>{f.servicios.map((s) => SERVICIOS[s] ?? s).join(", ")}</td>
               <td>{solicitud ? verFecha(f.creado_en.toISOString().slice(0, 10)) : f.responsable ?? "—"}</td>
-              <td>{solicitud ? `${ESTADO_CLIENTE[f.estado]}${f.vista_en ? "" : " · sin abrir"}` : f.estado === "suspendida" ? "Suspendido" : f.al_dia_hasta ?? "—"}</td>
-              <td>{f.esperando || "—"}</td>
+              <td>
+                {solicitud ? <><Chip tono={f.estado === "necesita_info" ? "info" : "aviso"}>{ESTADO_CLIENTE[f.estado]}</Chip>{!f.vista_en && <> <Chip>Sin abrir</Chip></>}</>
+                  : f.estado === "suspendida" ? <Chip tono="peligro">Suspendido</Chip> : f.al_dia_hasta ?? "—"}
+              </td>
+              <td className="num">{f.esperando ? <Chip tono="aviso">{f.esperando}</Chip> : "—"}</td>
             </tr>
           ))}
-          {lista.length === 0 && <tr><td colSpan={5}>{vacio}</td></tr>}
         </tbody>
       </table>
     </div>
   );
+  const seccion = (titulo: string, lista: Fila[], vacio: string, solicitud = false) => (
+    <Panel titulo={`${titulo} (${lista.length})`}>
+      {lista.length === 0 ? <Vacio icono="usuarios" titulo={vacio} /> : tabla(lista, solicitud)}
+    </Panel>
+  );
+  const eventos = filas.reduce((s, f) => s + f.esperando, 0);
 
   return (
-    <>
-      <h1>Vendario</h1>
-      <p className="sub">
-        Clientes que piden el servicio contable desde Vendario (punto de venta e inventario). Vendario manda su alta, su autorización y cada
-        operación; aquí se acepta la solicitud y se le avisa al cliente cada paso. <Link href={`/firma/${fid}/vendario/salud`}>Salud de la integración</Link>
-      </p>
+    <Pagina
+      migas={[{ texto: "Vendario" }, { texto: "Solicitudes y clientes" }]}
+      titulo="Vendario"
+      descripcion={<>Clientes que piden el servicio contable desde Vendario (punto de venta e inventario). Vendario manda su alta, su autorización y cada operación; aquí se acepta la solicitud y se le avisa al cliente cada paso.</>}
+      acciones={<Link className="ui-boton" href={`/firma/${fid}/vendario/salud`}>Salud de la integración</Link>}
+    >
       {!recibe && (
-        <p className="aviso">Esta firma todavía no recibe los clientes de Vendario. Las altas que lleguen esperan hasta que una firma los reciba.</p>
+        <p className="ui-nota aviso" role="status">Esta firma todavía no recibe los clientes de Vendario. Las altas que lleguen esperan hasta que una firma los reciba.</p>
       )}
       {(!listo.v2e || !listo.e2v || !listo.cron) && (
-        <p className="aviso">
+        <p className="ui-nota aviso" role="status">
           Faltan en Vercel {[!listo.v2e && "V2E_SECRET", !listo.e2v && "E2V_SECRET", !listo.cron && "CRON_SECRET"].filter(Boolean).join(", ")}.
           Los pone quien administra Vercel (Settings › Environment Variables); las dos primeras, con el mismo valor que en Vendario.
         </p>
       )}
+      <Cifras>
+        <Cifra etiqueta="Solicitudes nuevas" valor={solicitudes.length} tono={solicitudes.length ? "aviso" : "neutro"} />
+        <Cifra etiqueta="Clientes activos" valor={activos.length} tono="ok" />
+        <Cifra etiqueta="Eventos por registrar" valor={eventos} tono={eventos ? "aviso" : "neutro"} />
+        <Cifra etiqueta="Dados de baja" valor={bajas.length} />
+      </Cifras>
 
-      <h2>Solicitudes nuevas ({solicitudes.length})</h2>
-      {tabla(solicitudes, "No hay solicitudes nuevas.", true)}
-      <h2>Clientes activos ({activos.length})</h2>
-      {tabla(activos, "Todavía no hay clientes de Vendario aceptados.")}
-      {bajas.length > 0 && (<><h2>Dados de baja ({bajas.length})</h2>{tabla(bajas, "")}</>)}
+      <div style={{ display: "grid", gap: 14 }}>
+        {seccion("Solicitudes nuevas", solicitudes, "No hay solicitudes nuevas", true)}
+        {seccion("Clientes activos", activos, "Todavía no hay clientes de Vendario aceptados")}
+        {bajas.length > 0 && seccion("Dados de baja", bajas, "")}
 
-      {firma.administrador && (
-        <div className="tarjeta" style={{ marginTop: 24 }}>
-          <h2 style={{ marginTop: 0 }}>Conexión</h2>
-          <p className="sub" style={{ marginTop: 0 }}>
-            Dirección de Empire para Vendario («Dirección de Empire» en su panel maestro): <code>{origen}</code>. Vendario manda a{" "}
-            <code>{origen}/api/vendario/v1/inbox</code>.
-          </p>
-          <Formulario accion={marcarReceptora.bind(null, fid, !recibe)} boton={recibe ? "Dejar de recibir clientes de Vendario" : "Recibir aquí los clientes de Vendario"} className="fila">
-            <span className="sub">{recibe ? "Esta firma recibe los clientes de Vendario." : "Solo una firma de la plataforma los recibe."}</span>
-          </Formulario>
-        </div>
-      )}
-    </>
+        {firma.administrador && (
+          <Panel titulo="Conexión">
+            <p className="sub" style={{ marginTop: 0 }}>
+              Dirección de Empire para Vendario («Dirección de Empire» en su panel maestro): <code>{origen}</code>. Vendario manda a{" "}
+              <code>{origen}/api/vendario/v1/inbox</code>.
+            </p>
+            <Formulario accion={marcarReceptora.bind(null, fid, !recibe)} boton={recibe ? "Dejar de recibir clientes de Vendario" : "Recibir aquí los clientes de Vendario"} className="fila">
+              <span className="sub">{recibe ? "Esta firma recibe los clientes de Vendario." : "Solo una firma de la plataforma los recibe."}</span>
+            </Formulario>
+          </Panel>
+        )}
+      </div>
+    </Pagina>
   );
 }
