@@ -1391,8 +1391,8 @@ No se pasa a la siguiente sin su autorización expresa.
   cliente paga todo, el seguimiento deja de avisar; «veces cobrada» = días distintos con nota o mensaje de cobro mientras estaba sin pagar;
   los impuestos adelantados sin cobrar cuentan en la deuda. «Suspendido» queda para la entrega 3 y la agenda de la auxiliar para la 5.
   **Publicada el 7-dic-2026 hacia las 11:24 (hora de RD).** Se avisó que la copia de Neon estaba hecha (no se vio desde aquí). Comprobado
-  sin sesión: la lista de cobros pide entrar, entrar abre, alertas responde y la entrada de Vendario responde 401 sin firma. Falta revisarla
-  con la cuenta real y confirmar las decisiones. Ojo al esperar una publicación: el estado «success» del commit puede ser el de la vista
+  sin sesión: la lista de cobros pide entrar, entrar abre, alertas responde y la entrada de Vendario responde 401 sin firma. Revisada después con la cuenta real el mismo 7-dic: «se ve bien»; las decisiones de cobro quedan como están
+  mientras no se pida otra cosa. Ojo al esperar una publicación: el estado «success» del commit puede ser el de la vista
   previa de la rama; comprobar además una dirección nueva. Sigue la entrega 3 con su «sí» (presentarla primero).
 
 - **Nueva navegación** (aprobada por Joannie el 28-oct-2026, en 3 partes; dijo que la firma se llama **Empire Tax’N Legal**:
