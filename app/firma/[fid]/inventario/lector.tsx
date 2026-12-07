@@ -44,7 +44,7 @@ export function LectorConteo({ accion }: { accion: (codigo: string, cantidad: st
         <label style={{ width: 120 }}>Cantidad
           <input name="cantidad" value={cantidad} onChange={(e) => setCantidad(e.target.value)} inputMode="decimal" autoComplete="off" />
         </label>
-        <button className="primario" type="submit">Anotar</button>
+        <button className="ui-boton primario" type="submit">Anotar</button>
       </form>
       <p className="sub" style={{ margin: "6px 0 0" }}>
         {pendientes > 0 ? `Anotando ${pendientes}…` : "Cada código suma 1. Para varias unidades a la vez, cambia la cantidad antes de anotar."}

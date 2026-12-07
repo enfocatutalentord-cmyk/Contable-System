@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Formulario } from "@/app/formulario";
+import { Chip, Cifra, Cifras, Pagina, Vacio } from "@/app/ui/componentes";
+import { Icono } from "@/app/ui/icono";
 import { SelectorClienteRapido } from "@/app/selector-cliente-rapido";
 import { accesoFirma, soloCliente } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
@@ -24,21 +26,58 @@ export default async function Inventario({ params, searchParams }: { params: Pro
     .sort((x, y) => (x.k.estado === "cerrado" ? 1 : 0) - (y.k.estado === "cerrado" ? 1 : 0) || y.k.fecha.localeCompare(x.k.fecha));
   const abiertos = filas.filter((f) => f.k.estado !== "cerrado").length;
 
+  const sinListado = filas.reduce((n, f) => n + f.k.sin_listado, 0);
+
   return (
-    <>
-      <div className="entre">
-        <div>
-          <h1>Conteos de inventario</h1>
-          <p className="sub">
-            Se abre un conteo con el Excel de existencias del cliente y se anota lo contado con un lector de código de barras o a mano. {abiertos ? `${abiertos} abierto${abiertos > 1 ? "s" : ""}.` : "No hay conteos abiertos."}
-          </p>
-        </div>
-        <Link className="boton" href={`/firma/${fid}/inventario${todos ? "" : "?ver=todos"}`}>{todos ? "Solo los abiertos" : "Ver también los cerrados"}</Link>
+    <Pagina
+      migas={[{ texto: "Inventario" }, { texto: "Conteos de inventario" }]}
+      titulo="Conteos de inventario"
+      descripcion="Se abre un conteo con el Excel de existencias del cliente y se anota lo contado con un lector de código de barras o a mano."
+      acciones={<a className="ui-boton primario" href="#nuevo-conteo"><Icono nombre="mas" />Nuevo conteo</a>}
+    >
+      <Cifras>
+        <Cifra etiqueta="Conteos abiertos" valor={abiertos} />
+        <Cifra etiqueta="Códigos sin listado" valor={sinListado} tono={sinListado ? "aviso" : "neutro"} nota="En los conteos que se ven" />
+        <Cifra etiqueta="Conteos que se ven" valor={filas.length} />
+      </Cifras>
+
+      <div className="ui-pastillas" style={{ marginBottom: 14 }} role="navigation" aria-label="Qué conteos ver">
+        <Link className="ui-pastilla" aria-current={!todos ? "true" : undefined} href={`/firma/${fid}/inventario`}>Solo los abiertos</Link>
+        <Link className="ui-pastilla" aria-current={todos ? "true" : undefined} href={`/firma/${fid}/inventario?ver=todos`}>Con los cerrados</Link>
       </div>
 
-      <details className="tarjeta" style={{ marginBottom: 16 }} open={sp.nuevo === "1" || undefined}>
-        <summary><strong>+ Nuevo conteo</strong></summary>
-        <div style={{ marginTop: 12 }}>
+      {filas.length === 0 ? (
+        <div className="ui-panel">
+          <Vacio icono="carpeta" titulo={todos ? "No hay conteos" : "No hay conteos abiertos"} texto="Abre uno con «Nuevo conteo»: subes el Excel de existencias del cliente y empiezas a contar."
+            accion={<a className="ui-boton chico primario" href="#nuevo-conteo">Nuevo conteo</a>} />
+        </div>
+      ) : (
+        <div className="ui-tabla">
+          <table>
+            <thead><tr><th>Conteo</th><th>Cliente</th><th>Fecha</th><th>Estado</th><th>Artículos</th><th>Contados</th><th>Lecturas</th></tr></thead>
+            <tbody>
+              {filas.map(({ c, k }) => (
+                <tr key={k.id}>
+                  <td><Link href={`/firma/${fid}/inventario/${c.id}/${k.id}`}><strong>{k.nombre}</strong></Link><div className="sub" style={{ margin: 0 }}>n.º {k.numero}{k.ubicacion && ` · ${k.ubicacion}`}</div></td>
+                  <td>{c.nombre}</td>
+                  <td>{verFecha(k.fecha)}</td>
+                  <td><Chip tono={k.estado === "cerrado" ? "ok" : "info"}>{ESTADOS_CONTEO[k.estado]}</Chip></td>
+                  <td>{k.articulos}</td>
+                  <td>
+                    {k.contados} de {k.articulos}
+                    {k.sin_listado > 0 && <div className="sub" style={{ margin: 0 }}>{k.sin_listado} código{k.sin_listado > 1 ? "s" : ""} sin listado</div>}
+                  </td>
+                  <td>{k.lecturas}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <details className="ui-panel" id="nuevo-conteo" style={{ marginTop: 14 }} open={sp.nuevo === "1" || undefined}>
+        <summary><strong><Icono nombre="mas" /> Nuevo conteo</strong></summary>
+        <div className="cuerpo">
           <Formulario accion={crearConteoAccion.bind(null, fid)} boton="Abrir el conteo">
             <div className="fila"><SelectorClienteRapido clientes={clientes.map((c) => ({ id: c.id, nombre: c.nombre }))} crearClientes={firma.crear_clientes} /></div>
             <div className="fila">
@@ -57,29 +96,6 @@ export default async function Inventario({ params, searchParams }: { params: Pro
           </Formulario>
         </div>
       </details>
-
-      <div className="tabla-envoltura">
-        <table>
-          <thead><tr><th>Conteo</th><th>Cliente</th><th>Fecha</th><th>Estado</th><th>Artículos</th><th>Contados</th><th>Lecturas</th></tr></thead>
-          <tbody>
-            {filas.map(({ c, k }) => (
-              <tr key={k.id}>
-                <td><Link href={`/firma/${fid}/inventario/${c.id}/${k.id}`}><strong>{k.nombre}</strong></Link><div className="sub" style={{ margin: 0 }}>n.º {k.numero}{k.ubicacion && ` · ${k.ubicacion}`}</div></td>
-                <td>{c.nombre}</td>
-                <td>{verFecha(k.fecha)}</td>
-                <td>{ESTADOS_CONTEO[k.estado]}</td>
-                <td>{k.articulos}</td>
-                <td>
-                  {k.contados} de {k.articulos}
-                  {k.sin_listado > 0 && <div className="sub" style={{ margin: 0 }}>{k.sin_listado} código{k.sin_listado > 1 ? "s" : ""} sin listado</div>}
-                </td>
-                <td>{k.lecturas}</td>
-              </tr>
-            ))}
-            {filas.length === 0 && <tr><td colSpan={7}>{todos ? "No hay conteos." : "No hay conteos abiertos."} Abre uno con «+ Nuevo conteo».</td></tr>}
-          </tbody>
-        </table>
-      </div>
-    </>
+    </Pagina>
   );
 }
