@@ -1374,7 +1374,7 @@ No se pasa a la siguiente sin su autorización expresa.
   facturas recurrentes; el alta rápida no pide tipo ni cómo llegó.
   **Publicada el 7-dic-2026 hacia las 11:00 (hora de RD).** Se avisó que la copia de Neon estaba hecha (no se vio desde aquí). Comprobado sin
   sesión: Vercel terminó bien, entrar abre, las pantallas nuevas piden entrar, alertas y buscador vienen vacíos y la entrada de Vendario
-  responde 401 sin firma. **Falta:** verla con la cuenta real, clasificar los documentos «Sin clasificar», poner «Pasar a fijo» a quienes
+  responde 401 sin firma. Revisada después con la cuenta real el mismo 7-dic: «se ve bien». **Falta:** clasificar los documentos «Sin clasificar», poner «Pasar a fijo» a quienes
   tengan iguala y dar tipo y «cómo llegó» a los clientes que ya estaban. Sigue la parte 2b (cobros) con su «sí».
 
 - **Nueva navegación** (aprobada por Joannie el 28-oct-2026, en 3 partes; dijo que la firma se llama **Empire Tax’N Legal**:
