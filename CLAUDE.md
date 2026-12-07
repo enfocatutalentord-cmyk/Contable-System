@@ -1352,9 +1352,8 @@ No se pasa a la siguiente sin su autorización expresa.
   una factura de venta en dólares y el botón «Llenarlo» desde la cuenta del cliente.
   **Publicado el 7-dic-2026 a las 08:46 (hora de RD)** con el «sí» de ese día (`3b20b4b`, sin migraciones; la base no se tocó). Comprobado
   sin sesión: entrar, registro y recuperar abren con el diseño nuevo, las pantallas piden entrar, alertas y buscador no devuelven nada, la
-  entrada de Vendario responde 401 sin clave y los estilos traen el arreglo de impresión. **No probado con sesión iniciada en producción.**
-  No se confirmó una copia nueva en Neon antes de publicar (valen las del 6-dic). Pendiente: revisar en producción con una cuenta real
-  y, si Jenises no debe ver el negocio, marcar «sin negocio» en Personas y accesos.
+  entrada de Vendario responde 401 sin clave y los estilos traen el arreglo de impresión. Revisado después con la cuenta real el mismo 7-dic: «se ve bien».
+  No se confirmó una copia nueva en Neon antes de publicar (valen las del 6-dic). Pendiente: si Jenises no debe ver el negocio, marcar «sin negocio» en Personas y accesos.
 
 - **Nueva navegación** (aprobada por Joannie el 28-oct-2026, en 3 partes; dijo que la firma se llama **Empire Tax’N Legal**:
   lo cambia ella en Clientes de la firma › Datos de la firma, no se toca la base a mano). Parte 1 (marco único, Inicio de la
