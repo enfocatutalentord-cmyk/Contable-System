@@ -27,6 +27,7 @@ export async function subirExpediente(empresaId: string, _: Estado, fd: FormData
   const anio = anioTexto ? Number(anioTexto) : null;
   const descripcion = String(fd.get("descripcion") ?? "").trim().slice(0, 300) || null;
   if (!esCarpeta(carpeta)) return { error: "Elige la carpeta." };
+  if (carpeta === "01") return { error: "Los documentos legales se cargan en «Documentos del cliente»." };
   if (anio !== null && !(Number.isInteger(anio) && anio >= 1990 && anio <= 2100)) return { error: "El año no es válido." };
   try {
     const archivos = await leerArchivos(fd);

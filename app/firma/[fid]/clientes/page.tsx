@@ -6,8 +6,9 @@ import { Icono } from "@/app/ui/icono";
 import { accesoFirma } from "@/lib/acceso";
 import { urlApp } from "@/lib/enlaces";
 import { db } from "@/lib/db";
-import { CATEGORIAS, ESTADOS_CLIENTE, MODALIDADES, ORIGENES, TIPOS_CLIENTE } from "@/lib/ficha";
+import { CATEGORIAS, COMO_LLEGO, ESTADOS_CLIENTE, MODALIDADES, ORIGENES, TIPOS_CLIENTE } from "@/lib/ficha";
 import { clientesDeFirma, resumenCliente, type ClienteFirma } from "@/lib/firma";
+import { tieneIgualaActiva } from "@/lib/condiciones";
 import { clientesEliminados } from "@/lib/eliminar-cliente";
 import { filtrarClientes, leerFiltrosLista, resumenLista } from "@/lib/lista-maestra";
 import { hoyISO } from "@/lib/montos";
@@ -44,12 +45,14 @@ export default async function Clientes({ params, searchParams }: {
   const propias = todos.filter((c) => c.propia);
   const elegido = lista.find((c) => c.id === sp.c) ?? null;
   const resumen = elegido ? await resumenCliente(elegido.id) : null;
+  const conIguala = elegido ? await tieneIgualaActiva(firma.empresa_propia_id, elegido.id) : false;
+  const sinIgualaPuesta = !!elegido && (elegido.tipo_cliente !== "iguala" || !conIguala);
 
   // Los enlaces conservan los filtros que ya están puestos.
   const base = `/firma/${fid}/clientes`;
   const enlace = (cambios: Record<string, string | null>) => {
     const q = new URLSearchParams();
-    for (const [k, v] of Object.entries(sp)) if (v && k !== "eliminado") q.set(k, v);
+    for (const [k, v] of Object.entries(sp)) if (v && k !== "eliminado" && k !== "fijo") q.set(k, v);
     for (const [k, v] of Object.entries(cambios)) { if (v) q.set(k, v); else q.delete(k); }
     const s = q.toString();
     return s ? `${base}?${s}` : base;
@@ -78,6 +81,7 @@ export default async function Clientes({ params, searchParams }: {
         <dt>RNC</dt><dd>{elegido.nombre_provisional ? "Nombre provisional · en constitución" : (elegido.rnc ?? "Sin RNC")}</dd>
         <dt>Categoría</dt><dd>{elegido.categoria ? CATEGORIAS[elegido.categoria] : "—"}</dd>
         <dt>Tipo de cliente</dt><dd>{elegido.tipo_cliente ? TIPOS_CLIENTE[elegido.tipo_cliente] : "—"}</dd>
+        <dt>Cómo llegó</dt><dd>{elegido.como_llego ? COMO_LLEGO[elegido.como_llego] : "—"}{elegido.referido_por && ` · por ${elegido.referido_por}`}</dd>
         <dt>Modalidad</dt><dd>{elegido.modalidad ? MODALIDADES[elegido.modalidad].replace(/^\d · /, "") : "—"}</dd>
         <dt>Inicio del contrato</dt><dd>{elegido.fecha_inicio_contrato ?? "—"}</dd>
         <dt>Responsable</dt>
@@ -91,8 +95,16 @@ export default async function Clientes({ params, searchParams }: {
         </dd>
       </dl>
 
+      {sinIgualaPuesta && (
+        <p className={elegido.tipo_cliente === "iguala" || conIguala ? "ui-nota aviso" : "sub"}>
+          {elegido.tipo_cliente === "iguala" ? "Está como fijo pero todavía no tiene iguala: no se le factura." : conIguala ? "Tiene una iguala activa pero no está como fijo: no se le factura." : "Sin iguala."}{" "}
+          <Link href={`${base}/${elegido.id}/fijo`}>{elegido.tipo_cliente === "iguala" ? "Poner la iguala" : "Pasar a fijo"}</Link>
+        </p>
+      )}
+
       <div className="ui-fila ui-aparte">
         <Link className="ui-boton chico" href={`/e/${elegido.id}/empresa`}><Icono nombre="editar" />Ficha</Link>
+        <Link className="ui-boton chico" href={`/e/${elegido.id}/expediente/legales`}><Icono nombre="documento" />Documentos</Link>
         <Link className="ui-boton chico" href={`/e/${elegido.id}/expediente`}><Icono nombre="carpeta" />Expediente</Link>
         <Link className="ui-boton chico" href={`/e/${elegido.id}/bitacora`}><Icono nombre="documento" />Bitácora</Link>
         <span style={{ flex: 1 }} />
@@ -121,6 +133,7 @@ export default async function Clientes({ params, searchParams }: {
       descripcion="Todos los clientes de la firma. Un cliente inactivo no genera iguala ni avisos y sus datos se conservan."
       acciones={<Link className="ui-boton primario" href={`/firma/${fid}/clientes/nuevo`}><Icono nombre="mas" />Nuevo cliente</Link>}
     >
+      {sp.fijo && <p className="exito" role="status">Listo: quedó como cliente fijo y su iguala se prepara sola desde su día de facturación.</p>}
       {sp.eliminado && <p className="exito" role="status">«{sp.eliminado.slice(0, 200)}» se eliminó.</p>}
 
       <Cifras>
@@ -152,7 +165,8 @@ export default async function Clientes({ params, searchParams }: {
           {f.estado && <input type="hidden" name="estado" value={f.estado} />}
           <label>Categoría<select name="categoria" defaultValue={f.categoria}><option value="">Todas</option>{opciones(CATEGORIAS)}<option value="ninguno">Sin categoría</option></select></label>
           <label>Tipo de cliente<select name="tipo" defaultValue={f.tipo}><option value="">Todos</option>{opciones(TIPOS_CLIENTE)}<option value="ninguno">Sin tipo</option></select></label>
-          <label>Origen<select name="origen" defaultValue={f.origen}><option value="">Todos</option>{opciones(ORIGENES)}</select></label>
+          <label>Cómo llegó<select name="llego" defaultValue={f.llego}><option value="">Todos</option>{opciones(COMO_LLEGO)}<option value="ninguno">Sin registrar</option></select></label>
+          <label title="De dónde llegan sus datos">Origen de los datos<select name="origen" defaultValue={f.origen}><option value="">Todos</option>{opciones(ORIGENES)}</select></label>
           <label>Modalidad<select name="modalidad" defaultValue={f.modalidad}><option value="">Todas</option>{opciones(MODALIDADES)}<option value="ninguno">Sin modalidad</option></select></label>
           <label>Formalización<select name="formalizacion" defaultValue={f.formalizacion}><option value="">Todas</option><option value="si">Formalizados</option><option value="no">Sin formalizar</option></select></label>
           <label>Responsable

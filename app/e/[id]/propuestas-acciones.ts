@@ -109,7 +109,8 @@ export async function propuestaAFactura(empresaId: string, propuestaId: string):
 }
 
 export async function propuestaAIguala(empresaId: string, propuestaId: string, _: Estado, fd: FormData): Promise<Estado> {
-  await exigirPermiso(empresaId, "registrar", "/igualas");
+  const { adminFirma } = await exigirPermiso(empresaId, "registrar", "/igualas");
+  if (!adminFirma) return { error: "Las condiciones de la iguala las ponen las administradoras." };
   const inicio = texto(fd, "inicio");
   if (!esUuid(propuestaId) || !fechaValida(inicio)) return { error: "Escribe la fecha de inicio del contrato." };
   try {

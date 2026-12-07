@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cerrarPendiente, cerrarSesion, cifrarClave, claveCorrecta, continuarEntrada, entradaPendiente, exigirUsuario, iniciarSesion, MAX_FALLOS_CODIGO } from "@/lib/auth";
 import { avisarCambio, comprobarSegundoPaso } from "@/lib/cuenta-dos-pasos";
-import { crearClienteCompleto } from "@/lib/cliente-nuevo";
+import { crearClienteCompleto, revisarLlegada } from "@/lib/cliente-nuevo";
 import { leerCondiciones } from "@/lib/condiciones";
 import { db, mensajeError } from "@/lib/db";
 import { hoyISO } from "@/lib/montos";
@@ -103,9 +103,11 @@ export async function nuevaEmpresa(firmaId: string, _: Estado, fd: FormData): Pr
   // Las condiciones (iguala, día, servicios, aplicación) llevan precios: las pone la administración.
   const condiciones = firma.administrador ? leerCondiciones(fd, hoyISO()) : null;
   if (typeof condiciones === "string") return { error: condiciones };
+  const llegada = revisarLlegada(fd, condiciones);
+  if (typeof llegada === "string") return { error: llegada };
   let id: string;
   try {
-    id = await crearClienteCompleto({ firmaId, usuarioId: usuario.id, administrador: firma.administrador, propiaId: firma.empresa_propia_id, ficha, condiciones });
+    id = await crearClienteCompleto({ firmaId, usuarioId: usuario.id, administrador: firma.administrador, propiaId: firma.empresa_propia_id, ficha, condiciones, llegada });
   } catch (e) {
     return { error: mensajeError(e) };
   }

@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { Estado } from "@/app/acciones-cuenta";
 import { CamposCondiciones } from "@/app/campos-condiciones";
 import { CamposFicha } from "@/app/campos-ficha";
+import { CamposLlegada } from "@/app/campos-llegada";
 import { Formulario } from "@/app/formulario";
 import { SelectorClienteRapido } from "@/app/selector-cliente-rapido";
 import { pasosATexto } from "@/lib/tramites-pasos";
@@ -37,7 +38,7 @@ export function NuevoTramite({ accion, plantillas, clientes, equipo, institucion
       </div>
       <div className="fila">
         <SelectorClienteRapido clientes={clientes} crearClientes={crearClientes} inicial={inicial?.cliente ?? ""}
-          completo={<><CamposFicha prefijo="cli_" />{condiciones && <CamposCondiciones {...condiciones} hoy={hoy} />}</>} />
+          completo={<><CamposFicha prefijo="cli_" /><CamposLlegada />{condiciones && <CamposCondiciones {...condiciones} hoy={hoy} />}</>} />
         {inicial?.solicitud && <input type="hidden" name="solicitud" value={inicial.solicitud} />}
       </div>
       <div className="fila">

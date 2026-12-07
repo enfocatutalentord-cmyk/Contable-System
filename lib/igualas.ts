@@ -1,5 +1,5 @@
 import { redondearDiv } from "./calculos.ts";
-import { aCentavos, deCentavos, verFecha, verMonto } from "./montos.ts";
+import { aCentavos, deCentavos, leerMonto, verFecha, verMonto } from "./montos.ts";
 
 // Bloque 2, entrega 2b: igualas (Documento maestro, sección 4). El cálculo de cada mes es puro: monto vigente, tarifa especial
 // con fecha, cuota de un acuerdo especial, 10 % de descuento por fidelidad el mes del aniversario y avisos (aniversario a 60
@@ -21,6 +21,7 @@ const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "
 export type AcuerdoCalculo = {
   tipo: string; monto: string; tarifa_especial: string | null; tarifa_hasta: string | null;
   cuota: string | null; deuda_hasta: string | null; inicio: string; dia_facturacion: number;
+  cambios?: CambioMonto[]; // cambios de monto programados
 };
 export type LineaIguala = { descripcion: string; precio: bigint; esIguala: boolean };
 export type IgualaMes = { fecha: string; lineas: LineaIguala[]; total: bigint; aniversario: boolean; especial: boolean; nota: string | null };
@@ -37,13 +38,46 @@ export const nombrePeriodo = (periodo: string) => `${MESES[Number(periodo.slice(
 export const periodoDe = (fecha: string) => fecha.slice(0, 4) + fecha.slice(5, 7);
 export const esPeriodo = (p: string) => /^\d{4}(0[1-9]|1[0-2])$/.test(p);
 
-// Las igualas se facturan del 25 al 30 (rediseño por menú, entrega B) y el cliente paga del 1 al 5 del mes siguiente.
+// Las igualas se facturan del 25 al 30 (rediseño por menú, entrega B) y el cliente paga hasta el día de pago de su acuerdo en el mes
+// siguiente (si no se dice otro, el 5; el 30 en febrero es el último día).
 export const DIA_MINIMO = 25;
 export const DIA_MAXIMO = 30;
 export const DIA_DE_PAGO = 5;
-export function fechaPago(periodo: string): string {
-  const a = Number(periodo.slice(0, 4)), m = Number(periodo.slice(4));
-  return m === 12 ? iso(a + 1, 1, DIA_DE_PAGO) : iso(a, m + 1, DIA_DE_PAGO);
+export function sumarMeses(periodo: string, n: number): string {
+  const t = Number(periodo.slice(0, 4)) * 12 + Number(periodo.slice(4)) - 1 + n;
+  return `${Math.floor(t / 12)}${String((t % 12) + 1).padStart(2, "0")}`;
+}
+export function fechaPago(periodo: string, dia = DIA_DE_PAGO): string {
+  return fechaFacturacion(sumarMeses(periodo, 1), dia);
+}
+
+// ───── Cambios de monto programados ─────
+// «Un monto los primeros 6 meses y otro después»: se guarda desde qué mes rige cada monto nuevo y el sistema lo aplica solo.
+export type CambioMonto = { periodo: string; monto: string };
+export const MAX_CAMBIOS = 4;
+
+// El monto de la iguala que toca en un período: el del último cambio programado que ya llegó; si ninguno, el del principio.
+export function montoEn(a: { monto: string; cambios?: CambioMonto[] }, periodo: string): string {
+  let monto = a.monto, desde = "";
+  for (const c of a.cambios ?? []) if (c.periodo <= periodo && c.periodo > desde) { desde = c.periodo; monto = c.monto; }
+  return monto;
+}
+
+// Los renglones «cambio0_mes» (AAAA-MM) y «cambio0_monto» del acuerdo. Devuelve un mensaje si algo no es válido.
+export function leerCambios(fd: FormData, inicio: string): CambioMonto[] | string {
+  const cambios: CambioMonto[] = [];
+  for (let i = 0; i < MAX_CAMBIOS; i++) {
+    const mes = String(fd.get(`cambio${i}_mes`) ?? "").trim(), texto = String(fd.get(`cambio${i}_monto`) ?? "").trim();
+    if (!mes && !texto) continue;
+    const periodo = mes.replace("-", "");
+    if (!esPeriodo(periodo) || !texto) return "Cada cambio de monto necesita el mes desde el que rige y el monto.";
+    const monto = leerMonto(texto);
+    if (monto === null || aCentavos(monto) <= 0n) return "El monto del cambio programado no es válido.";
+    if (periodo <= periodoDe(inicio)) return "Un cambio programado tiene que empezar después del primer mes del contrato.";
+    if (cambios.some((c) => c.periodo === periodo)) return "Hay dos cambios programados para el mismo mes.";
+    cambios.push({ periodo, monto: deCentavos(aCentavos(monto)) });
+  }
+  return cambios.sort((a, b) => a.periodo.localeCompare(b.periodo));
 }
 
 // El día de facturación del mes (el 30 en febrero es el último día).
@@ -63,7 +97,7 @@ export function igualaDelMes(a: AcuerdoCalculo, periodo: string): IgualaMes | nu
   const fecha = fechaFacturacion(periodo, a.dia_facturacion);
   if (periodo < periodoDe(a.inicio)) return null;
   const especial = !!(a.tarifa_especial !== null && a.tarifa_hasta && fecha <= a.tarifa_hasta);
-  let base = aCentavos(especial ? a.tarifa_especial! : a.monto);
+  let base = aCentavos(especial ? a.tarifa_especial! : montoEn(a, periodo));
   const [ai, mi] = partes(a.inicio);
   const [af, mf] = partes(fecha);
   const aniversario = mf === mi && af > ai;
@@ -82,7 +116,7 @@ export function igualaDelMes(a: AcuerdoCalculo, periodo: string): IgualaMes | nu
   return { fecha, lineas, total: lineas.reduce((s, l) => s + l.precio, 0n), aniversario, especial, nota };
 }
 
-export type AvisoIguala = { clave: "aniversario" | "aumento" | "tarifa" | "deuda"; texto: string; aniversario?: string; nuevo?: string };
+export type AvisoIguala = { clave: "aniversario" | "aumento" | "tarifa" | "deuda" | "cambio"; texto: string; aniversario?: string; nuevo?: string };
 
 // Avisos de un acuerdo a la fecha de hoy. `confirmados`: aniversarios cuyo aumento ya se aplicó.
 export function avisosAcuerdo(a: AcuerdoCalculo, hoy: string, confirmados: string[]): AvisoIguala[] {
@@ -97,16 +131,22 @@ export function avisosAcuerdo(a: AcuerdoCalculo, hoy: string, confirmados: strin
   // El último aniversario ya cumplido (desde el primer año) sin aumento confirmado.
   const pasado = esteAnio <= hoy ? esteAnio : aniversarioEn(a.inicio, ah - 1);
   if (Number(pasado.slice(0, 4)) > ai && !confirmados.includes(pasado) && a.tipo !== "cero") {
-    const actual = aCentavos(a.monto);
+    const vigente = montoEn(a, periodoDe(hoy));
+    const actual = aCentavos(vigente);
     const nuevo = deCentavos(actual + redondearDiv(actual, 10n));
     avisos.push({ clave: "aumento", aniversario: pasado, nuevo,
-      texto: `Aumento de 10 % por el aniversario del ${verFecha(pasado)} pendiente de confirmar: de RD$${verMonto(a.monto)} a RD$${verMonto(nuevo)}.` });
+      texto: `Aumento de 10 % por el aniversario del ${verFecha(pasado)} pendiente de confirmar: de RD$${verMonto(vigente)} a RD$${verMonto(nuevo)}.` });
   }
   if (a.tarifa_hasta && a.tarifa_hasta >= hoy && a.tarifa_hasta <= sumarDias(hoy, 30)) {
-    avisos.push({ clave: "tarifa", texto: `La tarifa especial termina el ${verFecha(a.tarifa_hasta)}; después se factura la iguala normal de RD$${verMonto(a.monto)}.` });
+    avisos.push({ clave: "tarifa", texto: `La tarifa especial termina el ${verFecha(a.tarifa_hasta)}; después se factura la iguala normal de RD$${verMonto(montoEn(a, periodoDe(a.tarifa_hasta)))}.` });
   }
   if (a.deuda_hasta && a.deuda_hasta >= hoy && a.deuda_hasta <= sumarDias(hoy, 30)) {
     avisos.push({ clave: "deuda", texto: `El acuerdo especial termina el ${verFecha(a.deuda_hasta)}.` });
+  }
+  // El mes que viene cambia el monto programado.
+  const siguiente = sumarMeses(periodoDe(hoy), 1);
+  for (const c of a.cambios ?? []) {
+    if (c.periodo === siguiente) avisos.push({ clave: "cambio", texto: `Desde ${nombrePeriodo(c.periodo)} la iguala pasa a RD$${verMonto(c.monto)} (cambio programado).` });
   }
   return avisos;
 }

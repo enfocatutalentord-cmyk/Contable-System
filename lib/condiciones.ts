@@ -1,12 +1,12 @@
 import { ErrorContable } from "./asientos.ts";
-import type { Tx } from "./db";
-import { DIA_MAXIMO, DIA_MINIMO, SERVICIOS_INCLUIDOS } from "./igualas.ts";
+import { conEmpresa, type Tx } from "./db.ts";
+import { DIA_DE_PAGO, DIA_MAXIMO, DIA_MINIMO, periodoDe, SERVICIOS_INCLUIDOS, sumarMeses } from "./igualas.ts";
 import { aCentavos, deCentavos, leerMonto } from "./montos.ts";
 
-// Las condiciones de un cliente al crearlo (rediseño por menú, entrega B): su iguala, el día en que se le factura (del 25 al 30), los
-// servicios que incluye y si usa la aplicación. Todo es opcional; sin monto no se crea la iguala.
+// Las condiciones de un cliente (rediseño por menú, entrega B; reconstrucción, entrega 2a): su iguala, el día en que se le factura (del 25 al
+// 30), hasta qué día paga, un cambio de monto programado, los servicios que incluye y si usa la aplicación. Sin monto no se crea la iguala.
 export type Condiciones = {
-  iguala: { monto: string; servicioId: string; dia: number; inicio: string; incluidos: string[] } | null;
+  iguala: { monto: string; servicioId: string; dia: number; inicio: string; incluidos: string[]; diaPago: number; cambio: { meses: number; monto: string } | null } | null;
   usaAplicacion: boolean;
 };
 
@@ -27,7 +27,17 @@ export function leerCondiciones(fd: FormData, hoy: string): Condiciones | string
   if (!/^\d{4}-\d{2}-\d{2}$/.test(inicio) || Number.isNaN(Date.parse(`${inicio}T00:00:00Z`))) return "La fecha de inicio de la iguala no es válida.";
   const validos = new Set(SERVICIOS_INCLUIDOS.map(([k]) => k));
   const incluidos = fd.getAll("cond_incluidos").map(String).filter((k) => validos.has(k));
-  return { iguala: { monto: deCentavos(aCentavos(monto)), servicioId, dia, inicio, incluidos }, usaAplicacion };
+  const diaPago = Number(texto(fd, "cond_dia_pago") || DIA_DE_PAGO);
+  if (!Number.isInteger(diaPago) || diaPago < 1 || diaPago > 30) return "El día de pago va del 1 al 30.";
+  const mesesTxt = texto(fd, "cond_cambio_meses"), cambioTxt = texto(fd, "cond_cambio_monto");
+  let cambio: { meses: number; monto: string } | null = null;
+  if (mesesTxt || cambioTxt) {
+    const meses = Number(mesesTxt), nuevo = leerMonto(cambioTxt);
+    if (!Number.isInteger(meses) || meses < 1 || meses > 120) return "Para el cambio programado escribe después de cuántos meses (de 1 a 120).";
+    if (nuevo === null || aCentavos(nuevo) <= 0n) return "Para el cambio programado escribe el monto nuevo.";
+    cambio = { meses, monto: deCentavos(aCentavos(nuevo)) };
+  }
+  return { iguala: { monto: deCentavos(aCentavos(monto)), servicioId, dia, inicio, incluidos, diaPago, cambio }, usaAplicacion };
 }
 
 // Corre en una transacción de dos empresas (conEmpresas): `en` cambia la empresa activa. Primero la ficha del cliente nuevo y después su
@@ -50,7 +60,32 @@ export async function guardarCondiciones(tx: Tx, en: (empresaId: string) => Prom
   if (!c) throw new ErrorContable("El cliente todavía no está en la facturación: guarda su ficha y crea la iguala en Igualas.");
   const [s] = await tx<{ ok: boolean }[]>`SELECT true AS ok FROM servicios WHERE id = ${iguala.servicioId} AND activo`;
   if (!s) throw new ErrorContable("El servicio elegido no está en la lista de precios.");
+  // «Los primeros 6 meses un monto»: el mes del inicio cuenta como el primero.
+  const cambios = iguala.cambio ? [{ periodo: sumarMeses(periodoDe(iguala.inicio), iguala.cambio.meses), monto: iguala.cambio.monto }] : [];
   await tx`
-    INSERT INTO acuerdos_cliente (empresa_id, cliente_id, tipo, servicio_id, monto, inicio, dia_facturacion, servicios_incluidos)
-    VALUES (${d.propiaId}, ${c.id}, 'normal', ${iguala.servicioId}, ${iguala.monto}, ${iguala.inicio}, ${iguala.dia}, ${iguala.incluidos})`;
+    INSERT INTO acuerdos_cliente (empresa_id, cliente_id, tipo, servicio_id, monto, inicio, dia_facturacion, servicios_incluidos, dia_pago, cambios)
+    VALUES (${d.propiaId}, ${c.id}, 'normal', ${iguala.servicioId}, ${iguala.monto}, ${iguala.inicio}, ${iguala.dia}, ${iguala.incluidos}, ${iguala.diaPago}, ${tx.json(cambios)})`;
+}
+
+// ¿Este cliente ya tiene una iguala activa en la empresa que factura?
+export async function tieneIgualaActiva(propiaId: string | null, clienteEmpresaId: string): Promise<boolean> {
+  if (!propiaId) return false;
+  const filas = await conEmpresa(propiaId, (tx) => tx`
+    SELECT 1 FROM acuerdos_cliente a JOIN clientes c ON c.id = a.cliente_id
+     WHERE a.empresa_id = ${propiaId} AND c.empresa_vinculada_id = ${clienteEmpresaId} AND a.activo`);
+  return filas.length > 0;
+}
+
+// «Pasar a fijo»: el esporádico o el de trabajo contrata la iguala y en ese momento se le ponen sus condiciones. Si ya tenía una iguala
+// activa (se le había quitado el «fijo» en la ficha), basta con volver a marcarlo. Corre en conEmpresas.
+export async function pasarAFijo(tx: Tx, en: (empresaId: string) => Promise<unknown>, d: {
+  clienteEmpresaId: string; propiaId: string; condiciones: Condiciones | null; yaTieneIguala: boolean;
+}) {
+  if (d.yaTieneIguala) {
+    await en(d.clienteEmpresaId);
+    await tx`UPDATE empresas SET tipo_cliente = 'iguala' WHERE id = ${d.clienteEmpresaId}`;
+    return;
+  }
+  if (!d.condiciones?.iguala) throw new ErrorContable("Escribe el monto de la iguala y elige el servicio.");
+  await guardarCondiciones(tx, en, { clienteEmpresaId: d.clienteEmpresaId, propiaId: d.propiaId, condiciones: d.condiciones });
 }

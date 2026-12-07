@@ -1,6 +1,6 @@
 import { ErrorContable } from "./asientos.ts";
 import type { Tx } from "./db";
-import { avisosAcuerdo, fechaFacturacion, fechaPago, igualaDelMes, nombrePeriodo, siguienteFecha, type AcuerdoCalculo, type AvisoIguala } from "./igualas.ts";
+import { avisosAcuerdo, fechaFacturacion, fechaPago, igualaDelMes, montoEn, nombrePeriodo, periodoDe, siguienteFecha, type AcuerdoCalculo, type AvisoIguala, type CambioMonto } from "./igualas.ts";
 import { aCentavos } from "./montos.ts";
 import { cargoDelCliente, conCargo } from "./cargo-aplicacion.ts";
 import { guardarBorradorFactura, type LineaEntrada, type TipoFactura } from "./ventas.ts";
@@ -11,14 +11,17 @@ import { guardarBorradorFactura, type LineaEntrada, type TipoFactura } from "./v
 export type Acuerdo = AcuerdoCalculo & {
   id: string; cliente_id: string; cliente: string; servicio_id: string; servicio: string; deuda: string | null;
   servicios_incluidos: string[]; notas: string | null; activo: boolean; confirmados: string[];
+  dia_pago: number; cambios: CambioMonto[];
+  cliente_no_fijo: boolean; // su ficha dice «esporádico» o «por trabajo»: solo los fijos generan iguala
   cliente_inactivo: boolean; // la empresa del cliente está inactiva o retirada en la firma: no se le factura la iguala
 };
 
 export const listarAcuerdos = (tx: Tx, soloActivos = false) => tx<Acuerdo[]>`
   SELECT a.id, a.cliente_id, c.nombre AS cliente, a.tipo, a.servicio_id, s.nombre AS servicio, a.monto::text, a.tarifa_especial::text,
          to_char(a.tarifa_hasta, 'YYYY-MM-DD') AS tarifa_hasta, a.deuda::text, a.cuota::text, to_char(a.deuda_hasta, 'YYYY-MM-DD') AS deuda_hasta,
-         to_char(a.inicio, 'YYYY-MM-DD') AS inicio, a.dia_facturacion, a.servicios_incluidos, a.notas, a.activo,
+         to_char(a.inicio, 'YYYY-MM-DD') AS inicio, a.dia_facturacion, a.servicios_incluidos, a.notas, a.activo, a.dia_pago, a.cambios,
          cliente_inactivo_en_firma(a.cliente_id) AS cliente_inactivo,
+         (c.empresa_vinculada_id IS NOT NULL AND COALESCE(c.tipo_cliente IN ('esporadico', 'por_trabajo'), false)) AS cliente_no_fijo,
          COALESCE((SELECT array_agg(to_char(x.aniversario, 'YYYY-MM-DD')) FROM aumentos_iguala x WHERE x.acuerdo_id = a.id), '{}') AS confirmados
     FROM acuerdos_cliente a JOIN clientes c ON c.id = a.cliente_id JOIN servicios s ON s.id = a.servicio_id
    WHERE (NOT ${soloActivos} OR a.activo)
@@ -32,12 +35,12 @@ const vence = (fecha: string, dias: number) => {
   return d.toISOString().slice(0, 10);
 };
 
-export type Preparacion = { creadas: number; yaEstaban: number; gratis: string[]; errores: string[]; inactivos: string[] };
+export type Preparacion = { creadas: number; yaEstaban: number; gratis: string[]; errores: string[]; inactivos: string[]; noFijos?: string[] };
 
 // Prepara los borradores de iguala del período. Con `soloHastaHoy`, solo los de clientes cuyo día de facturación ya llegó
 // (así «se preparan solas» al abrir la pantalla desde ese día). Cada acuerdo va aparte: si uno falla, los demás siguen.
 export async function prepararIgualas(tx: Tx, d: { empresaId: string; usuarioId: string; periodo: string; hoy: string; soloHastaHoy: boolean }): Promise<Preparacion> {
-  const r: Preparacion = { creadas: 0, yaEstaban: 0, gratis: [], errores: [], inactivos: [] };
+  const r: Preparacion = { creadas: 0, yaEstaban: 0, gratis: [], errores: [], inactivos: [], noFijos: [] };
   for (const a of await listarAcuerdos(tx, true)) {
     if (d.soloHastaHoy && fechaFacturacion(d.periodo, a.dia_facturacion) > d.hoy) continue;
     const mes = igualaDelMes(a, d.periodo);
@@ -45,6 +48,7 @@ export async function prepararIgualas(tx: Tx, d: { empresaId: string; usuarioId:
     const [ya] = await tx`SELECT 1 FROM facturas WHERE acuerdo_id = ${a.id} AND periodo = ${d.periodo} AND NOT anulada`;
     if (ya) { r.yaEstaban++; continue; }
     if (a.cliente_inactivo) { r.inactivos.push(a.cliente); continue; }
+    if (a.cliente_no_fijo) { r.noFijos!.push(a.cliente); continue; }
     if (mes.total === 0n) { r.gratis.push(a.cliente); continue; }
     try {
       await tx.savepoint(async (sp) => {
@@ -60,7 +64,7 @@ export async function prepararIgualas(tx: Tx, d: { empresaId: string; usuarioId:
         }));
         const facturaId = await guardarBorradorFactura(sp, {
           empresaId: d.empresaId, usuarioId: d.usuarioId, clienteId: a.cliente_id, tipo: tipoHabitual(c), fecha: mes.fecha,
-          vence: fechaPago(d.periodo), moneda: "DOP", tasa: 10000n, notas: mes.nota, lineas, tipoIngreso: c.tipo_ingreso, cargoAppPct: cargo,
+          vence: fechaPago(d.periodo, a.dia_pago), moneda: "DOP", tasa: 10000n, notas: mes.nota, lineas, tipoIngreso: c.tipo_ingreso, cargoAppPct: cargo,
         });
         await sp`UPDATE facturas SET acuerdo_id = ${a.id}, periodo = ${d.periodo} WHERE id = ${facturaId}`;
       });
@@ -112,7 +116,7 @@ export async function puedeEnviarse(tx: Tx, facturaId: string): Promise<boolean>
 export const SIN_VERIFICAR = "Esta iguala todavía no está verificada: verifícala en Igualas antes de enviarla.";
 
 export function avisosDe(acuerdos: Acuerdo[], hoy: string): (AvisoIguala & { acuerdo: Acuerdo })[] {
-  return acuerdos.filter((a) => a.activo && !a.cliente_inactivo).flatMap((a) => avisosAcuerdo(a, hoy, a.confirmados).map((x) => ({ ...x, acuerdo: a })));
+  return acuerdos.filter((a) => a.activo && !a.cliente_inactivo && !a.cliente_no_fijo).flatMap((a) => avisosAcuerdo(a, hoy, a.confirmados).map((x) => ({ ...x, acuerdo: a })));
 }
 
 // Aplica el aumento de 10 % de un aniversario (lo confirma Patricia por cliente). Queda en el historial.
@@ -121,9 +125,16 @@ export async function confirmarAumento(tx: Tx, d: { empresaId: string; usuarioId
   if (!a) throw new ErrorContable("El acuerdo no existe o no está activo");
   const aviso = avisosAcuerdo(a, d.hoy, a.confirmados).find((x) => x.clave === "aumento");
   if (!aviso) throw new ErrorContable("Este acuerdo no tiene un aumento pendiente");
+  const mesActual = periodoDe(d.hoy);
   await tx`INSERT INTO aumentos_iguala (empresa_id, acuerdo_id, aniversario, monto_anterior, monto_nuevo, confirmado_por)
-           VALUES (${d.empresaId}, ${a.id}, ${aviso.aniversario!}, ${a.monto}, ${aviso.nuevo!}, ${d.usuarioId})`;
-  await tx`UPDATE acuerdos_cliente SET monto = ${aviso.nuevo!} WHERE id = ${a.id}`;
+           VALUES (${d.empresaId}, ${a.id}, ${aviso.aniversario!}, ${montoEn(a, mesActual)}, ${aviso.nuevo!}, ${d.usuarioId})`;
+  // Si ya rige un cambio programado, el monto nuevo entra como otro cambio desde este mes; los programados para después se respetan.
+  if (a.cambios.some((c) => c.periodo <= mesActual)) {
+    const cambios = [...a.cambios.filter((c) => c.periodo !== mesActual), { periodo: mesActual, monto: aviso.nuevo! }].sort((x, y) => x.periodo.localeCompare(y.periodo));
+    await tx`UPDATE acuerdos_cliente SET cambios = ${tx.json(cambios)} WHERE id = ${a.id}`;
+  } else {
+    await tx`UPDATE acuerdos_cliente SET monto = ${aviso.nuevo!} WHERE id = ${a.id}`;
+  }
   return aviso.nuevo!;
 }
 

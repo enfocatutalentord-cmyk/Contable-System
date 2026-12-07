@@ -33,6 +33,8 @@ export const TABLAS: Record<string, string> = {
 export const ACCIONES = { insert: "Creó", update: "Modificó", delete: "Eliminó" } as const;
 
 const CAMPOS: Record<string, string> = {
+  tipo_cliente: "Tipo de cliente", como_llego: "Cómo llegó", referido_por: "Referido por", dia_pago: "Día de pago", dia_facturacion: "Día de facturación",
+  cambios: "Cambios de monto programados", clase_legal: "Qué documento es",
   estado: "Estado", fecha: "Fecha", concepto: "Concepto", referencia: "Referencia", numero: "Número", debe: "Debe", haber: "Haber",
   descripcion: "Descripción", cuenta_id: "Cuenta", nombre: "Nombre", codigo: "Código", activa: "Activa", de_detalle: "De detalle",
   fecha_bloqueo: "Cerrado hasta", rnc: "RNC", regimen: "Régimen", actividad_economica: "Actividad", direccion: "Dirección",

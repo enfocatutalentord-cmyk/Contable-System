@@ -5,7 +5,12 @@ import { aCentavos, deCentavos, leerMonto } from "./montos.ts";
 // datos de facturas, documentos, mensajes y alertas. Las claves de DGII y TSS nunca se guardan: solo quién las custodia.
 
 export const CATEGORIAS: Record<string, string> = { pequena: "Pequeña", mediana: "Mediana", grande: "Grande", emprendedor: "Emprendedor" };
-export const TIPOS_CLIENTE: Record<string, string> = { iguala: "Fijo con iguala", por_trabajo: "Por trabajo", esporadico: "Esporádico o nuevo" };
+// Documento «Sistema Empire · Recopilación general»: fijo (con iguala), esporádico (aparece de vez en cuando) o por trabajo realizado. Solo los
+// fijos generan factura recurrente.
+export const TIPOS_CLIENTE: Record<string, string> = { iguala: "Fijo (con iguala)", esporadico: "Esporádico", por_trabajo: "Por trabajo realizado" };
+export const COMO_LLEGO: Record<string, string> = {
+  web: "Página web", instagram: "Instagram", facebook: "Facebook", whatsapp: "WhatsApp", google: "Google", taller: "Taller o curso", referido: "Referido", otro: "Otro",
+};
 export const ESTADOS_CLIENTE: Record<string, string> = { activo: "Activo", en_cero: "En cero", sin_operaciones: "Sin operaciones", retirado: "Retirado", prospecto: "Prospecto (sin contrato)" };
 export const MODALIDADES: Record<string, string> = {
   aplicacion: "1 · Con la aplicación de Empire", sistema_propio: "2 · Con sistema propio y contabilidad de Empire", independiente: "3 · Con sistema independiente",
@@ -91,6 +96,24 @@ export function leerOperaciones(fd: FormData) {
   };
 }
 
+// Por dónde llegó: si fue referido, quién lo refirió; con otra vía ese nombre no se guarda.
+export function leerComoLlego(como: string | null, referido: string | null) {
+  const como_llego = opcion(como, COMO_LLEGO, "Cómo llegó");
+  if (como_llego === "referido" && !referido) throw new ErrorFicha("Si llegó referido, escribe quién lo refirió.");
+  return { como_llego, referido_por: como_llego === "referido" ? referido : null };
+}
+
+// Lo que se marca al crear un cliente: su tipo y por dónde llegó.
+export type Llegada = { tipo_cliente: string | null; como_llego: string | null; referido_por: string | null };
+export function leerLlegada(fd: FormData): Llegada | string {
+  try {
+    return { tipo_cliente: opcion(txt(fd, "llegada_tipo"), TIPOS_CLIENTE, "Tipo de cliente"), ...leerComoLlego(txt(fd, "llegada_como"), txt(fd, "llegada_referido")) };
+  } catch (e) {
+    if (e instanceof ErrorFicha) return e.message;
+    throw e;
+  }
+}
+
 export function leerRelacion(fd: FormData) {
   const dia = entero(txt(fd, "dia_facturacion"), "Día de facturación", 31);
   if (dia === 0) throw new ErrorFicha("Día de facturación: de 1 a 31.");
@@ -102,6 +125,7 @@ export function leerRelacion(fd: FormData) {
     contrato_firmado: fecha(txt(fd, "contrato_firmado"), "Contrato firmado"), modalidad: opcion(txt(fd, "modalidad"), MODALIDADES, "Modalidad"),
     custodio_accesos: txt(fd, "custodio_accesos"), lleva_contabilidad: fd.get("lleva_contabilidad") === "on",
     usa_aplicacion: fd.get("usa_aplicacion") === "on", // P3b: se le suma el cargo por la aplicación a sus servicios
+    ...leerComoLlego(txt(fd, "como_llego"), txt(fd, "referido_por")),
   };
 }
 
@@ -163,7 +187,7 @@ export type Empleado = { nombre: string; cedula: string | null; cargo: string | 
 export async function leerFicha(tx: Tx, empresaId: string, conEmpleados: boolean) {
   const [f] = await tx<Ficha[]>`
     SELECT tipo_sociedad, to_char(fecha_constitucion, 'YYYY-MM-DD') AS fecha_constitucion, municipio, provincia, capital_social::text,
-           grupo_whatsapp, ventas_mes::text, facturas_mes, empleados_mes, tiene_tss, emite_ecf, sistema_usa, categoria, tipo_cliente,
+           grupo_whatsapp, ventas_mes::text, facturas_mes, empleados_mes, tiene_tss, emite_ecf, sistema_usa, categoria, tipo_cliente, como_llego, referido_por,
            to_char(fecha_inicio_contrato, 'YYYY-MM-DD') AS fecha_inicio_contrato, dia_facturacion, estado_cliente,
            to_char(ficha_firmada, 'YYYY-MM-DD') AS ficha_firmada, to_char(hoja_firmada, 'YYYY-MM-DD') AS hoja_firmada,
            to_char(contrato_firmado, 'YYYY-MM-DD') AS contrato_firmado, modalidad, custodio_accesos, usa_aplicacion,

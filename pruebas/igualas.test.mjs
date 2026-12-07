@@ -124,9 +124,9 @@ after(async () => {
 
 test("preparar las igualas del mes: solo desde el día de facturación, sin repetir, mes gratis aparte", conBase, async () => {
   const preparar = (soloHastaHoy, hoy = "2026-11-04") => leer(empresa, (tx) => prepararIgualas(tx, { empresaId: empresa, usuarioId: ana, periodo: "202611", hoy, soloHastaHoy }));
-  assert.deepEqual(await preparar(true), { creadas: 0, yaEstaban: 0, gratis: [], errores: [], inactivos: [] }, "el 4 todavía no es día 30");
-  assert.deepEqual(await preparar(false), { creadas: 1, yaEstaban: 0, gratis: ["Colmado Nuevo"], errores: [], inactivos: [] });
-  assert.deepEqual(await preparar(true, "2026-11-30"), { creadas: 0, yaEstaban: 1, gratis: ["Colmado Nuevo"], errores: [], inactivos: [] }, "no se repite");
+  assert.deepEqual(await preparar(true), { creadas: 0, yaEstaban: 0, gratis: [], errores: [], inactivos: [], noFijos: [] }, "el 4 todavía no es día 30");
+  assert.deepEqual(await preparar(false), { creadas: 1, yaEstaban: 0, gratis: ["Colmado Nuevo"], errores: [], inactivos: [], noFijos: [] });
+  assert.deepEqual(await preparar(true, "2026-11-30"), { creadas: 0, yaEstaban: 1, gratis: ["Colmado Nuevo"], errores: [], inactivos: [], noFijos: [] }, "no se repite");
   const [f] = await leer(empresa, (tx) => tx`SELECT estado, tipo_ncf, subtotal::text, total::text, to_char(fecha, 'YYYY-MM-DD') AS fecha,
     to_char(vence, 'YYYY-MM-DD') AS vence, periodo, notas FROM facturas WHERE acuerdo_id = ${acuerdoId}`);
   assert.deepEqual({ ...f }, { estado: "borrador", tipo_ncf: "B01", subtotal: "13500.00", total: "15930.00", fecha: "2026-11-30", vence: "2026-12-05",

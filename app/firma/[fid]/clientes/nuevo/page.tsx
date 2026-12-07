@@ -1,6 +1,7 @@
 import { nuevaEmpresa } from "@/app/acciones-cuenta";
 import { CamposCondiciones } from "@/app/campos-condiciones";
 import { CamposFicha } from "@/app/campos-ficha";
+import { CamposLlegada } from "@/app/campos-llegada";
 import { Formulario } from "@/app/formulario";
 import { Pagina } from "@/app/ui/componentes";
 import { redirect } from "next/navigation";
@@ -28,6 +29,7 @@ export default async function NuevoCliente({ params }: { params: Promise<{ fid: 
       <div className="tarjeta" style={{ maxWidth: 900 }}>
         <Formulario accion={nuevaEmpresa.bind(null, fid)} boton="Crear cliente" className="">
           <CamposFicha />
+          <CamposLlegada />
           {firma.administrador && <CamposCondiciones hayPropia={!!propia} servicios={servicios} hoy={hoyISO()} />}
         </Formulario>
       </div>

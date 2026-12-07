@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { esUuid, exigirPermiso } from "@/lib/acceso";
 import { bitacora, ErrorContable } from "@/lib/asientos";
 import { conEmpresa, mensajeError, type Tx } from "@/lib/db";
-import { DIA_MAXIMO, DIA_MINIMO, esPeriodo, FRECUENCIAS, igualaBajoMinimo, nombrePeriodo, SERVICIOS_INCLUIDOS, TIPOS_ACUERDO } from "@/lib/igualas";
+import { DIA_DE_PAGO, DIA_MAXIMO, DIA_MINIMO, esPeriodo, FRECUENCIAS, igualaBajoMinimo, leerCambios, nombrePeriodo, SERVICIOS_INCLUIDOS, TIPOS_ACUERDO } from "@/lib/igualas";
 import {
   confirmarAumento, crearRecurrenteDesdeFactura, prepararIgualas, prepararRecurrenteAhora, prepararRecurrentes, type Preparacion, verificarIguala,
 } from "@/lib/igualas-db";
@@ -37,6 +37,7 @@ function resumen(r: Preparacion, que: string): Estado {
     r.yaEstaban ? `${r.yaEstaban} ya estaban` : "",
     r.gratis.length ? `sin factura por mes gratis: ${r.gratis.join(", ")}` : "",
     r.inactivos.length ? `sin factura por cliente inactivo: ${r.inactivos.join(", ")}` : "",
+    r.noFijos?.length ? `sin factura porque no está como cliente fijo: ${r.noFijos.join(", ")}` : "",
   ].filter(Boolean).join(" · ");
   return r.errores.length ? { error: `${partes}. No se pudieron preparar: ${r.errores.map(sinPunto).join("; ")}.` } : { ok: `${partes}.` };
 }
@@ -44,7 +45,9 @@ function resumen(r: Preparacion, que: string): Estado {
 // ───── Acuerdos ─────
 
 export async function guardarAcuerdo(empresaId: string, _: Estado, fd: FormData): Promise<Estado> {
-  const { usuario } = await exigirPermiso(empresaId, "registrar", "/igualas");
+  const { usuario, adminFirma } = await exigirPermiso(empresaId, "registrar", "/igualas");
+  // Las condiciones de la iguala (montos) las ponen solo las administradoras (reconstrucción, entrega 2a).
+  if (!adminFirma) return { error: "Las condiciones de la iguala las ponen las administradoras." };
   const id = texto(fd, "id");
   let bajoMinimo = false;
   try {
@@ -67,20 +70,26 @@ export async function guardarAcuerdo(empresaId: string, _: Estado, fd: FormData)
     if (!inicio) throw new ErrorContable("Escribe la fecha de inicio del contrato");
     const dia = Number(texto(fd, "dia_facturacion") || DIA_MINIMO);
     if (!Number.isInteger(dia) || dia < DIA_MINIMO || dia > DIA_MAXIMO) throw new ErrorContable(`Las igualas se facturan del ${DIA_MINIMO} al ${DIA_MAXIMO}`);
+    const diaPago = Number(texto(fd, "dia_pago") || DIA_DE_PAGO);
+    if (!Number.isInteger(diaPago) || diaPago < 1 || diaPago > 30) throw new ErrorContable("El día de pago va del 1 al 30");
+    const cambios = leerCambios(fd, inicio);
+    if (typeof cambios === "string") throw new ErrorContable(cambios);
+    if (tipo === "cero" && cambios.some((c) => aCentavos(c.monto) < 60000n || aCentavos(c.monto) > 250000n)) throw new ErrorContable("La declaración en cero va de RD$600 a RD$2,500");
     const incluidos = fd.getAll("incluidos").map(String).filter((k) => SERVICIOS_INCLUIDOS.some(([c]) => c === k));
     const datos = {
       cliente_id: cliente, servicio_id: servicio, tipo, monto, tarifa_especial: tarifa, tarifa_hasta: tarifaHasta,
       deuda: montoOpcional(fd, "deuda", "Deuda"), cuota, deuda_hasta: deudaHasta, inicio, dia_facturacion: dia,
-      servicios_incluidos: incluidos, notas: texto(fd, "notas") || null,
+      servicios_incluidos: incluidos, notas: texto(fd, "notas") || null, dia_pago: diaPago,
     };
     bajoMinimo = await conEmpresa(empresaId, async (tx) => {
       const [c] = await tx<{ categoria: string | null }[]>`SELECT categoria FROM clientes WHERE id = ${cliente}`;
       if (id) {
         if (!esUuid(id)) throw new ErrorContable("El acuerdo no existe");
-        const r = await tx`UPDATE acuerdos_cliente SET ${tx({ ...datos, activo: fd.get("activo") === "on" })} WHERE id = ${id}`;
+        const r = await tx`UPDATE acuerdos_cliente SET ${tx({ ...datos, activo: fd.get("activo") === "on" })}, cambios = ${tx.json(cambios)} WHERE id = ${id}`;
         if (r.count === 0) throw new ErrorContable("El acuerdo no existe");
       } else {
-        await tx`INSERT INTO acuerdos_cliente ${tx({ ...datos, empresa_id: empresaId })}`;
+        const [nuevo] = await tx<{ id: string }[]>`INSERT INTO acuerdos_cliente ${tx({ ...datos, empresa_id: empresaId })} RETURNING id`;
+        await tx`UPDATE acuerdos_cliente SET cambios = ${tx.json(cambios)} WHERE id = ${nuevo.id}`;
       }
       await bitacora(tx, empresaId, usuario.id, id ? "acuerdo_editado" : "acuerdo_creado", { tipo, monto });
       return igualaBajoMinimo(aCentavos(monto), tipo, c?.categoria ?? null);
@@ -112,8 +121,9 @@ export async function prepararMes(empresaId: string, periodo: string): Promise<E
 export async function emitirMes(empresaId: string, periodo: string): Promise<Estado> {
   const { usuario } = await exigirPermiso(empresaId, "contabilizar", "/igualas");
   if (!esPeriodo(periodo)) return { error: "Período no válido." };
-  const borradores = await conEmpresa(empresaId, (tx) => tx<{ id: string; cliente: string; inactivo: boolean }[]>`
-    SELECT f.id, c.nombre AS cliente, cliente_inactivo_en_firma(c.id) AS inactivo FROM facturas f JOIN clientes c ON c.id = f.cliente_id
+  const borradores = await conEmpresa(empresaId, (tx) => tx<{ id: string; cliente: string; inactivo: boolean; no_fijo: boolean }[]>`
+    SELECT f.id, c.nombre AS cliente, cliente_inactivo_en_firma(c.id) AS inactivo,
+           (c.empresa_vinculada_id IS NOT NULL AND COALESCE(c.tipo_cliente IN ('esporadico', 'por_trabajo'), false)) AS no_fijo FROM facturas f JOIN clientes c ON c.id = f.cliente_id
      WHERE f.acuerdo_id IS NOT NULL AND f.periodo = ${periodo} AND f.estado = 'borrador' ORDER BY c.nombre`);
   if (!borradores.length) return { error: `No hay borradores de iguala de ${nombrePeriodo(periodo)} por emitir.` };
   let emitidas = 0;
@@ -121,6 +131,7 @@ export async function emitirMes(empresaId: string, periodo: string): Promise<Est
   for (const b of borradores) {
     // Un borrador preparado antes de inactivar al cliente no sale con los demás; si de verdad toca cobrarlo, se emite desde la factura.
     if (b.inactivo) { errores.push(`${b.cliente}: el cliente está inactivo en la firma (descarta el borrador o emítelo desde la factura)`); continue; }
+    if (b.no_fijo) { errores.push(`${b.cliente}: ya no está como cliente fijo (descarta el borrador o emítelo desde la factura)`); continue; }
     try {
       await conEmpresa(empresaId, (tx) => emitir(tx, { empresaId, usuarioId: usuario.id, facturaId: b.id }));
       emitidas++;

@@ -109,7 +109,9 @@ export async function facturarAlEntregar(tx: Tx, en: En, d: DatosFactura): Promi
   const p = await precioDelTrabajo(tx, en, d, s);
   if (!p) return "cliente";
   await en(d.propiaId);
-  if ((await tx`SELECT 1 FROM acuerdos_cliente WHERE cliente_id = ${p.cliente.id} AND activo`).length) return "iguala";
+  // Solo cuenta la iguala de un cliente que sigue como fijo: al esporádico o por trabajo se le factura cada trabajo.
+  if ((await tx`SELECT 1 FROM acuerdos_cliente a JOIN clientes c ON c.id = a.cliente_id
+                 WHERE a.cliente_id = ${p.cliente.id} AND a.activo AND NOT COALESCE(c.tipo_cliente IN ('esporadico', 'por_trabajo'), false)`).length) return "iguala";
   if (aCentavos(p.base) <= 0n) return "precio";
   await crearBorrador(tx, en, d, s, p);
   return "creada";

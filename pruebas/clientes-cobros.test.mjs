@@ -39,7 +39,7 @@ test("condiciones del cliente: sin monto no hay iguala; con monto pide servicio 
   assert.match(leerCondiciones(fd({ cond_monto: "5000", cond_servicio: servicio, cond_dia: "5" }), "2026-12-01"), /del 25 al 30/);
   assert.match(leerCondiciones(fd({ cond_monto: "abc", cond_servicio: servicio }), "2026-12-01"), /no es un monto/);
   assert.deepEqual(leerCondiciones(fd({ cond_monto: "5,000", cond_servicio: servicio, cond_incluidos: ["it1", "inventado"] }), "2026-12-01"),
-    { iguala: { monto: "5000.00", servicioId: servicio, dia: 25, inicio: "2026-12-01", incluidos: ["it1"] }, usaAplicacion: false });
+    { iguala: { monto: "5000.00", servicioId: servicio, dia: 25, inicio: "2026-12-01", incluidos: ["it1"], diaPago: 5, cambio: null }, usaAplicacion: false });
 });
 
 test("juntar dos PDF conserva todas sus páginas en orden", async () => {
@@ -120,7 +120,7 @@ test("cronograma de cobros: facturar del 25 al 30, verificar, enviar el 30 y reg
 });
 
 test("al crear el cliente con sus condiciones queda su ficha y su iguala; fuera del 25 al 30 la base no la admite", conBase, async () => {
-  const condiciones = { iguala: { monto: "10000.00", servicioId: servicio, dia: 28, inicio: "2026-12-01", incluidos: ["it1"] }, usaAplicacion: false };
+  const condiciones = { iguala: { monto: "10000.00", servicioId: servicio, dia: 28, inicio: "2026-12-01", incluidos: ["it1"], diaPago: 5, cambio: null }, usaAplicacion: false };
   await sql.begin(async (tx) => {
     await tx`SELECT set_config('app.usuario_id', ${ana}, true)`;
     await tx`SET LOCAL ROLE contable_app`;

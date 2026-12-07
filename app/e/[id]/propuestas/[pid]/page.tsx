@@ -25,7 +25,7 @@ export default async function Propuesta({ params, searchParams }: {
   const { id, pid } = await params;
   const { editar } = await searchParams;
   if (!esUuid(pid)) notFound();
-  const { permisos, usuario } = await accesoEmpresa(id);
+  const { permisos, usuario, adminFirma } = await accesoEmpresa(id);
   const propia = (await misFirmas(usuario.id)).some((x) => x.empresa_propia_id === id); // WhatsApp (bloque 3c)
   const hoy = hoyISO();
   const r = await conEmpresa(id, async (tx) => {
@@ -171,9 +171,11 @@ export default async function Propuesta({ params, searchParams }: {
           {p.estado === "aceptada" && !p.factura_id && !p.acuerdo_id && (
             <div className="fila">
               <Formulario accion={propuestaAFactura.bind(null, id, pid)} boton="Convertir en factura (servicio extra)" className="fila"><span /></Formulario>
-              <Formulario accion={propuestaAIguala.bind(null, id, pid)} boton="Convertir en iguala" className="fila">
-                <label>Inicio del contrato<input type="date" name="inicio" defaultValue={hoy} required /></label>
-              </Formulario>
+              {adminFirma ? (
+                <Formulario accion={propuestaAIguala.bind(null, id, pid)} boton="Convertir en iguala" className="fila">
+                  <label>Inicio del contrato<input type="date" name="inicio" defaultValue={hoy} required /></label>
+                </Formulario>
+              ) : <p className="sub">La iguala la crea una administradora.</p>}
             </div>
           )}
           {p.factura_id && <p>Facturada: <Link href={`/e/${id}/facturas/${p.factura_id}`}>ver la factura</Link>.</p>}

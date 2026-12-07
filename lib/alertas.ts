@@ -258,7 +258,7 @@ export async function alertasDeEmpresa(tx: Tx, d: { empresaId: string; hoy: stri
          WHERE f.acuerdo_id IS NOT NULL AND f.periodo = ${periodo} AND NOT f.anulada`;
       const emitidas = facturas.filter((f) => f.estado === "emitida");
       const hechas = new Set(emitidas.map((f) => f.acuerdo_id));
-      const faltan = acuerdos.filter((a) => a.activo && !a.cliente_inactivo && !hechas.has(a.id) && (igualaDelMes(a, periodo)?.total ?? 0n) > 0n).length;
+      const faltan = acuerdos.filter((a) => a.activo && !a.cliente_inactivo && !a.cliente_no_fijo && !hechas.has(a.id) && (igualaDelMes(a, periodo)?.total ?? 0n) > 0n).length;
       if (faltan) poner("contrato", hoy >= cobro ? "urgente" : "aviso", `Igualas de ${mes}: ${faltan === 1 ? "falta 1 por facturar" : `faltan ${faltan} por facturar`} (del ${DIA_MINIMO} al ${DIA_MAXIMO})`, enlace, cobro);
       const sinVerificar = emitidas.filter((f) => !f.verificada && Number(f.saldo) > 0).length;
       if (sinVerificar) poner("contrato", hoy >= cobro ? "urgente" : "aviso", `Igualas de ${mes}: ${sinVerificar} por verificar antes de enviar`, enlace, cobro);

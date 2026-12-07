@@ -143,7 +143,7 @@ const preparar = (periodo, hoy) => leer(propia, (tx) => prepararIgualas(tx, { em
 test("un cliente inactivo o retirado no genera iguala ni avisos del acuerdo; al reactivarlo vuelve", conBase, async () => {
   for (const cambio of [() => sql`UPDATE empresas SET activa = false WHERE id = ${saliente}`, () => sql`UPDATE empresas SET activa = true, estado_cliente = 'retirado' WHERE id = ${saliente}`]) {
     await cambio();
-    assert.deepEqual(await preparar("202611", "2026-11-30"), { creadas: 0, yaEstaban: 0, gratis: [], errores: [], inactivos: ["Cliente Saliente SRL"] });
+    assert.deepEqual(await preparar("202611", "2026-11-30"), { creadas: 0, yaEstaban: 0, gratis: [], errores: [], inactivos: ["Cliente Saliente SRL"], noFijos: [] });
     const acuerdos = await leer(propia, (tx) => listarAcuerdos(tx));
     assert.equal(acuerdos[0].cliente_inactivo, true);
     assert.deepEqual(avisosDe(acuerdos, "2026-11-30"), [], "tampoco avisa del aniversario");

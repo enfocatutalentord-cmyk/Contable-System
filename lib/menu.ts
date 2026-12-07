@@ -27,7 +27,7 @@ export type Grupo = { titulo?: string; enlaces: Enlace[] };
 export type SeccionMenu = { clave: string; titulo: string; grupos: Grupo[]; nota?: string };
 
 // Pantallas dentro de una pestaña que tienen su propio acceso en el menú.
-const SUBRUTAS = ["/cxc/pagar", "/facturas/nueva"];
+const SUBRUTAS = ["/cxc/pagar", "/facturas/nueva", "/expediente/legales"];
 const RUTAS = [...PESTANAS_CLIENTE.flatMap((s) => s.enlaces.map(([r]) => r)), ...SUBRUTAS];
 const NOMBRES = new Map(PESTANAS_CLIENTE.flatMap((s) => s.enlaces));
 
@@ -46,7 +46,8 @@ export function armarMenus(d: DatosMenu): SeccionMenu[] {
   // contabilidad: casi ninguno la lleva, así que esas pestañas no se ofrecen.
   const veEnCliente = (r: string) => !PESTANAS_SOLO_PROPIA.includes(r) && !FUERA_DEL_MENU.includes(r)
     && (cliente ? puedeVer(d.pestanas, r) && (r !== "/historial" || d.auditoria) : !PESTANAS_CONTABLES.includes(r));
-  const c = (ruta: string, nombre = NOMBRES.get(ruta) ?? ruta): Enlace | null => !veEnCliente(ruta) ? null
+  // «permiso» es la pestaña que cuida la pantalla, si no es ella misma.
+  const c = (ruta: string, nombre = NOMBRES.get(ruta) ?? ruta, permiso = ruta): Enlace | null => !veEnCliente(permiso) ? null
     : cliente ? { href: cliente + ruta, nombre, base: cliente, ruta }
       : { href: `${firma}/elegir?a=${encodeURIComponent(ruta || "/")}`, nombre };
 
@@ -64,7 +65,7 @@ export function armarMenus(d: DatosMenu): SeccionMenu[] {
       ...si(d.admin && !d.sinNegocio, f("/rentabilidad", "Rentabilidad por cliente")),
     ]),
     seccion("clientes", "Clientes", [
-      c("", "Resumen del cliente"), c("/empresa", "Ficha del cliente"), c("/recepcion", "Documentos del cliente"),
+      c("", "Resumen del cliente"), c("/empresa", "Ficha del cliente"), c("/expediente/legales", "Documentos del cliente", "/expediente"),
       ...si(d.crearClientes, f("/clientes/nuevo", "Nuevo cliente")), ...si(d.admin, f("/clientes", "Modificar, activar o inactivar")),
       e("/cxc", "Cuentas por cobrar"),
       // Registrar un pago pide ver los cobros y, como se abre desde Cuentas por cobrar, también esa pantalla.
@@ -101,7 +102,8 @@ export function armarMenus(d: DatosMenu): SeccionMenu[] {
   if (cliente) {
     const ubicadas = new Set(secciones.flatMap((s) => s.grupos.flatMap((g) => g.enlaces.filter((x) => x.base === cliente).map((x) => x.ruta))));
     const otros = limpios(PESTANAS_CLIENTE.flatMap((s) => s.enlaces.map(([r]) => r))
-      .filter((r) => r !== "/facturas-subidas" && !ubicadas.has(r)).map((r) => c(r)));
+      // Lo que el cliente sube se atiende en «Facturas y documentos», no desde su menú.
+      .filter((r) => r !== "/facturas-subidas" && r !== "/recepcion" && !ubicadas.has(r)).map((r) => c(r)));
     if (otros.length) secciones.find((s) => s.clave === "clientes")!.grupos.push({ titulo: "Otros", enlaces: otros });
   }
   return secciones.filter((s) => s.grupos.length || s.nota);

@@ -4,10 +4,10 @@ import { Formulario } from "@/app/formulario";
 import { Chip, Pagina, Panel } from "@/app/ui/componentes";
 import { accesoEmpresa, misFirmas } from "@/lib/acceso";
 import { ESTADOS_CITA, listarCitas, MODALIDADES as MODALIDADES_CITA, verHora } from "@/lib/agenda";
-import { SERVICIOS_INCLUIDOS, TIPOS_ACUERDO } from "@/lib/igualas";
+import { montoEn, nombrePeriodo, periodoDe, SERVICIOS_INCLUIDOS, TIPOS_ACUERDO, type CambioMonto } from "@/lib/igualas";
 import { conEmpresa, db } from "@/lib/db";
 import {
-  CATEGORIAS, ESTADOS_CLIENTE, leerFicha, MAX_EMPLEADOS, MAX_SOCIOS, MODALIDADES, ROLES_CONTACTO, TIPOS_CLIENTE,
+  CATEGORIAS, COMO_LLEGO, ESTADOS_CLIENTE, leerFicha, MAX_EMPLEADOS, MAX_SOCIOS, MODALIDADES, ROLES_CONTACTO, TIPOS_CLIENTE,
 } from "@/lib/ficha";
 import { hoyISO, verFecha, verMonto } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
@@ -32,7 +32,7 @@ const v = (x: unknown) => (x === null || x === undefined ? "" : String(x));
 export default async function Ficha({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ seccion?: string; editar?: string }> }) {
   const { id } = await params;
   const { seccion: s, editar } = await searchParams;
-  const { permisos, usuario, empresa, propia: deLaDuena } = await accesoEmpresa(id);
+  const { permisos, usuario, empresa, propia: deLaDuena, adminFirma } = await accesoEmpresa(id);
   const propiaId = (await misFirmas(usuario.id)).find((x) => x.id === empresa.firma_id)?.empresa_propia_id ?? null;
   const esPropia = !!deLaDuena; // una de las empresas de la dueña (Contabilidad): no es cliente
   const editable = puede(permisos, "empresa");
@@ -50,9 +50,9 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
   // fijando la empresa propia, como el resto de la cuenta con la firma.
   const [iguala] = propiaId && !esPropia ? await db().begin(async (tx) => {
     await tx`SELECT set_config('app.empresa_id', ${propiaId}, true)`;
-    return tx<{ tipo: string; monto: string; servicio: string; inicio: string; dia: number; incluidos: string[]; tarifa: string | null; hasta: string | null }[]>`
+    return tx<{ tipo: string; monto: string; servicio: string; inicio: string; dia: number; incluidos: string[]; tarifa: string | null; hasta: string | null; dia_pago: number; cambios: CambioMonto[] }[]>`
       SELECT a.tipo, a.monto::text, s.nombre AS servicio, to_char(a.inicio, 'YYYY-MM-DD') AS inicio, a.dia_facturacion AS dia,
-             a.servicios_incluidos AS incluidos, a.tarifa_especial::text AS tarifa, to_char(a.tarifa_hasta, 'YYYY-MM-DD') AS hasta
+             a.servicios_incluidos AS incluidos, a.tarifa_especial::text AS tarifa, to_char(a.tarifa_hasta, 'YYYY-MM-DD') AS hasta, a.dia_pago, a.cambios
         FROM acuerdos_cliente a JOIN clientes c ON c.id = a.cliente_id JOIN servicios s ON s.id = a.servicio_id
        WHERE c.empresa_vinculada_id = ${id} AND a.activo ORDER BY a.creado DESC LIMIT 1`;
   }) : [];
@@ -314,6 +314,12 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
                 <label>Tipo de cliente{seleccion("tipo_cliente", f.tipo_cliente, TIPOS_CLIENTE)}</label>
                 <label>Estado{seleccion("estado_cliente", f.estado_cliente, ESTADOS_CLIENTE, "Activo")}</label>
               </div>
+              {!esPropia && (
+                <div className="fila">
+                  <label>Cómo llegó{seleccion("como_llego", f.como_llego, COMO_LLEGO, "Sin registrar")}</label>
+                  <label style={{ flex: "1 1 260px" }}>Si fue referido, ¿por quién?<input name="referido_por" defaultValue={v(f.referido_por)} maxLength={200} /></label>
+                </div>
+              )}
               <div className="fila">
                 <label>Inicio del contrato<input name="fecha_inicio_contrato" type="date" defaultValue={v(f.fecha_inicio_contrato)} /></label>
                 <label>Día de facturación<input name="dia_facturacion" inputMode="numeric" defaultValue={v(f.dia_facturacion)} placeholder="Ej.: 25" /></label>
@@ -339,14 +345,20 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
                   <strong>Iguala y servicios incluidos</strong>
                   {iguala ? (
                     <p style={{ margin: "4px 0 0" }}>
-                      {TIPOS_ACUERDO[iguala.tipo] ?? iguala.tipo} · {iguala.servicio} · RD${verMonto(iguala.monto)} al mes, día {iguala.dia}, desde el {verFecha(iguala.inicio)}
+                      {TIPOS_ACUERDO[iguala.tipo] ?? iguala.tipo} · {iguala.servicio} · RD${verMonto(montoEn(iguala, periodoDe(hoy)))} al mes, se factura el día {iguala.dia} y paga hasta el día {iguala.dia_pago}, desde el {verFecha(iguala.inicio)}
+                      {iguala.cambios.filter((c) => c.periodo > periodoDe(hoy)).map((c) => <span key={c.periodo}> · pasa a RD${verMonto(c.monto)} desde {nombrePeriodo(c.periodo)}</span>)}
                       {iguala.tarifa && <> · tarifa especial RD${verMonto(iguala.tarifa)}{iguala.hasta && ` hasta el ${verFecha(iguala.hasta)}`}</>}
                       {iguala.incluidos.length > 0 && <><br />Incluye: {iguala.incluidos.map((k) => incluidos.get(k) ?? k).join(", ")}.</>}
-                      {propiaId && <> <Link href={`/e/${propiaId}/igualas`}>Ver o cambiar en Contabilidad Empire › Igualas</Link></>}
+                      {propiaId && <> <Link href={`/e/${propiaId}/igualas`}>Ver o cambiar en Igualas</Link></>}
+                      {f.tipo_cliente && f.tipo_cliente !== "iguala" && (
+                        <><br /><strong>No está como cliente fijo: la iguala no se le factura.</strong>{adminFirma && <> <Link href={`/firma/${empresa.firma_id}/clientes/${id}/fijo`}>Pasar a fijo</Link></>}</>
+                      )}
                     </p>
                   ) : (
                     <p className="sub" style={{ margin: "4px 0 0" }}>
-                      Sin acuerdo de iguala.{propiaId && <> Se crea en <Link href={`/e/${propiaId}/igualas?nuevo=1`}>Contabilidad Empire › Igualas</Link>.</>}
+                      Sin acuerdo de iguala.{propiaId && (adminFirma
+                        ? <> <Link href={`/firma/${empresa.firma_id}/clientes/${id}/fijo`}>{f.tipo_cliente === "iguala" ? "Poner la iguala" : "Pasar a fijo"}</Link></>
+                        : <> La pone una administradora.</>)}
                     </p>
                   )}
                 </div>

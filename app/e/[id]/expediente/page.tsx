@@ -65,9 +65,10 @@ export default async function Expediente({ params, searchParams }: {
                 <strong>{k} {c.nombre}</strong><span>{cuenta(k)} documento{cuenta(k) === 1 ? "" : "s"}</span>
               </Link>
             ))}
-            <Link className="tarjeta carpeta" href={`/e/${id}/recepcion`}><strong>Documentos del cliente</strong><span>{recibidos} recibidos</span></Link>
+            <Link className="tarjeta carpeta" href={`/e/${id}/recepcion`}><strong>Documentos recibidos</strong><span>{recibidos} recibidos</span></Link>
           </div>
           {carpeta && <p className="sub">{CARPETAS[carpeta].contenido}.</p>}
+          <p className="sub">Los documentos legales (carpeta 01) se cargan en <Link href={`/e/${id}/expediente/legales`}>Documentos del cliente</Link>.</p>
 
           {sube && !retirados && (
             <details className="ui-panel" style={{ marginBottom: 14 }} open={elementos.length === 0}>
@@ -75,10 +76,10 @@ export default async function Expediente({ params, searchParams }: {
               <div className="cuerpo">
               <Formulario accion={subirExpediente.bind(null, id)} boton="Guardar en el expediente" className="fila">
                 <label>Carpeta
-                  <select name="carpeta" defaultValue={carpeta || "01"}>{Object.entries(CARPETAS).map(([k, c]) => <option key={k} value={k}>{k} {c.nombre}</option>)}</select>
+                  <select name="carpeta" defaultValue={carpeta && carpeta !== "01" ? carpeta : "02"}>{Object.entries(CARPETAS).filter(([k]) => k !== "01").map(([k, c]) => <option key={k} value={k}>{k} {c.nombre}</option>)}</select>
                 </label>
                 <label style={{ width: 110 }}>Año<input name="anio" inputMode="numeric" maxLength={4} placeholder={hoy.slice(0, 4)} /></label>
-                <label style={{ flex: "1 1 240px" }}>Descripción<input name="descripcion" maxLength={300} placeholder="Ej.: Registro mercantil 2026" /></label>
+                <label style={{ flex: "1 1 240px" }}>Descripción<input name="descripcion" maxLength={300} placeholder="Ej.: Hoja de acuerdo firmada" /></label>
                 <label style={{ flex: "1 1 260px" }}>Archivos (PDF, JPG, PNG, Word o Excel; hasta 10 y 4 MB en total)
                   <input type="file" name="archivos" multiple required accept="application/pdf,image/jpeg,image/png,.docx,.xlsx" />
                 </label>

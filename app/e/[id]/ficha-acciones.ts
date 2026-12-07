@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { exigirPermiso } from "@/lib/acceso";
-import { conEmpresa, mensajeError, type Tx } from "@/lib/db";
+import { conEmpresa, db, mensajeError, type Tx } from "@/lib/db";
 import { huella, nombreSeguro, tipoPorContenido } from "@/lib/documentos";
 import {
   ErrorFicha, guardarContactos, guardarEmpleados, guardarSocios, leerContactos, leerEmpleados, leerOperaciones, leerRelacion, leerSocios, leerSociedad,
@@ -50,11 +50,16 @@ export async function guardarFichaOperaciones(empresaId: string, _: Estado, fd: 
 export async function guardarFichaRelacion(empresaId: string, _: Estado, fd: FormData): Promise<Estado> {
   const d = leer(() => leerRelacion(fd));
   if (esError(d)) return d;
+  const { adminFirma } = await exigirPermiso(empresaId, "empresa", "/empresa");
+  if (!adminFirma && d.tipo_cliente !== "iguala") {
+    const [e] = await db()<{ tipo_cliente: string | null }[]>`SELECT tipo_cliente FROM empresas WHERE id = ${empresaId}`;
+    if (e?.tipo_cliente === "iguala") return { error: "Quitarle «Fijo» detiene su iguala: lo hace una administradora." };
+  }
   return guardar(empresaId, "Relación con Empire guardada.", (tx) => tx`
     UPDATE empresas SET categoria = ${d.categoria}, tipo_cliente = ${d.tipo_cliente}, fecha_inicio_contrato = ${d.fecha_inicio_contrato},
            dia_facturacion = ${d.dia_facturacion}, estado_cliente = ${d.estado_cliente}, ficha_firmada = ${d.ficha_firmada},
            hoja_firmada = ${d.hoja_firmada}, contrato_firmado = ${d.contrato_firmado}, modalidad = ${d.modalidad},
-           custodio_accesos = ${d.custodio_accesos}, usa_aplicacion = ${d.usa_aplicacion} WHERE id = ${empresaId}`);
+           custodio_accesos = ${d.custodio_accesos}, usa_aplicacion = ${d.usa_aplicacion}, como_llego = ${d.como_llego}, referido_por = ${d.referido_por} WHERE id = ${empresaId}`);
 }
 
 export async function guardarFichaSocios(empresaId: string, _: Estado, fd: FormData): Promise<Estado> {

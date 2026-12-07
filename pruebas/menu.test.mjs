@@ -92,7 +92,8 @@ test("Contabilidad tiene todas las herramientas de Empire, aunque se esté en ot
 test("ninguna pantalla de un cliente se queda sin su lugar en los menús", () => {
   const m = armarMenus({ ...admin, empresaId: "c1", pestanas: delCliente });
   const rutas = new Set(todos(m).filter((x) => x.base === "/e/c1").map((x) => x.ruta));
-  const delMenu = delCliente.filter((r) => !["/cxc/estado", "/cxp/estado", "/facturas-subidas"].includes(r));
+  // «Documentos recibidos» se atiende desde «Facturas y documentos»; en Clientes queda «Documentos del cliente» (los legales).
+  const delMenu = delCliente.filter((r) => !["/cxc/estado", "/cxp/estado", "/facturas-subidas", "/recepcion"].includes(r));
   assert.deepEqual(delMenu.filter((r) => !rutas.has(r)), []);
   assert.deepEqual([...rutas].filter((r) => PESTANAS_CONTABLES.includes(r) || PESTANAS_SOLO_PROPIA.includes(r)), [], "a un cliente no se le ofrece contabilidad");
   // Un cliente marcado con contabilidad (si lo hubiera) la ve en «Otros», sin perderla.
@@ -102,7 +103,7 @@ test("ninguna pantalla de un cliente se queda sin su lugar en los menús", () =>
 
 test("una persona con pocas pantallas solo ve esas en el cliente y en Empire", () => {
   const m = armarMenus({ ...admin, admin: false, empresaId: "c1", pestanas: ["", "/expediente"], pestanasPropia: ["", "/cobros"] });
-  assert.deepEqual(todos(m).filter((x) => x.base === "/e/c1").map((x) => x.ruta), ["", "/expediente"]);
+  assert.deepEqual(todos(m).filter((x) => x.base === "/e/c1").map((x) => x.ruta), ["", "/expediente/legales", "/expediente"]);
   assert.deepEqual([...new Set(todos(m).filter((x) => x.base === "/e/emp").map((x) => x.ruta))].sort(), ["", "/cobros"]);
   assert.equal(enlace(m, "clientes", "Pagos de clientes"), undefined, "registrar pagos pide también Cuentas por cobrar");
   for (const r of PESTANAS_PRIVADAS) assert.equal(todos(m).some((x) => x.ruta === r), false);
