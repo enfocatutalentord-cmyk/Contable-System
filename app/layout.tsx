@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { AvisoVistaPrevia } from "./aviso-vista-previa";
 import { PRODUCTO } from "./marca";
 import "./globals.css";
+import "./ui/ui.css";
+import { Toaster } from "./ui/toast";
 
 export const metadata: Metadata = {
   title: PRODUCTO,
@@ -26,7 +28,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {/* eslint-disable-next-line @next/next/no-page-custom-font */}
         <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet" />
       </head>
-      <body><AvisoVistaPrevia />{children}</body>
+      <body><AvisoVistaPrevia />{children}<Toaster /></body>
     </html>
   );
 }

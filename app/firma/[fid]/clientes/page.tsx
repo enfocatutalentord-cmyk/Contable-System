@@ -1,18 +1,27 @@
 import Link from "next/link";
 import { Formulario } from "@/app/formulario";
+import { Chip, Cifra, Cifras, ListaDetalle, Pagina, Panel, Vacio, type Tono } from "@/app/ui/componentes";
+import { Confirmar } from "@/app/ui/confirmar";
+import { Icono } from "@/app/ui/icono";
 import { accesoFirma } from "@/lib/acceso";
 import { urlApp } from "@/lib/enlaces";
 import { db } from "@/lib/db";
 import { CATEGORIAS, ESTADOS_CLIENTE, MODALIDADES, ORIGENES, TIPOS_CLIENTE } from "@/lib/ficha";
-import { clientesDeFirma } from "@/lib/firma";
+import { clientesDeFirma, resumenCliente, type ClienteFirma } from "@/lib/firma";
 import { clientesEliminados } from "@/lib/eliminar-cliente";
 import { filtrarClientes, leerFiltrosLista, resumenLista } from "@/lib/lista-maestra";
 import { hoyISO } from "@/lib/montos";
 import { asignarResponsable, cambiarActivoCliente, guardarFirma } from "../../acciones";
 
-export const metadata = { title: "Empresas Empire · Empire Tax & Legal" };
+export const metadata = { title: "Clientes · Empire Tax & Legal" };
 
-// Lista maestra de clientes (bloque 1b): lo de la ficha de cada cliente, con filtros y el resumen del Documento maestro.
+const TONO_ESTADO: Record<string, Tono> = { activo: "ok", prospecto: "dorado", en_cero: "aviso", sin_operaciones: "aviso", retirado: "peligro" };
+const PASTILLAS: [string, string][] = [["", "Todos"], ["activo", "Activos"], ["prospecto", "Prospectos"], ["en_cero", "En cero"], ["retirado", "Retirados"]];
+
+const estadoDe = (c: ClienteFirma) => (c.activa ? c.estado_cliente : "retirado");
+const etiquetaEstado = (c: ClienteFirma) => (c.activa ? ESTADOS_CLIENTE[c.estado_cliente] : "Inactivo");
+
+// Clientes: lista a la izquierda y la ficha resumida del elegido a la derecha. Los datos salen de la ficha de cada cliente.
 export default async function Clientes({ params, searchParams }: {
   params: Promise<{ fid: string }>; searchParams: Promise<Record<string, string | undefined>>;
 }) {
@@ -29,101 +38,165 @@ export default async function Clientes({ params, searchParams }: {
   ]);
   const f = leerFiltrosLista(sp);
   const filtrando = Object.values(f).some(Boolean);
-  // Las empresas de la dueña no son clientes (Prioridad 1.1): no salen en la lista; se trabajan en Contabilidad.
-  const clientes = filtrarClientes(todos.filter((c) => !c.propia), f);
+  // Las empresas de la dueña no son clientes: se trabajan en Contabilidad.
+  const lista = filtrarClientes(todos.filter((c) => !c.propia), f);
   const r = resumenLista(todos, hoyISO());
   const propias = todos.filter((c) => c.propia);
-  const filtro = (campo: string, valor: string) => `/firma/${fid}/clientes?${new URLSearchParams({ [campo]: valor })}`;
+  const elegido = lista.find((c) => c.id === sp.c) ?? null;
+  const resumen = elegido ? await resumenCliente(elegido.id) : null;
+
+  // Los enlaces conservan los filtros que ya están puestos.
+  const base = `/firma/${fid}/clientes`;
+  const enlace = (cambios: Record<string, string | null>) => {
+    const q = new URLSearchParams();
+    for (const [k, v] of Object.entries(sp)) if (v && k !== "eliminado") q.set(k, v);
+    for (const [k, v] of Object.entries(cambios)) { if (v) q.set(k, v); else q.delete(k); }
+    const s = q.toString();
+    return s ? `${base}?${s}` : base;
+  };
   const opciones = (mapa: Record<string, string>) => Object.entries(mapa).map(([k, v]) => <option key={k} value={k}>{v}</option>);
 
-  return (
-    <>
-      <div className="entre">
-        <div>
-          <h1>Empresas Empire</h1>
-          <p className="sub">
-            La lista maestra: los datos salen de la ficha de cada cliente. Desde aquí se modifica, se activa, se inactiva o, si no tiene facturas ni
-            documentos, se elimina. El responsable es la
-            persona del equipo que se ocupa de cada uno. La etiqueta dice de dónde llegan sus datos: Vendario, Aplicación o Manual.
-            Un cliente inactivo no genera iguala ni avisos; sus datos se conservan.
-          </p>
-        </div>
-        <Link className="boton primario" href={`/firma/${fid}/clientes/nuevo`}>+ Nuevo cliente</Link>
+  const detalle = elegido && resumen ? (
+    <Panel
+      titulo={elegido.nombre}
+      acciones={<Link className="ui-boton chico primario" href={`/e/${elegido.id}`}>Abrir cliente <Icono nombre="flecha" /></Link>}
+    >
+      <div className="ui-fila" style={{ marginBottom: 14 }}>
+        <Chip tono={TONO_ESTADO[estadoDe(elegido)] ?? "neutro"}>{etiquetaEstado(elegido)}</Chip>
+        <Chip tono={elegido.formalizado ? "ok" : "aviso"}>{elegido.formalizado ? "Formalizado" : "Sin formalizar"}</Chip>
+        <Chip titulo="De dónde llegan los datos de este cliente">{ORIGENES[elegido.origen]}</Chip>
       </div>
 
+      <Cifras>
+        <Cifra etiqueta="Documentos por procesar" valor={resumen.documentosPorProcesar} tono={resumen.documentosPorProcesar ? "aviso" : "neutro"} />
+        <Cifra etiqueta="Facturas por revisar" valor={resumen.facturasPorRevisar} tono={resumen.facturasPorRevisar ? "aviso" : "neutro"} />
+        <Cifra etiqueta="Trámites por vencer" valor={resumen.tramitesPorVencer} tono={resumen.tramitesPorVencer ? "peligro" : "neutro"} />
+        <Cifra etiqueta="Solicitudes abiertas" valor={resumen.solicitudesAbiertas} />
+      </Cifras>
+
+      <dl className="ui-datos">
+        <dt>RNC</dt><dd>{elegido.nombre_provisional ? "Nombre provisional · en constitución" : (elegido.rnc ?? "Sin RNC")}</dd>
+        <dt>Categoría</dt><dd>{elegido.categoria ? CATEGORIAS[elegido.categoria] : "—"}</dd>
+        <dt>Tipo de cliente</dt><dd>{elegido.tipo_cliente ? TIPOS_CLIENTE[elegido.tipo_cliente] : "—"}</dd>
+        <dt>Modalidad</dt><dd>{elegido.modalidad ? MODALIDADES[elegido.modalidad].replace(/^\d · /, "") : "—"}</dd>
+        <dt>Inicio del contrato</dt><dd>{elegido.fecha_inicio_contrato ?? "—"}</dd>
+        <dt>Responsable</dt>
+        <dd>
+          <Formulario accion={asignarResponsable.bind(null, fid, elegido.id)} boton="Guardar" className="ui-fila">
+            <select name="responsable" defaultValue={elegido.responsable_id ?? ""} aria-label={`Responsable de ${elegido.nombre}`}>
+              <option value="">Sin responsable</option>
+              {equipo.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+            </select>
+          </Formulario>
+        </dd>
+      </dl>
+
+      <div className="ui-fila ui-aparte">
+        <Link className="ui-boton chico" href={`/e/${elegido.id}/empresa`}><Icono nombre="editar" />Ficha</Link>
+        <Link className="ui-boton chico" href={`/e/${elegido.id}/expediente`}><Icono nombre="carpeta" />Expediente</Link>
+        <Link className="ui-boton chico" href={`/e/${elegido.id}/bitacora`}><Icono nombre="documento" />Bitácora</Link>
+        <span style={{ flex: 1 }} />
+        {elegido.activa && elegido.estado_cliente !== "retirado" ? (
+          <Confirmar etiqueta="Inactivar" titulo={`¿Inactivar a ${elegido.nombre}?`} peligro textoConfirmar="Inactivar"
+            mensaje="Deja de generar iguala y avisos. Sus datos se conservan y se puede activar de nuevo."
+            accion={cambiarActivoCliente.bind(null, fid, elegido.id, false)} />
+        ) : (
+          <Confirmar etiqueta="Activar" titulo={`¿Activar a ${elegido.nombre}?`} textoConfirmar="Activar"
+            mensaje="Vuelve a generar iguala y avisos."
+            accion={cambiarActivoCliente.bind(null, fid, elegido.id, true)} />
+        )}
+        <Link className="ui-boton chico peligro" href={`/firma/${fid}/clientes/${elegido.id}/eliminar`}><Icono nombre="papelera" />Eliminar</Link>
+      </div>
+    </Panel>
+  ) : (
+    <Panel>
+      <Vacio icono="usuarios" titulo="Elige un cliente de la lista" texto="Aquí ves su resumen, cambias su responsable y entras a su ficha, expediente y bitácora." />
+    </Panel>
+  );
+
+  return (
+    <Pagina
+      migas={[{ texto: "Firma", href: `/firma/${fid}` }, { texto: "Clientes" }]}
+      titulo="Clientes"
+      descripcion="Todos los clientes de la firma. Un cliente inactivo no genera iguala ni avisos y sus datos se conservan."
+      acciones={<Link className="ui-boton primario" href={`/firma/${fid}/clientes/nuevo`}><Icono nombre="mas" />Nuevo cliente</Link>}
+    >
       {sp.eliminado && <p className="exito" role="status">«{sp.eliminado.slice(0, 200)}» se eliminó.</p>}
 
-      <div className="cifras">
-        <Link className="tarjeta cifra" href={filtro("estado", "activo")}><div className="etiqueta">Clientes activos</div><div className="valor">{r.activos}</div></Link>
-        <div className="tarjeta cifra"><div className="etiqueta">Nuevos este mes</div><div className="valor">{r.nuevos}</div></div>
-        <div className="tarjeta cifra"><div className="etiqueta">Retirados o en cero</div><div className="valor">{r.retiradosOEnCero}</div></div>
-        <Link className="tarjeta cifra" href={filtro("formalizacion", "no")}><div className="etiqueta">Sin formalizar</div><div className="valor">{r.noFormalizados}</div></Link>
-        {r.prospectos > 0 && <Link className="tarjeta cifra" href={filtro("estado", "prospecto")}><div className="etiqueta">Prospectos de la aplicación</div><div className="valor">{r.prospectos}</div></Link>}
-      </div>
-      <p className="sub">El total a facturar llega con las igualas (bloque 2). «Sin formalizar»: falta la fecha de la ficha, la hoja de acuerdo o el contrato firmados.</p>
+      <Cifras>
+        <Cifra etiqueta="Clientes activos" valor={r.activos} tono="ok" href={enlace({ estado: "activo", c: null })} activa={f.estado === "activo"} />
+        <Cifra etiqueta="Nuevos este mes" valor={r.nuevos} />
+        <Cifra etiqueta="Retirados o en cero" valor={r.retiradosOEnCero} href={enlace({ estado: "en_cero", c: null })} activa={f.estado === "en_cero"} />
+        <Cifra etiqueta="Sin formalizar" valor={r.noFormalizados} tono={r.noFormalizados ? "aviso" : "neutro"} nota="Falta ficha, hoja de acuerdo o contrato firmados"
+          href={enlace({ formalizacion: "no", c: null })} activa={f.formalizacion === "no"} />
+        {r.prospectos > 0 && <Cifra etiqueta="Prospectos" valor={r.prospectos} tono="aviso" href={enlace({ estado: "prospecto", c: null })} activa={f.estado === "prospecto"} />}
+      </Cifras>
 
-      <form className="fila" style={{ marginBottom: 12 }} aria-label="Filtros">
-        <label style={{ flex: "2 1 200px" }}>Buscar<input name="buscar" defaultValue={f.buscar} placeholder="Nombre o RNC" /></label>
-        <label>Categoría<select name="categoria" defaultValue={f.categoria}><option value="">Todas</option>{opciones(CATEGORIAS)}<option value="ninguno">Sin categoría</option></select></label>
-        <label>Tipo de cliente<select name="tipo" defaultValue={f.tipo}><option value="">Todos</option>{opciones(TIPOS_CLIENTE)}<option value="ninguno">Sin tipo</option></select></label>
-        <label>Estado<select name="estado" defaultValue={f.estado}><option value="">Todos</option>{opciones(ESTADOS_CLIENTE)}</select></label>
-        <label>Origen<select name="origen" defaultValue={f.origen}><option value="">Todos</option>{opciones(ORIGENES)}</select></label>
-        <label>Modalidad<select name="modalidad" defaultValue={f.modalidad}><option value="">Todas</option>{opciones(MODALIDADES)}<option value="ninguno">Sin modalidad</option></select></label>
-        <label>Formalización<select name="formalizacion" defaultValue={f.formalizacion}><option value="">Todas</option><option value="si">Formalizados</option><option value="no">Sin formalizar</option></select></label>
-        <label>Responsable
-          <select name="responsable" defaultValue={f.responsable}>
-            <option value="">Todos</option>
-            {equipo.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
-            <option value="ninguno">Sin responsable</option>
-          </select>
-        </label>
-        <button>Filtrar</button>
-        {filtrando && <Link href={`/firma/${fid}/clientes`}>Quitar filtros</Link>}
+      <form className="ui-filtros" aria-label="Buscar clientes">
+        {f.categoria && <input type="hidden" name="categoria" value={f.categoria} />}
+        <input type="search" name="buscar" defaultValue={f.buscar} placeholder="Buscar por nombre o RNC" aria-label="Buscar por nombre o RNC" />
+        {f.estado && <input type="hidden" name="estado" value={f.estado} />}
+        <button className="ui-boton"><Icono nombre="buscar" />Buscar</button>
+        <nav className="ui-pastillas" aria-label="Estado">
+          {PASTILLAS.map(([valor, texto]) => (
+            <Link key={valor || "todos"} className="ui-pastilla" href={enlace({ estado: valor || null, c: null })} aria-current={f.estado === valor ? "true" : undefined}>{texto}</Link>
+          ))}
+        </nav>
+        {filtrando && <Link href={base}>Quitar filtros</Link>}
       </form>
 
-      <div className="tabla-envoltura" style={{ marginBottom: 24 }}>
-        <table>
-          <thead>
-            <tr><th>Cliente</th><th>Categoría</th><th>Tipo</th><th>Estado</th><th>Formalizado</th><th>Modalidad</th><th>Responsable</th><th>Acciones</th></tr>
-          </thead>
-          <tbody>
-            {clientes.map((c) => (
-              <tr key={c.id} style={c.activa ? undefined : { opacity: 0.6 }}>
-                <td>
-                  <Link href={`/e/${c.id}`}><strong>{c.nombre}</strong></Link>
-                  <span className="etiqueta-prime" title="De dónde llegan los datos de este cliente">{ORIGENES[c.origen]}</span>
-                  <div className="sub" style={{ margin: 0 }}>{c.nombre_provisional ? "Nombre provisional · en constitución" : (c.rnc ?? "Sin RNC")}</div>
-                </td>
-                <td>{c.categoria ? CATEGORIAS[c.categoria] : "—"}</td>
-                <td>{c.tipo_cliente ? TIPOS_CLIENTE[c.tipo_cliente] : "—"}</td>
-                <td>{c.activa ? ESTADOS_CLIENTE[c.estado_cliente] : "Inactivo"}</td>
-                <td>{c.formalizado ? "Sí" : "No"}</td>
-                <td>{c.modalidad ? MODALIDADES[c.modalidad].replace(/^\d · /, "") : "—"}</td>
-                <td>
-                  <Formulario accion={asignarResponsable.bind(null, fid, c.id)} boton="Guardar" className="fila">
-                    <select name="responsable" defaultValue={c.responsable_id ?? ""} aria-label={`Responsable de ${c.nombre}`}>
-                      <option value="">Sin responsable</option>
-                      {equipo.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
-                    </select>
-                  </Formulario>
-                </td>
-                <td>
-                  <Link href={`/e/${c.id}/empresa`}>Modificar</Link>
-                  <Formulario accion={cambiarActivoCliente.bind(null, fid, c.id, !c.activa || c.estado_cliente === "retirado")}
-                    boton={!c.activa || c.estado_cliente === "retirado" ? "Activar" : "Inactivar"} className="fila boton-chico"><span /></Formulario>
-                  <Link href={`/firma/${fid}/clientes/${c.id}/eliminar`}>Eliminar</Link>
-                </td>
-              </tr>
-            ))}
-            {clientes.length === 0 && <tr><td colSpan={8}>{filtrando ? "Ningún cliente cumple los filtros." : "Todavía no hay clientes."}</td></tr>}
-          </tbody>
-        </table>
-      </div>
+      <details className="ui-mas-filtros">
+        <summary>Más filtros</summary>
+        <form className="rejilla" aria-label="Más filtros">
+          {f.buscar && <input type="hidden" name="buscar" value={f.buscar} />}
+          {f.estado && <input type="hidden" name="estado" value={f.estado} />}
+          <label>Categoría<select name="categoria" defaultValue={f.categoria}><option value="">Todas</option>{opciones(CATEGORIAS)}<option value="ninguno">Sin categoría</option></select></label>
+          <label>Tipo de cliente<select name="tipo" defaultValue={f.tipo}><option value="">Todos</option>{opciones(TIPOS_CLIENTE)}<option value="ninguno">Sin tipo</option></select></label>
+          <label>Origen<select name="origen" defaultValue={f.origen}><option value="">Todos</option>{opciones(ORIGENES)}</select></label>
+          <label>Modalidad<select name="modalidad" defaultValue={f.modalidad}><option value="">Todas</option>{opciones(MODALIDADES)}<option value="ninguno">Sin modalidad</option></select></label>
+          <label>Formalización<select name="formalizacion" defaultValue={f.formalizacion}><option value="">Todas</option><option value="si">Formalizados</option><option value="no">Sin formalizar</option></select></label>
+          <label>Responsable
+            <select name="responsable" defaultValue={f.responsable}>
+              <option value="">Todos</option>
+              {equipo.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+              <option value="ninguno">Sin responsable</option>
+            </select>
+          </label>
+          <button className="ui-boton">Aplicar</button>
+        </form>
+      </details>
+
+      <ListaDetalle
+        hayDetalle={!!elegido}
+        volver={{ href: enlace({ c: null }), texto: "Volver a la lista" }}
+        lista={
+          lista.length ? (
+            <div className="items" role="list">
+              {lista.map((c) => (
+                <Link key={c.id} role="listitem" href={enlace({ c: c.id })} className={`ui-item${c.activa ? "" : " apagado"}`} aria-current={elegido?.id === c.id ? "true" : undefined}>
+                  <span className="nombre">{c.nombre}</span>
+                  <span className="sub-item">{c.nombre_provisional ? "Nombre provisional · en constitución" : (c.rnc ?? "Sin RNC")}{c.responsable ? ` · ${c.responsable}` : ""}</span>
+                  <span className="chips">
+                    <Chip tono={TONO_ESTADO[estadoDe(c)] ?? "neutro"}>{etiquetaEstado(c)}</Chip>
+                    {c.categoria && <Chip>{CATEGORIAS[c.categoria]}</Chip>}
+                    <Chip>{ORIGENES[c.origen]}</Chip>
+                  </span>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <Vacio icono="usuarios" titulo={filtrando ? "Ningún cliente cumple los filtros" : "Todavía no hay clientes"}
+              texto={filtrando ? "Prueba quitando algún filtro." : "Crea el primero y se arma su ficha, su catálogo y su configuración de impuestos."}
+              accion={filtrando ? <Link className="ui-boton chico" href={base}>Quitar filtros</Link> : <Link className="ui-boton chico primario" href={`${base}/nuevo`}>Nuevo cliente</Link>} />
+          )
+        }
+        detalle={detalle}
+      />
 
       {eliminados.length > 0 && (
-        <details className="tarjeta" style={{ maxWidth: 640, marginBottom: 16 }}>
-          <summary><strong>Clientes eliminados</strong> · {eliminados.length}</summary>
-          <ul style={{ marginBottom: 0 }}>
+        <details className="ui-panel" style={{ marginTop: 16, maxWidth: 640 }}>
+          <summary style={{ padding: "12px 16px", cursor: "pointer" }}><strong>Clientes eliminados</strong> · {eliminados.length}</summary>
+          <ul style={{ margin: 0, padding: "0 16px 14px 34px" }}>
             {eliminados.map((e, i) => (
               <li key={i}>{e.nombre}{e.rnc && ` (${e.rnc})`} · {e.en.toLocaleDateString("es-DO", { timeZone: "America/Santo_Domingo" })}{e.por && ` · ${e.por}`}</li>
             ))}
@@ -131,39 +204,38 @@ export default async function Clientes({ params, searchParams }: {
         </details>
       )}
 
-      <div className="tarjeta" id="empresa-propia" style={{ maxWidth: 640, marginBottom: 16 }}>
-        <h2 style={{ marginTop: 0 }}>Tus empresas</h2>
-        <p className="sub">
-          Tus empresas no son clientes: llevan contabilidad completa y se trabajan en «Contabilidad»
-          {propias.length ? `: ${propias.map((p) => p.nombre).join(", ")}.` : "."} Ahí se agregan, se pasan desde esta lista o se elige
-          cuál factura a los clientes.
-        </p>
-        <Link className="boton" href={`/firma/${fid}/contabilidad`}>Ir a Contabilidad</Link>
-      </div>
-
-      <div className="tarjeta" id="datos-firma" style={{ maxWidth: 640 }}>
-        <h2 style={{ marginTop: 0 }}>Datos de la firma</h2>
-        <p className="sub">El nombre sale arriba en todas las pantallas y en los correos de acceso.</p>
-        {!firma.rnc && <p className="aviso">Falta el RNC de la firma. Para Empire: 133-09734-6.</p>}
-        <Formulario accion={guardarFirma.bind(null, fid)} boton="Guardar datos de la firma" className="fila">
-          <label style={{ flex: "2 1 260px" }}>Nombre<input name="nombre" defaultValue={firma.nombre} required /></label>
-          <label style={{ flex: "1 1 160px" }}>RNC<input name="rnc" defaultValue={firma.rnc ?? ""} inputMode="numeric" /></label>
-          <label style={{ flex: "1 1 160px" }}>Trabajar desde<input type="date" name="fecha_arranque" defaultValue={arranque ?? ""} /></label>
-          <p className="sub" style={{ flex: "1 1 100%", margin: 0 }}>
-            Las declaraciones, tareas y reportes que vencían antes de «Trabajar desde» no se avisan. Lo que sigue pendiente hoy (documentos
-            vencidos, pagos, trámites) sí. Vacío: no se corta nada.
+      <div style={{ display: "grid", gap: 14, marginTop: 24, maxWidth: 720 }}>
+        <Panel titulo="Tus empresas" id="empresa-propia">
+          <p className="sub" style={{ marginBottom: 12 }}>
+            Tus empresas no son clientes: llevan contabilidad completa y se trabajan en «Contabilidad»
+            {propias.length ? `: ${propias.map((p) => p.nombre).join(", ")}.` : "."} Ahí se agregan, se pasan desde esta lista o se elige cuál factura a los clientes.
           </p>
-          <label style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: "1 1 100%" }}>
-            <input type="checkbox" name="exigir_dos_pasos" defaultChecked={firma.exigir_dos_pasos} style={{ minHeight: 0 }} />
-            Exigir verificación en dos pasos a todo el equipo y a los usuarios de los clientes (quien no la tenga, la activa al entrar)
-          </label>
-          <label style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: "1 1 100%" }}>
-            <input type="checkbox" name="alta_clientes" defaultChecked={firma.alta_clientes} style={{ minHeight: 0 }} />
-            Abrir la página «Crear mi cuenta» de la aplicación: quien se registre queda como prospecto
-          </label>
-          {firma.alta_clientes && <p className="sub" style={{ flex: "1 1 100%", margin: 0 }}>Dirección para compartir (web, redes, WhatsApp): <code>{`${origen}/unirse/${fid}`}</code></p>}
-        </Formulario>
+          <Link className="ui-boton" href={`/firma/${fid}/contabilidad`}>Ir a Contabilidad</Link>
+        </Panel>
+
+        <Panel titulo="Datos de la firma" id="datos-firma">
+          <p className="sub">El nombre sale arriba en todas las pantallas y en los correos de acceso.</p>
+          {!firma.rnc && <p className="aviso">Falta el RNC de la firma. Para Empire: 133-09734-6.</p>}
+          <Formulario accion={guardarFirma.bind(null, fid)} boton="Guardar datos de la firma" className="fila">
+            <label style={{ flex: "2 1 260px" }}>Nombre<input name="nombre" defaultValue={firma.nombre} required /></label>
+            <label style={{ flex: "1 1 160px" }}>RNC<input name="rnc" defaultValue={firma.rnc ?? ""} inputMode="numeric" /></label>
+            <label style={{ flex: "1 1 160px" }}>Trabajar desde<input type="date" name="fecha_arranque" defaultValue={arranque ?? ""} /></label>
+            <p className="sub" style={{ flex: "1 1 100%", margin: 0 }}>
+              Las declaraciones, tareas y reportes que vencían antes de «Trabajar desde» no se avisan. Lo que sigue pendiente hoy (documentos
+              vencidos, pagos, trámites) sí. Vacío: no se corta nada.
+            </p>
+            <label style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: "1 1 100%" }}>
+              <input type="checkbox" name="exigir_dos_pasos" defaultChecked={firma.exigir_dos_pasos} style={{ minHeight: 0 }} />
+              Exigir verificación en dos pasos a todo el equipo y a los usuarios de los clientes (quien no la tenga, la activa al entrar)
+            </label>
+            <label style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: "1 1 100%" }}>
+              <input type="checkbox" name="alta_clientes" defaultChecked={firma.alta_clientes} style={{ minHeight: 0 }} />
+              Abrir la página «Crear mi cuenta» de la aplicación: quien se registre queda como prospecto
+            </label>
+            {firma.alta_clientes && <p className="sub" style={{ flex: "1 1 100%", margin: 0 }}>Dirección para compartir (web, redes, WhatsApp): <code>{`${origen}/unirse/${fid}`}</code></p>}
+          </Formulario>
+        </Panel>
       </div>
-    </>
+    </Pagina>
   );
 }
