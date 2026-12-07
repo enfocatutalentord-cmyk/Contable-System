@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Chip, Pagina, Panel, type Tono } from "@/app/ui/componentes";
 import { notFound } from "next/navigation";
 import { Formulario } from "@/app/formulario";
 import { accesoEmpresa, esUuid } from "@/lib/acceso";
@@ -69,91 +70,94 @@ export default async function VerAsiento({ params, searchParams }: {
   const titulo = borrador ? "Borrador de asiento" : `Asiento n.º ${a.numero}`;
   const etiqueta = borrador ? "Borrador" : a.estado === "anulado" ? "Anulado" : a.revertido_por ? "Contabilizado · revertido" : "Contabilizado";
 
+  const tono: Tono = borrador ? "aviso" : a.estado === "anulado" ? "peligro" : a.revertido_por ? "neutro" : "ok";
+
   return (
-    <>
-      <p><Link href={`/e/${id}/asientos${borrador ? "?estado=borrador" : ""}`}>← Asientos</Link></p>
-      {Object.entries(AVISOS).map(([k, v]) => sp[k] && <p key={k} className="exito">{v}</p>)}
-      <div className="entre">
-        <h1>{titulo}</h1>
-        <span className={`estado estado-${a.estado}`}>{etiqueta}</span>
-      </div>
-      <p className="sub">
-        {verFecha(a.fecha)} · {a.concepto}{a.referencia && <> · Ref. {a.referencia}</>}
-      </p>
-      <dl className="ficha-datos">
-        <dt>Registrado</dt><dd>{a.creado_por ?? "—"} · {fechaHora(a.creado)}</dd>
-        {a.modificado_en && <><dt>Última modificación</dt><dd>{a.modificado_por} · {fechaHora(a.modificado_en)}</dd></>}
-        {a.aprobado_en && <><dt>Contabilizado</dt><dd>{a.aprobado_por} · {fechaHora(a.aprobado_en)}</dd></>}
-        {a.revierte_a && <><dt>Revierte a</dt><dd><Link href={`/e/${id}/asientos/${a.revierte_a}`}>Asiento n.º {a.revierte_numero}</Link></dd></>}
-        {a.revertido_por && <><dt>Revertido por</dt><dd><Link href={`/e/${id}/asientos/${a.revertido_por}`}>Asiento n.º {a.revertido_numero}</Link></dd></>}
-        {a.documento && <><dt>Documento de origen</dt><dd><Link href={`/e/${id}${a.documento}`}>Ver documento</Link></dd></>}
-        {a.estado === "anulado" && <><dt>Anulado</dt><dd>{a.anulado_por} · {fechaHora(a.anulado_en)} · {a.motivo_anulacion}</dd></>}
-      </dl>
+    <Pagina
+      migas={[{ texto: "Contabilidad" }, { texto: "Asientos", href: `/e/${id}/asientos${borrador ? "?estado=borrador" : ""}` }, { texto: borrador ? "Borrador" : `N.º ${a.numero}` }]}
+      titulo={titulo}
+      descripcion={<>{verFecha(a.fecha)} · {a.concepto}{a.referencia && <> · Ref. {a.referencia}</>}</>}
+      acciones={<Chip tono={tono}>{etiqueta}</Chip>}
+    >
+      {Object.entries(AVISOS).map(([k, v]) => sp[k] && <p key={k} className="ui-nota ok" role="status">{v}</p>)}
+      <div style={{ display: "grid", gap: 14 }}>
+        <Panel titulo="Datos del asiento">
+          <dl className="ui-datos">
+            <dt>Registrado</dt><dd>{a.creado_por ?? "—"} · {fechaHora(a.creado)}</dd>
+            {a.modificado_en && <><dt>Última modificación</dt><dd>{a.modificado_por} · {fechaHora(a.modificado_en)}</dd></>}
+            {a.aprobado_en && <><dt>Contabilizado</dt><dd>{a.aprobado_por} · {fechaHora(a.aprobado_en)}</dd></>}
+            {a.revierte_a && <><dt>Revierte a</dt><dd><Link href={`/e/${id}/asientos/${a.revierte_a}`}>Asiento n.º {a.revierte_numero}</Link></dd></>}
+            {a.revertido_por && <><dt>Revertido por</dt><dd><Link href={`/e/${id}/asientos/${a.revertido_por}`}>Asiento n.º {a.revertido_numero}</Link></dd></>}
+            {a.documento && <><dt>Documento de origen</dt><dd><Link href={`/e/${id}${a.documento}`}>Ver documento</Link></dd></>}
+            {a.estado === "anulado" && <><dt>Anulado</dt><dd>{a.anulado_por} · {fechaHora(a.anulado_en)} · {a.motivo_anulacion}</dd></>}
+          </dl>
+        </Panel>
 
-      <div className="tabla-envoltura">
-        <table>
-          <thead><tr><th>Cuenta</th><th>Descripción</th><th className="num">Debe</th><th className="num">Haber</th></tr></thead>
-          <tbody>
-            {lineas.map((l, i) => (
-              <tr key={i}>
-                <td>{l.codigo} · {l.nombre}</td>
-                <td>{l.descripcion}{l.unidad && <span className="sub" style={{ margin: 0, display: "block" }}>Unidad: {l.unidad}</span>}</td>
-                <td className="num">{verMonto(l.debe, true)}</td>
-                <td className="num">{verMonto(l.haber, true)}</td>
+        <div className="ui-tabla">
+          <table>
+            <thead><tr><th>Cuenta</th><th>Descripción</th><th className="num">Debe</th><th className="num">Haber</th></tr></thead>
+            <tbody>
+              {lineas.map((l, i) => (
+                <tr key={i}>
+                  <td>{l.codigo} · {l.nombre}</td>
+                  <td>{l.descripcion}{l.unidad && <span className="sub" style={{ margin: 0, display: "block" }}>Unidad: {l.unidad}</span>}</td>
+                  <td className="num">{verMonto(l.debe, true)}</td>
+                  <td className="num">{verMonto(l.haber, true)}</td>
+                </tr>
+              ))}
+              {lineas.length === 0 && <tr><td colSpan={4} className="sub">Sin líneas todavía.</td></tr>}
+            </tbody>
+            <tfoot>
+              <tr>
+                <td colSpan={2}><strong>Totales</strong>{borrador && !cuadra && <> <Chip tono="peligro">No cuadra todavía</Chip></>}</td>
+                <td className="num"><strong>{verMonto(totalDebe)}</strong></td>
+                <td className="num"><strong>{verMonto(totalHaber)}</strong></td>
               </tr>
-            ))}
-            {lineas.length === 0 && <tr><td colSpan={4}>Sin líneas todavía.</td></tr>}
-          </tbody>
-          <tfoot>
-            <tr>
-              <td colSpan={2}>Totales{borrador && !cuadra && <span className="error" style={{ marginLeft: 12 }}>No cuadra todavía</span>}</td>
-              <td className="num">{verMonto(totalDebe)}</td>
-              <td className="num">{verMonto(totalHaber)}</td>
-            </tr>
-          </tfoot>
-        </table>
-      </div>
-
-      {borrador && (
-        <div className="fila" style={{ marginTop: 16 }}>
-          {puede(permisos, "registrar") && <Link className="boton" href={`/e/${id}/asientos/${aid}/editar`}>Editar</Link>}
-          {puede(permisos, "contabilizar") && cuadra && !propioConAprobacion && !enCierre && (
-            <Formulario accion={contabilizarBorrador.bind(null, id, aid)} boton="Contabilizar" className="fila"><span /></Formulario>
-          )}
-          {puede(permisos, "registrar") && (
-            <Formulario accion={descartarBorrador.bind(null, id, aid)} boton="Descartar borrador" className="fila"><span /></Formulario>
-          )}
+            </tfoot>
+          </table>
         </div>
-      )}
-      {puede(permisos, "registrar") && puedeVer(pestanas, "/plantillas") && lineas.length >= 2 && (
-        <p style={{ marginTop: 12 }}><Link href={`/e/${id}/plantillas/nueva?desde=${aid}`}>Guardar como plantilla</Link> <span className="sub">para repetirlo a mano o cada mes</span></p>
-      )}
-      {borrador && propioConAprobacion && <p className="sub" style={{ marginTop: 8 }}>Este borrador lo registraste tú: en esta empresa debe contabilizarlo otra persona.</p>}
-      {borrador && enCierre && <p className="aviso" style={{ marginTop: 8 }}>La fecha cae en un período cerrado: cámbiala para poder contabilizarlo.</p>}
 
-      {a.estado === "contabilizado" && a.origen === "manual" && !a.revierte_a && !a.revertido_por && puede(permisos, "revertir") && (
-        <>
-          <h2>Revertir asiento</h2>
-          <p className="sub">
-            Lo contabilizado no se edita ni se borra. Para corregirlo se registra un asiento inverso enlazado a este;
-            después, si hace falta, registras el asiento correcto.
-          </p>
-          <Formulario accion={revertir.bind(null, id, aid)} boton="Revertir" className="fila">
-            <label>Fecha de la reversión<input type="date" name="fecha" defaultValue={hoyISO() < a.fecha ? a.fecha : hoyISO()} min={a.fecha} required /></label>
-            <label style={{ flex: "1 1 300px" }}>Motivo<input name="motivo" required /></label>
-          </Formulario>
-        </>
-      )}
+        {borrador && (
+          <Panel titulo="Qué hacer con este borrador">
+            <div className="ui-acciones">
+              {puede(permisos, "registrar") && <Link className="ui-boton" href={`/e/${id}/asientos/${aid}/editar`}>Editar</Link>}
+              {puede(permisos, "contabilizar") && cuadra && !propioConAprobacion && !enCierre && (
+                <Formulario accion={contabilizarBorrador.bind(null, id, aid)} boton="Contabilizar" className="fila"><span /></Formulario>
+              )}
+              {puede(permisos, "registrar") && (
+                <Formulario accion={descartarBorrador.bind(null, id, aid)} boton="Descartar borrador" className="fila"><span /></Formulario>
+              )}
+            </div>
+            {propioConAprobacion && <p className="ui-nota" style={{ marginBottom: 0 }}>Este borrador lo registraste tú: en esta empresa debe contabilizarlo otra persona.</p>}
+            {enCierre && <p className="ui-nota aviso" style={{ marginBottom: 0 }}>La fecha cae en un período cerrado: cámbiala para poder contabilizarlo.</p>}
+          </Panel>
+        )}
+        {puede(permisos, "registrar") && puedeVer(pestanas, "/plantillas") && lineas.length >= 2 && (
+          <p className="sub" style={{ margin: 0 }}><Link href={`/e/${id}/plantillas/nueva?desde=${aid}`}>Guardar como plantilla</Link> para repetirlo a mano o cada mes</p>
+        )}
 
-      <DocumentosSoporte empresaId={id} entidad="asiento" entidadId={aid} retirables={borrador}
-        puedeAdjuntar={puede(permisos, "adjuntar") && a.estado !== "anulado"} />
+        {a.estado === "contabilizado" && a.origen === "manual" && !a.revierte_a && !a.revertido_por && puede(permisos, "revertir") && (
+          <Panel titulo="Revertir asiento">
+            <p className="sub" style={{ marginTop: 0 }}>
+              Lo contabilizado no se edita ni se borra. Para corregirlo se registra un asiento inverso enlazado a este;
+              después, si hace falta, registras el asiento correcto.
+            </p>
+            <Formulario accion={revertir.bind(null, id, aid)} boton="Revertir" className="fila">
+              <label>Fecha de la reversión<input type="date" name="fecha" defaultValue={hoyISO() < a.fecha ? a.fecha : hoyISO()} min={a.fecha} required /></label>
+              <label style={{ flex: "1 1 300px" }}>Motivo<input name="motivo" required /></label>
+            </Formulario>
+          </Panel>
+        )}
 
-      {puede(permisos, "auditoria") && (
-        <>
-          <h2>Historial de este asiento</h2>
-          <HistorialRegistro empresaId={id} registroId={aid} />
-        </>
-      )}
-    </>
+        <DocumentosSoporte empresaId={id} entidad="asiento" entidadId={aid} retirables={borrador}
+          puedeAdjuntar={puede(permisos, "adjuntar") && a.estado !== "anulado"} />
+
+        {puede(permisos, "auditoria") && (
+          <Panel titulo="Historial de este asiento">
+            <HistorialRegistro empresaId={id} registroId={aid} />
+          </Panel>
+        )}
+      </div>
+    </Pagina>
   );
 }

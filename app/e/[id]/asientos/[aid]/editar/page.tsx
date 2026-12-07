@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { Pagina, Panel } from "@/app/ui/componentes";
 import { notFound, redirect } from "next/navigation";
 import { esUuid, exigirPermiso } from "@/lib/acceso";
 import { listarCuentas } from "@/lib/cuentas";
@@ -25,17 +25,21 @@ export default async function EditarBorrador({ params }: { params: Promise<{ id:
   if (datos.a.estado !== "borrador") redirect(`/e/${id}/asientos/${aid}`);
   const monto = (v: string) => (Number(v) ? v : "");
   return (
-    <>
-      <p><Link href={`/e/${id}/asientos/${aid}`}>← Volver al borrador</Link></p>
-      <h1>Editar borrador</h1>
-      <FormularioAsiento
-        accion={guardarAsiento.bind(null, id, aid)} cuentas={datos.cuentas} hoy={hoyISO()} bloqueo={empresa.fecha_bloqueo} unidades={datos.unidades}
-        puedeContabilizar={puede(permisos, "contabilizar") && !empresa.requiere_aprobacion}
-        inicial={{
-          fecha: datos.a.fecha, concepto: datos.a.concepto, referencia: datos.a.referencia ?? "",
-          lineas: datos.lineas.map((l) => ({ cuentaId: l.cuenta_id, descripcion: l.descripcion ?? "", debe: monto(l.debe), haber: monto(l.haber), unidad: l.unidad_id ?? "", categoria: l.categoria_personal ?? "" })),
-        }}
-      />
-    </>
+    <Pagina
+      migas={[{ texto: "Contabilidad" }, { texto: "Asientos", href: `/e/${id}/asientos?estado=borrador` }, { texto: "Borrador", href: `/e/${id}/asientos/${aid}` }, { texto: "Editar" }]}
+      titulo="Editar borrador"
+      descripcion="Mientras sea borrador puede quedar incompleto. Para contabilizarlo, el debe y el haber deben cuadrar."
+    >
+      <Panel titulo="Datos y líneas">
+        <FormularioAsiento
+          accion={guardarAsiento.bind(null, id, aid)} cuentas={datos.cuentas} hoy={hoyISO()} bloqueo={empresa.fecha_bloqueo} unidades={datos.unidades}
+          puedeContabilizar={puede(permisos, "contabilizar") && !empresa.requiere_aprobacion}
+          inicial={{
+            fecha: datos.a.fecha, concepto: datos.a.concepto, referencia: datos.a.referencia ?? "",
+            lineas: datos.lineas.map((l) => ({ cuentaId: l.cuenta_id, descripcion: l.descripcion ?? "", debe: monto(l.debe), haber: monto(l.haber), unidad: l.unidad_id ?? "", categoria: l.categoria_personal ?? "" })),
+          }}
+        />
+      </Panel>
+    </Pagina>
   );
 }

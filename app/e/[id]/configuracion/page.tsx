@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Formulario } from "@/app/formulario";
+import { Chip, Pagina, Panel, Vacio } from "@/app/ui/componentes";
 import { accesoEmpresa } from "@/lib/acceso";
 import { listarCuentas } from "@/lib/cuentas";
 import { conEmpresa } from "@/lib/db";
@@ -19,6 +20,8 @@ const CLAVES: [clave: string, nombre: string, ayuda: string][] = [
   ["gasto_general", "Gasto por defecto de las compras", "Para las líneas de compra sin cuenta del proveedor."],
 ];
 
+export const metadata = { title: "Configuración de cuentas · Empire Tax & Legal" };
+
 export default async function Configuracion({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { permisos } = await accesoEmpresa(id);
@@ -31,13 +34,13 @@ export default async function Configuracion({ params }: { params: Promise<{ id: 
   const ingresos = cuentas.filter((c) => c.tipo === "ingreso");
 
   return (
-    <>
-      <h1>Configuración de cuentas</h1>
-      <p className="sub">
-        Las cuentas que usan los asientos automáticos de ventas, cobros, compras y pagos. Las de impuestos y retenciones
-        se eligen en <Link href={`/e/${id}/fiscal/impuestos`}>Impuestos</Link> y <Link href={`/e/${id}/fiscal/retenciones`}>Retenciones</Link>.
-      </p>
-      <div className="tarjeta">
+    <Pagina
+      migas={[{ texto: "Contabilidad" }, { texto: "Configuración de cuentas" }]}
+      titulo="Configuración de cuentas"
+      descripcion={<>Las cuentas que usan los asientos automáticos de ventas, cobros, compras y pagos. Las de impuestos y retenciones se eligen en <Link href={`/e/${id}/fiscal/impuestos`}>Impuestos</Link> y <Link href={`/e/${id}/fiscal/retenciones`}>Retenciones</Link>.</>}
+    >
+      <div style={{ display: "grid", gap: 14 }}>
+      <Panel titulo="Cuentas de los asientos automáticos">
         <Formulario accion={guardarCuentasEmpresa.bind(null, id)} boton={editable ? "Guardar configuración" : ""}>
           {CLAVES.map(([clave, nombre, ayuda]) => (
             <label key={clave}>
@@ -49,15 +52,16 @@ export default async function Configuracion({ params }: { params: Promise<{ id: 
             </label>
           ))}
         </Formulario>
-      </div>
+      </Panel>
 
-      <h2 id="unidades">Unidades de negocio</h2>
-      <p className="sub">
+      <Panel titulo="Unidades de negocio" id="unidades">
+      <p className="sub" style={{ marginTop: 0 }}>
         Para separar los ingresos y gastos de cada negocio de la empresa. Si hay alguna, las líneas de facturas, compras y
         asientos piden su unidad y el estado de resultados se puede ver por unidad. La cuenta de ingreso es opcional: las líneas
         de factura de la unidad cuyo producto no tiene cuenta propia van a ella. Una unidad no se borra: se desactiva.
       </p>
-      <div className="tabla-envoltura" style={{ marginBottom: 16 }}>
+      {unidades.length === 0 ? <Vacio icono="carpeta" titulo="Esta empresa no usa unidades de negocio" texto={editable ? "Agrega la primera abajo si quieres separar sus ingresos y gastos." : undefined} /> : (
+      <div className="ui-tabla" style={{ marginBottom: 14 }}>
         <table>
           <thead><tr><th>Unidad</th><th>Cuenta de ingreso</th><th>Activa</th>{editable && <th />}</tr></thead>
           <tbody>
@@ -77,15 +81,16 @@ export default async function Configuracion({ params }: { params: Promise<{ id: 
                     </Formulario>
                   ) : u.nombre}
                 </td>
-                {!editable && <><td>{ingresos.find((c) => c.id === u.cuenta_ingreso_id)?.nombre ?? "—"}</td><td>{u.activa ? "Sí" : "No"}</td></>}
+                {!editable && <><td>{ingresos.find((c) => c.id === u.cuenta_ingreso_id)?.nombre ?? "—"}</td><td><Chip tono={u.activa ? "ok" : "neutro"}>{u.activa ? "Sí" : "No"}</Chip></td></>}
               </tr>
             ))}
-            {unidades.length === 0 && <tr><td colSpan={4}>Esta empresa no usa unidades de negocio.</td></tr>}
           </tbody>
         </table>
       </div>
+      )}
       {editable && (
-        <div className="tarjeta" style={{ maxWidth: 640 }}>
+        <div style={{ maxWidth: 640 }}>
+          <h3 style={{ fontSize: "1rem", margin: "0 0 8px" }}>Agregar una unidad</h3>
           <Formulario accion={crearUnidad.bind(null, id)} boton="Agregar unidad" className="fila">
             <label style={{ flex: "2 1 220px" }}>Nombre<input name="nombre" required maxLength={80} placeholder="Ej.: Tienda, Taller" /></label>
             <label style={{ flex: "2 1 220px" }}>Cuenta de ingreso
@@ -97,6 +102,8 @@ export default async function Configuracion({ params }: { params: Promise<{ id: 
           </Formulario>
         </div>
       )}
-    </>
+      </Panel>
+      </div>
+    </Pagina>
   );
 }

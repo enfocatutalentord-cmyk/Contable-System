@@ -88,7 +88,7 @@ export function FormularioAsiento({
         <label style={{ flex: "1 1 160px" }}>Referencia<input name="referencia" defaultValue={inicial?.referencia} placeholder="Factura, cheque…" /></label>
       </div>
       <input type="hidden" name="lineas" value={JSON.stringify(lineas)} />
-      <div className="tabla-envoltura">
+      <div className="ui-tabla">
         <table>
           <thead>
             <tr><th style={{ minWidth: 260 }}>Cuenta</th><th>Descripción</th>{unidades.length > 0 && <th>Unidad</th>}<th className="num">Debe</th><th className="num">Haber</th><th /></tr>
@@ -111,8 +111,8 @@ export function FormularioAsiento({
                 <td className="num"><input aria-label={`Debe de la línea ${i + 1}`} inputMode="decimal" value={l.debe} onChange={(e) => cambiar(i, "debe", e.target.value)} style={{ width: 130, textAlign: "right" }} /></td>
                 <td className="num"><input aria-label={`Haber de la línea ${i + 1}`} inputMode="decimal" value={l.haber} onChange={(e) => cambiar(i, "haber", e.target.value)} style={{ width: 130, textAlign: "right" }} /></td>
                 <td className="num" style={{ whiteSpace: "nowrap" }}>
-                  <button type="button" title="Poner aquí la diferencia" onClick={() => cuadrar(i)} disabled={diferencia === 0n}>=</button>{" "}
-                  <button type="button" title="Quitar línea" onClick={() => setLineas((ls) => ls.length > 2 ? ls.filter((_, j) => j !== i) : ls)} disabled={lineas.length <= 2}>×</button>
+                  <button type="button" className="ui-boton chico" title="Poner aquí la diferencia" onClick={() => cuadrar(i)} disabled={diferencia === 0n}>=</button>{" "}
+                  <button type="button" className="ui-boton chico" title="Quitar línea" onClick={() => setLineas((ls) => ls.length > 2 ? ls.filter((_, j) => j !== i) : ls)} disabled={lineas.length <= 2}>×</button>
                 </td>
               </tr>
             ))}
@@ -131,22 +131,22 @@ export function FormularioAsiento({
         </table>
       </div>
       <div className="fila" style={{ marginTop: 12 }}>
-        <button type="button" onClick={() => setLineas((ls) => [...ls, { ...vacia(), unidad: ls[ls.length - 1]?.unidad ?? "" }])}>+ Agregar línea</button>
-        {plantilla && <button className="primario" disabled={enviando}>{enviando ? "Guardando…" : "Guardar plantilla"}</button>}
-        {!plantilla && <button name="accion" value="borrador" disabled={enviando}>{enviando ? "Guardando…" : "Guardar borrador"}</button>}
+        <button type="button" className="ui-boton" onClick={() => setLineas((ls) => [...ls, { ...vacia(), unidad: ls[ls.length - 1]?.unidad ?? "" }])}>+ Agregar línea</button>
+        {plantilla && <button className="ui-boton primario" disabled={enviando}>{enviando ? "Guardando…" : "Guardar plantilla"}</button>}
+        {!plantilla && <button className="ui-boton" name="accion" value="borrador" disabled={enviando}>{enviando ? "Guardando…" : "Guardar borrador"}</button>}
         {!plantilla && puedeContabilizar && (
-          <button className="primario" name="accion" value="contabilizar" disabled={enviando || diferencia !== 0n || totalDebe === 0n}>
+          <button className="ui-boton primario" name="accion" value="contabilizar" disabled={enviando || diferencia !== 0n || totalDebe === 0n}>
             {enviando ? "Guardando…" : "Contabilizar"}
           </button>
         )}
       </div>
       {!plantilla && !puedeContabilizar && <p className="sub" style={{ marginTop: 8 }}>Se guardará como borrador para que otra persona con permiso lo contabilice.</p>}
       {estado.duplicado && (
-        <label className="aviso" style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 12 }}>
+        <label className="ui-nota aviso" style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 12 }}>
           <input type="checkbox" name="confirmar_duplicado" style={{ minHeight: 0 }} /> Es otro asiento distinto: registrarlo de todas formas
         </label>
       )}
-      {estado.error && <p className="error" role="alert">{estado.error}</p>}
+      {estado.error && <p className="ui-nota error" role="alert">{estado.error}</p>}
     </form>
   );
 }

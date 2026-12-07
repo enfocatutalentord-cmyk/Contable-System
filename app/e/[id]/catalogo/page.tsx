@@ -1,5 +1,6 @@
 import { Descargar } from "@/app/descargar";
 import { Formulario } from "@/app/formulario";
+import { Chip, Cifra, Cifras, Pagina, Panel } from "@/app/ui/componentes";
 import { accesoEmpresa } from "@/lib/acceso";
 import { listarCuentas } from "@/lib/cuentas";
 import { conEmpresa } from "@/lib/db";
@@ -13,6 +14,8 @@ const TIPOS: Record<string, string> = {
   activo: "Activo", pasivo: "Pasivo", patrimonio: "Patrimonio", ingreso: "Ingreso", costo: "Costo", gasto: "Gasto",
 };
 
+export const metadata = { title: "Catálogo de cuentas · Empire Tax & Legal" };
+
 export default async function Catalogo({ params, searchParams }: {
   params: Promise<{ id: string }>;
   searchParams: Promise<{ editar?: string }>;
@@ -25,21 +28,22 @@ export default async function Catalogo({ params, searchParams }: {
   const enEdicion = editable ? cuentas.find((c) => c.id === editar) : undefined;
 
   return (
-    <>
-      <div className="entre">
-        <h1>Catálogo de cuentas</h1>
-        {puede(permisos, "exportar") && <Descargar href={`/e/${id}/exportar/catalogo`} />}
-      </div>
-      <p className="sub">
-        Catálogo por niveles: clase, grupo, subgrupo y cuenta de detalle. Solo las cuentas de detalle reciben asientos;
-        las de grupo suman a sus subcuentas.
-      </p>
+    <Pagina
+      migas={[{ texto: "Contabilidad" }, { texto: "Catálogo de cuentas" }]}
+      titulo="Catálogo de cuentas"
+      descripcion="Catálogo por niveles: clase, grupo, subgrupo y cuenta de detalle. Solo las cuentas de detalle reciben asientos; las de grupo suman a sus subcuentas."
+      acciones={puede(permisos, "exportar") ? <Descargar href={`/e/${id}/exportar/catalogo`} /> : undefined}
+    >
+      <Cifras>
+        <Cifra etiqueta="Cuentas" valor={cuentas.length} />
+        <Cifra etiqueta="De detalle" valor={cuentas.filter((c) => c.de_detalle).length} nota="Reciben asientos" />
+        <Cifra etiqueta="Inactivas" valor={cuentas.filter((c) => !c.activa).length} />
+      </Cifras>
 
       {editable && (
-        <div className="tarjeta" style={{ marginBottom: 16 }}>
+        <div style={{ marginBottom: 14 }}>
           {enEdicion ? (
-            <>
-              <h2 style={{ marginTop: 0 }}>Editar {enEdicion.codigo}</h2>
+            <Panel titulo={`Editar ${enEdicion.codigo}`}>
               <Formulario accion={editarCuenta.bind(null, id)} boton="Guardar" className="fila">
                 <input type="hidden" name="cuenta" value={enEdicion.id} />
                 <label style={{ flex: "1 1 280px" }}>Nombre<input name="nombre" defaultValue={enEdicion.nombre} required /></label>
@@ -67,11 +71,10 @@ export default async function Catalogo({ params, searchParams }: {
                   </label>
                 )}
               </Formulario>
-              <p><a href={`/e/${id}/catalogo`}>Cancelar</a></p>
-            </>
+              <p style={{ marginBottom: 0 }}><a href={`/e/${id}/catalogo`}>Cancelar</a></p>
+            </Panel>
           ) : (
-            <>
-              <h2 style={{ marginTop: 0 }}>Nueva subcuenta</h2>
+            <Panel titulo="Nueva subcuenta">
               <Formulario accion={crearCuenta.bind(null, id)} boton="Crear cuenta" className="fila">
                 <label style={{ flex: "1 1 260px" }}>Cuenta madre
                   <select name="padre" required defaultValue="">
@@ -84,20 +87,20 @@ export default async function Catalogo({ params, searchParams }: {
                 <label style={{ width: 110 }}>Código (+2)<input name="sufijo" inputMode="numeric" maxLength={2} placeholder="05" required /></label>
                 <label style={{ flex: "1 1 220px" }}>Nombre<input name="nombre" required /></label>
               </Formulario>
-            </>
+            </Panel>
           )}
         </div>
       )}
 
-      <div className="tabla-envoltura">
+      <div className="ui-tabla">
         <table>
           <thead><tr><th>Código</th><th>Cuenta</th><th>Tipo</th><th>Uso</th><th>Flujo de efectivo</th><th>IR-2</th>{editable && <th />}</tr></thead>
           <tbody>
             {cuentas.map((c) => (
               <tr key={c.id} className={c.de_detalle ? undefined : "grupo"} style={c.activa ? undefined : { opacity: 0.55 }}>
                 <td style={{ fontVariantNumeric: "tabular-nums" }}>{c.codigo}</td>
-                <td style={{ paddingLeft: 12 + (c.nivel - 1) * 18 }}>{c.nombre}{!c.activa && " (inactiva)"}</td>
-                <td>{TIPOS[c.tipo]}</td>
+                <td style={{ paddingLeft: 12 + (c.nivel - 1) * 18 }}>{c.de_detalle ? c.nombre : <strong>{c.nombre}</strong>}{!c.activa && <> <Chip>Inactiva</Chip></>}</td>
+                <td><Chip tono={c.tipo === "activo" || c.tipo === "ingreso" ? "ok" : c.tipo === "pasivo" || c.tipo === "gasto" || c.tipo === "costo" ? "aviso" : "info"}>{TIPOS[c.tipo]}</Chip></td>
                 <td>{c.de_detalle ? "Detalle" : "Grupo"}</td>
                 <td>{c.de_detalle && actividadSugerida(c.codigo, c.tipo, c.nombre) ? CORTAS[(c.actividad_flujo as Actividad | null) ?? actividadSugerida(c.codigo, c.tipo, c.nombre)!] + (c.actividad_flujo ? "" : " (sugerida)") : ""}</td>
                 <td>{c.de_detalle ? (() => { const k = c.casilla_ir2 ?? casillaSugerida(c.codigo, c.tipo, c.nombre); return k ? `${k.replace("A1:", "A-1 ").replace("B1:", "B-1 ")}${c.casilla_ir2 ? "" : " (sugerida)"}` : ""; })() : ""}</td>
@@ -107,6 +110,6 @@ export default async function Catalogo({ params, searchParams }: {
           </tbody>
         </table>
       </div>
-    </>
+    </Pagina>
   );
 }

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { Pagina, Panel } from "@/app/ui/componentes";
 import { esUuid, exigirPermiso } from "@/lib/acceso";
 import { listarCuentas } from "@/lib/cuentas";
 import { listarUnidades } from "@/lib/empresa-propia";
@@ -19,17 +19,20 @@ export default async function NuevoAsiento({ params, searchParams }: { params: P
       SELECT nombre, concepto, referencia, lineas FROM plantillas_asiento WHERE id = ${pid}`)[0] ?? null : null,
   ] as const);
   return (
-    <>
-      <p><Link href={`/e/${id}/asientos`}>← Asientos</Link></p>
-      <h1>Nuevo asiento{plantilla ? `: ${plantilla.nombre}` : ""}</h1>
-      <p className="sub">
+    <Pagina
+      migas={[{ texto: "Contabilidad" }, { texto: "Asientos", href: `/e/${id}/asientos` }, { texto: "Nuevo asiento" }]}
+      titulo={`Nuevo asiento${plantilla ? `: ${plantilla.nombre}` : ""}`}
+      descripcion={<>
         Puedes guardarlo como borrador aunque no esté completo. Para contabilizarlo, el debe y el haber deben cuadrar.
         {empresa.requiere_aprobacion && <> En esta empresa los asientos requieren la aprobación de otra persona.</>}
         {empresa.fecha_bloqueo && <> El período está cerrado hasta el {verFecha(empresa.fecha_bloqueo)}.</>}
-      </p>
-      <FormularioAsiento accion={guardarAsiento.bind(null, id, null)} cuentas={cuentas} hoy={hoyISO()} bloqueo={empresa.fecha_bloqueo} unidades={unidades}
-        inicial={plantilla ? { fecha: hoyISO(), concepto: plantilla.concepto, referencia: plantilla.referencia ?? "", lineas: plantilla.lineas } : undefined}
-        puedeContabilizar={puede(permisos, "contabilizar") && !empresa.requiere_aprobacion} />
-    </>
+      </>}
+    >
+      <Panel titulo="Datos y líneas">
+        <FormularioAsiento accion={guardarAsiento.bind(null, id, null)} cuentas={cuentas} hoy={hoyISO()} bloqueo={empresa.fecha_bloqueo} unidades={unidades}
+          inicial={plantilla ? { fecha: hoyISO(), concepto: plantilla.concepto, referencia: plantilla.referencia ?? "", lineas: plantilla.lineas } : undefined}
+          puedeContabilizar={puede(permisos, "contabilizar") && !empresa.requiere_aprobacion} />
+      </Panel>
+    </Pagina>
   );
 }

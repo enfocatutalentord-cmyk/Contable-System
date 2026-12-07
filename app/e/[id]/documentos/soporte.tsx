@@ -1,4 +1,5 @@
 import { Formulario } from "@/app/formulario";
+import { Panel } from "@/app/ui/componentes";
 import { conEmpresa } from "@/lib/db";
 import { TIPOS, verTamano } from "@/lib/documentos";
 import { adjuntarDocumento, retirarDocumento } from "../acciones";
@@ -14,10 +15,9 @@ export async function DocumentosSoporte({ empresaId, entidad, entidadId, puedeAd
       FROM documentos d LEFT JOIN usuarios u ON u.id = d.subido_por
      WHERE d.entidad = ${entidad} AND d.entidad_id = ${entidadId} AND NOT d.eliminado ORDER BY d.subido_en`);
   return (
-    <>
-      <h2>Documentos de soporte</h2>
+    <Panel titulo="Documentos de soporte">
       {documentos.length > 0 ? (
-        <div className="tabla-envoltura">
+        <div className="ui-tabla">
           <table>
             <tbody>
               {documentos.map((d) => (
@@ -35,7 +35,7 @@ export async function DocumentosSoporte({ empresaId, entidad, entidadId, puedeAd
             </tbody>
           </table>
         </div>
-      ) : <p className="sub">Sin documentos adjuntos.</p>}
+      ) : <p className="sub" style={{ marginTop: 0 }}>Sin documentos adjuntos.</p>}
       {puedeAdjuntar && (
         <Formulario accion={adjuntarDocumento.bind(null, empresaId, entidad, entidadId)} boton="Adjuntar" className="fila">
           <label style={{ flex: "1 1 260px" }}>Archivo (PDF, JPG o PNG, hasta 4 MB)
@@ -44,6 +44,6 @@ export async function DocumentosSoporte({ empresaId, entidad, entidadId, puedeAd
           <label style={{ flex: "1 1 220px" }}>Descripción (opcional)<input name="descripcion" placeholder="Orden de compra, contrato, comprobante de pago…" /></label>
         </Formulario>
       )}
-    </>
+    </Panel>
   );
 }

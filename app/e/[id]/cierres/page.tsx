@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Formulario } from "@/app/formulario";
+import { Chip, Cifra, Cifras, Pagina, Panel, Vacio } from "@/app/ui/componentes";
 import { ejercicios, propuestaCierre } from "@/lib/cierre-ejercicio";
 import { listarCuentas } from "@/lib/cuentas";
 import { accesoEmpresa } from "@/lib/acceso";
@@ -14,6 +15,8 @@ const AVISOS: Record<string, string> = {
   cerrado: "Ejercicio cerrado: el asiento de cierre quedó contabilizado y el ejercicio bloqueado.",
   traspasado: "El resultado pasó a resultados acumulados.", deshecho: "Se deshizo el cierre del ejercicio y se anularon sus asientos.",
 };
+
+export const metadata = { title: "Cierre del mes · Empire Tax & Legal" };
 
 export default async function Cierres({ params, searchParams }: {
   params: Promise<{ id: string }>;
@@ -41,24 +44,23 @@ export default async function Cierres({ params, searchParams }: {
   const mesAnterior = ultimoDiaMes(new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth() - 1, 1)).toISOString().slice(0, 10));
 
   return (
-    <>
-      <h1>Cierres de período y del ejercicio</h1>
-      <p className="sub">
-        Al cerrar un período, nadie puede registrar, cambiar ni anular asientos con fecha igual o anterior a la fecha de cierre.
-        Así los reportes ya entregados (a la DGII, al banco, a los socios) no cambian.
-      </p>
-      <div className="tarjeta" style={{ marginBottom: 16 }}>
-        <p style={{ marginTop: 0 }}>
-          {empresa.fecha_bloqueo
-            ? <>Período cerrado hasta el <strong>{verFecha(empresa.fecha_bloqueo)}</strong>.</>
-            : <>No hay ningún período cerrado.</>}
-        </p>
+    <Pagina
+      migas={[{ texto: "Contabilidad" }, { texto: "Cierre del mes" }]}
+      titulo="Cierres de período y del ejercicio"
+      descripcion="Al cerrar un período, nadie puede registrar, cambiar ni anular asientos con fecha igual o anterior a la fecha de cierre. Así los reportes ya entregados (a la DGII, al banco, a los socios) no cambian."
+    >
+      <Cifras>
+        <Cifra etiqueta="Período cerrado hasta" valor={empresa.fecha_bloqueo ? verFecha(empresa.fecha_bloqueo) : "Ninguno"} tono={empresa.fecha_bloqueo ? "ok" : "neutro"} />
+        <Cifra etiqueta="Ejercicios" valor={lista.length} nota={`${lista.filter((e) => e.cierre).length} cerrados`} />
+      </Cifras>
+      <div style={{ display: "grid", gap: 14 }}>
+      <Panel titulo="Cierre de período">
         {puedeOPide(permisos, conAprobacion, "cerrar") ? (
           <Formulario accion={fijarBloqueo.bind(null, id)} boton="Guardar fecha de cierre" className="fila">
             <label>Cerrar hasta<input type="date" name="fecha" defaultValue={empresa.fecha_bloqueo ?? mesAnterior} /></label>
           </Formulario>
         ) : (
-          <p className="sub">Solo el dueño o el contador pueden cerrar períodos.</p>
+          <p className="sub" style={{ marginTop: 0 }}>Solo el dueño o el contador pueden cerrar períodos.</p>
         )}
         {puede(permisos, "cerrar") && !puede(permisos, "reabrir") && (
           <p className="sub" style={{ marginBottom: 0 }}>Puedes avanzar la fecha de cierre. Para reabrir un período cerrado hace falta el dueño.</p>
@@ -66,18 +68,18 @@ export default async function Cierres({ params, searchParams }: {
         {puede(permisos, "reabrir") && (
           <p className="sub" style={{ marginBottom: 0 }}>Para reabrir, pon una fecha anterior o deja el campo vacío. Queda anotado quién lo hizo.</p>
         )}
-      </div>
-      <h2>Cierre del ejercicio</h2>
-      <p className="sub">
+      </Panel>
+      {sp.aviso && AVISOS[sp.aviso] && <p className="ui-nota ok" role="status">{AVISOS[sp.aviso]}</p>}
+      <Panel titulo="Cierre del ejercicio">
+      <p className="sub" style={{ marginTop: 0 }}>
         Al terminar el año fiscal, los ingresos, costos y gastos quedan en cero contra «Resultado del ejercicio» y el año queda
         bloqueado. Después, cuando se decida, el resultado pasa a «Resultados acumulados».
       </p>
-      {sp.aviso && AVISOS[sp.aviso] && <p className="exito" role="status">{AVISOS[sp.aviso]}</p>}
-      {lista.length === 0 ? <p className="sub">Todavía no hay asientos contabilizados.</p> : (
-        <div className="tarjeta" style={{ marginBottom: 16 }}>
-          <nav className="fila" style={{ marginBottom: 12 }} aria-label="Ejercicio">
+      {lista.length === 0 ? <Vacio icono="calendario" titulo="Todavía no hay asientos contabilizados" texto="Cuando haya movimientos aparecen aquí los ejercicios." /> : (
+        <div>
+          <nav className="ui-pastillas" style={{ marginBottom: 12 }} aria-label="Ejercicio">
             {lista.map((e) => (
-              <Link key={e.fin} className={`boton${e.fin === elegido?.fin ? " primario" : ""}`} href={`/e/${id}/cierres?ejercicio=${e.fin}`}>
+              <Link key={e.fin} className="ui-pastilla" aria-current={e.fin === elegido?.fin ? "true" : undefined} href={`/e/${id}/cierres?ejercicio=${e.fin}`}>
                 {e.inicio.slice(0, 4) === e.fin.slice(0, 4) ? e.fin.slice(0, 4) : `${e.inicio.slice(0, 4)}-${e.fin.slice(2, 4)}`}{e.cierre ? " · cerrado" : !e.terminado ? " · en curso" : ""}
               </Link>
             ))}
@@ -110,9 +112,9 @@ export default async function Cierres({ params, searchParams }: {
                 <p className="sub">El ejercicio todavía está en curso; se cierra después del {verFecha(elegido.fin)}.</p>
               ) : propuesta && (
                 <>
-                  {propuesta.borradores > 0 && <p className="aviso">Hay {propuesta.borradores} asiento{propuesta.borradores > 1 ? "s" : ""} en borrador en este ejercicio: contabilízalos o descártalos antes de cerrar.</p>}
+                  {propuesta.borradores > 0 && <p className="ui-nota aviso">Hay {propuesta.borradores} asiento{propuesta.borradores > 1 ? "s" : ""} en borrador en este ejercicio: contabilízalos o descártalos antes de cerrar.</p>}
                   <p>Asiento propuesto: {propuesta.resultado >= 0n ? "utilidad" : "pérdida"} del ejercicio de <strong>{verMonto(propuesta.resultado < 0n ? -propuesta.resultado : propuesta.resultado)}</strong>.</p>
-                  <div className="tabla-envoltura" style={{ marginBottom: 12 }}>
+                  <div className="ui-tabla" style={{ marginBottom: 12 }}>
                     <table>
                       <thead><tr><th>Cuenta</th><th className="num">Debe</th><th className="num">Haber</th></tr></thead>
                       <tbody>
@@ -137,9 +139,11 @@ export default async function Cierres({ params, searchParams }: {
           )}
         </div>
       )}
+      </Panel>
 
-      <h2>Historial</h2>
-      <div className="tabla-envoltura">
+      <Panel titulo="Historial de cierres">
+      {historial.length === 0 ? <p className="sub" style={{ margin: 0 }}>Sin cambios todavía.</p> : (
+      <div className="ui-tabla">
         <table>
           <thead><tr><th>Cuándo</th><th>Quién</th><th>Qué</th></tr></thead>
           <tbody>
@@ -153,10 +157,12 @@ export default async function Cierres({ params, searchParams }: {
                 </td>
               </tr>
             ))}
-            {historial.length === 0 && <tr><td colSpan={3}>Sin cambios todavía.</td></tr>}
           </tbody>
         </table>
       </div>
-    </>
+      )}
+      </Panel>
+      </div>
+    </Pagina>
   );
 }

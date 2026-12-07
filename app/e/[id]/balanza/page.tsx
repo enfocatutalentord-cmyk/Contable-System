@@ -1,9 +1,14 @@
 import Link from "next/link";
+import { Descargar } from "@/app/descargar";
+import { Cifra, Cifras, Pagina, Vacio } from "@/app/ui/componentes";
+import { Icono } from "@/app/ui/icono";
 import { accesoEmpresa } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
 import { balanza } from "@/lib/libros";
 import { verFecha, verMonto } from "@/lib/montos";
 import { CamposPeriodo, leerPeriodo } from "../periodo";
+
+export const metadata = { title: "Balanza de comprobación · Empire Tax & Legal" };
 
 export default async function Balanza({ params, searchParams }: {
   params: Promise<{ id: string }>;
@@ -20,10 +25,19 @@ export default async function Balanza({ params, searchParams }: {
   const consulta = `desde=${desde}&hasta=${hasta}&nivel=${nivel}${conCeros ? "&ceros=1" : ""}`;
 
   return (
-    <>
-      <h1>Balanza de comprobación</h1>
-      <p className="sub">{empresa.nombre}{empresa.rnc && <> · RNC {empresa.rnc}</>} · del {verFecha(desde)} al {verFecha(hasta)} · valores en {empresa.moneda}</p>
-      <form className="fila" style={{ marginBottom: 16 }}>
+    <Pagina
+      migas={[{ texto: "Contabilidad" }, { texto: "Balanza de comprobación" }]}
+      titulo="Balanza de comprobación"
+      descripcion={<>{empresa.nombre}{empresa.rnc && <> · RNC {empresa.rnc}</>} · del {verFecha(desde)} al {verFecha(hasta)} · valores en {empresa.moneda}</>}
+      acciones={<Descargar href={`/e/${id}/exportar/balanza?${consulta}`} />}
+    >
+      <Cifras>
+        <Cifra etiqueta="Movimientos del período" valor={`RD$ ${verMonto(totales.debe)}`} nota="Debe = haber" />
+        <Cifra etiqueta="Saldo deudor" valor={verMonto(totales.saldoDeudor)} />
+        <Cifra etiqueta="Saldo acreedor" valor={verMonto(totales.saldoAcreedor)} />
+        <Cifra etiqueta="Cuadre" valor={cuadra ? "Cuadra" : "No cuadra"} tono={cuadra ? "ok" : "peligro"} />
+      </Cifras>
+      <form className="ui-filtros" aria-label="Período y nivel">
         <CamposPeriodo desde={desde} hasta={hasta} />
         <label>Nivel
           <select name="nivel" defaultValue={String(nivel)}>
@@ -36,11 +50,13 @@ export default async function Balanza({ params, searchParams }: {
         <label style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           <input type="checkbox" name="ceros" value="1" defaultChecked={conCeros} style={{ minHeight: 0 }} /> Incluir cuentas en cero
         </label>
-        <button>Ver</button>
-        <><a className="boton" href={`/e/${id}/exportar/balanza?formato=xlsx&${consulta}`}>Excel</a><a className="boton" href={`/e/${id}/exportar/balanza?formato=pdf&${consulta}`}>PDF</a></>
+        <button className="ui-boton"><Icono nombre="buscar" />Ver</button>
       </form>
-      {!cuadra && <p className="aviso">La balanza no cuadra. Esto no debería pasar; avísale al soporte.</p>}
-      <div className="tabla-envoltura">
+      {!cuadra && <p className="ui-nota error" role="alert">La balanza no cuadra. Esto no debería pasar; avísale al soporte.</p>}
+      {filas.length === 0 ? (
+        <div className="ui-panel"><Vacio icono="documento" titulo="No hay movimientos en este período" texto="Prueba con otras fechas o marca «Incluir cuentas en cero»." /></div>
+      ) : (
+      <div className="ui-tabla">
         <table>
           <thead>
             <tr>
@@ -64,11 +80,10 @@ export default async function Balanza({ params, searchParams }: {
                 <td className="num">{verMonto(c.saldoAcreedor, true)}</td>
               </tr>
             ))}
-            {filas.length === 0 && <tr><td colSpan={8}>No hay movimientos en este período.</td></tr>}
-          </tbody>
+                      </tbody>
           <tfoot>
             <tr>
-              <td colSpan={2}>Totales</td>
+              <td colSpan={2}><strong>Totales</strong></td>
               <td className="num">{verMonto(totales.inicialDeudor)}</td>
               <td className="num">{verMonto(totales.inicialAcreedor)}</td>
               <td className="num">{verMonto(totales.debe)}</td>
@@ -79,6 +94,7 @@ export default async function Balanza({ params, searchParams }: {
           </tfoot>
         </table>
       </div>
-    </>
+      )}
+    </Pagina>
   );
 }
