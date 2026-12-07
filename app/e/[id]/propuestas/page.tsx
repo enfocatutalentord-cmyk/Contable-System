@@ -1,11 +1,17 @@
 import Link from "next/link";
+import { Chip, Cifra, Cifras, Pagina, Vacio, type Tono } from "@/app/ui/componentes";
+import { Icono } from "@/app/ui/icono";
 import { accesoEmpresa } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
 import { hoyISO, verFecha, verMonto } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
 import { ESTADOS_PROPUESTA } from "@/lib/propuestas";
 
-// Propuestas de servicios (bloque 2c): se cotiza con la lista de precios y el descuento a la vista; aceptada, pasa a factura o iguala.
+export const metadata = { title: "Propuestas · Empire Tax & Legal" };
+
+const TONO: Record<string, Tono> = { borrador: "aviso", enviada: "info", aceptada: "ok", rechazada: "peligro", vencida: "peligro" };
+
+// Propuestas de servicios: se cotiza con la lista de precios y el descuento a la vista; aceptada, pasa a factura o iguala.
 export default async function Propuestas({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { permisos } = await accesoEmpresa(id);
@@ -19,39 +25,52 @@ export default async function Propuestas({ params }: { params: Promise<{ id: str
            COALESCE(sum(round(l.cantidad * l.descuento, 2)), 0)::text AS descuento, p.factura_id, p.acuerdo_id
       FROM propuestas p JOIN clientes c ON c.id = p.cliente_id LEFT JOIN lineas_propuesta l ON l.propuesta_id = p.id
      GROUP BY p.id, c.nombre ORDER BY p.numero DESC`);
-  const estadoDe = (f: (typeof filas)[number]) =>
-    (f.estado === "borrador" || f.estado === "enviada") && f.valida_hasta < hoy ? "Vencida" : ESTADOS_PROPUESTA[f.estado];
+  const claveDe = (f: (typeof filas)[number]) => ((f.estado === "borrador" || f.estado === "enviada") && f.valida_hasta < hoy ? "vencida" : f.estado);
+  const textoDe = (f: (typeof filas)[number]) => (claveDe(f) === "vencida" ? "Vencida" : ESTADOS_PROPUESTA[f.estado]);
+  const cuenta = (c: string) => filas.filter((f) => claveDe(f) === c).length;
+
   return (
-    <>
-      <div className="entre">
-        <div>
-          <h1>Propuestas</h1>
-          <p className="sub">
-            Cotizaciones de servicios: el precio sale de la lista según la categoría del cliente y el descuento se ve aparte. Llevan
-            requisitos, anticipo, forma de pago y fecha de entrega. Aceptada, se convierte en factura o en iguala.
-          </p>
+    <Pagina
+      migas={[{ texto: "Facturación" }, { texto: "Propuestas" }]}
+      titulo="Propuestas"
+      descripcion="Cotizaciones de servicios: el precio sale de la lista según la categoría del cliente y el descuento se ve aparte. Llevan requisitos, anticipo, forma de pago y fecha de entrega. Aceptada, se convierte en factura o en iguala."
+      acciones={puede(permisos, "registrar") ? <Link className="ui-boton primario" href={`/e/${id}/propuestas/nueva`}><Icono nombre="mas" />Nueva propuesta</Link> : undefined}
+    >
+      <Cifras>
+        <Cifra etiqueta="Borradores" valor={cuenta("borrador")} tono={cuenta("borrador") ? "aviso" : "neutro"} />
+        <Cifra etiqueta="Enviadas" valor={cuenta("enviada")} />
+        <Cifra etiqueta="Aceptadas" valor={cuenta("aceptada")} tono="ok" />
+        <Cifra etiqueta="Vencidas" valor={cuenta("vencida")} tono={cuenta("vencida") ? "peligro" : "neutro"} />
+      </Cifras>
+
+      {filas.length === 0 ? (
+        <div className="ui-panel">
+          <Vacio icono="documento" titulo="Todavía no hay propuestas" texto="Cotiza un servicio con la lista de precios y, si el cliente acepta, conviértela en factura o iguala."
+            accion={puede(permisos, "registrar") ? <Link className="ui-boton chico primario" href={`/e/${id}/propuestas/nueva`}>Nueva propuesta</Link> : undefined} />
         </div>
-        {puede(permisos, "registrar") && <Link className="boton primario" href={`/e/${id}/propuestas/nueva`}>+ Nueva propuesta</Link>}
-      </div>
-      <div className="tabla-envoltura">
-        <table>
-          <thead><tr><th>N.º</th><th>Cliente</th><th>Fecha</th><th>Válida hasta</th><th>Estado</th><th className="num">Descuento</th><th className="num">Precio final (sin ITBIS)</th></tr></thead>
-          <tbody>
-            {filas.map((f) => (
-              <tr key={f.id}>
-                <td><Link href={`/e/${id}/propuestas/${f.id}`}>{f.numero}</Link></td>
-                <td>{f.cliente}</td>
-                <td>{verFecha(f.fecha)}</td>
-                <td>{verFecha(f.valida_hasta)}</td>
-                <td>{estadoDe(f)}{f.factura_id && " · facturada"}{f.acuerdo_id && " · iguala"}</td>
-                <td className="num">{verMonto(f.descuento, true)}</td>
-                <td className="num">{verMonto(f.final)}</td>
-              </tr>
-            ))}
-            {filas.length === 0 && <tr><td colSpan={7}>Todavía no hay propuestas.</td></tr>}
-          </tbody>
-        </table>
-      </div>
-    </>
+      ) : (
+        <div className="ui-tabla">
+          <table>
+            <thead><tr><th>N.º</th><th>Cliente</th><th>Fecha</th><th>Válida hasta</th><th>Estado</th><th className="num">Descuento</th><th className="num">Precio final (sin ITBIS)</th></tr></thead>
+            <tbody>
+              {filas.map((f) => (
+                <tr key={f.id}>
+                  <td><Link href={`/e/${id}/propuestas/${f.id}`}><strong>{f.numero}</strong></Link></td>
+                  <td>{f.cliente}</td>
+                  <td>{verFecha(f.fecha)}</td>
+                  <td>{verFecha(f.valida_hasta)}</td>
+                  <td>
+                    <Chip tono={TONO[claveDe(f)] ?? "neutro"}>{textoDe(f)}</Chip>
+                    {f.factura_id && <> <Chip tono="info">Facturada</Chip></>}{f.acuerdo_id && <> <Chip tono="info">Iguala</Chip></>}
+                  </td>
+                  <td className="num">{verMonto(f.descuento, true)}</td>
+                  <td className="num">{verMonto(f.final)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Pagina>
   );
 }
