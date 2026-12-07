@@ -1354,6 +1354,13 @@ No se pasa a la siguiente sin su autorización expresa.
   sin sesión: entrar, registro y recuperar abren con el diseño nuevo, las pantallas piden entrar, alertas y buscador no devuelven nada, la
   entrada de Vendario responde 401 sin clave y los estilos traen el arreglo de impresión. Revisado después con la cuenta real el mismo 7-dic: «se ve bien».
   No se confirmó una copia nueva en Neon antes de publicar (valen las del 6-dic). Pendiente: si Jenises no debe ver el negocio, marcar «sin negocio» en Personas y accesos.
+  **Reconstrucción · Entrega 2 · Clientes: presentada el 7-dic-2026 en el chat, esperando el «sí».** Parte 2a: tipo y «cómo llegó» al crear
+  (nuevo), días para pagar y montos programados en las condiciones, «Pasar a fijo» (solo los fijos generan iguala; quien ya tiene iguala
+  activa queda marcado fijo) y «Documentos del cliente» como único lugar de lo legal (sale de la carpeta 01 del expediente; hasta 4 MB por
+  archivo). Parte 2b: lista de cobros, notas de cobro con fecha de seguimiento y historial de pago. Quedan para después: suspensión (entrega
+  3), agenda de la auxiliar (5) y reporte de origen (9). Preguntas con su recomendada: facturar del 25 al 30 (sí); lo que envía el cliente se ve
+  en «Facturas y documentos» (sí); días de pago contados desde la fecha de la factura (sí); condiciones de iguala solo administradoras (sí).
+  Lleva migraciones: antes de publicarla, copia en Neon.
 
 - **Nueva navegación** (aprobada por Joannie el 28-oct-2026, en 3 partes; dijo que la firma se llama **Empire Tax’N Legal**:
   lo cambia ella en Clientes de la firma › Datos de la firma, no se toca la base a mano). Parte 1 (marco único, Inicio de la
