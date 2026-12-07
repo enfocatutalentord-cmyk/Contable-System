@@ -306,7 +306,7 @@ ol.pasos li { margin-bottom: 4px; }
 .tabla-it1 input.escrito, .tabla-it1 td.escrito { font-weight: 600; color: var(--acento); }
 .tabla-it1 tr.calculada td { background: var(--fila-alterna); }
 .tabla-it1 .sugerido { display: block; color: var(--suave); font-size: 11px; }
-form.it1 .tabla-envoltura { margin-bottom: 12px; }
+form.it1 .tabla-envoltura, form.it1 .ui-tabla { margin-bottom: 12px; }
 .conciliar { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .conciliar-lineas { margin: 0; padding-left: 18px; font-size: 0.9rem; }
 .resumen-conciliacion tr.total td { font-weight: 650; border-top: 2px solid var(--borde); }
@@ -331,9 +331,9 @@ form.it1 .tabla-envoltura { margin-bottom: 12px; }
 .pasos-reporte { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 0 0 10px; padding-left: 20px; }
 .pasos-reporte li { color: var(--suave); }
 .pasos-reporte li.hecho { color: var(--titulo); font-weight: 600; }
-.pasos-reporte li.hecho::marker { content: "✓ "; }
+.pasos-reporte li.hecho::marker { color: var(--ok); }
+.pasos-reporte li .ui-icono { width: 14px; height: 14px; vertical-align: -2px; margin-right: 4px; color: var(--ok); }
 .reporte-mensual { display: grid; gap: 12px; }
-.reporte-mensual h2 { margin-top: 0; font-size: 1.1rem; }
 .reporte-mensual table { width: 100%; }
 
 /* Expediente (bloque 5a): las carpetas como tarjetas. */

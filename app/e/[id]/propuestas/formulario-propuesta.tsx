@@ -3,6 +3,8 @@
 import { useActionState, useState } from "react";
 import type { Estado } from "@/app/acciones-cuenta";
 import { alEnviar } from "@/app/enviar";
+import { Panel } from "@/app/ui/componentes";
+import { Icono } from "@/app/ui/icono";
 import { SelectorUnidad, type UnidadOpcion } from "@/app/unidad";
 import { verMonto } from "@/lib/montos";
 import type { ClienteFactura, ImpuestoFactura, ServicioFactura } from "../facturas/nueva/formulario-factura";
@@ -55,21 +57,26 @@ export function FormularioPropuesta({ accion, clientes, servicios, impuestos, im
   const malDescuento = lineas.some((l) => num(l.descuento) > num(l.precio));
 
   return (
-    <form onSubmit={alEnviar(enviar)}>
-      <div className="fila" style={{ marginBottom: 12 }}>
-        <label style={{ flex: "2 1 260px" }}>Cliente
-          <select name="cliente" value={clienteId} onChange={(e) => elegirCliente(e.target.value)} required>
-            <option value="">Elige el cliente…</option>
-            {clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}{c.rnc ? ` · ${c.rnc}` : ""}</option>)}
-          </select>
-        </label>
-        <label>Fecha<input type="date" name="fecha" defaultValue={inicial?.fecha ?? hoy} required /></label>
-        <label>Válida hasta<input type="date" name="valida_hasta" defaultValue={inicial?.validaHasta ?? sumarDias(hoy, 15)} required /></label>
-        <label>Entrega estimada<input type="date" name="entrega" defaultValue={inicial?.entrega ?? ""} /></label>
-      </div>
-      {cliente && !cliente.categoria && <p className="sub">Este cliente no tiene categoría: se usa el precio general de cada servicio.</p>}
-      <input type="hidden" name="lineas" value={JSON.stringify(lineas)} />
-      <div className="tabla-envoltura">
+    <form onSubmit={alEnviar(enviar)} className="ui-factura">
+      <div className="ui-factura-contenido">
+        <Panel titulo="Datos de la propuesta">
+          <div className="ui-form-grilla">
+            <label className="completo">Cliente
+              <select name="cliente" value={clienteId} onChange={(e) => elegirCliente(e.target.value)} required>
+                <option value="">Elige el cliente…</option>
+                {clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}{c.rnc ? ` · ${c.rnc}` : ""}</option>)}
+              </select>
+            </label>
+            <label>Fecha<input type="date" name="fecha" defaultValue={inicial?.fecha ?? hoy} required /></label>
+            <label>Válida hasta<input type="date" name="valida_hasta" defaultValue={inicial?.validaHasta ?? sumarDias(hoy, 15)} required /></label>
+            <label>Entrega estimada<input type="date" name="entrega" defaultValue={inicial?.entrega ?? ""} /></label>
+          </div>
+          {cliente && !cliente.categoria && <p className="ui-nota" style={{ marginTop: 12 }}>Este cliente no tiene categoría: se usa el precio general de cada servicio.</p>}
+        </Panel>
+
+        <Panel titulo="Servicios" acciones={<button type="button" className="ui-boton chico" onClick={() => setLineas((ls) => [...ls, vacia()])}><Icono nombre="mas" />Agregar servicio</button>}>
+          <input type="hidden" name="lineas" value={JSON.stringify(lineas)} />
+          <div className="ui-tabla ui-lineas">
         <table>
           <thead>
             <tr>
@@ -98,7 +105,7 @@ export function FormularioPropuesta({ accion, clientes, servicios, impuestos, im
                   </select>
                 </td>
                 {unidades.length > 0 && <td><SelectorUnidad unidades={unidades} valor={l.unidad} cambiar={(v) => cambiar(i, "unidad", v)} etiqueta={`Unidad de la línea ${i + 1}`} /></td>}
-                <td><button type="button" title="Quitar línea" onClick={() => setLineas((ls) => ls.length > 1 ? ls.filter((_, j) => j !== i) : ls)} disabled={lineas.length <= 1}>×</button></td>
+                <td><button type="button" className="ui-boton chico" title="Quitar línea" aria-label={`Quitar la línea ${i + 1}`} onClick={() => setLineas((ls) => ls.length > 1 ? ls.filter((_, j) => j !== i) : ls)} disabled={lineas.length <= 1}><Icono nombre="papelera" /></button></td>
               </tr>
             ))}
           </tbody>
@@ -107,22 +114,36 @@ export function FormularioPropuesta({ accion, clientes, servicios, impuestos, im
             <tr><td colSpan={5}>Total con impuestos</td><td className="num"><strong>{verMonto(total)}</strong></td><td colSpan={unidades.length ? 3 : 2} /></tr>
           </tfoot>
         </table>
+          </div>
+        </Panel>
+
+        <Panel titulo="Condiciones">
+          <div className="ui-form-grilla">
+            <label>Anticipo (%)<input name="anticipo" inputMode="decimal" value={anticipo} onChange={(e) => setAnticipo(e.target.value)} /></label>
+            <label>Forma de pago<input name="forma_pago" defaultValue={inicial?.formaPago ?? ""} placeholder="Transferencia, efectivo, trueque…" /></label>
+            <p className="sub completo" style={{ margin: 0 }}>Anticipo: RD${verMonto(r2((total * num(anticipo)) / 100))} antes de empezar; el resto, al entregar.</p>
+            <label className="completo">Requisitos (lo que el cliente debe entregar)<textarea name="requisitos" rows={3} defaultValue={inicial?.requisitos} /></label>
+            <label className="completo">Notas<textarea name="notas" rows={2} defaultValue={inicial?.notas} /></label>
+          </div>
+        </Panel>
       </div>
-      <div className="fila" style={{ marginTop: 12 }}>
-        <button type="button" onClick={() => setLineas((ls) => [...ls, vacia()])}>+ Agregar servicio</button>
-      </div>
-      <div className="fila" style={{ marginTop: 12 }}>
-        <label style={{ width: 130 }}>Anticipo (%)<input name="anticipo" inputMode="decimal" value={anticipo} onChange={(e) => setAnticipo(e.target.value)} /></label>
-        <p className="sub" style={{ margin: 0, alignSelf: "end" }}>= RD${verMonto(r2((total * num(anticipo)) / 100))} antes de empezar; el resto, al entregar.</p>
-        <label style={{ flex: "2 1 260px" }}>Forma de pago<input name="forma_pago" defaultValue={inicial?.formaPago ?? ""} placeholder="Transferencia, efectivo, trueque…" /></label>
-      </div>
-      <label style={{ marginTop: 12 }}>Requisitos (lo que el cliente debe entregar)<textarea name="requisitos" rows={3} defaultValue={inicial?.requisitos} /></label>
-      <label style={{ marginTop: 12 }}>Notas<textarea name="notas" rows={2} defaultValue={inicial?.notas} /></label>
-      <div className="fila" style={{ marginTop: 12 }}>
-        <button className="primario" disabled={enviando || !clienteId || final <= 0 || malDescuento}>{enviando ? "Guardando…" : "Guardar propuesta"}</button>
-      </div>
-      {malDescuento && <p className="error">El descuento no puede pasar del precio de lista.</p>}
-      {estado.error && <p className="error" role="alert">{estado.error}</p>}
+
+      <aside className="ui-panel ui-resumen" aria-label="Resumen de la propuesta">
+        <header><h2>Resumen</h2></header>
+        <div className="cuerpo">
+          <dl>
+            <dt>Precio de lista</dt><dd>{verMonto(lista)}</dd>
+            <dt>Descuento</dt><dd>{verMonto(lista - final)}</dd>
+            <dt>Precio final</dt><dd>{verMonto(final)}</dd>
+          </dl>
+          <dl className="total"><dt>Total con impuestos RD$</dt><dd>{verMonto(total)}</dd></dl>
+          <div className="botones">
+            <button className="ui-boton primario lleno" disabled={enviando || !clienteId || final <= 0 || malDescuento}>{enviando ? "Guardando…" : "Guardar propuesta"}</button>
+          </div>
+          {malDescuento && <p className="ui-nota error" style={{ marginTop: 10 }}>El descuento no puede pasar del precio de lista.</p>}
+          {estado.error && <p className="ui-nota error" role="alert" style={{ marginTop: 10 }}>{estado.error}</p>}
+        </div>
+      </aside>
     </form>
   );
 }

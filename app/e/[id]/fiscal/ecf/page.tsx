@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Formulario } from "@/app/formulario";
+import { Chip, Pagina, Panel } from "@/app/ui/componentes";
 import { accesoEmpresa } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
 import { hayLlave } from "@/lib/ecf-cifrado";
@@ -8,6 +9,8 @@ import { certificadosDeEmpresa } from "@/lib/ecf-emision";
 import { hoyISO, verFecha } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
 import { cambiarAmbiente, quitarCertificado } from "../../ecf-acciones";
+
+export const metadata = { title: "Factura electrónica · Empire Tax & Legal" };
 
 // Factura electrónica con emisión propia: ambiente de la DGII (E2a) y los firmantes de la empresa, cada uno con su certificado (E3a).
 export default async function FacturaElectronica({ params }: { params: Promise<{ id: string }> }) {
@@ -22,27 +25,25 @@ export default async function FacturaElectronica({ params }: { params: Promise<{
   const faltan = (vence: string) => Math.round((Date.parse(vence) - Date.parse(hoy)) / 86_400_000);
 
   return (
-    <>
-      <p><Link href={`/e/${id}/fiscal`}>← Perfil fiscal</Link></p>
-      <h1>Factura electrónica · emisión propia</h1>
-      <p className="sub">
-        El sistema arma cada e-CF en el formato de la DGII, lo firma con el certificado de quien lo emite y lo envía. En esta etapa genera el XML
-        firmado de prueba y prueba la conexión; el envío real llega cuando la DGII acepte la conexión del servidor y certifique el sistema.
-      </p>
+    <Pagina
+      migas={[{ texto: "Impuestos" }, { texto: "Perfil fiscal", href: `/e/${id}/fiscal` }, { texto: "Factura electrónica" }]}
+      titulo="Factura electrónica · emisión propia"
+      descripcion="El sistema arma cada e-CF en el formato de la DGII, lo firma con el certificado de quien lo emite y lo envía. En esta etapa genera el XML firmado de prueba y prueba la conexión; el envío real llega cuando la DGII acepte la conexión del servidor y certifique el sistema."
+    >
+      <div className="ui-pila">
       {!hayLlave() && (
-        <p className="aviso">
+        <p className="ui-nota aviso">
           Falta la llave de cifrado <code>ECF_LLAVE</code> en Vercel. Sin ella los certificados no se pueden guardar. La pone quien administra Vercel
           (Settings › Environment Variables), como la clave de Gmail.
         </p>
       )}
 
-      <div className="tarjeta">
-        <h2 style={{ marginTop: 0 }}>Firmantes</h2>
-        <p className="sub">
+      <Panel titulo="Firmantes">
+        <p className="sub" style={{ marginTop: 0 }}>
           Cada persona que firma tiene su propio certificado, como el rol de Firmante que la empresa delega en la Oficina Virtual de la DGII. Cada
           una lo sube en <Link href={`/e/${id}/certificado`}>Mi certificado</Link>. Quien no tiene uno firma con el principal, si su dueño lo comparte.
         </p>
-        <div className="tabla-envoltura">
+        <div className="ui-tabla">
           <table>
             <thead><tr><th>Usuario</th><th>Titular del certificado</th><th>Identificación</th><th>Vence</th><th>Principal</th>{editable && <th />}</tr></thead>
             <tbody>
@@ -56,7 +57,7 @@ export default async function FacturaElectronica({ params }: { params: Promise<{
                     <td style={n <= 30 ? { color: "var(--peligro)", fontWeight: 600 } : undefined}>
                       {verFecha(c.vence)}{n < 0 ? " · vencido" : n <= 60 ? ` · faltan ${n} días` : ""}
                     </td>
-                    <td>{c.principal ? "Sí" : "—"}</td>
+                    <td>{c.principal ? <Chip tono="ok">Sí</Chip> : "—"}</td>
                     {editable && <td><Formulario accion={quitarCertificado.bind(null, id, c.id)} boton="Retirar" className="fila"><span /></Formulario></td>}
                   </tr>
                 );
@@ -66,10 +67,9 @@ export default async function FacturaElectronica({ params }: { params: Promise<{
           </table>
         </div>
         {editable && <p className="sub" style={{ margin: "8px 0 0" }}>Retira el de quien ya no firma por la empresa. Lo que ya se firmó con él queda registrado.</p>}
-      </div>
+      </Panel>
 
-      <div className="tarjeta" style={{ marginTop: 16 }}>
-        <h2 style={{ marginTop: 0 }}>Ambiente de la DGII</h2>
+      <Panel titulo="Ambiente de la DGII">
         <Formulario accion={cambiarAmbiente.bind(null, id)} boton={editable ? "Guardar" : ""} className="fila">
           <label style={{ flex: "1 1 320px" }}>Ambiente
             <select name="ambiente" defaultValue={ambiente ?? "testecf"} disabled={!editable}>
@@ -78,13 +78,14 @@ export default async function FacturaElectronica({ params }: { params: Promise<{
           </label>
         </Formulario>
         <p className="sub">La prueba de conexión con la DGII está en <Link href={`/e/${id}/certificado`}>Mi certificado</Link>: usa el certificado de quien la hace.</p>
-      </div>
+      </Panel>
 
-      <p className="sub" style={{ marginTop: 16 }}>
+      <p className="sub" style={{ margin: 0 }}>
         El XML firmado de prueba se genera desde cada factura en borrador (crédito fiscal, consumo de RD$250,000 o más y notas de crédito),
         con el siguiente número del rango electrónico cargado en <Link href={`/e/${id}/comprobantes`}>Comprobantes fiscales</Link>, sin tomarlo.
         Hoy: {verFecha(hoy)}.
       </p>
-    </>
+      </div>
+    </Pagina>
   );
 }

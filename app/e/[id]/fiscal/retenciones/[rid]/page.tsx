@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Formulario } from "@/app/formulario";
+import { Pagina, Panel } from "@/app/ui/componentes";
 import { esUuid, exigirPermiso } from "@/lib/acceso";
 import { listarCuentas } from "@/lib/cuentas";
 import { conEmpresa } from "@/lib/db";
@@ -22,20 +22,22 @@ export default async function EditarRetencion({ params }: { params: Promise<{ id
   }));
   if (!retencion) notFound();
   return (
-    <>
-      <p><Link href={`/e/${id}/fiscal/retenciones`}>← Retenciones</Link></p>
-      <h1>{retencion.nombre}</h1>
-      <div className="tarjeta">
+    <Pagina
+      migas={[{ texto: "Impuestos" }, { texto: "Retenciones", href: `/e/${id}/fiscal/retenciones` }, { texto: retencion.nombre }]}
+      titulo={retencion.nombre}
+    >
+      <div className="ui-pila">
+      <Panel titulo="Datos">
         <Formulario accion={guardarRetencion.bind(null, id, rid)} boton="Guardar cambios" className="">
           <CamposRetencion d={retencion} cuentas={cuentas} edicion sinCuentas={!contable} />
         </Formulario>
-      </div>
+      </Panel>
       {puede(permisos, "auditoria") && (
-        <>
-          <h2>Historial de cambios</h2>
+        <Panel titulo="Historial de cambios">
           <HistorialRegistro empresaId={id} registroId={rid} />
-        </>
+        </Panel>
       )}
-    </>
+      </div>
+    </Pagina>
   );
 }

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Descargar } from "@/app/descargar";
 import { Formulario } from "@/app/formulario";
+import { Chip, Pagina, Panel } from "@/app/ui/componentes";
 import { accesoEmpresa, esUuid, misFirmas } from "@/lib/acceso";
 import { clientesDeFirma } from "@/lib/firma";
 import { EnviarWhatsApp } from "@/app/whatsapp";
@@ -15,6 +16,8 @@ import { aLinea, cotizacionesGuardadas, descuentoAEmprendedor, ESTADOS_PROPUESTA
 import { datosFormulario } from "../../facturas/datos-formulario";
 import { cambiarEstadoPropuesta, guardarCotizacionEnExpediente, guardarPropuestaAccion, propuestaAFactura, propuestaAIguala } from "../../propuestas-acciones";
 import { FormularioPropuesta } from "../formulario-propuesta";
+
+export const metadata = { title: "Propuesta · Empire Tax & Legal" };
 
 export default async function Propuesta({ params, searchParams }: {
   params: Promise<{ id: string; pid: string }>; searchParams: Promise<{ editar?: string }>;
@@ -61,9 +64,10 @@ export default async function Propuesta({ params, searchParams }: {
 
   if (r.form && abierta && registra) {
     return (
-      <>
-        <p><Link href={`/e/${id}/propuestas/${pid}`}>← Propuesta n.º {p.numero}</Link></p>
-        <h1>Editar propuesta n.º {p.numero}</h1>
+      <Pagina
+        migas={[{ texto: "Facturación" }, { texto: "Propuestas", href: `/e/${id}/propuestas` }, { texto: `n.º ${p.numero}`, href: `/e/${id}/propuestas/${pid}` }, { texto: "Editar" }]}
+        titulo={`Editar propuesta n.º ${p.numero}`}
+      >
         <FormularioPropuesta accion={guardarPropuestaAccion.bind(null, id, pid)} clientes={r.form.clientes} servicios={r.form.servicios}
           impuestos={r.form.impuestos} impuestoPorDefecto={r.form.impuestoPorDefecto} unidades={r.form.unidades} hoy={hoy}
           inicial={{
@@ -74,50 +78,33 @@ export default async function Propuesta({ params, searchParams }: {
               descuento: Number(l.descuento) ? l.descuento : "", impuesto: l.impuesto_id, adicional: l.impuesto_adicional_id ?? "", unidad: l.unidad_id ?? "",
             })),
           }} />
-      </>
+      </Pagina>
     );
   }
 
   return (
-    <>
-      <p><Link href={`/e/${id}/propuestas`}>← Propuestas</Link></p>
-      {descuentoAEmprendedor(p.categoria, lineas) && (
-        <p className="aviso">Este cliente es Emprendedor: la lista de precios dice que su precio es fijo, sin negociación. Esta propuesta tiene descuento.</p>
-      )}
-      <div className="entre">
-        <div>
-          <h1>Propuesta n.º {p.numero}</h1>
-          <p className="sub">
-            {p.cliente}{p.rnc && ` · RNC ${p.rnc}`} · {verFecha(p.fecha)} · válida hasta {verFecha(p.valida_hasta)} ·{" "}
-            <strong>{vencida ? "Vencida" : ESTADOS_PROPUESTA[p.estado]}</strong>
-          </p>
-        </div>
-        <div className="fila">
-          {puede(permisos, "exportar") && <Descargar href={`/e/${id}/exportar/propuesta?id=${pid}`} />}
-          {abierta && registra && <Link className="boton" href={`/e/${id}/propuestas/${pid}?editar=1`}>Editar</Link>}
-        </div>
-      </div>
-      {propia && p.estado !== "rechazada" && puede(permisos, "exportar") && (
-        <div style={{ marginBottom: 12 }}><EnviarWhatsApp empresaId={id} clave="propuesta" docRef={{ tipo: "propuesta", id: pid }} /></div>
-      )}
-      {propia && p.vinculada && p.estado !== "borrador" && (cotizaciones.length > 0 || puedeGuardarCotizacion) && (
-        <div className="tarjeta" style={{ marginBottom: 16 }}>
-          <h2 style={{ marginTop: 0 }}>Cotización en el expediente del cliente</h2>
-          <p className="sub">La propuesta en PDF, tal como está hoy, se guarda en la carpeta <strong>06 · Solicitudes</strong> del expediente de {p.cliente}. Cada vez que se guarda queda una copia nueva.</p>
-          <ul style={{ margin: "0 0 10px", paddingLeft: 18 }}>
-            {cotizaciones.map((g) => (
-              <li key={g.id}>
-                <a href={`/e/${p.vinculada}/documentos/${g.id}`} target="_blank" rel="noreferrer">{g.descripcion.replace("Cotización · ", "")}</a>
-                <span className="sub"> · guardada por {g.quien}, {g.subido_en.toLocaleString("es-DO", { timeZone: "America/Santo_Domingo", dateStyle: "short", timeStyle: "short" })}</span>
-              </li>
-            ))}
-            {cotizaciones.length === 0 && <li className="sub">Todavía no se ha guardado.</li>}
-          </ul>
-          {puedeGuardarCotizacion && <Formulario accion={guardarCotizacionEnExpediente.bind(null, id, pid)} boton="Guardar la cotización en el expediente" className="fila"><span /></Formulario>}
-          <p style={{ margin: "8px 0 0" }}><Link href={`/e/${p.vinculada}/expediente`}>Abrir el expediente del cliente</Link></p>
-        </div>
-      )}
-      <div className="tabla-envoltura" style={{ marginBottom: 16 }}>
+    <Pagina
+      migas={[{ texto: "Facturación" }, { texto: "Propuestas", href: `/e/${id}/propuestas` }, { texto: `n.º ${p.numero}` }]}
+      titulo={`Propuesta n.º ${p.numero}`}
+      descripcion={<>
+        {p.cliente}{p.rnc && ` · RNC ${p.rnc}`} · {verFecha(p.fecha)} · válida hasta {verFecha(p.valida_hasta)} ·{" "}
+        <Chip tono={vencida || p.estado === "rechazada" ? "peligro" : p.estado === "aceptada" ? "ok" : p.estado === "enviada" ? "info" : "aviso"}>{vencida ? "Vencida" : ESTADOS_PROPUESTA[p.estado]}</Chip>
+      </>}
+      acciones={<>
+        {puede(permisos, "exportar") && <Descargar href={`/e/${id}/exportar/propuesta?id=${pid}`} />}
+        {abierta && registra && <Link className="ui-boton" href={`/e/${id}/propuestas/${pid}?editar=1`}>Editar</Link>}
+      </>}
+    >
+      <div className="ui-pila">
+        {descuentoAEmprendedor(p.categoria, lineas) && (
+          <p className="ui-nota aviso">Este cliente es Emprendedor: la lista de precios dice que su precio es fijo, sin negociación. Esta propuesta tiene descuento.</p>
+        )}
+        {propia && p.estado !== "rechazada" && puede(permisos, "exportar") && (
+          <div><EnviarWhatsApp empresaId={id} clave="propuesta" docRef={{ tipo: "propuesta", id: pid }} /></div>
+        )}
+
+        <Panel titulo="Servicios">
+          <div className="ui-tabla">
         <table>
           <thead><tr><th>Servicio</th><th className="num">Cantidad</th><th className="num">Precio de lista</th><th className="num">Descuento</th><th className="num">Precio final</th></tr></thead>
           <tbody>
@@ -140,18 +127,40 @@ export default async function Propuesta({ params, searchParams }: {
             <tr><td colSpan={4}><strong>Total</strong></td><td className="num"><strong>{verMonto(t.total)}</strong></td></tr>
           </tfoot>
         </table>
-      </div>
-      <dl className="cifras-dgii">
-        <div><dt>Anticipo</dt><dd>{Number(p.anticipo_pct)} % · RD${verMonto(anticipo)}</dd></div>
-        <div><dt>Forma de pago</dt><dd>{p.forma_pago ?? "—"}</dd></div>
-        <div><dt>Entrega estimada</dt><dd>{p.entrega ? verFecha(p.entrega) : "—"}</dd></div>
-      </dl>
-      {p.requisitos && <><h2>Requisitos</h2><p style={{ whiteSpace: "pre-wrap" }}>{p.requisitos}</p></>}
-      {p.notas && <p className="sub" style={{ whiteSpace: "pre-wrap" }}>{p.notas}</p>}
+          </div>
+          <dl className="ui-datos" style={{ marginTop: 14 }}>
+            <dt>Anticipo</dt><dd>{Number(p.anticipo_pct)} % · RD${verMonto(anticipo)}</dd>
+            <dt>Forma de pago</dt><dd>{p.forma_pago ?? "—"}</dd>
+            <dt>Entrega estimada</dt><dd>{p.entrega ? verFecha(p.entrega) : "—"}</dd>
+          </dl>
+        </Panel>
 
-      {registra && (
-        <div className="tarjeta" style={{ marginTop: 16 }}>
-          <h2 style={{ marginTop: 0 }}>Siguiente paso</h2>
+        {(p.requisitos || p.notas) && (
+          <Panel titulo={p.requisitos ? "Requisitos" : "Notas"}>
+            {p.requisitos && <p style={{ whiteSpace: "pre-wrap", marginTop: 0 }}>{p.requisitos}</p>}
+            {p.notas && <p className="sub" style={{ whiteSpace: "pre-wrap", margin: 0 }}>{p.notas}</p>}
+          </Panel>
+        )}
+
+        {propia && p.vinculada && p.estado !== "borrador" && (cotizaciones.length > 0 || puedeGuardarCotizacion) && (
+          <Panel titulo="Cotización en el expediente del cliente">
+          <p className="sub">La propuesta en PDF, tal como está hoy, se guarda en la carpeta <strong>06 · Solicitudes</strong> del expediente de {p.cliente}. Cada vez que se guarda queda una copia nueva.</p>
+          <ul style={{ margin: "0 0 10px", paddingLeft: 18 }}>
+            {cotizaciones.map((g) => (
+              <li key={g.id}>
+                <a href={`/e/${p.vinculada}/documentos/${g.id}`} target="_blank" rel="noreferrer">{g.descripcion.replace("Cotización · ", "")}</a>
+                <span className="sub"> · guardada por {g.quien}, {g.subido_en.toLocaleString("es-DO", { timeZone: "America/Santo_Domingo", dateStyle: "short", timeStyle: "short" })}</span>
+              </li>
+            ))}
+            {cotizaciones.length === 0 && <li className="sub">Todavía no se ha guardado.</li>}
+          </ul>
+          {puedeGuardarCotizacion && <Formulario accion={guardarCotizacionEnExpediente.bind(null, id, pid)} boton="Guardar la cotización en el expediente" className="fila"><span /></Formulario>}
+          <p style={{ margin: "8px 0 0" }}><Link href={`/e/${p.vinculada}/expediente`}>Abrir el expediente del cliente</Link></p>
+          </Panel>
+        )}
+
+        {registra && (
+          <Panel titulo="Siguiente paso">
           {abierta && (
             <div className="fila">
               {p.estado === "borrador" && <Formulario accion={cambiarEstadoPropuesta.bind(null, id, pid, "enviada")} boton="Marcar como enviada" className="fila"><span /></Formulario>}
@@ -172,7 +181,7 @@ export default async function Propuesta({ params, searchParams }: {
           {p.estado === "rechazada" && <p className="sub">El cliente la rechazó.</p>}
           {p.estado !== "rechazada" && anticipo > 0n && puede(permisos, "contabilizar") && (
             <p>
-              <Link className="boton" href={`/e/${id}/anticipos?propuesta=${pid}&cliente=${p.cliente_id}&monto=${deCentavos(anticipo)}`}>
+              <Link className="ui-boton" href={`/e/${id}/anticipos?propuesta=${pid}&cliente=${p.cliente_id}&monto=${deCentavos(anticipo)}`}>
                 Registrar el anticipo de RD${verMonto(anticipo)}
               </Link>
             </p>
@@ -180,8 +189,9 @@ export default async function Propuesta({ params, searchParams }: {
           {deEsta.length > 0 && (
             <p className="sub">Anticipos de esta propuesta: {deEsta.map((a) => `n.º ${a.numero} por RD$${verMonto(a.monto)} (saldo RD$${verMonto(a.saldo)})`).join(" · ")}</p>
           )}
-        </div>
-      )}
-    </>
+          </Panel>
+        )}
+      </div>
+    </Pagina>
   );
 }

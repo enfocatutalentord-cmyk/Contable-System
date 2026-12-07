@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Formulario } from "@/app/formulario";
 import { EnviarWhatsApp } from "@/app/whatsapp";
+import { Chip, Pagina, Panel, Vacio } from "@/app/ui/componentes";
 import { accesoEmpresa, soloCliente } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
 import { CARPETAS, listarExpediente } from "@/lib/expediente";
@@ -9,6 +10,8 @@ import { hoyISO, verFecha } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
 import { AVISO_DIAS, diasEntre, ESTADOS_PASO, INSTITUCIONES, listarPasos, listarTramites, PASOS, PLAZO_DIAS, sumarDias, TIPOS_TRAMITE } from "@/lib/tramites";
 import { abrirConstitucionAccion, cerrarTramiteAccion, guardarPaso, registrarTramite, retirarDocumento, subirExpediente } from "../expediente-acciones";
+
+export const metadata = { title: "Expediente · Empire Tax & Legal" };
 
 // Expediente digital del cliente (bloque 5a, Documento maestro, sección 5): las seis carpetas del Drive con lo que se sube y lo que el
 // sistema genera, los trámites ante instituciones con su plazo y, si es una empresa nueva, la lista de sus 9 pasos.
@@ -42,13 +45,15 @@ export default async function Expediente({ params, searchParams }: {
   const sube = puede(permisos, "adjuntar"), registra = puede(permisos, "registrar");
 
   return (
-    <>
-      <h1>Expediente</h1>
-      <p className="sub">Todo lo de {empresa.nombre} en un solo lugar, con la misma estructura de carpetas del Drive. Lo que el sistema genera aparece solo.</p>
-      <nav className="fila" style={{ marginBottom: 12 }} aria-label="Secciones">
-        <Link className={`boton${ver === "carpetas" ? " primario" : ""}`} href={`/e/${id}/expediente`}>Carpetas</Link>
-        <Link className={`boton${ver === "tramites" ? " primario" : ""}`} href={`/e/${id}/expediente?ver=tramites`}>Trámites ({abiertos.length} abiertos)</Link>
-        <Link className={`boton${ver === "empresa-nueva" ? " primario" : ""}`} href={`/e/${id}/expediente?ver=empresa-nueva`}>Empresa nueva</Link>
+    <Pagina
+      migas={[{ texto: "Clientes" }, { texto: "Expediente" }]}
+      titulo="Expediente"
+      descripcion={`Todo lo de ${empresa.nombre} en un solo lugar, con la misma estructura de carpetas del Drive. Lo que el sistema genera aparece solo.`}
+    >
+      <nav className="ui-filtros ui-pastillas" aria-label="Secciones">
+        <Link className="ui-pastilla" aria-current={ver === "carpetas" ? "true" : undefined} href={`/e/${id}/expediente`}>Carpetas</Link>
+        <Link className="ui-pastilla" aria-current={ver === "tramites" ? "true" : undefined} href={`/e/${id}/expediente?ver=tramites`}>Trámites ({abiertos.length} abiertos)</Link>
+        <Link className="ui-pastilla" aria-current={ver === "empresa-nueva" ? "true" : undefined} href={`/e/${id}/expediente?ver=empresa-nueva`}>Empresa nueva</Link>
       </nav>
 
       {ver === "carpetas" && (
@@ -65,8 +70,9 @@ export default async function Expediente({ params, searchParams }: {
           {carpeta && <p className="sub">{CARPETAS[carpeta].contenido}.</p>}
 
           {sube && !retirados && (
-            <details className="tarjeta" style={{ marginBottom: 12 }} open={elementos.length === 0}>
+            <details className="ui-panel" style={{ marginBottom: 14 }} open={elementos.length === 0}>
               <summary><strong>Subir documentos</strong></summary>
+              <div className="cuerpo">
               <Formulario accion={subirExpediente.bind(null, id)} boton="Guardar en el expediente" className="fila">
                 <label>Carpeta
                   <select name="carpeta" defaultValue={carpeta || "01"}>{Object.entries(CARPETAS).map(([k, c]) => <option key={k} value={k}>{k} {c.nombre}</option>)}</select>
@@ -77,19 +83,21 @@ export default async function Expediente({ params, searchParams }: {
                   <input type="file" name="archivos" multiple required accept="application/pdf,image/jpeg,image/png,.docx,.xlsx" />
                 </label>
               </Formulario>
+              </div>
             </details>
           )}
 
-          <form className="fila" style={{ marginBottom: 12 }}>
+          <form className="ui-filtros">
             {carpeta && <input type="hidden" name="carpeta" value={carpeta} />}
             {retirados && <input type="hidden" name="retirados" value="1" />}
             <label style={{ flex: "1 1 240px" }}>Buscar<input name="q" defaultValue={sp.q} placeholder="Nombre o descripción" /></label>
             <label>Año<select name="anio" defaultValue={anio ?? ""}><option value="">Todos</option>{anios.map((a) => <option key={a} value={a}>{a}</option>)}</select></label>
-            <button>Ver</button>
-            <Link className="boton" href={enlace(retirados ? {} : { retirados: "1" })}>{retirados ? "Ver los vigentes" : "Ver retirados"}</Link>
+            <button className="ui-boton">Ver</button>
+            <Link className="ui-boton" href={enlace(retirados ? {} : { retirados: "1" })}>{retirados ? "Ver los vigentes" : "Ver retirados"}</Link>
           </form>
 
-          <div className="tabla-envoltura">
+          {filtrados.length === 0 ? <Vacio icono="carpeta" titulo={retirados ? "No hay documentos retirados" : "No hay documentos con ese filtro"} /> : (
+          <div className="ui-tabla">
             <table>
               <thead><tr><th>Documento</th><th>Carpeta</th><th>Fecha</th><th>Origen</th><th /></tr></thead>
               <tbody>
@@ -109,18 +117,19 @@ export default async function Expediente({ params, searchParams }: {
                     </td>
                   </tr>
                 ))}
-                {filtrados.length === 0 && <tr><td colSpan={5}>{retirados ? "No hay documentos retirados." : "No hay documentos con ese filtro."}</td></tr>}
               </tbody>
             </table>
           </div>
+          )}
         </>
       )}
 
       {ver === "tramites" && (
         <>
           {registra && (
-            <details className="tarjeta" style={{ marginBottom: 12 }} open={tramites.length === 0}>
+            <details className="ui-panel" style={{ marginBottom: 14 }} open={tramites.length === 0}>
               <summary><strong>Registrar un trámite</strong></summary>
+              <div className="cuerpo">
               <Formulario accion={registrarTramite.bind(null, id)} boton="Registrar" className="fila">
                 <label>Institución<select name="institucion" defaultValue="dgii">{Object.entries(INSTITUCIONES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
                 <label style={{ flex: "1 1 240px" }}>Trámite
@@ -135,9 +144,11 @@ export default async function Expediente({ params, searchParams }: {
                 <label style={{ flex: "1 1 260px" }}>Volante de recepción (opcional)<input type="file" name="volante" multiple accept="application/pdf,image/jpeg,image/png" /></label>
                 <p className="sub" style={{ flexBasis: "100%", margin: 0 }}>Si el volante no dice plazo, quedan {PLAZO_DIAS} días. Avisa {AVISO_DIAS} días antes y el día que vence sin respuesta.</p>
               </Formulario>
+              </div>
             </details>
           )}
-          <div className="tabla-envoltura">
+          {tramites.length === 0 ? <Vacio icono="documento" titulo="Todavía no hay trámites" /> : (
+          <div className="ui-tabla">
             <table>
               <thead><tr><th>Trámite</th><th>Fecha</th><th>Plazo</th><th>Responsable</th><th>Estado</th></tr></thead>
               <tbody>
@@ -157,36 +168,36 @@ export default async function Expediente({ params, searchParams }: {
                       </td>
                       <td>{t.responsable ?? "—"}</td>
                       <td style={{ minWidth: 220 }}>
-                        {t.estado === "cerrado" ? <>Cerrado{t.respuesta && `: ${t.respuesta}`}</> : registra ? (
+                        {t.estado === "cerrado" ? <><Chip tono="ok">Cerrado</Chip>{t.respuesta && ` ${t.respuesta}`}</> : registra ? (
                           <Formulario accion={cerrarTramiteAccion.bind(null, id, t.id)} boton="Cerrar con la respuesta" className="fila">
                             <input name="respuesta" maxLength={1000} placeholder="Qué respondieron" aria-label="Respuesta" />
                             <input type="file" name="documento" accept="application/pdf,image/jpeg,image/png" aria-label="Documento de respuesta" />
                           </Formulario>
-                        ) : "Abierto"}
+                        ) : <Chip tono="aviso">Abierto</Chip>}
                       </td>
                     </tr>
                   );
                 })}
-                {tramites.length === 0 && <tr><td colSpan={5}>Todavía no hay trámites.</td></tr>}
               </tbody>
             </table>
           </div>
+          )}
         </>
       )}
 
       {ver === "empresa-nueva" && (
         !enConstitucion ? (
-          <div className="tarjeta">
+          <Panel titulo="Empresa en constitución">
             <p style={{ marginTop: 0 }}>Si {empresa.nombre} es una empresa en constitución, abre la lista de los 9 pasos del manual: cada uno con estado, fecha, responsable y documento.</p>
             {registra && <Formulario accion={abrirConstitucionAccion.bind(null, id)} boton="Abrir la lista de pasos" className="fila"><span /></Formulario>}
-          </div>
+          </Panel>
         ) : (
           <>
             <p className="sub">
               {pasos.filter((p) => p.estado === "hecho" || p.estado === "no_aplica").length} de {PASOS.length} pasos listos. El documento de cada paso va a
               «01 Documentos legales». El reparto de cuotas de los socios está en la <Link href={`/e/${id}/empresa?seccion=socios`}>ficha</Link>.
             </p>
-            <div className="tabla-envoltura">
+            <div className="ui-tabla">
               <table>
                 <thead><tr><th>Paso</th><th>Estado y datos</th></tr></thead>
                 <tbody>
@@ -216,6 +227,6 @@ export default async function Expediente({ params, searchParams }: {
           </>
         )
       )}
-    </>
+    </Pagina>
   );
 }

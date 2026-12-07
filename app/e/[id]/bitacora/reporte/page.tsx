@@ -2,6 +2,8 @@ import Link from "next/link";
 import { Descargar } from "@/app/descargar";
 import { Formulario } from "@/app/formulario";
 import { EnviarWhatsApp } from "@/app/whatsapp";
+import { Chip, Pagina, Panel } from "@/app/ui/componentes";
+import { Icono } from "@/app/ui/icono";
 import { accesoEmpresa, soloCliente } from "@/lib/acceso";
 import { moverMes, nombreMes } from "@/lib/bitacora";
 import { conEmpresa } from "@/lib/db";
@@ -9,6 +11,8 @@ import { hoyISO, verFecha, verMonto } from "@/lib/montos";
 import { puede, puedeOPide } from "@/lib/permisos";
 import { armarReporte, type DatosReporte, ESTADOS_REPORTE, huellaReporte, INCLUIR_TODO, SECCIONES_REPORTE } from "@/lib/reporte-mensual";
 import { aprobarReporte, guardarNotasReporte, guardarSeccionesReporte, quitarAprobacion, revisarReporte } from "../../reporte-acciones";
+
+export const metadata = { title: "Reporte mensual · Empire Tax & Legal" };
 
 type Fila = { id: string; estado: string; notas: string | null; incluir: string[]; datos: DatosReporte | null; huella: string | null;
   preparado: string | null; preparado_en: Date | null; revisado: string | null; revisado_en: Date | null;
@@ -41,28 +45,26 @@ export default async function ReporteMensual({ params, searchParams }: { params:
   const incluir = r?.incluir ?? INCLUIR_TODO;
 
   return (
-    <>
-      <p><Link href={`/e/${id}/bitacora?mes=${mes}`}>← Bitácora</Link></p>
-      <div className="entre">
-        <div>
-          <h1>Reporte mensual · {nombreMes(mes)}</h1>
-          <p className="sub">Lo que la firma hizo por {empresa.nombre} en el mes, con sus impuestos y pendientes. Sale con la factura del mes.</p>
-        </div>
-        {puede(permisos, "exportar") && <Descargar href={`/e/${id}/exportar/reporte-mensual?mes=${mes}`} />}
-      </div>
-      <nav className="fila" style={{ marginBottom: 12, alignItems: "center" }} aria-label="Mes">
-        <Link className="boton" href={`/e/${id}/bitacora/reporte?mes=${moverMes(mes, -1)}`}>← {nombreMes(moverMes(mes, -1))}</Link>
+    <Pagina
+      migas={[{ texto: "Clientes" }, { texto: "Bitácora del cliente", href: `/e/${id}/bitacora?mes=${mes}` }, { texto: "Reporte mensual" }]}
+      titulo={`Reporte mensual · ${nombreMes(mes)}`}
+      descripcion={`Lo que la firma hizo por ${empresa.nombre} en el mes, con sus impuestos y pendientes. Sale con la factura del mes.`}
+      acciones={puede(permisos, "exportar") ? <Descargar href={`/e/${id}/exportar/reporte-mensual?mes=${mes}`} /> : undefined}
+    >
+      <nav className="ui-filtros" aria-label="Mes">
+        <Link className="ui-boton chico" href={`/e/${id}/bitacora/reporte?mes=${moverMes(mes, -1)}`}>← {nombreMes(moverMes(mes, -1))}</Link>
         <strong style={{ textTransform: "capitalize" }}>{nombreMes(mes)}</strong>
-        <Link className="boton" href={`/e/${id}/bitacora/reporte?mes=${moverMes(mes, 1)}`}>{nombreMes(moverMes(mes, 1))} →</Link>
-        <span className={`estado estado-${aprobado ? "contabilizado" : "borrador"}`}>{ESTADOS_REPORTE[estado]}</span>
+        <Link className="ui-boton chico" href={`/e/${id}/bitacora/reporte?mes=${moverMes(mes, 1)}`}>{nombreMes(moverMes(mes, 1))} →</Link>
+        <Chip tono={aprobado ? "ok" : "aviso"}>{ESTADOS_REPORTE[estado]}</Chip>
       </nav>
 
-      <div className="tarjeta" style={{ marginBottom: 16 }}>
+      <div className="ui-pila">
+      <Panel>
         <ol className="pasos-reporte">
-          <li className={r?.preparado_en ? "hecho" : undefined}>Preparado{r?.preparado && ` por ${r.preparado} el ${fechaHora(r.preparado_en)}`}</li>
-          <li className={r?.revisado_en ? "hecho" : undefined}>Revisado{r?.revisado && ` por ${r.revisado} el ${fechaHora(r.revisado_en)}`}</li>
-          <li className={r?.aprobado_en ? "hecho" : undefined}>Aprobado{r?.aprobado && ` por ${r.aprobado} el ${fechaHora(r.aprobado_en)}`}</li>
-          <li className={r?.enviado_en ? "hecho" : undefined}>Enviado{r?.enviado_en && ` el ${fechaHora(r.enviado_en)}`}</li>
+          <li className={r?.preparado_en ? "hecho" : undefined}>{r?.preparado_en && <Icono nombre="check" />}Preparado{r?.preparado && ` por ${r.preparado} el ${fechaHora(r.preparado_en)}`}</li>
+          <li className={r?.revisado_en ? "hecho" : undefined}>{r?.revisado_en && <Icono nombre="check" />}Revisado{r?.revisado && ` por ${r.revisado} el ${fechaHora(r.revisado_en)}`}</li>
+          <li className={r?.aprobado_en ? "hecho" : undefined}>{r?.aprobado_en && <Icono nombre="check" />}Aprobado{r?.aprobado && ` por ${r.aprobado} el ${fechaHora(r.aprobado_en)}`}</li>
+          <li className={r?.enviado_en ? "hecho" : undefined}>{r?.enviado_en && <Icono nombre="check" />}Enviado{r?.enviado_en && ` el ${fechaHora(r.enviado_en)}`}</li>
         </ol>
         {cambio && <p className="error">Después de aprobarlo cambió algo del mes. Si corresponde, quita la aprobación y vuelve a aprobarlo.</p>}
         <div className="fila" style={{ alignItems: "flex-start" }}>
@@ -80,10 +82,9 @@ export default async function ReporteMensual({ params, searchParams }: { params:
           )}
         </div>
         {!aprobado && !puede(permisos, "empresa") && <p className="sub" style={{ marginBottom: 0 }}>Lo aprueba un administrador de la firma (Patricia).</p>}
-      </div>
+      </Panel>
 
-      <section className="tarjeta" style={{ marginBottom: 16 }}>
-        <h2 style={{ marginTop: 0 }}>Qué lleva el PDF del cliente</h2>
+      <Panel titulo="Qué lleva el PDF del cliente">
         {!aprobado && puede(permisos, "registrar") ? (
           <Formulario accion={guardarSeccionesReporte.bind(null, id, periodo)} boton="Guardar lo que lleva">
             <div className="fila" style={{ gap: 4 }}>
@@ -98,20 +99,28 @@ export default async function ReporteMensual({ params, searchParams }: { params:
         ) : (
           <p style={{ margin: 0 }}>{incluir.length === INCLUIR_TODO.length ? "Lleva todas las secciones." : `Lleva: ${incluir.map((k) => SECCIONES_REPORTE[k]).join(", ") || "ninguna"}.`}</p>
         )}
-      </section>
+      </Panel>
 
-      <section className="tarjeta" style={{ marginBottom: 16 }}>
-        <h2 style={{ marginTop: 0 }}>Notas para el cliente</h2>
+      <Panel titulo="Notas para el cliente">
         {!aprobado && puede(permisos, "registrar") ? (
           <Formulario accion={guardarNotasReporte.bind(null, id, periodo)} boton="Guardar notas">
             <textarea name="notas" defaultValue={r?.notas ?? ""} rows={4} maxLength={3000} aria-label="Notas para el cliente"
               placeholder="Comentarios del mes, recomendaciones o lo que el cliente debe saber" />
           </Formulario>
         ) : <p style={{ margin: 0 }}>{r?.notas || <span className="sub">Sin notas.</span>}</p>}
-      </section>
+      </Panel>
 
       <Reporte d={d} incluir={incluir} />
-    </>
+      </div>
+    </Pagina>
+  );
+}
+
+function Seccion({ va, titulo, children }: { va: boolean; titulo: string; children: React.ReactNode }) {
+  return (
+    <div style={va ? undefined : { opacity: 0.6 }} title={va ? undefined : "No va en el PDF del cliente"}>
+      <Panel titulo={titulo} acciones={va ? undefined : <Chip>No va en el PDF</Chip>}>{children}</Panel>
+    </div>
   );
 }
 
@@ -119,61 +128,54 @@ function Reporte({ d, incluir }: { d: DatosReporte; incluir: string[] }) {
   const m = (x: string | null | undefined) => (x ? `RD$${verMonto(x)}` : "");
   return (
     <div className="reporte-mensual">
-      <section className="tarjeta" style={incluir.includes("servicios") ? undefined : { opacity: 0.5 }} title={incluir.includes("servicios") ? undefined : "No va en el PDF del cliente"}>
-        <h2>1. Servicios realizados en el mes</h2>
+      <Seccion va={incluir.includes("servicios")} titulo="1. Servicios realizados en el mes">
         {d.servicios.length === 0 ? <p className="sub">Sin gestiones anotadas en la bitácora.</p> : (
           <ul>{d.servicios.map((s, i) => <li key={i}><strong>{verFecha(s.fecha)}</strong> · {s.tipo}: {s.descripcion}{s.estado !== "hecha" && <em> ({s.estado.replace("_", " ")})</em>}</li>)}</ul>
         )}
-      </section>
-      <section className="tarjeta" style={incluir.includes("facturas") ? undefined : { opacity: 0.5 }} title={incluir.includes("facturas") ? undefined : "No va en el PDF del cliente"}>
-        <h2>2. Facturas del mes</h2>
-        <table><tbody>
+      </Seccion>
+      <Seccion va={incluir.includes("facturas")} titulo="2. Facturas del mes">
+        <div className="ui-tabla"><table><tbody>
           <tr><td>Facturas de ventas emitidas</td><td className="num">{d.ventas.cantidad}</td><td className="num">{m(d.ventas.total)}</td></tr>
           {d.notas.cantidad > 0 && <tr><td>Notas de crédito</td><td className="num">{d.notas.cantidad}</td><td className="num">−{m(d.notas.total)}</td></tr>}
           <tr><td>Facturas de compras recibidas</td><td className="num">{d.compras.cantidad}</td><td className="num">{m(d.compras.total)}</td></tr>
-        </tbody></table>
-      </section>
-      <section className="tarjeta" style={incluir.includes("itbis") ? undefined : { opacity: 0.5 }} title={incluir.includes("itbis") ? undefined : "No va en el PDF del cliente"}>
-        <h2>3. ITBIS</h2>
+        </tbody></table></div>
+      </Seccion>
+      <Seccion va={incluir.includes("itbis")} titulo="3. ITBIS">
         {d.itbis ? (
-          <table><tbody>
+          <div className="ui-tabla"><table><tbody>
             <tr><td>ITBIS facturado</td><td className="num">{m(d.itbis.cobrado)}</td></tr>
             <tr><td>ITBIS adelantado (compras)</td><td className="num">{m(d.itbis.deducible)}</td></tr>
             <tr><td><strong>{Number(d.itbis.aPagar) > 0 ? `A pagar antes del ${verFecha(d.itbis.vence)}` : "Saldo a favor"}</strong>
               <div className="sub" style={{ margin: 0 }}>{d.itbis.fuente === "presentado" ? "Según el IT-1 presentado" : "Calculado con lo registrado (el IT-1 aún no se ha presentado)"}</div></td>
               <td className="num"><strong>{m(Number(d.itbis.aPagar) > 0 ? d.itbis.aPagar : d.itbis.saldoFavor)}</strong></td></tr>
-          </tbody></table>
+          </tbody></table></div>
         ) : <p className="sub">No declara ITBIS (IT-1) según su perfil fiscal.</p>}
-      </section>
-      <section className="tarjeta" style={incluir.includes("retenciones") ? undefined : { opacity: 0.5 }} title={incluir.includes("retenciones") ? undefined : "No va en el PDF del cliente"}>
-        <h2>4. Retenciones e ISR</h2>
+      </Seccion>
+      <Seccion va={incluir.includes("retenciones")} titulo="4. Retenciones e ISR">
         {d.retenciones ? (
-          <table><tbody>
+          <div className="ui-tabla"><table><tbody>
             <tr><td>Retenciones de ITBIS · vence {verFecha(d.retenciones.venceItbis)}</td><td className="num">{m(d.retenciones.itbis)}</td></tr>
             <tr><td>Retenciones de ISR (IR-17) · vence {verFecha(d.retenciones.venceIsr)}</td><td className="num">{m(d.retenciones.isr)}</td></tr>
-          </tbody></table>
+          </tbody></table></div>
         ) : <p className="sub">Sin retenciones que declarar.</p>}
-      </section>
-      <section className="tarjeta" style={incluir.includes("declaraciones") ? undefined : { opacity: 0.5 }} title={incluir.includes("declaraciones") ? undefined : "No va en el PDF del cliente"}>
-        <h2>5. Declaraciones y notificaciones</h2>
-        <table><tbody>
+      </Seccion>
+      <Seccion va={incluir.includes("declaraciones")} titulo="5. Declaraciones y notificaciones">
+        <div className="ui-tabla"><table><tbody>
           {d.declaraciones.map((x) => <tr key={x.nombre}><td>{x.nombre}</td><td>{x.estado}{!x.estado.startsWith("Presentada") && ` · vence ${verFecha(x.vence)}`}</td><td className="num">{m(x.monto)}</td></tr>)}
           {d.notificaciones.map((n, i) => <tr key={i}><td>Notificación {n.tipo}{n.concepto && ` · ${n.concepto}`}</td><td>{n.estado} · fecha límite {verFecha(n.fechaLimite)}</td><td className="num">{m(n.monto)}</td></tr>)}
           {d.declaraciones.length + d.notificaciones.length === 0 && <tr><td colSpan={3} className="sub">Sin declaraciones ni notificaciones este mes.</td></tr>}
-        </tbody></table>
-      </section>
-      <section className="tarjeta" style={incluir.includes("pendientes") ? undefined : { opacity: 0.5 }} title={incluir.includes("pendientes") ? undefined : "No va en el PDF del cliente"}>
-        <h2>6. Pendientes del cliente</h2>
+        </tbody></table></div>
+      </Seccion>
+      <Seccion va={incluir.includes("pendientes")} titulo="6. Pendientes del cliente">
         {d.pendientes.length === 0 ? <p className="sub">Nada pendiente.</p> : <ul>{d.pendientes.map((t, i) => <li key={i}>{t}</li>)}</ul>}
-      </section>
+      </Seccion>
       {d.cuenta && (
-        <section className="tarjeta" style={incluir.includes("cuenta") ? undefined : { opacity: 0.5 }} title={incluir.includes("cuenta") ? undefined : "No va en el PDF del cliente"}>
-          <h2>7. Su cuenta con la firma</h2>
-          <table><tbody>
+        <Seccion va={incluir.includes("cuenta")} titulo="7. Su cuenta con la firma">
+          <div className="ui-tabla"><table><tbody>
             {d.cuenta.facturas.map((f) => <tr key={f.ncf}><td>Factura {f.ncf} · {verFecha(f.fecha)}<div className="sub" style={{ margin: 0 }}>{f.detalle}</div></td><td className="num">{m(f.total)}</td><td className="num">pendiente {m(f.saldo)}</td></tr>)}
             <tr><td><strong>Saldo pendiente</strong></td><td /><td className="num"><strong>{m(d.cuenta.saldo)}</strong></td></tr>
-          </tbody></table>
-        </section>
+          </tbody></table></div>
+        </Seccion>
       )}
     </div>
   );

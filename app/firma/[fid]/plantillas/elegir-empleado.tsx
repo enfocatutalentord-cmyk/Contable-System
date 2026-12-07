@@ -18,7 +18,7 @@ export function ElegirEmpleado({ empleados, elegido, empresa, plantilla }: {
     else if (v) setId("");
   };
   return (
-    <form method="get" className="tarjeta fila" style={{ marginBottom: 16, alignItems: "flex-end" }}>
+    <form method="get" className="ui-panel fila" style={{ marginBottom: 14, padding: "14px 16px", alignItems: "flex-end" }}>
       <input type="hidden" name="empresa" value={empresa} />
       <input type="hidden" name="plantilla" value={plantilla} />
       <label style={{ flex: "1 1 200px" }}>Cédula del empleado
@@ -30,7 +30,7 @@ export function ElegirEmpleado({ empleados, elegido, empresa, plantilla }: {
           {empleados.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}
         </select>
       </label>
-      <button className="boton" type="submit">Usar sus datos</button>
+      <button className="ui-boton" type="submit">Usar sus datos</button>
       {aviso && <p className="sub" role="status" style={{ flex: "1 1 100%", margin: 0 }}>{aviso}</p>}
     </form>
   );

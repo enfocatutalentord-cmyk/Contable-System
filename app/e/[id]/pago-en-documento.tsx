@@ -30,9 +30,10 @@ export function PagoEnDocumento({ tipo, accion, saldo, moneda, retenciones }: {
     </div>
   );
   return (
-    <details className="tarjeta" style={{ marginBottom: 16 }}>
+    <details className="ui-panel" style={{ marginBottom: 14 }}>
       <summary><strong>{cobro ? "Registrar el cobro" : "Registrar el pago"}</strong> · saldo {moneda === "USD" ? "US$" : "RD$"}{verMonto(saldo)}</summary>
-      <p className="sub" style={{ marginTop: 8 }}>
+      <div className="cuerpo">
+      <p className="sub" style={{ marginTop: 0 }}>
         {cobro
           ? "Cuándo y cómo pagó el cliente y si le retuvo ITBIS o ISR: va al 607 y al IT-1. No hace asiento: a este cliente no se le lleva contabilidad."
           : "Cuándo y cómo se pagó y las retenciones que se hicieron: va al 606, al IT-1 y al IR-17. No hace asiento: a este cliente no se le lleva contabilidad."}
@@ -53,6 +54,7 @@ export function PagoEnDocumento({ tipo, accion, saldo, moneda, retenciones }: {
         {retencion(2)}
         <p className="sub" style={{ margin: 0 }}>{cobro ? "Lo recibido" : "Lo pagado"} es el monto que salda menos las retenciones.</p>
       </Formulario>
+      </div>
     </details>
   );
 }

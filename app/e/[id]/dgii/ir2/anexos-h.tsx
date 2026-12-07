@@ -1,4 +1,5 @@
 import { Formulario } from "@/app/formulario";
+import { Chip } from "@/app/ui/componentes";
 import { accesoEmpresa } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
 import { CONTACTO, datosSociedad, revisarSociedad, TABLAS_H } from "@/lib/ir2-sociedad";
@@ -22,21 +23,24 @@ export async function AnexosH({ id }: { id: string }) {
 
   return (
     <>
-      <div className="entre" style={{ marginBottom: 12 }}>
+      <div className="ui-fila" style={{ marginBottom: 12, justifyContent: "space-between" }}>
         <p className="sub" style={{ margin: 0 }}>
           Identificación del beneficiario final y actualización de datos. Se guardan una vez por cliente y sirven para todos los años.
           {deLaFicha && " Lo que ya estaba en la ficha del cliente viene lleno."}
         </p>
-        <span className={`estado-envio ${errores.length ? "con-errores" : "listo"}`}>{errores.length ? `${errores.length} por corregir` : "Completo"}</span>
+        <Chip tono={errores.length ? "peligro" : "ok"}>{errores.length ? `${errores.length} por corregir` : "Completo"}</Chip>
       </div>
-      {errores.length > 0 && <ul className="avisos-dgii">{errores.map((a, i) => <li key={i} className="error">{a.texto}</li>)}</ul>}
-      {avisos.length > errores.length && <ul className="avisos-dgii">{avisos.filter((a) => a.nivel === "aviso").map((a, i) => <li key={i} className="aviso-texto">{a.texto}</li>)}</ul>}
+      <div className="ui-avisos">
+        {errores.map((a, i) => <p key={`e${i}`} className="ui-nota error">{a.texto}</p>)}
+        {avisos.filter((a) => a.nivel === "aviso").map((a, i) => <p key={`a${i}`} className="ui-nota aviso">{a.texto}</p>)}
+      </div>
       {guardado && <p className="sub">Última edición: {fechaHora(guardado.en)} por {guardado.quien ?? "—"}. Tiene cédulas y domicilios: cada cambio queda en el historial.</p>}
 
       <Formulario accion={guardarSociedad.bind(null, id)} boton={editar ? "Guardar los anexos H-1 y H-2" : ""} className="it1">
-        <section className="tarjeta formato-dgii">
-          <h2 style={{ marginTop: 0 }}>Anexo H-1 · A. Datos de contacto de la sociedad o entidad</h2>
-          <div className="tabla-envoltura">
+        <section className="ui-panel formato-dgii">
+          <header><h2>Anexo H-1 · A. Datos de contacto de la sociedad o entidad</h2></header>
+          <div className="cuerpo">
+          <div className="ui-tabla">
             <table className="estado-financiero">
               <tbody>
                 {CONTACTO.map((c) => (
@@ -45,15 +49,17 @@ export async function AnexosH({ id }: { id: string }) {
               </tbody>
             </table>
           </div>
+          </div>
         </section>
         {(["H-1", "H-2"] as const).map((anexo) => (
-          <section key={anexo} className="tarjeta formato-dgii">
-            <h2 style={{ marginTop: 0 }}>Anexo {anexo}</h2>
+          <section key={anexo} className="ui-panel formato-dgii">
+            <header><h2>Anexo {anexo}</h2></header>
+            <div className="cuerpo">
             {TABLAS_H.filter((t) => t.anexo === anexo).map((t) => {
               const filas = datos[t.clave];
               const cuantas = Math.min(t.max, editar ? filas.length + FILAS_EXTRA : filas.length);
               return (
-                <div key={t.clave} className="tabla-envoltura">
+                <div key={t.clave} className="ui-tabla" style={{ marginBottom: 12, padding: "0 12px", maxHeight: "none" }}>
                   <h3>{t.titulo}</h3>
                   {t.nota && <p className="sub">{t.nota}</p>}
                   <table className="estado-financiero">
@@ -73,14 +79,17 @@ export async function AnexosH({ id }: { id: string }) {
                 </div>
               );
             })}
+            </div>
           </section>
         ))}
-        <section className="tarjeta formato-dgii">
-          <h2 style={{ marginTop: 0 }}>Actualización de datos sin cambios</h2>
+        <section className="ui-panel formato-dgii">
+          <header><h2>Actualización de datos sin cambios</h2></header>
+          <div className="cuerpo">
           <p className="sub">Si la sociedad no tuvo ninguno de estos cambios en el año desde su última declaración, indica la declaración que se reitera.</p>
           <div className="fila">
             <label>Se reitera información de la declaración jurada n.º {entrada("S_declaracion", datos.sinCambios.declaracion, "Número de la declaración")}</label>
             <label>de fecha {entrada("S_fecha", datos.sinCambios.fecha, "Fecha de la declaración", "fecha")}</label>
+          </div>
           </div>
         </section>
       </Formulario>

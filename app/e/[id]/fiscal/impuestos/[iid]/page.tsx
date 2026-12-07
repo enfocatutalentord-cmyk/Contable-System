@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Formulario } from "@/app/formulario";
+import { Pagina, Panel } from "@/app/ui/componentes";
 import { esUuid, exigirPermiso } from "@/lib/acceso";
 import { listarCuentas } from "@/lib/cuentas";
 import { conEmpresa } from "@/lib/db";
@@ -22,20 +22,22 @@ export default async function EditarImpuesto({ params }: { params: Promise<{ id:
   }));
   if (!impuesto) notFound();
   return (
-    <>
-      <p><Link href={`/e/${id}/fiscal/impuestos`}>← Impuestos</Link></p>
-      <h1>{impuesto.nombre}</h1>
-      <div className="tarjeta">
+    <Pagina
+      migas={[{ texto: "Impuestos" }, { texto: "Tasas", href: `/e/${id}/fiscal/impuestos` }, { texto: impuesto.nombre }]}
+      titulo={impuesto.nombre}
+    >
+      <div className="ui-pila">
+      <Panel titulo="Datos">
         <Formulario accion={guardarImpuesto.bind(null, id, iid)} boton="Guardar cambios" className="">
           <CamposImpuesto d={impuesto} cuentas={cuentas} edicion sinCuentas={!contable} />
         </Formulario>
-      </div>
+      </Panel>
       {puede(permisos, "auditoria") && (
-        <>
-          <h2>Historial de cambios</h2>
+        <Panel titulo="Historial de cambios">
           <HistorialRegistro empresaId={id} registroId={iid} />
-        </>
+        </Panel>
       )}
-    </>
+      </div>
+    </Pagina>
   );
 }

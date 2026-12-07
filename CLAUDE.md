@@ -1330,9 +1330,12 @@ No se pasa a la siguiente sin su autorización expresa.
   local el ciclo compra → pago → anulaciones y un cobro con su anulación). Después, el mismo 7-dic, las pantallas de la Firma (inicio,
   actividad, agenda, alertas, análisis, por aprobar, bitácora, chat, elegir cliente, firma digital, nuevo cliente, eliminar, reportes, rentabilidad,
   solicitudes, agregar empresas) y de Administración (personas y accesos, roles, normas y tasas, usuarios, historial); probado en local (recordatorio,
-  mensaje del chat, datos del análisis; 22 pantallas en tamaño celular sin desborde). **Faltan:** del cliente: bitácora y su reporte, certificado,
-  IT-1/IR-17/IR-2/proyección, ficha, expediente, perfil fiscal, recepción, propuesta y levantamiento; y las de fuera del menú: Mi cuenta, entrar,
-  registro y recuperar, las páginas públicas (formularios, firmar, unirse) y la consola de la plataforma. Talleres y Laboratorio solo tienen el aviso
+  mensaje del chat, datos del análisis; 22 pantallas en tamaño celular sin desborde). Ese mismo 7-dic, las pantallas del cliente que faltaban:
+  bitácora y su reporte, certificado, documentos recibidos, IT-1/IR-17/IR-2/proyección, factura electrónica, editar tasa y retención, ficha, expediente,
+  propuestas, levantamiento y diagnóstico, y las piezas de pago, aprobación e inicio de la aplicación del cliente (35 direcciones sin desborde en
+  celular; probado guardar propuesta, documento que vence, gestión y secciones del reporte; **el inicio de la aplicación no se vio con una cuenta de
+  cliente**). **Faltan:** las de fuera del menú: Mi cuenta, entrar, registro y recuperar, las páginas públicas (formularios, firmar, unirse) y la
+  consola de la plataforma. Talleres y Laboratorio solo tienen el aviso
   «Próximamente». Visto sin cambiar (viene de antes): en Historial de cambios, los datos del análisis salen como «[object Object]» y con el nombre
   interno de la tabla. Cada bloque se compila, se abre en local y pasa las 620 pruebas (al correr todas juntas a veces falla alguna por tiempo de
   conexión o por la limpieza de otra, y sola pasa).

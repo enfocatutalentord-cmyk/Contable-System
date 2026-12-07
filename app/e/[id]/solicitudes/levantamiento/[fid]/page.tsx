@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Descargar } from "@/app/descargar";
 import { Formulario } from "@/app/formulario";
+import { Pagina, Panel } from "@/app/ui/componentes";
 import { accesoEmpresa, esUuid } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
 import { categoriaDe, ESTADOS_FORMULARIO, type FilaFormulario } from "@/lib/formularios";
@@ -23,7 +24,7 @@ const SECCIONES: [string, string, string[]][] = [
 ];
 const ETIQUETA = Object.fromEntries(SECCIONES_LEV.flatMap((s) => s.preguntas.map((p) => [p.k, p.t])));
 const Tabla = ({ lineas }: { lineas: Linea[] }) => (
-  <div className="tabla-envoltura"><table>
+  <div className="ui-tabla"><table>
     <thead><tr><th>Concepto</th><th className="num">Monto (RD$)</th><th>Referencia</th></tr></thead>
     <tbody>{lineas.map((l, i) => (
       <tr key={i} style={l.negrita ? { fontWeight: 700 } : undefined}><td>{l.concepto}</td><td className="num">{l.monto === null ? "" : dinero(l.monto)}</td><td className="sub">{l.ref}</td></tr>
@@ -59,27 +60,25 @@ export default async function Levantamiento({ params }: { params: Promise<{ id: 
   const simple = f.modo === "simple", prospecto = datos.e.estado_cliente === "prospecto";
 
   return (
-    <>
-      <p><Link href={`/e/${id}/solicitudes`}>← Solicitudes y formularios</Link></p>
-      <div className="entre">
-        <div>
-          <h1>Levantamiento contable{simple ? " (simple)" : ""}</h1>
-          <p className="sub">{empresa.nombre} · {ESTADOS_FORMULARIO[f.estado]}{r.acepta_nombre && ` · confirmado por ${r.acepta_nombre} (${r.acepta_cedula})`}{f.recibido_en && ` el ${verFecha(f.recibido_en)}`}{f.revisor && ` · revisó ${f.revisor}`}</p>
-        </div>
+    <Pagina
+      migas={[{ texto: "Clientes" }, { texto: "Solicitudes y formularios", href: `/e/${id}/solicitudes` }, { texto: "Levantamiento contable" }]}
+      titulo={`Levantamiento contable${simple ? " (simple)" : ""}`}
+      descripcion={`${empresa.nombre} · ${ESTADOS_FORMULARIO[f.estado]}${r.acepta_nombre ? ` · confirmado por ${r.acepta_nombre} (${r.acepta_cedula})` : ""}${f.recibido_en ? ` el ${verFecha(f.recibido_en)}` : ""}${f.revisor ? ` · revisó ${f.revisor}` : ""}`}
+      acciones={<>
+        {f.estado === "aceptado" && <Link className="ui-boton primario" href={`/e/${id}/solicitudes/levantamiento/${fid}/diagnostico`}>Informe de diagnóstico y propuesta</Link>}
         {puede(permisos, "exportar") && !simple && f.aprobado_en && <Descargar href={`/e/${id}/exportar/estado-inicial?id=${fid}`} />}
-      </div>
-
-      {f.estado === "aceptado" && <p><Link className="boton primario" href={`/e/${id}/solicitudes/levantamiento/${fid}/diagnostico`}>Informe de diagnóstico y propuesta</Link></p>}
+      </>}
+    >
+      <div className="ui-pila">
       {prospecto && f.estado === "aceptado" && (
-        <div className="aviso" style={{ marginBottom: 16 }}>
+        <div className="ui-nota aviso">
           <p style={{ marginTop: 0 }}>{empresa.nombre} sigue como prospecto. Cuando decida trabajar con la firma, pásalo a cliente con un clic: queda activo, con la fecha de hoy como inicio del contrato.</p>
           {registra && <Formulario accion={pasarAClienteAccion.bind(null, id)} boton="Pasar a cliente" className="fila"><span /></Formulario>}
         </div>
       )}
-      {simple && <p className="sub">Levantamiento simple: no lleva anexos ni estado de situación inicial. Para tener las cifras de partida, prepara un levantamiento completo.</p>}
-      {!simple && <section className="tarjeta" style={{ marginBottom: 16 }}>
-        <h2 style={{ marginTop: 0 }}>Estado de situación financiera inicial</h2>
-        {est.avisos.map((a, i) => <p key={i} className="aviso">{a}</p>)}
+      {simple && <p className="ui-nota">Levantamiento simple: no lleva anexos ni estado de situación inicial. Para tener las cifras de partida, prepara un levantamiento completo.</p>}
+      {!simple && <Panel titulo="Estado de situación financiera inicial">
+        {est.avisos.map((a, i) => <p key={i} className="ui-nota aviso">{a}</p>)}
         <Tabla lineas={est.lineas} />
         {est.diferencia === 0n
           ? <p className="exito">Cuadra: activos = pasivos + patrimonio.</p>
@@ -111,19 +110,18 @@ export default async function Levantamiento({ params }: { params: Promise<{ id: 
             )}
           </>
         )}
-      </section>}
+      </Panel>}
 
       {porAceptar && registra && (
-        <section className="tarjeta" style={{ marginBottom: 16 }}>
-          <h2 style={{ marginTop: 0 }}>Cargar a la ficha</h2>
-          <p className="sub">Marca lo que quieres cargar; lo que el cliente dejó en blanco no borra lo que ya hay.</p>
+        <Panel titulo="Cargar a la ficha">
+          <p className="sub" style={{ marginTop: 0 }}>Marca lo que quieres cargar; lo que el cliente dejó en blanco no borra lo que ya hay.</p>
           <Formulario accion={aceptarFormularioAccion.bind(null, id, fid)} boton="Aceptar el levantamiento">
             {SECCIONES.map(([sec, nombre, claves]) => (
               <fieldset key={sec}>
                 <legend><label style={{ flexDirection: "row", gap: 6, alignItems: "center" }}><input type="checkbox" name={`sec_${sec}`} defaultChecked style={{ minHeight: 0 }} /> {nombre}</label></legend>
-                <table><thead><tr><th>Dato</th><th>Lo que envió</th><th>Lo que hay hoy</th></tr></thead>
+                <div className="ui-tabla"><table><thead><tr><th>Dato</th><th>Lo que envió</th><th>Lo que hay hoy</th></tr></thead>
                   <tbody>{claves.filter((k) => r[k]).map((k) => <tr key={k}><td>{ETIQUETA[k]}</td><td><strong>{r[k]}</strong></td><td className="sub">{datos.e[k] ?? "—"}</td></tr>)}</tbody>
-                </table>
+                </table></div>
               </fieldset>
             ))}
             {verSalarios && filasNomina.length > 0 && <label style={{ flexDirection: "row", gap: 6, alignItems: "center" }}><input type="checkbox" name="sec_empleados" defaultChecked style={{ minHeight: 0 }} /> Empleados (reemplazan los de la ficha)</label>}
@@ -131,37 +129,36 @@ export default async function Levantamiento({ params }: { params: Promise<{ id: 
             {sugerida && <p className="sub">Categoría sugerida: <strong>{CATEGORIAS[sugerida]}</strong> (se elige en la ficha, en Relación con Empire).</p>}
           </Formulario>
           <Formulario accion={descartarFormularioAccion.bind(null, id, fid)} boton="Descartar" className="fila"><span /></Formulario>
-        </section>
+        </Panel>
       )}
 
-      <section className="tarjeta" style={{ marginBottom: 16 }}>
-        <h2 style={{ marginTop: 0 }}>Respuestas</h2>
+      <Panel titulo="Respuestas">
         {SECCIONES_LEV.map((s) => {
           const con = s.preguntas.filter((p) => r[p.k]);
           return con.length > 0 && (
             <details key={s.titulo} open><summary><strong>{s.titulo}</strong></summary>
-              <table><tbody>{con.map((p) => <tr key={p.k}><td>{p.t}</td><td><strong>{r[p.k]}</strong></td></tr>)}</tbody></table>
+              <div className="ui-tabla" style={{ margin: "6px 0 12px" }}><table><tbody>{con.map((p) => <tr key={p.k}><td>{p.t}</td><td><strong>{r[p.k]}</strong></td></tr>)}</tbody></table></div>
             </details>
           );
         })}
         {datos.adjuntos.length > 0 && <ul>{datos.adjuntos.map((d) => <li key={d.id}><a href={`/e/${id}/documentos/${d.id}`} target="_blank" rel="noreferrer">{d.nombre}</a></li>)}</ul>}
-      </section>
+      </Panel>
 
-      {!simple && <section className="tarjeta">
-        <h2 style={{ marginTop: 0 }}>Anexos</h2>
+      {!simple && <Panel titulo="Anexos">
         {ANEXOS.map((a) => {
           const filas = filasDe(r, a);
           if (a.clave === "nom" && !verSalarios) return <p key={a.clave}><strong>{a.titulo}:</strong> {filas.length} empleados. El detalle lo ven quienes editan la ficha.</p>;
           return (
             <details key={a.clave} open={filas.length > 0}><summary><strong>{a.titulo}</strong> ({filas.length})</summary>
-              <div className="tabla-envoltura"><table>
+              <div className="ui-tabla"><table>
                 <thead><tr>{a.cols.map((c) => <th key={c.k} className={c.tipo === "monto" ? "num" : undefined}>{c.t}</th>)}</tr></thead>
                 <tbody>{filas.map((x, i) => <tr key={i}>{a.cols.map((c) => <td key={c.k} className={c.tipo === "monto" ? "num" : undefined}>{x[c.k] ?? ""}</td>)}</tr>)}</tbody>
               </table></div>
             </details>
           );
         })}
-      </section>}
-    </>
+      </Panel>}
+      </div>
+    </Pagina>
   );
 }

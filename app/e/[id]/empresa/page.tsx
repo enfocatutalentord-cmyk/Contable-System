@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { CamposFicha } from "@/app/campos-ficha";
 import { Formulario } from "@/app/formulario";
+import { Chip, Pagina, Panel } from "@/app/ui/componentes";
 import { accesoEmpresa, misFirmas } from "@/lib/acceso";
 import { ESTADOS_CITA, listarCitas, MODALIDADES as MODALIDADES_CITA, verHora } from "@/lib/agenda";
 import { SERVICIOS_INCLUIDOS, TIPOS_ACUERDO } from "@/lib/igualas";
@@ -16,6 +17,8 @@ import { guardarVencimiento, quitarVencimiento } from "../vencimientos-acciones"
 import {
   guardarFichaContactos, guardarFichaEmpleados, guardarFichaOperaciones, guardarFichaRelacion, guardarFichaSocios, guardarFichaSociedad, subirLogo,
 } from "../ficha-acciones";
+
+export const metadata = { title: "Ficha del cliente · Empire Tax & Legal" };
 
 const SECCIONES: Record<string, string> = {
   general: "Datos generales", sociedad: "Sociedad", socios: "Socios", contactos: "Contactos", operaciones: "Operaciones",
@@ -69,8 +72,8 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
     .filter(([, fecha]) => fecha) as unknown as [string, string, number][];
   const etiquetaEstado = (vence: string, aviso: number) => {
     const e = estadoDe(vence, aviso, hoy), n = faltanDias(vence, hoy);
-    return e === "vencido" ? <span className="error" style={{ margin: 0 }}>Venció hace {-n} día{n === -1 ? "" : "s"}</span>
-      : e === "por_vencer" ? <span style={{ color: "var(--aviso, #8a5a00)", fontWeight: 600 }}>{n === 0 ? "Vence hoy" : `Vence en ${n} día${n === 1 ? "" : "s"}`}</span> : <span className="sub" style={{ margin: 0 }}>Vigente</span>;
+    return e === "vencido" ? <Chip tono="peligro">Venció hace {-n} día{n === -1 ? "" : "s"}</Chip>
+      : e === "por_vencer" ? <Chip tono="aviso">{n === 0 ? "Vence hoy" : `Vence en ${n} día${n === 1 ? "" : "s"}`}</Chip> : <Chip tono="ok">Vigente</Chip>;
   };
   const boton = (t: string) => (editable ? t : "");
   // Logo del cliente (lo usan cartas, actas y estados financieros): arriba, en Datos generales, para que se encuentre (n.º 14).
@@ -100,25 +103,25 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
   );
 
   return (
-    <>
-      <h1>Ficha del cliente</h1>
-      <p className="sub">
-        Una sola ficha por cliente: de aquí salen los datos de facturas, documentos y mensajes. Cliente desde el {d.creada.toLocaleDateString("es-DO")}.
-        {" "}{formalizado ? "Formalizado (ficha, hoja de acuerdo y contrato firmados)." : "Sin formalizar del todo."}
-      </p>
+    <Pagina
+      migas={[{ texto: "Clientes" }, { texto: "Ficha del cliente" }]}
+      titulo="Ficha del cliente"
+      descripcion={`Una sola ficha por cliente: de aquí salen los datos de facturas, documentos y mensajes. Cliente desde el ${d.creada.toLocaleDateString("es-DO")}. ${formalizado ? "Formalizado (ficha, hoja de acuerdo y contrato firmados)." : "Sin formalizar del todo."}`}
+    >
       {d.nombre_provisional && (
-        <p className="aviso">
+        <p className="ui-nota aviso" style={{ marginBottom: 14 }}>
           Empresa en constitución: el nombre es provisional y todavía no tiene RNC. Cuando ONAPI apruebe el nombre y la DGII dé el RNC, actualízalos aquí en Datos generales:
           al guardar el RNC deja de ser provisional. El avance está en <Link href={`/e/${id}/expediente`}>Expediente</Link>.
         </p>
       )}
-      <nav className="fila" style={{ marginBottom: 12 }} aria-label="Secciones de la ficha">
+      <nav className="ui-filtros ui-pastillas" aria-label="Secciones de la ficha">
         {Object.entries(SECCIONES).filter(([k]) => k !== "empleados" || verEmpleados).map(([k, t]) => (
-          <Link key={k} className={`boton${k === seccion ? " primario" : ""}`} href={`/e/${id}/empresa?seccion=${k}`}>{t}</Link>
+          <Link key={k} className="ui-pastilla" aria-current={k === seccion ? "true" : undefined} href={`/e/${id}/empresa?seccion=${k}`}>{t}</Link>
         ))}
       </nav>
 
-      <div className="tarjeta">
+      <div className="ui-pila">
+      <Panel titulo={SECCIONES[seccion]}>
         {seccion === "general" && (editable ? (
           <Formulario accion={actualizarFicha.bind(null, id)} boton="Guardar cambios" className=""><CamposFicha d={d} edicion /></Formulario>
         ) : <CamposFicha d={d} edicion deshabilitado />)}
@@ -151,7 +154,7 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
           <Formulario accion={guardarFichaSocios.bind(null, id)} boton={boton("Guardar socios")} className="">
             <p className="sub">Las cuotas deben sumar 100 %. Los anexos H-1 y H-2 del IR-2 toman los socios de aquí.</p>
             {campos(
-              <div className="tabla-envoltura">
+              <div className="ui-tabla">
                 <table>
                   <thead><tr><th>N.º</th><th>Nombre</th><th>Cédula</th><th>Teléfono</th><th>% de cuotas</th></tr></thead>
                   <tbody>
@@ -222,7 +225,7 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
           <Formulario accion={guardarFichaEmpleados.bind(null, id)} boton={boton("Guardar empleados")} className="">
             <p className="sub">Para cartas de trabajo y nómina. Llevan sueldos: solo los ve quien tiene el permiso «Editar la ficha de la empresa».</p>
             {campos(
-              <div className="tabla-envoltura">
+              <div className="ui-tabla">
                 <table>
                   <thead><tr><th>N.º</th><th>Nombre</th><th>Cédula</th><th>Cargo</th><th>Fecha de ingreso</th><th>Sueldo RD$</th></tr></thead>
                   <tbody>
@@ -248,7 +251,7 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
             <p className="sub">
               Las reuniones con este cliente. <Link href={`/firma/${empresa.firma_id}/agenda?cliente=${id}&nueva=1`}>+ Nueva cita</Link> · <Link href={`/firma/${empresa.firma_id}/agenda?cliente=${id}`}>Abrir en la agenda</Link> (ahí se mueven, se cancelan y se envía el recordatorio).
             </p>
-            <div className="tabla-envoltura">
+            <div className="ui-tabla">
               <table>
                 <thead><tr><th>Cuándo</th><th>Asunto</th><th>Dónde</th><th>Estado</th><th>Recordatorio</th></tr></thead>
                 <tbody>
@@ -272,7 +275,7 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
         {seccion === "vencimientos" && (
           <>
             <p className="sub">Lo que vence en la vida de este cliente. El sistema lo avisa antes (en Alertas y en su resumen) y deja de avisar cuando pones la fecha nueva.</p>
-            <div className="tabla-envoltura">
+            <div className="ui-tabla">
               <table>
                 <thead><tr><th>Documento</th><th>Vence</th><th>Estado</th><th>Archivo</th><th /></tr></thead>
                 <tbody>
@@ -298,26 +301,6 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
                 </tbody>
               </table>
             </div>
-            {editable && (
-              <section className="tarjeta" style={{ marginTop: 16 }}>
-                <h3 style={{ marginTop: 0 }}>{enEdicion ? `Renovar o cambiar: ${enEdicion.nombre}` : "Agregar un documento que vence"}</h3>
-                <Formulario key={enEdicion?.id ?? "nuevo"} accion={guardarVencimiento.bind(null, id)} boton={enEdicion ? "Guardar" : "Agregar"} className="fila">
-                  {enEdicion && <input type="hidden" name="id" value={enEdicion.id} />}
-                  <label style={{ flex: "2 1 260px" }}>Documento<input name="nombre" list="vencimientos-sugeridos" defaultValue={enEdicion?.nombre} required maxLength={200} /></label>
-                  <datalist id="vencimientos-sugeridos">{SUGERIDOS.map((n) => <option key={n} value={n} />)}</datalist>
-                  <label>Vence el<input name="vence" type="date" defaultValue={enEdicion?.vence} required /></label>
-                  <label style={{ width: 150 }}>Avisar (días antes)<input name="avisar_dias" type="number" min={0} max={365} defaultValue={enEdicion?.avisar_dias ?? AVISO_DIAS} /></label>
-                  <label style={{ flex: "1 1 240px" }}>Archivo del expediente (opcional)
-                    <select name="documento_id" defaultValue={enEdicion?.documento_id ?? ""}>
-                      <option value="">—</option>
-                      {archivos.map((a) => <option key={a.id} value={a.id}>{a.carpeta ? `${a.carpeta} · ` : ""}{a.nombre}</option>)}
-                    </select>
-                  </label>
-                  <label style={{ flex: "1 1 100%" }}>Nota<input name="nota" maxLength={500} defaultValue={enEdicion?.nota ?? ""} /></label>
-                </Formulario>
-                {enEdicion && <p><Link href={`/e/${id}/empresa?seccion=vencimientos`}>Cancelar</Link></p>}
-              </section>
-            )}
           </>
         )}
 
@@ -372,7 +355,27 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
             </>)}
           </Formulario>
         )}
+      </Panel>
+      {seccion === "vencimientos" && editable && (
+        <Panel titulo={enEdicion ? `Renovar o cambiar: ${enEdicion.nombre}` : "Agregar un documento que vence"}>
+                <Formulario key={enEdicion?.id ?? "nuevo"} accion={guardarVencimiento.bind(null, id)} boton={enEdicion ? "Guardar" : "Agregar"} className="fila">
+                  {enEdicion && <input type="hidden" name="id" value={enEdicion.id} />}
+                  <label style={{ flex: "2 1 260px" }}>Documento<input name="nombre" list="vencimientos-sugeridos" defaultValue={enEdicion?.nombre} required maxLength={200} /></label>
+                  <datalist id="vencimientos-sugeridos">{SUGERIDOS.map((n) => <option key={n} value={n} />)}</datalist>
+                  <label>Vence el<input name="vence" type="date" defaultValue={enEdicion?.vence} required /></label>
+                  <label style={{ width: 150 }}>Avisar (días antes)<input name="avisar_dias" type="number" min={0} max={365} defaultValue={enEdicion?.avisar_dias ?? AVISO_DIAS} /></label>
+                  <label style={{ flex: "1 1 240px" }}>Archivo del expediente (opcional)
+                    <select name="documento_id" defaultValue={enEdicion?.documento_id ?? ""}>
+                      <option value="">—</option>
+                      {archivos.map((a) => <option key={a.id} value={a.id}>{a.carpeta ? `${a.carpeta} · ` : ""}{a.nombre}</option>)}
+                    </select>
+                  </label>
+                  <label style={{ flex: "1 1 100%" }}>Nota<input name="nota" maxLength={500} defaultValue={enEdicion?.nota ?? ""} /></label>
+                </Formulario>
+                {enEdicion && <p><Link href={`/e/${id}/empresa?seccion=vencimientos`}>Cancelar</Link></p>}
+        </Panel>
+      )}
       </div>
-    </>
+    </Pagina>
   );
 }

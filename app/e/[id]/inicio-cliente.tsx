@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Cifra, Cifras, Panel, Vacio } from "@/app/ui/componentes";
 import { conEmpresa } from "@/lib/db";
 import { inicioCliente } from "@/lib/inicio-cliente";
 import { nombreMes } from "@/lib/bitacora";
@@ -20,56 +21,45 @@ export async function InicioClienteApp({ id, nombre, usuario }: { id: string; no
       <h1>Hola, {usuario.split(" ")[0]}</h1>
       <p className="sub">{nombre} · {verFecha(hoy)}</p>
       <Instalar />
-      {!prospecto && <p><Link className="boton primario" href={`${base}/facturas-subidas`}>Subir una factura</Link></p>}
+      {!prospecto && <p><Link className="ui-boton primario" href={`${base}/facturas-subidas`}>Subir una factura</Link></p>}
 
+      <div className="ui-pila">
       {prospecto ? (
-        <div className="tarjeta" style={{ marginBottom: 16 }}>
-          <h2 style={{ marginTop: 0 }}>Bienvenido a Empire</h2>
-          <p>Desde aquí puedes pedir servicios, llenar tus formularios y subir tus documentos. Cuando firmes el contrato, en esta misma pantalla verás
+        <Panel titulo="Bienvenido a Empire">
+          <p style={{ marginTop: 0 }}>Desde aquí puedes pedir servicios, llenar tus formularios y subir tus documentos. Cuando firmes el contrato, en esta misma pantalla verás
             tus impuestos, tu reporte del mes y tu cuenta con Empire.</p>
-          <div className="fila">
-            <Link className="boton primario" href={`${base}/solicitudes`}>Pedir un servicio</Link>
-            <Link className="boton" href={`${base}/recepcion`}>Subir documentos</Link>
+          <div className="ui-fila">
+            <Link className="ui-boton primario" href={`${base}/solicitudes`}>Pedir un servicio</Link>
+            <Link className="ui-boton" href={`${base}/recepcion`}>Subir documentos</Link>
           </div>
-        </div>
+        </Panel>
       ) : (
-        <div className="cifras">
-          <Link href={`${base}/facturas-subidas`} className="tarjeta cifra" style={{ color: "inherit", textDecoration: "none" }}>
-            <div className="etiqueta">Facturas subidas en {nombreMes(hoy.slice(0, 7))}</div><div className="valor">{d.facturas.gastos + d.facturas.ingresos}</div>
-            <div className="sub">{d.facturas.gastos} de gastos · {d.facturas.ingresos} de ventas{d.facturas.revision > 0 ? ` · ${d.facturas.revision} en revisión` : ""}</div>
-          </Link>
-          <Link href={`${base}/recepcion`} className="tarjeta cifra" style={{ color: "inherit", textDecoration: "none" }}>
-            <div className="etiqueta">Documentos subidos en {nombreMes(hoy.slice(0, 7))}</div><div className="valor">{d.documentosMes}</div>
-            {d.porProcesar > 0 && <div className="sub">{d.porProcesar} en revisión</div>}
-          </Link>
-          <div className="tarjeta cifra">
-            <div className="etiqueta">Impuestos por pagar</div>
-            <div className="valor">{verMonto(d.impuestos.reduce((s, n) => s + aCentavos(n.monto), 0n))}</div>
-            <div className="sub">{d.impuestos.length ? `${d.impuestos.length} pendiente${d.impuestos.length > 1 ? "s" : ""}` : "Nada pendiente"}</div>
-          </div>
-          {d.cuenta && (
-            <div className="tarjeta cifra">
-              <div className="etiqueta">Saldo con Empire</div><div className="valor">{verMonto(d.cuenta.saldo)}</div>
-            </div>
-          )}
+        <div>
+          <Cifras>
+            <Cifra etiqueta={`Facturas subidas en ${nombreMes(hoy.slice(0, 7))}`} valor={d.facturas.gastos + d.facturas.ingresos} href={`${base}/facturas-subidas`}
+              nota={`${d.facturas.gastos} de gastos · ${d.facturas.ingresos} de ventas${d.facturas.revision > 0 ? ` · ${d.facturas.revision} en revisión` : ""}`} />
+            <Cifra etiqueta={`Documentos subidos en ${nombreMes(hoy.slice(0, 7))}`} valor={d.documentosMes} href={`${base}/recepcion`}
+              nota={d.porProcesar > 0 ? `${d.porProcesar} en revisión` : undefined} />
+            <Cifra etiqueta="Impuestos por pagar" valor={verMonto(d.impuestos.reduce((s, n) => s + aCentavos(n.monto), 0n))} tono={d.impuestos.length ? "aviso" : "ok"}
+              nota={d.impuestos.length ? `${d.impuestos.length} pendiente${d.impuestos.length > 1 ? "s" : ""}` : "Nada pendiente"} />
+            {d.cuenta && <Cifra etiqueta="Saldo con Empire" valor={verMonto(d.cuenta.saldo)} />}
+          </Cifras>
         </div>
       )}
 
       {d.avisos.length > 0 && (
-        <div className="tarjeta" style={{ marginBottom: 16 }}>
-          <h2 style={{ marginTop: 0 }}>Avisos</h2>
+        <Panel titulo="Avisos">
           <ul style={{ margin: 0, paddingLeft: 20 }}>
             {d.avisos.map((a, i) => <li key={i}>{a.enlace ? <Link href={a.enlace}>{a.texto}</Link> : a.texto}</li>)}
           </ul>
-        </div>
+        </Panel>
       )}
 
       {!prospecto && (
         <>
-          <div className="tarjeta" style={{ marginBottom: 16 }}>
-            <h2 style={{ marginTop: 0 }}>Impuestos a pagar</h2>
-            {d.impuestos.length === 0 ? <p className="sub" style={{ margin: 0 }}>No tienes impuestos pendientes de pago.</p> : (
-              <div className="tabla-envoltura">
+          <Panel titulo="Impuestos a pagar">
+            {d.impuestos.length === 0 ? <Vacio icono="check" titulo="No tienes impuestos pendientes de pago" /> : (
+              <div className="ui-tabla">
                 <table>
                   <thead><tr><th>Qué</th><th className="num">Monto</th><th>Fecha límite</th><th /></tr></thead>
                   <tbody>
@@ -85,21 +75,19 @@ export async function InicioClienteApp({ id, nombre, usuario }: { id: string; no
                 </table>
               </div>
             )}
-          </div>
+          </Panel>
 
-          <div className="tarjeta" style={{ marginBottom: 16 }}>
-            <h2 style={{ marginTop: 0 }}>Mis reportes</h2>
+          <Panel titulo="Mis reportes">
             <ul style={{ margin: 0, paddingLeft: 20 }}>
               <li>{d.reporte ? <a href={descargar("reporte", d.reporte.id)}>Reporte de {mes(d.reporte.periodo)} (PDF)</a> : "El reporte del mes estará aquí cuando Empire lo apruebe."}</li>
               <li>{d.proyeccion ? <a href={descargar("proyeccion", d.proyeccion.id)}>Proyección del cierre fiscal hasta {mes(d.proyeccion.periodo)} (PDF)</a> : "La proyección del IR-2 estará aquí cuando esté lista."}</li>
             </ul>
-          </div>
+          </Panel>
 
           {d.cuenta && (
-            <div className="tarjeta" style={{ marginBottom: 16 }}>
-              <h2 style={{ marginTop: 0 }}>Mi cuenta con Empire</h2>
+            <Panel titulo="Mi cuenta con Empire">
               {d.cuenta.facturas.length === 0 ? <p className="sub" style={{ margin: 0 }}>No tienes facturas pendientes.</p> : (
-                <div className="tabla-envoltura">
+                <div className="ui-tabla">
                   <table>
                     <thead><tr><th>Factura</th><th>Fecha</th><th className="num">Total</th><th className="num">Pendiente</th></tr></thead>
                     <tbody>
@@ -110,14 +98,14 @@ export async function InicioClienteApp({ id, nombre, usuario }: { id: string; no
                   </table>
                 </div>
               )}
-            </div>
+            </Panel>
           )}
         </>
       )}
 
-      <div className="tarjeta" style={{ marginBottom: 16, opacity: 0.8 }}>
-        <h2 style={{ marginTop: 0 }}>Talleres del Laboratorio de Imperios</h2>
+      <Panel titulo="Talleres del Laboratorio de Imperios">
         <p className="sub" style={{ margin: 0 }}>Muy pronto podrás ver e inscribirte en los talleres desde aquí.</p>
+      </Panel>
       </div>
     </div>
   );

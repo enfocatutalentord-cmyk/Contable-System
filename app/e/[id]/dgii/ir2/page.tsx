@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Descargar } from "@/app/descargar";
+import { Pagina, Vacio } from "@/app/ui/componentes";
 import { accesoEmpresa } from "@/lib/acceso";
 import { ejercicios } from "@/lib/cierre-ejercicio";
 import { conEmpresa } from "@/lib/db";
@@ -19,7 +20,7 @@ const ANEXOS: Record<string, string> = {
 
 function TablaAnexo({ casillas, anexo, id }: { casillas: Casilla[]; anexo: Anexo1; id: string }) {
   return (
-    <div className="tabla-envoltura">
+    <div className="ui-tabla">
       <table className="estado-financiero">
         <thead><tr><th style={{ width: 70 }}>Casilla</th><th>Concepto</th><th className="num">Monto</th></tr></thead>
         <tbody>
@@ -69,39 +70,36 @@ export default async function Ir2({ params, searchParams }: {
   });
 
   return (
-    <>
-      <p className="sub" style={{ marginBottom: 4 }}><Link href={`/e/${id}/dgii`}>← Reportes DGII</Link></p>
-      <div className="entre">
-        <div>
-          <h1>IR-2 · ISR anual de sociedades</h1>
-          <p className="sub">{empresa.nombre}{empresa.rnc && ` · RNC ${empresa.rnc}`} · formulario IR-2 versión 2026 · manufactura, comercio, agropecuaria y hoteles</p>
-        </div>
-        {datos && puede(permisos, "exportar") && <Descargar href={anexoElegido === "liq" ? `/e/${id}/exportar/ir2?periodo=${datos.e.fin.slice(0, 7).replace("-", "")}` : `/e/${id}/exportar/ir2-${anexoElegido}?ejercicio=${datos.e.fin}`} />}
-      </div>
-      {!datos ? <p>Todavía no hay asientos contabilizados.</p> : (
+    <Pagina
+      migas={[{ texto: "Impuestos" }, { texto: "Reportes DGII", href: `/e/${id}/dgii` }, { texto: "IR-2" }]}
+      titulo="IR-2 · ISR anual de sociedades"
+      descripcion={`${empresa.nombre}${empresa.rnc ? ` · RNC ${empresa.rnc}` : ""} · formulario IR-2 versión 2026 · manufactura, comercio, agropecuaria y hoteles`}
+      acciones={datos && puede(permisos, "exportar") ? <Descargar href={anexoElegido === "liq" ? `/e/${id}/exportar/ir2?periodo=${datos.e.fin.slice(0, 7).replace("-", "")}` : `/e/${id}/exportar/ir2-${anexoElegido}?ejercicio=${datos.e.fin}`} /> : undefined}
+    >
+      {!datos ? <Vacio titulo="Todavía no hay asientos contabilizados" /> : (
         <>
-          <nav className="fila" style={{ marginBottom: 8 }} aria-label="Ejercicio">
+          <nav className="ui-filtros ui-pastillas" aria-label="Ejercicio">
             {datos.lista.map((x) => (
-              <Link key={x.fin} className={`boton${x.fin === datos.e.fin ? " primario" : ""}`} href={`/e/${id}/dgii/ir2?ejercicio=${x.fin}&anexo=${anexoElegido}`}>
+              <Link key={x.fin} className="ui-pastilla" aria-current={x.fin === datos.e.fin ? "true" : undefined} href={`/e/${id}/dgii/ir2?ejercicio=${x.fin}&anexo=${anexoElegido}`}>
                 Ejercicio {x.fin.slice(0, 4)}{!x.terminado ? " (en curso)" : x.cierre ? " · cerrado" : ""}
               </Link>
             ))}
           </nav>
-          <nav className="fila" style={{ marginBottom: 12 }} aria-label="Anexo">
+          <nav className="ui-filtros ui-pastillas" aria-label="Anexo">
             {Object.entries(ANEXOS).map(([k, v]) => (
-              <Link key={k} className={`boton${k === anexoElegido ? " primario" : ""}`} href={`/e/${id}/dgii/ir2?ejercicio=${datos.e.fin}&anexo=${k}`}>{v}</Link>
+              <Link key={k} className="ui-pastilla" aria-current={k === anexoElegido ? "true" : undefined} href={`/e/${id}/dgii/ir2?ejercicio=${datos.e.fin}&anexo=${k}`}>{v}</Link>
             ))}
           </nav>
           {anexoElegido === "liq" && <Declaracion id={id} formulario="IR-2" mes={datos.e.fin.slice(0, 7).replace("-", "")} incrustada />}
           {anexoElegido === "h" && <AnexosH id={id} />}
           {(anexoElegido === "a1" || anexoElegido === "b1" || anexoElegido === "j") && <p className="sub">Ejercicio del {verFecha(datos.e.inicio)} al {verFecha(datos.e.fin)}. Toca un concepto para ver sus cuentas; la casilla de cada cuenta se cambia en el Catálogo de cuentas.</p>}
-          {(anexoElegido === "a1" || anexoElegido === "b1" || anexoElegido === "j") && !datos.e.terminado && <p className="aviso">El ejercicio todavía no ha terminado: las cifras pueden cambiar.</p>}
+          {(anexoElegido === "a1" || anexoElegido === "b1" || anexoElegido === "j") && !datos.e.terminado && <p className="ui-nota aviso">El ejercicio todavía no ha terminado: las cifras pueden cambiar.</p>}
           {(anexoElegido === "a1" || anexoElegido === "b1") && (() => {
             const an = anexoElegido === "a1" ? datos.a1 : datos.b1;
             return (
               <>
                 {an.sinCasilla.length > 0 && (
-                  <div className="aviso" role="alert">
+                  <div className="ui-nota aviso" role="alert" style={{ marginBottom: 12 }}>
                     <strong>{an.sinCasilla.length} cuenta{an.sinCasilla.length > 1 ? "s" : ""} con saldo sin casilla en este anexo</strong>; asígnala{an.sinCasilla.length > 1 ? "s" : ""} en el catálogo:
                     <ul style={{ margin: "6px 0 0" }}>
                       {an.sinCasilla.map((d) => <li key={d.cuentaId}><Link href={`/e/${id}/catalogo?editar=${d.cuentaId}`}>{d.codigo} {d.nombre}</Link>: {verMonto(d.monto)}</li>)}
@@ -109,7 +107,7 @@ export default async function Ir2({ params, searchParams }: {
                   </div>
                 )}
                 {anexoElegido === "a1" && datos.a1.valores["6"] !== datos.a1.valores["11"] && (
-                  <p className="aviso">El total de activos no es igual al total de pasivos y patrimonio: revisa las cuentas sin casilla o asignadas al anexo equivocado.</p>
+                  <p className="ui-nota aviso">El total de activos no es igual al total de pasivos y patrimonio: revisa las cuentas sin casilla o asignadas al anexo equivocado.</p>
                 )}
                 {anexoElegido === "b1" && <p className="sub">El costo de venta (casilla 5) viene del anexo D, en la pestaña Liquidación. El ISR del ejercicio no va en el B-1.</p>}
                 <TablaAnexo casillas={anexoElegido === "a1" ? A1 : B1} anexo={an} id={id} />
@@ -118,8 +116,8 @@ export default async function Ir2({ params, searchParams }: {
           })()}
           {anexoElegido === "j" && (
             <>
-              {datos.j.avisos.map((a) => <p key={a} className="aviso">{a}</p>)}
-              <div className="tabla-envoltura">
+              {datos.j.avisos.map((a) => <p key={a} className="ui-nota aviso">{a}</p>)}
+              <div className="ui-tabla">
                 <table className="estado-financiero">
                   <thead><tr><th style={{ width: 70 }}>Casilla</th><th>Concepto</th><th className="num">Cantidad</th><th className="num">Monto (sin impuestos)</th></tr></thead>
                   <tbody>
@@ -134,6 +132,6 @@ export default async function Ir2({ params, searchParams }: {
           )}
         </>
       )}
-    </>
+    </Pagina>
   );
 }

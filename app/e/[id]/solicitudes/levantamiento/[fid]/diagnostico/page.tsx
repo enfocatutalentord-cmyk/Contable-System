@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Formulario } from "@/app/formulario";
 import { EnviarWhatsApp } from "@/app/whatsapp";
+import { Pagina, Panel } from "@/app/ui/componentes";
 import { accesoEmpresa, esUuid } from "@/lib/acceso";
 import { conEmpresa, db } from "@/lib/db";
 import { AREAS, igualaReferencia, inicial, MENSUALES, NIVELES, serviciosIniciales, type Diagnostico } from "@/lib/diagnostico";
@@ -44,23 +45,21 @@ export default async function PaginaDiagnostico({ params }: { params: Promise<{ 
   const filas = [...d.hallazgos, ...Array.from({ length: edita ? 3 : 0 }, () => ({ area: "", hallazgo: "", recomendacion: "", servicio: null, prioridad: "media" }))];
 
   return (
-    <>
-      <p><Link href={`/e/${id}/solicitudes/levantamiento/${fid}`}>← Levantamiento contable</Link></p>
-      <div className="entre">
-        <div>
-          <h1>Informe de diagnóstico</h1>
-          <p className="sub">{empresa.nombre} · {aprobado ? `Aprobado${f.aprobador ? ` por ${f.aprobador}` : ""} el ${verFecha(f.diagnostico_aprobado_en)}` : "Borrador: revísalo, cámbialo y guárdalo antes de aprobar."}</p>
-        </div>
-        {aprobado && <a className="boton" href={`/e/${id}/solicitudes/levantamiento/${fid}/diagnostico/pdf`} target="_blank" rel="noreferrer">Ver PDF</a>}
-      </div>
-      {!propia && <p className="aviso">Sin empresa propia elegida no hay lista de precios: elígela en Empresas Empire.</p>}
-      {propia && lista.length === 0 && <p className="aviso">La lista de precios está vacía: cárgala en Contabilidad Empire › Productos y servicios.</p>}
-      {!f.aprobado_en && f.modo !== "simple" && <p className="aviso">El estado inicial todavía no está aprobado; hace falta para aprobar este informe.</p>}
+    <Pagina
+      migas={[{ texto: "Clientes" }, { texto: "Solicitudes y formularios", href: `/e/${id}/solicitudes` }, { texto: "Levantamiento contable", href: `/e/${id}/solicitudes/levantamiento/${fid}` }, { texto: "Diagnóstico" }]}
+      titulo="Informe de diagnóstico"
+      descripcion={`${empresa.nombre} · ${aprobado ? `Aprobado${f.aprobador ? ` por ${f.aprobador}` : ""} el ${verFecha(f.diagnostico_aprobado_en)}` : "Borrador: revísalo, cámbialo y guárdalo antes de aprobar."}`}
+      acciones={aprobado ? <a className="ui-boton" href={`/e/${id}/solicitudes/levantamiento/${fid}/diagnostico/pdf`} target="_blank" rel="noreferrer">Ver PDF</a> : undefined}
+    >
+      <div className="ui-pila">
+      {!propia && <p className="ui-nota aviso">Sin empresa propia elegida no hay lista de precios: elígela en Empresas Empire.</p>}
+      {propia && lista.length === 0 && <p className="ui-nota aviso">La lista de precios está vacía: cárgala en Contabilidad Empire › Productos y servicios.</p>}
+      {!f.aprobado_en && f.modo !== "simple" && <p className="ui-nota aviso">El estado inicial todavía no está aprobado; hace falta para aprobar este informe.</p>}
 
       {aprobado ? (
-        <section className="tarjeta" style={{ marginBottom: 16 }}>
+        <Panel titulo="Informe aprobado">
           <p style={{ marginTop: 0 }}>{d.resumen}</p>
-          <div className="tabla-envoltura"><table><thead><tr><th>Área</th><th>Hallazgo</th><th>Recomendación</th><th>Servicio</th><th>Prioridad</th></tr></thead>
+          <div className="ui-tabla"><table><thead><tr><th>Área</th><th>Hallazgo</th><th>Recomendación</th><th>Servicio</th><th>Prioridad</th></tr></thead>
             <tbody>{d.hallazgos.map((h, i) => <tr key={i}><td>{h.area}</td><td>{h.hallazgo}</td><td>{h.recomendacion}</td><td>{h.servicio ?? "—"}</td><td>{NIVELES[h.prioridad]}</td></tr>)}</tbody></table></div>
           <p>
             {f.propuesta_servicios_numero && <>Propuesta n.º {f.propuesta_servicios_numero} (servicios iniciales). </>}
@@ -71,12 +70,13 @@ export default async function PaginaDiagnostico({ params }: { params: Promise<{ 
             {puede(permisos, "exportar") && <EnviarWhatsApp empresaId={id} clave="diagnostico" docRef={{ tipo: "diagnostico", id: fid }} etiqueta="Enviar por WhatsApp" />}
             {aprueba && <Formulario accion={quitarAprobacionDiagnostico.bind(null, id, fid)} boton="Quitar la aprobación" className="fila"><span /></Formulario>}
           </div>
-        </section>
+        </Panel>
       ) : (
         <Formulario accion={guardarDiagnostico.bind(null, id, fid)} boton={edita ? "Guardar" : ""}>
-          <section className="tarjeta">
+          <Panel titulo="Resumen">
             <label>Resumen para el cliente<textarea name="resumen" rows={3} maxLength={1500} defaultValue={d.resumen} /></label>
-            <h2>Hallazgos</h2>
+          </Panel>
+          <Panel titulo="Hallazgos">
             {filas.map((h, i) => (
               <div key={i} className="fila" style={{ borderBottom: "1px solid var(--borde)", paddingBottom: 8, marginBottom: 8 }}>
                 <label style={{ flex: "1 1 130px" }}>Área<select name={`h${i}_area`} defaultValue={h.area}><option value="">—</option>{AREAS.map((a) => <option key={a}>{a}</option>)}</select></label>
@@ -89,24 +89,26 @@ export default async function PaginaDiagnostico({ params }: { params: Promise<{ 
                 {h.hallazgo && <label style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><input type="checkbox" name={`h${i}_quitar`} style={{ minHeight: 0 }} /> Quitar</label>}
               </div>
             ))}
-            <h2>Propuesta económica</h2>
+          </Panel>
+          <Panel titulo="Propuesta económica">
             <div className="fila">
               <label>Categoría del cliente<select name="categoria" defaultValue={d.categoria ?? ""}><option value="">—</option>{Object.entries(CATEGORIAS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
               <label>Iguala mensual (RD$)<input name="iguala" defaultValue={d.iguala} inputMode="decimal" placeholder={`Referencia: ${verMonto(referencia)}`} /></label>
               <label style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><input type="checkbox" name="incluir_levantamiento" defaultChecked={d.incluirLevantamiento} style={{ minHeight: 0 }} /> Cobrar el levantamiento contable</label>
             </div>
             <p className="sub">Referencia de la iguala: RD${verMonto(referencia)}, la suma de lo mensual que le toca (mínimo RD$4,000, salvo emprendedor). La lista de precios no trae un precio de iguala: lo escribes tú.</p>
-            {bajo && <p className="aviso">Esta iguala está por debajo del mínimo de RD$4,000.</p>}
-            <table><thead><tr><th>Servicios iniciales (según lo guardado)</th><th className="num">RD$</th></tr></thead>
+            {bajo && <p className="ui-nota aviso">Esta iguala está por debajo del mínimo de RD$4,000.</p>}
+            <div className="ui-tabla"><table><thead><tr><th>Servicios iniciales (según lo guardado)</th><th className="num">RD$</th></tr></thead>
               <tbody>{iniciales.map((n) => <tr key={n}><td>{n}</td><td className="num">{verMonto(precios.get(n) ?? "0")}</td></tr>)}</tbody>
-              <tfoot><tr><td>Total, sin ITBIS</td><td className="num">{verMonto(deCentavos(total))}</td></tr></tfoot></table>
-          </section>
+              <tfoot><tr><td>Total, sin ITBIS</td><td className="num">{verMonto(deCentavos(total))}</td></tr></tfoot></table></div>
+          </Panel>
         </Formulario>
       )}
       {!aprobado && aprueba && f.diagnostico && (f.aprobado_en || f.modo === "simple") && (
-        <div style={{ marginTop: 12 }}><Formulario accion={aprobarDiagnostico.bind(null, id, fid)} boton="Aprobar y crear las propuestas" className="fila"><span /></Formulario></div>
+        <div><Formulario accion={aprobarDiagnostico.bind(null, id, fid)} boton="Aprobar y crear las propuestas" className="fila"><span /></Formulario></div>
       )}
-      {!aprobado && !aprueba && <p className="sub">Lo aprueba Patricia.</p>}
-    </>
+      {!aprobado && !aprueba && <p className="sub" style={{ margin: 0 }}>Lo aprueba Patricia.</p>}
+      </div>
+    </Pagina>
   );
 }

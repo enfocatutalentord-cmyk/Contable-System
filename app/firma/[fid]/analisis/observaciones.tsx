@@ -12,8 +12,8 @@ export function Observaciones({ firmaId, empresaId, desde, hasta, textos, puedeE
 }) {
   const [estado, enviar, enviando] = useActionState<Estado, FormData>(guardarObservacionesAnalisis.bind(null, firmaId, empresaId, desde, hasta), {});
   return (
-    <form onSubmit={alEnviar(enviar)} className="tarjeta" style={{ display: "grid", gap: 14 }}>
-      <h2 style={{ margin: 0 }}>Observaciones y sugerencias</h2>
+    <form onSubmit={alEnviar(enviar)} className="ui-panel" style={{ display: "grid", gap: 14, padding: "14px 16px" }}>
+      <h2 style={{ margin: 0, fontSize: "1rem" }}>Observaciones y sugerencias</h2>
       <p className="sub" style={{ margin: 0 }}>
         Lo que escribas aquí sale en el informe en PDF, debajo de cada grupo. Son tus palabras: el sistema no las inventa ni las cambia.
         {!puedeEscribir && " Tu perfil solo puede verlas."}

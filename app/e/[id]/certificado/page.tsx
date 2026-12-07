@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Formulario } from "@/app/formulario";
+import { Pagina, Panel } from "@/app/ui/componentes";
 import { accesoEmpresa } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
 import { hayLlave } from "@/lib/ecf-cifrado";
@@ -8,7 +9,7 @@ import { hoyISO, verFecha } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
 import { compartirMiCertificado, probarConexionDgii, quitarCertificado, subirCertificado } from "../ecf-acciones";
 
-export const metadata = { title: "Mi certificado" };
+export const metadata = { title: "Mi certificado · Empire Tax & Legal" };
 
 // «Mi certificado» (entrega E3a): cada persona que firma e-CF de esta empresa sube su propio certificado. La DGII delega el rol de
 // Firmante en personas físicas, cada una con el suyo («Instructivo Delegaciones de Roles de Facturación Electrónica», v2.0).
@@ -22,22 +23,20 @@ export default async function MiCertificado({ params }: { params: Promise<{ id: 
   const otroPrincipal = principal && principal.usuario_id !== usuario.id ? principal : null;
 
   return (
-    <>
-      <h1>Mi certificado</h1>
-      <p className="sub">
-        Tu certificado digital (.p12) para firmar las facturas electrónicas de {empresa.nombre}. Es personal: lo usa solo el sistema para firmar
-        lo que tú emites, y nadie lo puede descargar. Antes, el administrador de la empresa tiene que delegarte el rol de <strong>Firmante</strong> en
-        la Oficina Virtual de la DGII.
-      </p>
+    <Pagina
+      migas={[{ texto: "Contabilidad" }, { texto: "Mi certificado" }]}
+      titulo="Mi certificado"
+      descripcion={<>Tu certificado digital (.p12) para firmar las facturas electrónicas de {empresa.nombre}. Es personal: lo usa solo el sistema para firmar lo que tú emites, y nadie lo puede descargar. Antes, el administrador de la empresa tiene que delegarte el rol de <strong>Firmante</strong> en la Oficina Virtual de la DGII.</>}
+    >
+      <div className="ui-pila">
       {!hayLlave() && (
-        <p className="aviso">Todavía no se pueden guardar certificados: falta la llave de cifrado del sistema. Avísale a Empire.</p>
+        <p className="ui-nota aviso">Todavía no se pueden guardar certificados: falta la llave de cifrado del sistema. Avísale a Empire.</p>
       )}
 
-      <div className="tarjeta">
-        <h2 style={{ marginTop: 0 }}>Tu certificado</h2>
+      <Panel titulo="Tu certificado">
         {mio ? (
           <>
-            <dl>
+            <dl className="ui-datos">
               <dt>Titular</dt><dd>{mio.titular}</dd>
               {mio.identificacion && <><dt>Identificación</dt><dd>{mio.identificacion}</dd></>}
               {mio.emisor && <><dt>Emitido por</dt><dd>{mio.emisor}</dd></>}
@@ -46,10 +45,10 @@ export default async function MiCertificado({ params }: { params: Promise<{ id: 
               <dt>Compartido</dt><dd>{mio.principal ? "Sí: es el principal de la empresa" : "No: solo firma lo que tú emites"}</dd>
             </dl>
             {faltan !== null && faltan <= 60 && (
-              <p className="aviso">{faltan < 0 ? "Tu certificado venció: renuévalo y súbelo de nuevo." : `Tu certificado vence en ${faltan} días: pide la renovación.`}</p>
+              <p className="ui-nota aviso" style={{ marginTop: 12 }}>{faltan < 0 ? "Tu certificado venció: renuévalo y súbelo de nuevo." : `Tu certificado vence en ${faltan} días: pide la renovación.`}</p>
             )}
             {puedeFirmar && (
-              <div className="fila" style={{ gap: 8 }}>
+              <div className="ui-fila" style={{ marginTop: 12 }}>
                 {mio.principal
                   ? <Formulario accion={compartirMiCertificado.bind(null, id, false)} boton="Dejar de compartirlo" className="fila"><span /></Formulario>
                   : !otroPrincipal && <Formulario accion={compartirMiCertificado.bind(null, id, true)} boton="Compartirlo como principal" className="fila"><span /></Formulario>}
@@ -82,23 +81,23 @@ export default async function MiCertificado({ params }: { params: Promise<{ id: 
             </p>
           </details>
         ) : <p className="sub">Tu rol no emite facturas en esta empresa, así que no necesitas certificado.</p>}
-      </div>
+      </Panel>
 
       {puedeFirmar && (mio || otroPrincipal) && (
-        <div className="tarjeta" style={{ marginTop: 16 }}>
-          <h2 style={{ marginTop: 0 }}>Probar la conexión con la DGII</h2>
+        <Panel titulo="Probar la conexión con la DGII">
           <p className="sub">
             Pide una semilla a la DGII, la firma con {mio ? "tu certificado" : "el certificado principal"} y la cambia por un permiso de acceso. No envía facturas.
           </p>
           <Formulario accion={probarConexionDgii.bind(null, id)} boton="Probar la conexión" className="fila"><span /></Formulario>
-        </div>
+        </Panel>
       )}
 
       {puede(permisos, "empresa") && (
-        <p className="sub" style={{ marginTop: 16 }}>
+        <p className="sub" style={{ margin: 0 }}>
           Todos los firmantes de la empresa y el ambiente de la DGII: <Link href={`/e/${id}/fiscal/ecf`}>Perfil fiscal › Factura electrónica</Link>.
         </p>
       )}
-    </>
+      </div>
+    </Pagina>
   );
 }

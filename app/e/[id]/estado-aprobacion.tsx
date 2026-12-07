@@ -12,7 +12,7 @@ export function EstadoAprobacion({ empresaId, aprobacion, historial, puedeAproba
   if (!aprobacion) return null;
   const mia = aprobacion.solicitadoPorId === usuarioId;
   return (
-    <div className="tarjeta" style={{ marginBottom: 16, borderLeft: `4px solid ${aprobacion.estado === "devuelta" ? "var(--peligro)" : "var(--dorado)"}` }}>
+    <div className="ui-panel" style={{ marginBottom: 14, padding: "12px 16px", borderLeft: `4px solid ${aprobacion.estado === "devuelta" ? "var(--peligro)" : "var(--dorado)"}` }}>
       {aprobacion.estado === "pendiente" && (
         <>
           <strong>Esperando aprobación</strong>
@@ -35,7 +35,7 @@ export function EstadoAprobacion({ empresaId, aprobacion, historial, puedeAproba
           <p className="sub" style={{ margin: 0 }}>Lo devolvió {aprobacion.resueltoPor} el {aprobacion.resueltoEn && fechaHora(aprobacion.resueltoEn)}. Corrígelo y vuelve a pedir la aprobación.</p>
         </>
       )}
-      {aprobacion.estado === "aprobada" && <strong>Aprobado por {aprobacion.resueltoPor}{aprobacion.resueltoEn && ` el ${fechaHora(aprobacion.resueltoEn)}`}</strong>}
+      {aprobacion.estado === "aprobada" && <strong style={{ color: "var(--ok)" }}>Aprobado por {aprobacion.resueltoPor}{aprobacion.resueltoEn && ` el ${fechaHora(aprobacion.resueltoEn)}`}</strong>}
       {aprobacion.vecesDevuelta > 0 && <p className="sub" style={{ margin: "4px 0 0" }}>Se ha devuelto {aprobacion.vecesDevuelta} {aprobacion.vecesDevuelta === 1 ? "vez" : "veces"}.</p>}
       {historial.length > 1 && (
         <details style={{ marginTop: 8 }}>
