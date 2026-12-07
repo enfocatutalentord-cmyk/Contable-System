@@ -1,6 +1,6 @@
 import { db, type Tx } from "./db.ts";
 import { huella, nombreSeguro, TAMANO_MAXIMO, tipoPorContenido } from "./documentos.ts";
-import { nombrePeriodo } from "./igualas.ts";
+import { esPeriodo, nombrePeriodo } from "./igualas.ts";
 
 // Bloque 5, entrega 5a: expediente digital del cliente (Documento maestro, sección 5). Reemplaza la carpeta del Drive con la misma
 // estructura. En cada carpeta aparece lo que se sube y lo que el sistema ya genera (facturas, constancias, reportes, propuestas),
@@ -150,7 +150,7 @@ async function deLaFirma(empresaId: string): Promise<Elemento[]> {
     for (const x of await tx<{ id: string; ncf: string; fecha: string; total: string; anulada: boolean; periodo: string | null }[]>`
         SELECT id, ncf, to_char(fecha, 'YYYY-MM-DD') AS fecha, total::text, anulada, periodo FROM facturas
          WHERE empresa_id = ${propia} AND cliente_id = ${c.id} AND estado = 'emitida' ORDER BY fecha DESC`) {
-      lista.push(sis({ id: `fac-${x.id}`, carpeta: "03", titulo: `Factura ${x.ncf}${x.periodo ? ` · iguala de ${nombrePeriodo(x.periodo)}` : ""}`,
+      lista.push(sis({ id: `fac-${x.id}`, carpeta: "03", titulo: `Factura ${x.ncf}${x.periodo && esPeriodo(x.periodo) ? ` · iguala de ${nombrePeriodo(x.periodo)}` : ""}`,
         detalle: `RD$${Number(x.total).toLocaleString("es-DO", { minimumFractionDigits: 2 })}${x.anulada ? " · anulada" : ""}`, fecha: x.fecha,
         anio: Number(x.fecha.slice(0, 4)), enlace: `${base}/facturas/${x.id}` }));
     }

@@ -27,7 +27,7 @@ export type Grupo = { titulo?: string; enlaces: Enlace[] };
 export type SeccionMenu = { clave: string; titulo: string; grupos: Grupo[]; nota?: string };
 
 // Pantallas dentro de una pestaña que tienen su propio acceso en el menú.
-const SUBRUTAS = ["/cxc/pagar", "/facturas/nueva", "/expediente/legales"];
+const SUBRUTAS = ["/cxc/pagar", "/cxc/lista", "/facturas/nueva", "/expediente/legales"];
 const RUTAS = [...PESTANAS_CLIENTE.flatMap((s) => s.enlaces.map(([r]) => r)), ...SUBRUTAS];
 const NOMBRES = new Map(PESTANAS_CLIENTE.flatMap((s) => s.enlaces));
 
@@ -67,7 +67,7 @@ export function armarMenus(d: DatosMenu): SeccionMenu[] {
     seccion("clientes", "Clientes", [
       c("", "Resumen del cliente"), c("/empresa", "Ficha del cliente"), c("/expediente/legales", "Documentos del cliente", "/expediente"),
       ...si(d.crearClientes, f("/clientes/nuevo", "Nuevo cliente")), ...si(d.admin, f("/clientes", "Modificar, activar o inactivar")),
-      e("/cxc", "Cuentas por cobrar"),
+      e("/cxc/lista", "Lista de cobros", "/cxc"), e("/cxc", "Cuentas por cobrar"),
       // Registrar un pago pide ver los cobros y, como se abre desde Cuentas por cobrar, también esa pantalla.
       d.pestanasPropia !== false && puedeVer(d.pestanasPropia, "/cxc") ? e("/cxc/pagar", "Pagos de clientes", "/cobros") : null,
       f("/firmas", "Firma digital"), c("/expediente"), c("/bitacora", "Bitácora del cliente"),

@@ -7,10 +7,12 @@ import { EnviarWhatsApp } from "@/app/whatsapp";
 import { accesoFirma, soloCliente } from "@/lib/acceso";
 import { DURACIONES, ESTADOS_CITA, fechaLarga, listarCitas, MODALIDADES, terminaA, verHora, type Cita } from "@/lib/agenda";
 import { moverMes, nombreMes } from "@/lib/bitacora";
+import { seguimientos } from "@/lib/cobranza";
+import { propiaConCobros } from "@/lib/cobranza-acceso";
 import { conEmpresa, conUsuario } from "@/lib/db";
 import { recordatoriosEntre, veTarea } from "@/lib/tareas";
 import { clientesDeFirma, equipoDe } from "@/lib/firma";
-import { hoyISO } from "@/lib/montos";
+import { hoyISO, verFecha } from "@/lib/montos";
 import { nombreCorto } from "@/lib/nombre-corto";
 import { cancelarCitaAccion, crearCitaAccion, crearRecordatorioAccion, moverCitaAccion, realizarCitaAccion } from "../../agenda-acciones";
 import { marcarTareaAccion } from "../../tareas-acciones";
@@ -50,6 +52,11 @@ export default async function Agenda({ params, searchParams }: { params: Promise
   const recordatorios = (await conUsuario(usuario.id, (tx) => recordatoriosEntre(tx, fid, desde, hasta)))
     .filter((r) => veTarea(r, usuario.id, firma.administrador) && (!elegido || r.empresa_id === elegido.id) && (!r.empresa_id || todos.some((c) => c.id === r.empresa_id)));
   const recordatoriosDelDia = recordatorios.filter((r) => r.desde === diaElegido);
+  // Seguimientos de cobro: los ve quien ve las cuentas por cobrar de Empire. En el día de hoy salen también los atrasados sin hacer.
+  const propia = await propiaConCobros(fid, usuario.id, firma.administrador);
+  const cobros = (propia ? await conEmpresa(propia, (tx) => seguimientos(tx, hoy, desde, hasta)) : [])
+    .filter((s) => !elegido || s.empresaVinculada === elegido.id);
+  const cobrosDelDia = cobros.filter((s) => s.fecha === diaElegido || (diaElegido === hoy && s.abierto && s.fecha < hoy));
   const delMes = filas.filter((c) => c.fecha.slice(0, 7) === mes);
   const porDia = new Map<string, Fila[]>();
   for (const c of delMes) porDia.set(c.fecha, [...(porDia.get(c.fecha) ?? []), c]);
@@ -201,6 +208,18 @@ export default async function Agenda({ params, searchParams }: { params: Promise
           </Panel>
         )}
 
+        {cobrosDelDia.length > 0 && (
+          <Panel titulo="Cobros por seguir">
+            {cobrosDelDia.map((s) => (
+              <p key={s.id} style={{ margin: "0 0 8px", ...(s.abierto ? {} : { textDecoration: "line-through", color: "var(--suave)" }) }}>
+                <Link href={`/e/${propia}/cxc/lista?cliente=${s.clienteId}`}><strong>{s.cliente}</strong></Link>
+                {s.promesa ? " · prometió pagar" : ""}{s.fecha < diaElegido ? ` · era el ${verFecha(s.fecha)}` : ""} · {s.nota.length > 120 ? `${s.nota.slice(0, 120)}…` : s.nota}
+              </p>
+            ))}
+            <p className="sub" style={{ margin: 0 }}>Se marca hecho al anotar en el cliente lo que dijo.</p>
+          </Panel>
+        )}
+
         <div>
       <div className="cal-rejilla">
         {SEMANA.map((d) => <div key={d} className="cal-semana">{d}</div>)}
@@ -208,8 +227,9 @@ export default async function Agenda({ params, searchParams }: { params: Promise
           if (!f) return <div key={i} className="cal-dia fuera vacio" />;
           const ev = porDia.get(f) ?? [];
           const notas = recordatorios.filter((r) => r.desde === f);
+          const porCobrar = cobros.filter((s) => s.fecha === f);
           return (
-            <div key={f} className={`cal-dia${f === hoy ? " hoy" : ""}${ev.length || notas.length ? "" : " vacio"}`}>
+            <div key={f} className={`cal-dia${f === hoy ? " hoy" : ""}${ev.length || notas.length || porCobrar.length ? "" : " vacio"}`}>
               <Link href={enlace({ dia: f })} className="cal-numero" data-nombre={DIA_LARGO[new Date(`${f}T00:00:00Z`).getUTCDay()]}>{Number(f.slice(8))}</Link>
               {ev.map((c) => (
                 <Link key={c.id} href={enlace({ dia: f })} className={`cal-chip cal-cita-${c.estado}`} title={`${verHora(c.hora)} · ${c.titulo} · ${c.cliente}`}>
@@ -217,6 +237,7 @@ export default async function Agenda({ params, searchParams }: { params: Promise
                 </Link>
               ))}
               {notas.map((r) => <Link key={r.id} href={enlace({ dia: f })} className="cal-chip cal-recordatorio" title={r.estado === "hecha" ? `${r.titulo} (hecho)` : r.titulo} style={r.estado === "hecha" ? { textDecoration: "line-through" } : undefined}>{r.titulo}</Link>)}
+              {porCobrar.map((s) => <Link key={s.id} href={enlace({ dia: f })} className="cal-chip cal-recordatorio" title={`Cobro: ${s.cliente}`} style={s.abierto ? undefined : { textDecoration: "line-through" }}>Cobro<small>{nombreCorto(s.cliente)}</small></Link>)}
             </div>
           );
         })}

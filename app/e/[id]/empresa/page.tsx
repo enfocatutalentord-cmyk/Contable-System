@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CobrosDelCliente } from "@/app/cobros-del-cliente";
 import { CamposFicha } from "@/app/campos-ficha";
 import { Formulario } from "@/app/formulario";
 import { Chip, Pagina, Panel } from "@/app/ui/componentes";
@@ -368,6 +369,7 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
           </Formulario>
         )}
       </Panel>
+      {seccion === "relacion" && !esPropia && <CobrosDelCliente firmaId={empresa.firma_id} empresaId={id} usuarioId={usuario.id} administrador={adminFirma} />}
       {seccion === "vencimientos" && editable && (
         <Panel titulo={enEdicion ? `Renovar o cambiar: ${enEdicion.nombre}` : "Agregar un documento que vence"}>
                 <Formulario key={enEdicion?.id ?? "nuevo"} accion={guardarVencimiento.bind(null, id)} boton={enEdicion ? "Guardar" : "Agregar"} className="fila">

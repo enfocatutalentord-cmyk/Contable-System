@@ -21,7 +21,7 @@ export const TABLAS: Record<string, string> = {
   documentos_generados: "Documento generado", empleados_empresa: "Empleado", enlaces_documento: "Enlace compartido", facturas_recurrentes: "Factura recurrente",
   facturas_subidas: "Factura subida", formularios: "Formulario en línea", gastos_pendientes: "Gasto pendiente", gestiones: "Gestión de la bitácora",
   importaciones_banco: "Importación del banco", lineas_propuesta: "Línea de propuesta", liquidaciones_socia: "Liquidación de la socia",
-  mensajes_enviados: "Mensaje enviado", metas_ahorro: "Meta de ahorro", notas_tramite: "Nota de trámite", notificaciones_pago: "Notificación de pago",
+  mensajes_enviados: "Mensaje enviado", metas_ahorro: "Meta de ahorro", notas_cobro: "Nota de cobro", notas_tramite: "Nota de trámite", notificaciones_pago: "Notificación de pago",
   pasos_constitucion: "Paso de constitución", pendientes_tramite: "Paso de trámite", plantillas_asiento: "Asiento frecuente", precios_servicio: "Precio del servicio",
   presupuesto_categorias: "Categoría del presupuesto", presupuesto_montos: "Monto del presupuesto", propuestas: "Propuesta", proyecciones_fiscales: "Proyección fiscal",
   reportes_mensuales: "Reporte mensual", requisitos_servicio: "Requisito del servicio", requisitos_solicitud: "Requisito del trabajo",
@@ -33,7 +33,7 @@ export const TABLAS: Record<string, string> = {
 export const ACCIONES = { insert: "Creó", update: "Modificó", delete: "Eliminó" } as const;
 
 const CAMPOS: Record<string, string> = {
-  tipo_cliente: "Tipo de cliente", como_llego: "Cómo llegó", referido_por: "Referido por", dia_pago: "Día de pago", dia_facturacion: "Día de facturación",
+  seguimiento: "Fecha de seguimiento", promesa: "Prometió pagar", hecha_en: "Hecha el", tipo_cliente: "Tipo de cliente", como_llego: "Cómo llegó", referido_por: "Referido por", dia_pago: "Día de pago", dia_facturacion: "Día de facturación",
   cambios: "Cambios de monto programados", clase_legal: "Qué documento es",
   estado: "Estado", fecha: "Fecha", concepto: "Concepto", referencia: "Referencia", numero: "Número", debe: "Debe", haber: "Haber",
   descripcion: "Descripción", cuenta_id: "Cuenta", nombre: "Nombre", codigo: "Código", activa: "Activa", de_detalle: "De detalle",

@@ -43,6 +43,7 @@ after(async () => {
   if (!sql) return;
   try {
     await sql`UPDATE firmas SET empresa_propia_id = NULL WHERE id = ${firma}`;
+    await sql`DELETE FROM empresas WHERE id = ${propia}`; // primero la que factura: sus clientes apuntan a las demás
     await sql`DELETE FROM empresas WHERE firma_id IN (${firma}, ${otra})`;
     await sql`DELETE FROM firmas WHERE id IN (${firma}, ${otra})`;
     await sql`DELETE FROM usuarios WHERE id = ${ana}`;

@@ -1,0 +1,29 @@
+import { pestanasDePropia } from "./acceso.ts";
+import { seguimientos, type Seguimiento } from "./cobranza.ts";
+import { conEmpresa, db } from "./db.ts";
+import { verFecha } from "./montos.ts";
+import { puedeVer } from "./pestanas.ts";
+
+// Quién ve los cobros desde las pantallas de la firma o de un cliente: quien puede abrir «Cuentas por cobrar» de la empresa que factura.
+export async function propiaConCobros(firmaId: string, usuarioId: string, administrador: boolean): Promise<string | null> {
+  const [f] = await db()<{ propia: string | null }[]>`SELECT empresa_propia_id AS propia FROM firmas WHERE id = ${firmaId}`;
+  if (!f?.propia) return null;
+  const pestanas = await pestanasDePropia(f.propia, usuarioId, administrador);
+  return pestanas !== false && puedeVer(pestanas, "/cxc") ? f.propia : null;
+}
+
+export type AvisoCobro = { tipo: "cobro"; nivel: "urgente" | "aviso"; texto: string; enlace: string; orden: string; clienteId: string; cliente: string };
+
+// El día del seguimiento (y mientras siga sin hacerse) sale entre las alertas de quien cobra.
+export const avisoDeSeguimiento = (propiaId: string, hoy: string, s: Seguimiento): AvisoCobro => ({
+  tipo: "cobro", nivel: s.fecha < hoy ? "urgente" : "aviso", orden: s.fecha, clienteId: s.clienteId, cliente: s.cliente,
+  texto: `${s.promesa ? "Prometió pagar" : "Seguimiento de cobro"} ${s.fecha === hoy ? "hoy" : `el ${verFecha(s.fecha)}`}: ${s.nota.length > 90 ? `${s.nota.slice(0, 90)}…` : s.nota}`,
+  enlace: `/e/${propiaId}/cxc/lista?cliente=${s.clienteId}`,
+});
+
+export async function avisosDeCobro(firmaId: string, usuarioId: string, administrador: boolean, hoy: string): Promise<AvisoCobro[]> {
+  const propia = await propiaConCobros(firmaId, usuarioId, administrador);
+  if (!propia) return [];
+  const pendientes = await conEmpresa(propia, (tx) => seguimientos(tx, hoy, hoy, hoy));
+  return pendientes.filter((s) => s.abierto).map((s) => avisoDeSeguimiento(propia, hoy, s));
+}

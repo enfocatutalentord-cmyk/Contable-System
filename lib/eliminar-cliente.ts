@@ -48,7 +48,7 @@ const DETALLE = new Set([
 const EN_EMPIRE: [string, [string, string]][] = [
   ["facturas", ["factura de Empire a su nombre", "facturas de Empire a su nombre"]], ["cobros", ["cobro de Empire", "cobros de Empire"]],
   ["anticipos", ["anticipo recibido", "anticipos recibidos"]], ["cargos_cliente", ["impuesto adelantado por Empire", "impuestos adelantados por Empire"]],
-  ["propuestas", ["propuesta o cotización", "propuestas o cotizaciones"]],
+  ["propuestas", ["propuesta o cotización", "propuestas o cotizaciones"]], ["notas_cobro", ["nota de cobro", "notas de cobro"]],
 ];
 
 const decir = (n: number, [uno, varios]: [string, string]) => `${n} ${n === 1 ? uno : varios}`;

@@ -16,7 +16,7 @@ const mesAnterior = (periodo: string) => {
 
 // Resumen del cliente (rediseño R3, n.º 15 de la Lista de rediseños): el trabajo del mes, no cifras contables. Facturas subidas y por
 // revisar, impuestos del mes y su estado, trámites abiertos, pendientes de la bitácora y si la iguala con Empire está al día.
-export async function ResumenTrabajo({ id, nombre, hoy, ve, arriba }: { id: string; nombre: string; hoy: string; ve: (r: string) => boolean; arriba?: React.ReactNode }) {
+export async function ResumenTrabajo({ id, nombre, hoy, ve, arriba, cobros }: { id: string; nombre: string; hoy: string; ve: (r: string) => boolean; arriba?: React.ReactNode; cobros?: React.ReactNode }) {
   const mes = hoy.slice(0, 7);
   const periodoImpuestos = mesAnterior(periodoDe(hoy)); // se declara el mes anterior
   const base = `/e/${id}`;
@@ -66,6 +66,8 @@ export async function ResumenTrabajo({ id, nombre, hoy, ve, arriba }: { id: stri
           vencidas.length ? `${vencidas.length} factura${vencidas.length > 1 ? "s" : ""} vencida${vencidas.length > 1 ? "s" : ""}` : aCentavos(cuenta.saldo) > 0n ? "Pendiente, sin vencer" : undefined,
           vencidas.length > 0)}
       </Cifras>
+
+      {cobros}
 
       {decl.length > 0 && (
         <Panel titulo="Declaraciones del mes">

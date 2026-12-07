@@ -105,6 +105,7 @@ export default async function Clientes({ params, searchParams }: {
       <div className="ui-fila ui-aparte">
         <Link className="ui-boton chico" href={`/e/${elegido.id}/empresa`}><Icono nombre="editar" />Ficha</Link>
         <Link className="ui-boton chico" href={`/e/${elegido.id}/expediente/legales`}><Icono nombre="documento" />Documentos</Link>
+        {firma.empresa_propia_id && <Link className="ui-boton chico" href={`/e/${firma.empresa_propia_id}/cxc/lista?empresa=${elegido.id}`}><Icono nombre="documento" />Cobros</Link>}
         <Link className="ui-boton chico" href={`/e/${elegido.id}/expediente`}><Icono nombre="carpeta" />Expediente</Link>
         <Link className="ui-boton chico" href={`/e/${elegido.id}/bitacora`}><Icono nombre="documento" />Bitácora</Link>
         <span style={{ flex: 1 }} />

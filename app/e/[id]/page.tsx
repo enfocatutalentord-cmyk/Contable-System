@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CobrosDelCliente } from "@/app/cobros-del-cliente";
 import { Chip, Cifra, Cifras, Pagina, Panel, Vacio } from "@/app/ui/componentes";
 import { accesoEmpresa, misFirmas } from "@/lib/acceso";
 import { alertasDeEmpresa } from "@/lib/alertas";
@@ -19,7 +20,7 @@ export default async function InicioEmpresa({ params, searchParams }: {
 }) {
   const { id } = await params;
   const { sin_permiso, sin_pestana, solo_empire, sin_contabilidad } = await searchParams;
-  const { empresa, permisos, pestanas, usuario, paraClientes, propia: deLaDuena } = await accesoEmpresa(id);
+  const { empresa, permisos, pestanas, usuario, paraClientes, propia: deLaDuena, adminFirma } = await accesoEmpresa(id);
   // Los usuarios de los clientes ven la pantalla de inicio de la aplicación (bloque 8a; todos los roles de clientes desde el rediseño R3).
   if (paraClientes) return <InicioClienteApp id={id} nombre={empresa.nombre} usuario={usuario.nombre} />;
   const ve = (r: string) => puedeVer(pestanas, r);
@@ -36,7 +37,8 @@ export default async function InicioEmpresa({ params, searchParams }: {
     {sin_permiso && <p className="ui-nota aviso" style={{ marginBottom: 14 }}>Tu perfil no permite esa acción. Pídele a un administrador de la firma que te dé el permiso.</p>}
   </>;
   // Un cliente sin contabilidad ve el trabajo del mes, no cifras contables (rediseño R3, n.º 15).
-  if (!deLaDuena && !ve("/asientos")) return <ResumenTrabajo id={id} nombre={empresa.nombre} hoy={hoy} ve={ve} arriba={avisosArriba} />;
+  if (!deLaDuena && !ve("/asientos")) return <ResumenTrabajo id={id} nombre={empresa.nombre} hoy={hoy} ve={ve} arriba={avisosArriba}
+    cobros={<CobrosDelCliente firmaId={empresa.firma_id} empresaId={id} usuarioId={usuario.id} administrador={adminFirma} />} />;
   const { cuentas, delMes, recientes, cxc, cxp, borradores, avisos } = await conEmpresa(id, async (tx) => {
     const cuentas = await saldosPorCuenta(tx, inicioAnio, hoy);
     const [{ n }] = await tx<{ n: number }[]>`

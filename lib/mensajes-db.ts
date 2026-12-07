@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { cambiarNotificacion } from "./bitacora.ts";
 import { ponerEnlace } from "./formularios.ts";
 import { db, type Tx } from "./db.ts";
-import { nombrePeriodo } from "./igualas.ts";
+import { esPeriodo, nombrePeriodo } from "./igualas.ts";
 import { puedeEnviarse, SIN_VERIFICAR } from "./igualas-db.ts";
 import { fechaLarga, verHora } from "./agenda.ts";
 import { ponerEnlaceFirma } from "./firma-digital.ts";
@@ -68,9 +68,10 @@ export async function datosDe(tx: Tx, empresaId: string, ref: Ref | null): Promi
     if (f.iguala && !(await puedeEnviarse(tx, ref.id))) throw new ErrorMensaje(SIN_VERIFICAR);
     const destinatario = await deCliente(tx, f.cliente_id);
     const pendiente = f.saldo !== null && Number(f.saldo) > 0 && Number(f.saldo) < Number(f.total);
+    // Las recurrentes guardan en «periodo» una fecha: para ellas vale el mes de la factura.
     return {
       destinatario,
-      datos: { mes: nombrePeriodo(f.periodo ?? f.fecha), monto: verMonto(pendiente ? f.saldo : f.total), número: f.ncf ?? "" },
+      datos: { mes: nombrePeriodo(f.periodo && esPeriodo(f.periodo) ? f.periodo : f.fecha), monto: verMonto(pendiente ? f.saldo : f.total), número: f.ncf ?? "" },
       enlace: f.iguala ? { tipo: "iguala", refId: ref.id, titulo: `Factura ${f.ncf} y estado de cuenta` } : { tipo: "factura", refId: ref.id, titulo: `Factura ${f.ncf}` },
     };
   }
