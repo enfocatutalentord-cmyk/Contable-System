@@ -1394,6 +1394,14 @@ No se pasa a la siguiente sin su autorización expresa.
   sin sesión: la lista de cobros pide entrar, entrar abre, alertas responde y la entrada de Vendario responde 401 sin firma. Revisada después con la cuenta real el mismo 7-dic: «se ve bien»; las decisiones de cobro quedan como están
   mientras no se pida otra cosa. Ojo al esperar una publicación: el estado «success» del commit puede ser el de la vista
   previa de la rama; comprobar además una dirección nueva. Sigue la entrega 3 con su «sí» (presentarla primero).
+  **Entrega 3 · Facturación e igualas, presentada el 7-dic-2026** (esperando el «sí»). Orden por fecha: 3a igualas que se generan solas (antes
+  del 25-dic: tarea diaria, un clic revisa y emite, aumento anual solo con aviso 2 meses antes, mensualidad del sistema, recordatorio de
+  cobrar aparte el IR-2); 3b suspensión y reactivación; 3c facturar (precio del catálogo fijo, descuentos que autoriza solo Patricia, con o
+  sin ITBIS, cliente rápido, estado «abonada» y filtro por servicio); 3d facturar desde solicitud y trámite (incluido en la iguala o aparte,
+  vista previa, abono con voucher, cotización por WhatsApp). Ya decidido el 6-dic: suspender a la tercera factura vencida, cargo de activación
+  10 % con ITBIS, pagar hasta el día 5. Preguntas con recomendada: el clic de revisión es el que pone el NCF; cuentan solo facturas de iguala;
+  suspendido no genera iguala; bloquea solicitudes y trámites nuevos pero no declaraciones; Patricia puede levantarla con motivo; la
+  mensualidad del sistema se suma al 10 % de la aplicación; deudas anteriores a diciembre. El 6-dic producción no tenía ninguna iguala cargada.
 
 - **Nueva navegación** (aprobada por Joannie el 28-oct-2026, en 3 partes; dijo que la firma se llama **Empire Tax’N Legal**:
   lo cambia ella en Clientes de la firma › Datos de la firma, no se toca la base a mano). Parte 1 (marco único, Inicio de la
