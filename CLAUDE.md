@@ -1319,6 +1319,15 @@ No se pasa a la siguiente sin su autorización expresa.
   `PESTANAS_FACTURACION_EMPIRE`. Nadie se la pone a sí misma. Pruebas `pruebas/barra-superior.test.mjs` y `pruebas/menu.test.mjs` (620 en total).
   Probado en pantalla (escritorio y celular, claro y oscuro, buscador, alertas, restricción con una cuenta local). No se probó con una persona sin
   administración ni con un usuario de cliente. Pendiente de Patricia: marcar a Jenises con «sin negocio» en Personas y accesos al publicar.
+  **Reconstrucción · Pantallas con el diseño nuevo** (6 y 7-dic-2026, rama `reconstruccion`, **sin publicar**, sin migraciones). Se pidió rehacer
+  todas las pantallas desde cero con el patrón de `app/ui/componentes.tsx` (migas, cifras, chips, paneles, estados vacíos), sin tocar datos,
+  acciones, permisos, consultas ni cálculos. Hechas: Clientes, Facturación, Facturas y documentos, Impuestos (menú), Documentos y trámites,
+  Laboral, Cargar formatos, Auditoría, Inventario, Vendario, Contabilidad (asientos, libros, cierres, catálogo, configuración, bancos) y lo propio
+  de Empire (presupuesto, cargo por la aplicación, salidas, cuenta de la socia, tareas, mensajes y los dos resúmenes). **Faltan:** estados
+  financieros; cobrar, pagar, anticipos, cobros, pagos, compras, proveedores y clientes de la facturación; `firma/contabilidad`; las demás pantallas
+  de la Firma y de Administración; Talleres y Laboratorio; y del cliente: bitácora, certificado, IT-1/IR-17/IR-2/proyección, ficha, expediente,
+  perfil fiscal, historial, recepción, usuarios, propuesta y levantamiento. Cada bloque se compila, se abre en local y pasa las 620 pruebas
+  (alguna falla a veces por tiempo de conexión al correr todas juntas y sola pasa).
 - **Nueva navegación** (aprobada por Joannie el 28-oct-2026, en 3 partes; dijo que la firma se llama **Empire Tax’N Legal**:
   lo cambia ella en Clientes de la firma › Datos de la firma, no se toca la base a mano). Parte 1 (marco único, Inicio de la
   firma, Actividad, Clientes) en `main` (`b328ea3`, 29-oct). Parte 2 (roles con pestañas, roles definidos, Facturación y menú

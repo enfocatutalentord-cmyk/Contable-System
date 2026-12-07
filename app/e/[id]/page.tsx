@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Chip, Cifra, Cifras, Pagina, Panel, Vacio } from "@/app/ui/componentes";
 import { accesoEmpresa, misFirmas } from "@/lib/acceso";
 import { alertasDeEmpresa } from "@/lib/alertas";
 import { conEmpresa } from "@/lib/db";
@@ -29,13 +30,13 @@ export default async function InicioEmpresa({ params, searchParams }: {
   const deEmpire = (await misFirmas(usuario.id)).find((f) => f.empresa_propia_id === id);
   const veAvisos = !!deEmpire?.administrador; // los avisos son alertas: solo la administración (rediseño por menú, entrega A)
   const avisosArriba = <>
-    {solo_empire && <p className="aviso">Igualas, facturas recurrentes y propuestas son lo que Empire le cobra a sus clientes: están en la contabilidad de Empire, no dentro de cada cliente ni de tus otras empresas.</p>}
-    {sin_contabilidad && <p className="aviso">A los clientes no se les lleva contabilidad ni se les factura (asientos, libros, catálogo, bancos, cierre, facturas, compras, cobros ni pagos). Sus facturas y compras se cargan en «Facturas del cliente», que alimenta los impuestos y los reportes; el cobro o el pago se anota en el registro de cada una.</p>}
-    {sin_pestana && <p className="aviso">Tus permisos no incluyen esa pantalla. Pídele a una administradora de la firma que te la agregue.</p>}
-    {sin_permiso && <p className="aviso">Tu perfil no permite esa acción. Pídele a un administrador de la firma que te dé el permiso.</p>}
+    {solo_empire && <p className="ui-nota aviso" style={{ marginBottom: 14 }}>Igualas, facturas recurrentes y propuestas son lo que Empire le cobra a sus clientes: están en la contabilidad de Empire, no dentro de cada cliente ni de tus otras empresas.</p>}
+    {sin_contabilidad && <p className="ui-nota aviso" style={{ marginBottom: 14 }}>A los clientes no se les lleva contabilidad ni se les factura (asientos, libros, catálogo, bancos, cierre, facturas, compras, cobros ni pagos). Sus facturas y compras se cargan en «Facturas del cliente», que alimenta los impuestos y los reportes; el cobro o el pago se anota en el registro de cada una.</p>}
+    {sin_pestana && <p className="ui-nota aviso" style={{ marginBottom: 14 }}>Tus permisos no incluyen esa pantalla. Pídele a una administradora de la firma que te la agregue.</p>}
+    {sin_permiso && <p className="ui-nota aviso" style={{ marginBottom: 14 }}>Tu perfil no permite esa acción. Pídele a un administrador de la firma que te dé el permiso.</p>}
   </>;
   // Un cliente sin contabilidad ve el trabajo del mes, no cifras contables (rediseño R3, n.º 15).
-  if (!deLaDuena && !ve("/asientos")) return <>{avisosArriba}<ResumenTrabajo id={id} nombre={empresa.nombre} hoy={hoy} ve={ve} /></>;
+  if (!deLaDuena && !ve("/asientos")) return <ResumenTrabajo id={id} nombre={empresa.nombre} hoy={hoy} ve={ve} arriba={avisosArriba} />;
   const { cuentas, delMes, recientes, cxc, cxp, borradores, avisos } = await conEmpresa(id, async (tx) => {
     const cuentas = await saldosPorCuenta(tx, inicioAnio, hoy);
     const [{ n }] = await tx<{ n: number }[]>`
@@ -63,81 +64,65 @@ export default async function InicioEmpresa({ params, searchParams }: {
   };
   const resultado = mov("4") + mov("5") + mov("6");
 
+  const titulo = deLaDuena ? `Resumen de ${nombreCorto(empresa.nombre)}` : "Inicio";
+  const vencidoCxc = cxc ? cxc.total - cxc.totales[0] : 0n;
+
   return (
-    <>
+    <Pagina
+      migas={[{ texto: "Contabilidad" }, { texto: titulo }]}
+      titulo={titulo}
+      descripcion={<>{empresa.nombre} · cifras al {verFecha(hoy)}{empresa.fecha_bloqueo && <> · período cerrado hasta el {verFecha(empresa.fecha_bloqueo)}</>}</>}
+      acciones={puede(permisos, "registrar") && <>
+        {ve("/facturas") && <Link className="ui-boton" href={`/e/${id}/facturas/nueva`}>+ Nueva factura</Link>}
+        {ve("/compras") && <Link className="ui-boton" href={`/e/${id}/compras/nueva`}>+ Nueva compra</Link>}
+        {ve("/asientos") && <Link className="ui-boton primario" href={`/e/${id}/asientos/nuevo`}>+ Nuevo asiento</Link>}
+      </>}
+    >
       {avisosArriba}
-      <h1>{deLaDuena ? `Resumen de ${nombreCorto(empresa.nombre)}` : "Inicio"}</h1>
-      <p className="sub">
-        {empresa.nombre} · cifras al {verFecha(hoy)}
-        {empresa.fecha_bloqueo && <> · período cerrado hasta el {verFecha(empresa.fecha_bloqueo)}</>}
-      </p>
-      {avisos.length > 0 && (
-        <div className="tarjeta" style={{ marginBottom: 16 }}>
-          <h2 style={{ marginTop: 0 }}>Avisos</h2>
-          <ul style={{ margin: 0, paddingLeft: 20 }}>
-            {avisos.map((a, i) => <li key={i} className={a.nivel === "urgente" ? "error" : undefined}><Link href={a.enlace}>{a.texto}</Link></li>)}
-          </ul>
-        </div>
-      )}
-      <div className="cifras">
-        <div className="tarjeta cifra"><div className="etiqueta">Activos</div><div className="valor">{verMonto(saldo("1"))}</div></div>
-        <div className="tarjeta cifra"><div className="etiqueta">Pasivos</div><div className="valor">{verMonto(saldo("2"))}</div></div>
-        <div className="tarjeta cifra">
-          <div className="etiqueta">Resultado de {hoy.slice(0, 4)}</div>
-          <div className="valor" style={{ color: resultado < 0n ? "var(--peligro)" : undefined }}>{verMonto(resultado)}</div>
-        </div>
-        {cxc && (
-          <>
-            {ve("/cxc") && <Link href={`/e/${id}/cxc`} className="tarjeta cifra" style={{ color: "inherit", textDecoration: "none" }}>
-              <div className="etiqueta">Por cobrar</div><div className="valor">{verMonto(cxc.total)}</div>
-            </Link>}
-            {ve("/cxc") && <Link href={`/e/${id}/cxc?detalle=1`} className="tarjeta cifra" style={{ color: "inherit", textDecoration: "none" }}>
-              <div className="etiqueta">Por cobrar vencido</div>
-              <div className="valor" style={{ color: cxc.total - cxc.totales[0] > 0n ? "var(--peligro)" : undefined }}>{verMonto(cxc.total - cxc.totales[0])}</div>
-            </Link>}
-            {ve("/cxp") && <Link href={`/e/${id}/cxp`} className="tarjeta cifra" style={{ color: "inherit", textDecoration: "none" }}>
-              <div className="etiqueta">Por pagar</div><div className="valor">{verMonto(cxp.total)}</div>
-            </Link>}
-          </>
+      <Cifras>
+        <Cifra etiqueta="Activos" valor={verMonto(saldo("1"))} />
+        <Cifra etiqueta="Pasivos" valor={verMonto(saldo("2"))} />
+        <Cifra etiqueta={`Resultado de ${hoy.slice(0, 4)}`} valor={verMonto(resultado)} tono={resultado < 0n ? "peligro" : "neutro"} />
+        {cxc && ve("/cxc") && <Cifra etiqueta="Por cobrar" valor={verMonto(cxc.total)} href={`/e/${id}/cxc`} />}
+        {cxc && ve("/cxc") && <Cifra etiqueta="Por cobrar vencido" valor={verMonto(vencidoCxc)} tono={vencidoCxc > 0n ? "peligro" : "neutro"} href={`/e/${id}/cxc?detalle=1`} />}
+        {cxc && ve("/cxp") && <Cifra etiqueta="Por pagar" valor={verMonto(cxp.total)} href={`/e/${id}/cxp`} />}
+        {ve("/asientos") && <Cifra etiqueta="Asientos contabilizados este mes" valor={delMes} />}
+        {ve("/asientos") && <Cifra etiqueta="Borradores por contabilizar" valor={borradores} tono={borradores ? "aviso" : "neutro"} href={`/e/${id}/asientos?estado=borrador`} />}
+      </Cifras>
+
+      <div className="ui-pila">
+        {avisos.length > 0 && (
+          <Panel titulo="Avisos">
+            <ul style={{ margin: 0, paddingLeft: 20 }}>
+              {avisos.map((a, i) => <li key={i}>{a.nivel === "urgente" && <><Chip tono="peligro">Urgente</Chip>{" "}</>}<Link href={a.enlace}>{a.texto}</Link></li>)}
+            </ul>
+          </Panel>
         )}
         {ve("/asientos") && (
-          <>
-            <div className="tarjeta cifra"><div className="etiqueta">Asientos contabilizados este mes</div><div className="valor">{delMes}</div></div>
-            <Link href={`/e/${id}/asientos?estado=borrador`} className="tarjeta cifra" style={{ color: "inherit", textDecoration: "none" }}>
-              <div className="etiqueta">Borradores por contabilizar</div>
-              <div className="valor" style={{ color: borradores ? "var(--aviso-texto)" : undefined }}>{borradores}</div>
-            </Link>
-          </>
+          <Panel titulo="Últimos movimientos" acciones={<Link className="ui-boton chico" href={`/e/${id}/asientos`}>Ver todos</Link>}>
+            {recientes.length === 0 ? (
+              <Vacio icono="documento" titulo="Todavía no hay asientos" texto="Empieza con el asiento de apertura." />
+            ) : (
+              <div className="ui-tabla">
+                <table>
+                  <thead><tr><th>N.º</th><th>Fecha</th><th>Concepto</th><th>Estado</th><th className="num">Total</th></tr></thead>
+                  <tbody>
+                    {recientes.map((a) => (
+                      <tr key={a.id} className={a.estado === "anulado" ? "anulado" : a.estado === "borrador" ? "borrador" : undefined}>
+                        <td><Link href={`/e/${id}/asientos/${a.id}`}>{a.numero ?? "Borrador"}</Link></td>
+                        <td>{verFecha(a.fecha)}</td>
+                        <td>{a.concepto}</td>
+                        <td><Chip tono={a.estado === "borrador" ? "aviso" : a.estado === "anulado" ? "neutro" : "ok"}>{a.estado === "borrador" ? "Borrador" : a.estado === "anulado" ? "Anulado" : "Contabilizado"}</Chip></td>
+                        <td className="num">{verMonto(a.total ?? "0")}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Panel>
         )}
       </div>
-
-      <div className="entre">
-        {ve("/asientos") && <h2 style={{ marginTop: 0 }}>Últimos movimientos</h2>}
-        {puede(permisos, "registrar") && (
-          <div className="fila">
-            {ve("/asientos") && <Link className="boton primario" href={`/e/${id}/asientos/nuevo`}>+ Nuevo asiento</Link>}
-            {ve("/facturas") && <Link className="boton" href={`/e/${id}/facturas/nueva`}>+ Nueva factura</Link>}
-            {ve("/compras") && <Link className="boton" href={`/e/${id}/compras/nueva`}>+ Nueva compra</Link>}
-          </div>
-        )}
-      </div>
-      {ve("/asientos") && <div className="tabla-envoltura" style={{ marginTop: 8 }}>
-        <table>
-          <thead><tr><th>N.º</th><th>Fecha</th><th>Concepto</th><th>Estado</th><th className="num">Total</th></tr></thead>
-          <tbody>
-            {recientes.map((a) => (
-              <tr key={a.id} className={a.estado === "anulado" ? "anulado" : a.estado === "borrador" ? "borrador" : undefined}>
-                <td><Link href={`/e/${id}/asientos/${a.id}`}>{a.numero ?? "Borrador"}</Link></td>
-                <td>{verFecha(a.fecha)}</td>
-                <td>{a.concepto}</td>
-                <td>{a.estado === "borrador" ? "Borrador" : a.estado === "anulado" ? "Anulado" : "Contabilizado"}</td>
-                <td className="num">{verMonto(a.total ?? "0")}</td>
-              </tr>
-            ))}
-            {recientes.length === 0 && <tr><td colSpan={5}>Todavía no hay asientos. Empieza con el asiento de apertura.</td></tr>}
-          </tbody>
-        </table>
-      </div>}
-    </>
+    </Pagina>
   );
 }

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Formulario } from "@/app/formulario";
+import { Chip, Cifra, Cifras, Pagina, Panel, Vacio } from "@/app/ui/componentes";
 import { accesoFirma } from "@/lib/acceso";
 import { moverMes, nombreMes } from "@/lib/bitacora";
 import { conUsuario } from "@/lib/db";
@@ -38,132 +39,150 @@ export async function VistaTareas({ fid, sp, seccion }: { fid: string; sp: { mes
   const enEdicion = plantillas.find((p) => p.id === sp.editar);
   const cuando = (p: (typeof plantillas)[number]) => p.dia_semana ? `Cada ${DIAS_SEMANA[p.dia_semana]}` : p.dia_desde === p.dia_hasta ? `Día ${p.dia_desde}` : `Día ${p.dia_desde} al ${p.dia_hasta}`;
 
+  const pendientes = visibles.filter((t) => t.estado === "pendiente").length;
+  const titulo = seccion === "firma" ? "Tareas del mes" : "Tareas de cobro";
+
   return (
-    <>
-      <h1>{seccion === "firma" ? "Tareas del mes" : "Tareas de cobro"}</h1>
-      <p className="sub">
-        {seccion === "firma"
-          ? "El cronograma, lo asignado y los recordatorios. Cada tarea le cae sola a su responsable. Las de un cliente, al marcarlas hechas, quedan en su bitácora. Las de igualas y cobros están en Contabilidad › Tareas de cobro."
-          : "Las tareas del cronograma de igualas y cobros de Empire: revisar las igualas, emitir sus facturas y cobrarlas. Cada una le cae a su responsable."}
-        {atrasadas.length > 0 && <> <strong style={{ color: "var(--peligro)" }}>{atrasadas.length} atrasada{atrasadas.length > 1 ? "s" : ""}.</strong></>}
-        {deHoy.length > 0 && <> {deHoy.length} para hoy.</>}
-      </p>
+    <Pagina
+      migas={[{ texto: seccion === "firma" ? "Firma" : "Contabilidad" }, { texto: titulo }]}
+      titulo={titulo}
+      descripcion={seccion === "firma"
+        ? "El cronograma, lo asignado y los recordatorios. Cada tarea le cae sola a su responsable. Las de un cliente, al marcarlas hechas, quedan en su bitácora. Las de igualas y cobros están en Contabilidad › Tareas de cobro."
+        : "Las tareas del cronograma de igualas y cobros de Empire: revisar las igualas, emitir sus facturas y cobrarlas. Cada una le cae a su responsable."}
+      acciones={<>
+        <Link className="ui-boton" href={`${ruta}?${new URLSearchParams({ mes, ...(mias ? {} : { mias: "1" }) })}`}>{mias ? "Ver todas" : "Solo las mías"}</Link>
+        {firma.administrador && <Link className="ui-boton primario" href={`/firma/${fid}/chat?asignar=1`}>Asignar algo</Link>}
+      </>}
+    >
       {sinNadie > 0 && (
-        <p className="aviso">
+        <p className="ui-nota aviso" style={{ marginBottom: 14 }}>
           {sinNadie === 1 ? "1 tarea pendiente no tiene" : `${sinNadie} tareas pendientes no tienen`} responsable.{" "}
           {firma.administrador ? <>Elígelo en <Link href={`/firma/${fid}/equipo`}>Personas y accesos › Responsable de</Link>.</> : "Pídele a una administradora que lo elija en «Responsable de»."}
         </p>
       )}
-      <nav className="fila" style={{ marginBottom: 12, alignItems: "center" }} aria-label="Mes">
-        <Link className="boton" href={enlace(moverMes(mes, -1))}>← {nombreMes(moverMes(mes, -1))}</Link>
+      <nav className="ui-filtros" aria-label="Mes">
+        <Link className="ui-boton chico" href={enlace(moverMes(mes, -1))}>← {nombreMes(moverMes(mes, -1))}</Link>
         <strong style={{ textTransform: "capitalize" }}>{nombreMes(mes)}</strong>
-        <Link className="boton" href={enlace(moverMes(mes, 1))}>{nombreMes(moverMes(mes, 1))} →</Link>
-        <Link className="boton" href={`${ruta}?${new URLSearchParams({ mes, ...(mias ? {} : { mias: "1" }) })}`}>{mias ? "Ver todas" : "Solo las mías"}</Link>
-        {firma.administrador && <Link className="boton" href={`/firma/${fid}/chat?asignar=1`}>Asignar algo</Link>}
+        <Link className="ui-boton chico" href={enlace(moverMes(mes, 1))}>{nombreMes(moverMes(mes, 1))} →</Link>
+        {firma.administrador && (
+          <form method="get" className="ui-fila" style={{ marginLeft: "auto", alignItems: "flex-end" }}>
+            <input type="hidden" name="mes" value={mes} />
+            <label>Persona
+              <select name="persona" defaultValue={persona}>
+                <option value="">Todo el equipo</option>
+                {equipo.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+              </select>
+            </label>
+            <button className="ui-boton" type="submit">Ver</button>
+          </form>
+        )}
       </nav>
-      {firma.administrador && (
-        <form method="get" className="fila" style={{ marginBottom: 12, alignItems: "flex-end" }}>
-          <input type="hidden" name="mes" value={mes} />
-          <label>Persona
-            <select name="persona" defaultValue={persona}>
-              <option value="">Todo el equipo</option>
-              {equipo.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
-            </select>
-          </label>
-          <button className="boton" type="submit">Ver</button>
-        </form>
-      )}
-      <div className="tabla-envoltura" style={{ marginBottom: 24 }}>
-        <table>
-          <thead><tr><th>Cuándo</th><th>Tarea</th><th>Cliente</th><th>Responsable</th><th>Estado</th></tr></thead>
-          <tbody>
-            {visibles.map((t) => {
-              const atrasada = t.estado === "pendiente" && t.hasta < hoy;
-              return (
-                <tr key={t.id} style={t.estado === "hecha" ? { opacity: 0.6 } : undefined}>
-                  <td style={atrasada ? { color: "var(--peligro)", fontWeight: 600 } : undefined}>
-                    {t.desde === t.hasta ? verFecha(t.desde) : `${verFecha(t.desde)} al ${verFecha(t.hasta)}`}{t.hora && ` · ${verHora(t.hora)}`}{atrasada && " · atrasada"}
-                  </td>
-                  <td>
-                    {t.tramite_id && t.empresa_id ? <Link href={`/firma/${fid}/tramites/${t.empresa_id}/${t.tramite_id}`}>{t.titulo}</Link> : t.titulo}
-                    {t.tipo !== "cronograma" && <div className="sub" style={{ margin: 0 }}>{TIPOS_TAREA[t.tipo]}</div>}
-                  </td>
-                  <td>{t.empresa_id ? <Link href={`/e/${t.empresa_id}/bitacora`}>{t.cliente}</Link> : seccion === "empire" ? "Empire" : "—"}</td>
-                  <td>{t.responsable_id === usuario.id ? <strong>Tú</strong> : t.responsable ?? <span className="sub">Sin responsable</span>}</td>
-                  <td style={{ whiteSpace: "nowrap" }}>
-                    {t.estado === "hecha"
-                      ? <><span>Hecha{t.hecha_por && ` por ${t.hecha_por}`}</span><Formulario accion={marcarTareaAccion.bind(null, fid, t.id, false)} boton="Reabrir" className="fila"><span /></Formulario></>
-                      : <Formulario accion={marcarTareaAccion.bind(null, fid, t.id, true)} boton="Hecha" className="fila"><span /></Formulario>}
-                  </td>
-                </tr>
-              );
-            })}
-            {visibles.length === 0 && <tr><td colSpan={5}>{mes < actual ? "No hubo tareas en ese mes." : "No hay tareas."}</td></tr>}
-          </tbody>
-        </table>
-      </div>
+      <Cifras>
+        <Cifra etiqueta="Pendientes" valor={pendientes} />
+        <Cifra etiqueta="Atrasadas" valor={atrasadas.length} tono={atrasadas.length ? "peligro" : "neutro"} />
+        <Cifra etiqueta="Para hoy" valor={deHoy.length} tono={deHoy.length ? "aviso" : "neutro"} />
+        <Cifra etiqueta="Sin responsable" valor={sinNadie} tono={sinNadie ? "aviso" : "neutro"} />
+      </Cifras>
 
-      {pasos.length > 0 && (
-        <section style={{ marginBottom: 24 }}>
-          <h2>Pasos de trámites que te tocan</h2>
-          <p className="sub">De los trámites donde eres responsable: lo atrasado y lo de los próximos 5 días.</p>
-          <ul style={{ margin: 0, paddingLeft: 18 }}>
-            {pasos.map((x) => (
-              <li key={`${x.tramite}:${x.paso}`} style={x.vence < hoy ? { color: "var(--peligro)" } : undefined}>
-                <Link href={`/firma/${fid}/tramites/${x.empresa}/${x.tramite}`}>{x.paso}</Link> · {x.cliente} · «{x.nombre}» · {verFecha(x.vence)}{x.espera && " · esperando al cliente"}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <div className="ui-pila">
+        <Panel titulo={mias ? "Mis tareas" : "Tareas"}>
+          {visibles.length === 0 ? (
+            <Vacio icono="check" titulo={mes < actual ? "No hubo tareas en ese mes" : "No hay tareas"} />
+          ) : (
+            <div className="ui-tabla">
+              <table>
+                <thead><tr><th>Cuándo</th><th>Tarea</th><th>Cliente</th><th>Responsable</th><th>Estado</th></tr></thead>
+                <tbody>
+                  {visibles.map((t) => {
+                    const atrasada = t.estado === "pendiente" && t.hasta < hoy;
+                    return (
+                      <tr key={t.id} style={t.estado === "hecha" ? { opacity: 0.6 } : undefined}>
+                        <td>
+                          {t.desde === t.hasta ? verFecha(t.desde) : `${verFecha(t.desde)} al ${verFecha(t.hasta)}`}{t.hora && ` · ${verHora(t.hora)}`}
+                          {atrasada && <> <Chip tono="peligro">Atrasada</Chip></>}
+                        </td>
+                        <td>
+                          {t.tramite_id && t.empresa_id ? <Link href={`/firma/${fid}/tramites/${t.empresa_id}/${t.tramite_id}`}>{t.titulo}</Link> : t.titulo}
+                          {t.tipo !== "cronograma" && <div className="sub" style={{ margin: 0 }}>{TIPOS_TAREA[t.tipo]}</div>}
+                        </td>
+                        <td>{t.empresa_id ? <Link href={`/e/${t.empresa_id}/bitacora`}>{t.cliente}</Link> : seccion === "empire" ? "Empire" : "—"}</td>
+                        <td>{t.responsable_id === usuario.id ? <strong>Tú</strong> : t.responsable ?? <span className="sub">Sin responsable</span>}</td>
+                        <td style={{ whiteSpace: "nowrap" }}>
+                          {t.estado === "hecha"
+                            ? <><Chip tono="ok">Hecha{t.hecha_por && ` por ${t.hecha_por}`}</Chip><Formulario accion={marcarTareaAccion.bind(null, fid, t.id, false)} boton="Reabrir" className="fila boton-chico"><span /></Formulario></>
+                            : <Formulario accion={marcarTareaAccion.bind(null, fid, t.id, true)} boton="Hecha" className="fila boton-chico"><span /></Formulario>}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Panel>
 
-      <h2>Cronograma</h2>
-      <p className="sub">Las tareas que se generan cada mes. {firma.administrador ? "Los cambios valen desde las tareas que se generen después." : "Lo ajusta un administrador de la firma."}</p>
-      <div className="tabla-envoltura" style={{ marginBottom: 16 }}>
-        <table>
-          <thead><tr><th>Cuándo</th><th>Tarea</th><th>Para</th><th>Responsable</th><th>Activa</th>{firma.administrador && <th />}</tr></thead>
-          <tbody>
-            {plantillas.map((p) => (
-              <tr key={p.id} style={p.activa ? undefined : { opacity: 0.55 }}>
-                <td>{cuando(p)}</td><td>{p.titulo}</td><td>{ALCANCES[p.alcance]}</td><td>{p.responsable ?? "—"}</td><td>{p.activa ? "Sí" : "No"}</td>
-                {firma.administrador && <td className="num"><Link href={enlace(mes, { editar: p.id })}>Editar</Link></td>}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {firma.administrador && (
-        <div className="tarjeta" style={{ maxWidth: 760 }}>
-          <h3 style={{ marginTop: 0 }}>{enEdicion ? "Editar tarea del cronograma" : "Agregar tarea al cronograma"}</h3>
-          <Formulario key={enEdicion?.id ?? "nueva"} accion={guardarPlantilla.bind(null, fid, enEdicion?.id ?? null)} boton="Guardar" className="fila">
-            <label style={{ flex: "3 1 320px" }}>Tarea<input name="titulo" defaultValue={enEdicion?.titulo} required maxLength={200} /></label>
-            <label style={{ width: 110 }}>Del día<input name="dia_desde" type="number" min={1} max={31} defaultValue={enEdicion?.dia_desde ?? ""} /></label>
-            <label style={{ width: 110 }}>Al día<input name="dia_hasta" type="number" min={1} max={31} defaultValue={enEdicion?.dia_hasta ?? ""} /></label>
-            <label>O cada semana el
-              <select name="dia_semana" defaultValue={enEdicion?.dia_semana ?? ""}>
-                <option value="">— (por días del mes)</option>
-                {DIAS_SEMANA.slice(1).map((d, i) => <option key={d} value={i + 1}>{d}</option>)}
-              </select>
-            </label>
-            <label>Se ve en
-              <select name="seccion" defaultValue={enEdicion?.seccion ?? seccion}>
-                {Object.entries(SECCIONES_TAREA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-              </select>
-            </label>
-            <label>Para
-              <select name="alcance" defaultValue={enEdicion?.alcance ?? "firma"}>
-                {Object.entries(ALCANCES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-              </select>
-            </label>
-            {enEdicion && (
-              <label style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                <input type="checkbox" name="activa" defaultChecked={enEdicion.activa} style={{ minHeight: 0 }} /> Activa
+        {pasos.length > 0 && (
+          <Panel titulo="Pasos de trámites que te tocan">
+            <p className="sub">De los trámites donde eres responsable: lo atrasado y lo de los próximos 5 días.</p>
+            <ul style={{ margin: 0, paddingLeft: 18 }}>
+              {pasos.map((x) => (
+                <li key={`${x.tramite}:${x.paso}`}>
+                  <Link href={`/firma/${fid}/tramites/${x.empresa}/${x.tramite}`}>{x.paso}</Link> · {x.cliente} · «{x.nombre}» · {verFecha(x.vence)}{x.espera && " · esperando al cliente"}
+                  {x.vence < hoy && <> <Chip tono="peligro">Atrasado</Chip></>}
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        )}
+
+        <Panel titulo="Cronograma">
+          <p className="sub">Las tareas que se generan cada mes. {firma.administrador ? "Los cambios valen desde las tareas que se generen después." : "Lo ajusta un administrador de la firma."}</p>
+          <div className="ui-tabla">
+            <table>
+              <thead><tr><th>Cuándo</th><th>Tarea</th><th>Para</th><th>Responsable</th><th>Activa</th>{firma.administrador && <th />}</tr></thead>
+              <tbody>
+                {plantillas.map((p) => (
+                  <tr key={p.id} style={p.activa ? undefined : { opacity: 0.55 }}>
+                    <td>{cuando(p)}</td><td>{p.titulo}</td><td>{ALCANCES[p.alcance]}</td><td>{p.responsable ?? "—"}</td><td><Chip tono={p.activa ? "ok" : "neutro"}>{p.activa ? "Sí" : "No"}</Chip></td>
+                    {firma.administrador && <td className="num"><Link href={`${enlace(mes, { editar: p.id })}#cronograma-form`}>Editar</Link></td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+        {firma.administrador && (
+          <Panel id="cronograma-form" titulo={enEdicion ? "Editar tarea del cronograma" : "Agregar tarea al cronograma"}
+            acciones={enEdicion && <Link className="ui-boton chico" href={enlace(mes)}>Cancelar</Link>}>
+            <Formulario key={enEdicion?.id ?? "nueva"} accion={guardarPlantilla.bind(null, fid, enEdicion?.id ?? null)} boton="Guardar" className="fila">
+              <label style={{ flex: "3 1 320px" }}>Tarea<input name="titulo" defaultValue={enEdicion?.titulo} required maxLength={200} /></label>
+              <label style={{ width: 110 }}>Del día<input name="dia_desde" type="number" min={1} max={31} defaultValue={enEdicion?.dia_desde ?? ""} /></label>
+              <label style={{ width: 110 }}>Al día<input name="dia_hasta" type="number" min={1} max={31} defaultValue={enEdicion?.dia_hasta ?? ""} /></label>
+              <label>O cada semana el
+                <select name="dia_semana" defaultValue={enEdicion?.dia_semana ?? ""}>
+                  <option value="">— (por días del mes)</option>
+                  {DIAS_SEMANA.slice(1).map((d, i) => <option key={d} value={i + 1}>{d}</option>)}
+                </select>
               </label>
-            )}
-          </Formulario>
-          {enEdicion && <p><Link href={enlace(mes)}>Cancelar</Link></p>}
-        </div>
-      )}
-    </>
+              <label>Se ve en
+                <select name="seccion" defaultValue={enEdicion?.seccion ?? seccion}>
+                  {Object.entries(SECCIONES_TAREA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                </select>
+              </label>
+              <label>Para
+                <select name="alcance" defaultValue={enEdicion?.alcance ?? "firma"}>
+                  {Object.entries(ALCANCES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                </select>
+              </label>
+              {enEdicion && (
+                <label style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  <input type="checkbox" name="activa" defaultChecked={enEdicion.activa} style={{ minHeight: 0 }} /> Activa
+                </label>
+              )}
+            </Formulario>
+          </Panel>
+        )}
+      </div>
+    </Pagina>
   );
 }

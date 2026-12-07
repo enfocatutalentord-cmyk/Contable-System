@@ -135,7 +135,7 @@ export function FormularioSalida({ accion, tipos, efectivo, gastos, socias, unid
       </div>
       {tipo === "oficina" && <p className="sub">Si el gasto tiene factura con comprobante fiscal, regístralo en Compras y gastos para que vaya al 606.</p>}
 
-      <div className="tabla-envoltura" style={{ marginTop: 12 }}>
+      <div className="ui-tabla" style={{ marginTop: 12 }}>
         <table>
           <caption style={{ textAlign: "left", fontWeight: 600, paddingBottom: 6 }}>Asiento que se va a registrar</caption>
           <thead><tr><th>Cuenta</th><th>Categoría</th><th className="num">Debe</th><th className="num">Haber</th></tr></thead>
@@ -152,9 +152,9 @@ export function FormularioSalida({ accion, tipos, efectivo, gastos, socias, unid
           </tbody>
         </table>
       </div>
-      <div style={{ marginTop: 12 }}><button className="primario" disabled={enviando || centavos <= 0n || (prestamo ? !deudaElegida : !destino)}>{enviando ? "Guardando…" : "Registrar salida"}</button></div>
-      {estado.error && <p className="error" role="alert">{estado.error}</p>}
-      {estado.ok && <p className="exito" role="status">{estado.ok}</p>}
+      <div style={{ marginTop: 12 }}><button className="ui-boton primario" disabled={enviando || centavos <= 0n || (prestamo ? !deudaElegida : !destino)}>{enviando ? "Guardando…" : "Registrar salida"}</button></div>
+      {estado.error && <p className="ui-nota error" role="alert">{estado.error}</p>}
+      {estado.ok && <p className="ui-nota ok" role="status">{estado.ok}</p>}
     </form>
   );
 }

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Chip, Cifra, Cifras, Pagina, Panel } from "@/app/ui/componentes";
 import { nombreMes } from "@/lib/bitacora";
 import { conEmpresa } from "@/lib/db";
 import { contadorMes } from "@/lib/facturas-subidas";
@@ -15,7 +16,7 @@ const mesAnterior = (periodo: string) => {
 
 // Resumen del cliente (rediseño R3, n.º 15 de la Lista de rediseños): el trabajo del mes, no cifras contables. Facturas subidas y por
 // revisar, impuestos del mes y su estado, trámites abiertos, pendientes de la bitácora y si la iguala con Empire está al día.
-export async function ResumenTrabajo({ id, nombre, hoy, ve }: { id: string; nombre: string; hoy: string; ve: (r: string) => boolean }) {
+export async function ResumenTrabajo({ id, nombre, hoy, ve, arriba }: { id: string; nombre: string; hoy: string; ve: (r: string) => boolean; arriba?: React.ReactNode }) {
   const mes = hoy.slice(0, 7);
   const periodoImpuestos = mesAnterior(periodoDe(hoy)); // se declara el mes anterior
   const base = `/e/${id}`;
@@ -31,18 +32,25 @@ export async function ResumenTrabajo({ id, nombre, hoy, ve }: { id: string; nomb
   });
   const cuenta = await cuentaConFirma(id, periodoDe(hoy), hoy);
   const vencidas = cuenta?.facturas.filter((f) => f.fecha < hoy && aCentavos(f.saldo) > 0n) ?? [];
-  const tarjeta = (href: string | null, etiqueta: string, valor: React.ReactNode, sub?: React.ReactNode, alerta = false) => {
-    const cuerpo = <><div className="etiqueta">{etiqueta}</div><div className="valor" style={alerta ? { color: "var(--peligro)" } : undefined}>{valor}</div>{sub && <div className="sub" style={{ margin: 0 }}>{sub}</div>}</>;
-    return href ? <Link href={href} className="tarjeta cifra" style={{ color: "inherit", textDecoration: "none" }}>{cuerpo}</Link> : <div className="tarjeta cifra">{cuerpo}</div>;
-  };
+  const tarjeta = (href: string | null, etiqueta: string, valor: React.ReactNode, nota?: string, alerta = false) =>
+    <Cifra etiqueta={etiqueta} valor={valor} nota={nota} href={href ?? undefined} tono={alerta ? "peligro" : "neutro"} />;
   const decl = d.impuestos.declaraciones;
   const faltan = decl.filter((x) => x.estado === "pendiente" || x.estado === "vencida");
 
   return (
-    <>
-      <h1>Resumen del cliente</h1>
-      <p className="sub">{nombre} · el trabajo de {nombreMes(mes)} al {verFecha(hoy)}</p>
-      <div className="cifras">
+    <Pagina
+      migas={[{ texto: "Clientes" }, { texto: nombre }]}
+      titulo="Resumen del cliente"
+      descripcion={`${nombre} · el trabajo de ${nombreMes(mes)} al ${verFecha(hoy)}`}
+      acciones={<>
+        {ve("/bitacora") && <Link className="ui-boton" href={`${base}/bitacora`}>Bitácora</Link>}
+        {ve("/compras") && <Link className="ui-boton" href={`${base}/compras/nueva`}>+ Nueva compra</Link>}
+        {ve("/facturas") && <Link className="ui-boton" href={`${base}/facturas/nueva`}>+ Nueva factura</Link>}
+        {ve("/facturas-subidas") && <Link className="ui-boton primario" href={`${base}/facturas-subidas`}>Revisar sus facturas</Link>}
+      </>}
+    >
+      {arriba}
+      <Cifras>
         {tarjeta(ve("/facturas-subidas") ? `${base}/facturas-subidas` : null, `Facturas subidas en ${nombreMes(mes)}`, d.facturas.gastos + d.facturas.ingresos,
           `${d.facturas.revision} por revisar · ${d.facturas.gastos} de gastos · ${d.facturas.ingresos} de ventas`, d.facturas.revision > 0)}
         {tarjeta(ve("/recepcion") ? `${base}/recepcion` : null, "Documentos por procesar", d.documentos)}
@@ -57,12 +65,11 @@ export async function ResumenTrabajo({ id, nombre, hoy, ve }: { id: string; nomb
         {cuenta && tarjeta(null, "Iguala y cuenta con Empire", aCentavos(cuenta.saldo) > 0n ? `RD$${verMonto(cuenta.saldo)}` : "Al día",
           vencidas.length ? `${vencidas.length} factura${vencidas.length > 1 ? "s" : ""} vencida${vencidas.length > 1 ? "s" : ""}` : aCentavos(cuenta.saldo) > 0n ? "Pendiente, sin vencer" : undefined,
           vencidas.length > 0)}
-      </div>
+      </Cifras>
 
       {decl.length > 0 && (
-        <div className="tarjeta" style={{ marginBottom: 16 }}>
-          <h2 style={{ marginTop: 0 }}>Declaraciones del mes</h2>
-          <div className="tabla-envoltura">
+        <Panel titulo="Declaraciones del mes">
+          <div className="ui-tabla">
             <table>
               <thead><tr><th>Formulario</th><th>Vence</th><th>Estado</th><th className="num">A pagar</th></tr></thead>
               <tbody>
@@ -70,7 +77,7 @@ export async function ResumenTrabajo({ id, nombre, hoy, ve }: { id: string; nomb
                   <tr key={x.formato}>
                     <td>{ve("/dgii") ? <Link href={`${base}${x.ruta}`}>{x.nombre}</Link> : x.nombre}</td>
                     <td>{verFecha(x.vence)}</td>
-                    <td className={x.estado === "vencida" ? "error" : undefined}>{ESTADO[x.estado]}</td>
+                    <td><Chip tono={x.estado === "vencida" ? "peligro" : x.estado === "pendiente" ? "aviso" : "ok"}>{ESTADO[x.estado]}</Chip></td>
                     <td className="num">{x.monto ? verMonto(x.monto) : "—"}</td>
                   </tr>
                 ))}
@@ -78,15 +85,8 @@ export async function ResumenTrabajo({ id, nombre, hoy, ve }: { id: string; nomb
             </table>
           </div>
           {d.impuestos.sugeridas && <p className="sub" style={{ margin: "8px 0 0" }}>Son las que sugiere su perfil fiscal: confírmalas en Perfil fiscal.</p>}
-        </div>
+        </Panel>
       )}
-
-      <div className="fila">
-        {ve("/facturas-subidas") && <Link className="boton primario" href={`${base}/facturas-subidas`}>Revisar sus facturas</Link>}
-        {ve("/facturas") && <Link className="boton" href={`${base}/facturas/nueva`}>+ Nueva factura</Link>}
-        {ve("/compras") && <Link className="boton" href={`${base}/compras/nueva`}>+ Nueva compra</Link>}
-        {ve("/bitacora") && <Link className="boton" href={`${base}/bitacora`}>Bitácora</Link>}
-      </div>
-    </>
+    </Pagina>
   );
 }
