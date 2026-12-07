@@ -4,12 +4,13 @@ import { Chip, Cifra, Cifras, Pagina, Panel, Vacio } from "@/app/ui/componentes"
 import { Icono } from "@/app/ui/icono";
 import { accesoEmpresa } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
-import { DIA_DE_PAGO, esPeriodo, igualaDelMes, MAX_CAMBIOS, montoEn, nombrePeriodo, periodoDe, SERVICIOS_INCLUIDOS, TIPOS_ACUERDO } from "@/lib/igualas";
-import { avisosDe, igualasDelPeriodo, listarAcuerdos, prepararIgualas } from "@/lib/igualas-db";
+import { DIA_DE_PAGO, esPeriodo, igualaDelMes, MAX_CAMBIOS, montoEn, nombrePeriodo, periodoDe, SERVICIOS_INCLUIDOS, sumarMeses, TIPOS_ACUERDO } from "@/lib/igualas";
+import { avisosDe, igualasDelPeriodo, ir2PorCobrar, listarAcuerdos, listarMensualidades, prepararIgualas, SERVICIO_SISTEMA } from "@/lib/igualas-db";
+import { arranqueDeEmpresa } from "@/lib/arranque";
 import { hoyISO, verFecha, verMonto } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
 import { puedeVer } from "@/lib/pestanas";
-import { confirmarAumentoIguala, emitirMes, guardarAcuerdo, prepararMes, verificarIgualaAccion } from "../igualas-acciones";
+import { guardarAcuerdo, guardarMensualidadAccion, marcarIr2Accion, prepararMes, revisarYEmitirMes, verificarIgualaAccion } from "../igualas-acciones";
 import { EnviarWhatsApp } from "@/app/whatsapp";
 import { enviarIgualasPorCorreo } from "../correo-acciones";
 import { estadoCorreos } from "@/lib/correo-facturas";
@@ -17,15 +18,11 @@ import { TIPOS_CLIENTE } from "@/lib/ficha";
 
 export const metadata = { title: "Igualas · Empire Tax & Legal" };
 
-// Igualas: el acuerdo de cada cliente y las facturas del mes. Desde el día de facturación de cada cliente su iguala se prepara sola
-// como borrador al abrir esta pantalla; se revisa y se emite con un clic.
-const mover = (periodo: string, n: number) => {
-  const t = Number(periodo.slice(0, 4)) * 12 + Number(periodo.slice(4)) - 1 + n;
-  return `${Math.floor(t / 12)}${String((t % 12) + 1).padStart(2, "0")}`;
-};
+// Igualas: el acuerdo de cada cliente, la mensualidad del sistema y las facturas del mes. Desde el día de facturación de cada cliente su
+// factura se prepara sola como borrador (cada madrugada, y también al abrir esta pantalla); con un clic se revisa y se emite.
 
 export default async function Igualas({ params, searchParams }: {
-  params: Promise<{ id: string }>; searchParams: Promise<{ periodo?: string; editar?: string; nuevo?: string }>;
+  params: Promise<{ id: string }>; searchParams: Promise<{ periodo?: string; editar?: string; nuevo?: string; sistema?: string }>;
 }) {
   const { id } = await params;
   const sp = await searchParams;
@@ -37,17 +34,24 @@ export default async function Igualas({ params, searchParams }: {
   const datos = await conEmpresa(id, async (tx) => {
     // Lo que ya toca este mes se prepara solo (borradores, sin NCF).
     if (registra && periodo === actual) await prepararIgualas(tx, { empresaId: id, usuarioId: usuario.id, periodo, hoy, soloHastaHoy: true });
+    const acuerdos = await listarAcuerdos(tx);
+    const arranque = await arranqueDeEmpresa(tx);
     return {
-      acuerdos: await listarAcuerdos(tx),
+      acuerdos, arranque,
+      mensualidades: await listarMensualidades(tx),
+      ir2: await ir2PorCobrar(tx, acuerdos, hoy, arranque),
+      ultima: (await tx<{ fecha: string; creadas: number; errores: string[] }[]>`
+        SELECT to_char(fecha, 'YYYY-MM-DD') AS fecha, creadas, errores FROM generaciones_igualas ORDER BY fecha DESC LIMIT 1`)[0],
+      precioSistema: (await tx<{ precio: string }[]>`SELECT precio::text FROM servicios WHERE pago_sistema`)[0]?.precio,
       mes: await igualasDelPeriodo(tx, periodo),
       clientes: await tx<{ id: string; nombre: string; tipo_cliente: string | null }[]>`SELECT id, nombre, tipo_cliente FROM clientes WHERE activo ORDER BY (tipo_cliente = 'iguala') DESC NULLS LAST, nombre`,
-      servicios: await tx<{ id: string; nombre: string; precio: string }[]>`SELECT id, nombre, precio::text FROM servicios WHERE activo ORDER BY nombre`,
+      servicios: await tx<{ id: string; nombre: string; precio: string }[]>`SELECT id, nombre, precio::text FROM servicios WHERE activo AND NOT pago_sistema ORDER BY nombre`,
     };
   });
   // Correo de las igualas emitidas: cuál ya salió y cuál no.
   const correos = await conEmpresa(id, (tx) => estadoCorreos(tx, datos.mes.filter((f) => f.estado === "emitida" && f.factura_id).map((f) => f.factura_id!)));
   const envia = puede(permisos, "exportar") && !paraClientes;
-  const avisos = avisosDe(datos.acuerdos, hoy);
+  const avisos = avisosDe(datos.acuerdos, hoy, datos.arranque);
   // Las condiciones (montos) las ponen las administradoras; el equipo verifica, envía y registra pagos.
   const pone = registra && adminFirma;
   const enEdicion = pone ? datos.acuerdos.find((a) => a.id === sp.editar) : undefined;
@@ -61,24 +65,38 @@ export default async function Igualas({ params, searchParams }: {
   const porEnviar = emitidas.filter((f) => f.factura_id && correos.get(f.factura_id) !== "enviado").length;
   const suma = (fs: typeof datos.mes) => fs.reduce((s, f) => s + Number(f.total ?? 0), 0);
   const base = `/e/${id}/igualas`;
+  const sistemaDe = new Map(datos.mensualidades.filter((m) => m.activa && periodoDe(m.desde) <= periodo).map((m) => [m.cliente_id, m]));
+  const enSistema = pone ? datos.mensualidades.find((m) => m.id === sp.sistema) : undefined;
+  const formularioSistema = pone && (!!enSistema || sp.sistema === "nuevo");
 
   return (
     <Pagina
       migas={[{ texto: "Facturación" }, { texto: "Igualas" }]}
       titulo="Igualas"
-      descripcion="Se facturan del 25 al 30: desde el día de cada cliente la iguala se prepara sola como borrador (sin NCF) y se emite con un clic. Después se verifica, el día 30 se envía el cobro por WhatsApp con el estado de cuenta, y cada cliente paga hasta su día de pago (si no se dice otro, el 5); el pago se registra con su voucher. Solo los clientes fijos generan iguala."
+      descripcion="Se facturan del 25 al 30: desde el día de cada cliente su factura se prepara sola como borrador (sin NCF); con un clic la revisas y la emites. El día 30 se envía el cobro por WhatsApp con el estado de cuenta, y cada cliente paga hasta su día de pago (si no se dice otro, el 5); el pago se registra con su voucher. Solo los clientes fijos generan iguala."
       acciones={pone && !mostrarFormulario ? <Link className="ui-boton primario" href={`${base}?nuevo=1`}><Icono nombre="mas" />Nuevo acuerdo</Link> : undefined}
     >
       {avisos.length > 0 && (
         <Panel titulo={`Avisos · ${avisos.length}`}>
           <ul style={{ margin: 0, paddingLeft: 18 }}>
             {avisos.map((a, i) => (
-              <li key={i} style={{ marginBottom: 8 }}>
-                <strong>{a.acuerdo.cliente}:</strong> {a.texto}
-                {a.clave === "aumento" && puede(permisos, "empresa") && (
-                  <Formulario accion={confirmarAumentoIguala.bind(null, id, a.acuerdo.id)} boton="Confirmar el aumento" className="fila"><span /></Formulario>
-                )}
-                {a.clave === "aumento" && !puede(permisos, "empresa") && <span className="sub"> Lo confirma quien administra la ficha (Patricia).</span>}
+              <li key={i} style={{ marginBottom: 8 }}><strong>{a.acuerdo.cliente}:</strong> {a.texto}</li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+
+      {datos.ir2.length > 0 && (
+        <Panel titulo={`IR-2 por cobrar aparte · ${datos.ir2.length}`}>
+          <p className="sub" style={{ marginTop: 0 }}>La declaración anual no va en la iguala: se cobra aparte, como mínimo una iguala extra. Cuando la factures, márcalo para que no se recuerde más este año.</p>
+          <ul style={{ margin: 0, paddingLeft: 18 }}>
+            {datos.ir2.map((x) => (
+              <li key={x.clienteId} style={{ marginBottom: 8 }}>
+                <strong>{x.cliente}:</strong> ejercicio cerrado el {verFecha(x.cierre)} (el IR-2 vence el {verFecha(x.vence)}). Mínimo RD${verMonto(x.iguala)}.
+                <div className="ui-fila">
+                  {puedeVer(pestanas, "/facturas") && <Link className="ui-boton chico" href={`/e/${id}/facturas/nueva`}>Facturar</Link>}
+                  {registra && <Formulario accion={marcarIr2Accion.bind(null, id, x.clienteId, x.ejercicio)} boton="Ya se cobró" className="fila boton-chico"><span /></Formulario>}
+                </div>
               </li>
             ))}
           </ul>
@@ -86,15 +104,15 @@ export default async function Igualas({ params, searchParams }: {
       )}
 
       <nav className="ui-filtros" style={{ marginTop: avisos.length ? 16 : 0 }} aria-label="Mes">
-        <Link className="ui-boton" href={`${base}?periodo=${mover(periodo, -1)}`}><Icono nombre="atras" />{nombrePeriodo(mover(periodo, -1))}</Link>
+        <Link className="ui-boton" href={`${base}?periodo=${sumarMeses(periodo, -1)}`}><Icono nombre="atras" />{nombrePeriodo(sumarMeses(periodo, -1))}</Link>
         <strong style={{ textTransform: "capitalize", minWidth: 130, textAlign: "center" }}>{nombrePeriodo(periodo)}</strong>
-        <Link className="ui-boton" href={`${base}?periodo=${mover(periodo, 1)}`}>{nombrePeriodo(mover(periodo, 1))}<Icono nombre="flecha" /></Link>
+        <Link className="ui-boton" href={`${base}?periodo=${sumarMeses(periodo, 1)}`}>{nombrePeriodo(sumarMeses(periodo, 1))}<Icono nombre="flecha" /></Link>
         {periodo !== actual && <Link href={base}>Ir al mes actual</Link>}
       </nav>
 
       <Cifras>
         <Cifra etiqueta="Acuerdos activos" valor={datos.acuerdos.filter((a) => a.activo).length} />
-        <Cifra etiqueta="Borradores por emitir" valor={borradores.length} tono={borradores.length ? "aviso" : "neutro"} />
+        <Cifra etiqueta="Borradores por revisar" valor={borradores.length} tono={borradores.length ? "aviso" : "neutro"} />
         <Cifra etiqueta="Emitidas" valor={emitidas.length} tono="ok" />
         <Cifra etiqueta="Verificadas" valor={`${verificadas} de ${emitidas.length}`} tono={verificadas < emitidas.length ? "aviso" : "ok"} />
         <Cifra etiqueta="Cobros enviados" valor={`${cobrosEnviados} de ${emitidas.length}`} />
@@ -103,14 +121,21 @@ export default async function Igualas({ params, searchParams }: {
 
       <div className="ui-fila" style={{ marginBottom: 14 }}>
         {registra && <Formulario accion={prepararMes.bind(null, id, periodo)} boton="Preparar todas las del mes" className="fila"><span /></Formulario>}
-        {puede(permisos, "contabilizar") && (
-          <Formulario accion={emitirMes.bind(null, id, periodo)} boton={borradores.length ? `Emitir ${borradores.length === 1 ? "el borrador" : `los ${borradores.length} borradores`}` : "Emitir los borradores del mes"} className="fila"><span /></Formulario>
+        {puede(permisos, "contabilizar") && borradores.length > 0 && (
+          <Formulario accion={revisarYEmitirMes.bind(null, id, periodo, null)} boton={`Revisar y emitir ${borradores.length === 1 ? "el borrador" : `los ${borradores.length} borradores`}`} className="fila"><span /></Formulario>
         )}
         {envia && emitidas.length > 0 && (
           <Formulario accion={enviarIgualasPorCorreo.bind(null, id, periodo)}
             boton={porEnviar ? `Enviar por correo ${porEnviar === 1 ? "la emitida" : `las ${porEnviar} emitidas`}` : "Enviar por correo las emitidas"} className="fila"><span /></Formulario>
         )}
       </div>
+
+      {datos.ultima && (
+        <p className="sub" style={{ marginTop: 0 }}>
+          Última preparación automática: {verFecha(datos.ultima.fecha)}, {datos.ultima.creadas === 1 ? "1 borrador nuevo" : `${datos.ultima.creadas} borradores nuevos`}.
+          {datos.ultima.errores.length > 0 && <> <strong>No se pudieron preparar: {datos.ultima.errores.join("; ")}.</strong></>}
+        </p>
+      )}
 
       {datos.mes.length === 0 ? (
         <div className="ui-panel"><Vacio icono="calendario" titulo="Todavía no hay acuerdos de iguala" texto="Crea el primer acuerdo y cada mes se prepara su factura sola." /></div>
@@ -120,27 +145,34 @@ export default async function Igualas({ params, searchParams }: {
             <thead><tr><th>Cliente</th><th>Acuerdo</th><th>Le toca</th><th>Estado</th><th>Verificación</th><th>Cobro y pago</th><th>Correo</th><th className="num">Total</th></tr></thead>
             <tbody>
               {datos.mes.map((f) => {
-                const a = porAcuerdo.get(f.acuerdo_id)!;
+                const a = f.acuerdo_id ? porAcuerdo.get(f.acuerdo_id) : undefined;
                 const calculo = a ? igualaDelMes(a, periodo) : null;
+                const sistema = sistemaDe.get(f.cliente_id);
+                const subio = !!a?.confirmados.some((x) => sumarMeses(periodoDe(x), 1) === periodo);
                 const estadoCorreo = f.factura_id ? correos.get(f.factura_id) : undefined;
                 return (
-                  <tr key={f.acuerdo_id}>
+                  <tr key={f.acuerdo_id ?? f.mensualidad_id}>
                     <td><strong>{f.cliente}</strong></td>
-                    <td>{TIPOS_ACUERDO[f.tipo]}</td>
+                    <td>{f.tipo ? TIPOS_ACUERDO[f.tipo] : "Solo el sistema"}</td>
                     <td>
-                      {a?.cliente_inactivo && !f.factura_id ? <Chip tono="peligro">Cliente inactivo: no se factura</Chip>
+                      {!f.acuerdo_id ? (sistema ? <>{SERVICIO_SISTEMA} · RD${verMonto(sistema.monto)}</> : "—")
+                        : a?.cliente_inactivo && !f.factura_id ? <Chip tono="peligro">Cliente inactivo: no se factura</Chip>
                         : a?.cliente_no_fijo && !f.factura_id ? <Chip tono="aviso">No está como cliente fijo: no se factura</Chip>
                         : calculo ? <>{verFecha(calculo.fecha)} · RD${verMonto(calculo.total, false)}{calculo.nota && <div className="sub" style={{ margin: 0 }}>{calculo.nota}</div>}
+                        {subio && <div className="sub" style={{ margin: 0 }}>Desde este mes con el aumento anual de 10 %</div>}
+                        {sistema && <div className="sub" style={{ margin: 0 }}>Más el sistema: RD${verMonto(sistema.monto)}</div>}
                         {f.cargo_app_pct && <div className="sub" style={{ margin: 0 }}>La factura suma el cargo por la aplicación ({Number(f.cargo_app_pct)} %)</div>}</> : "Antes del inicio del contrato"}
                     </td>
                     <td>
                       {f.factura_id
                         ? <><Link href={`/e/${id}/facturas/${f.factura_id}`}>{f.estado === "emitida" ? <Chip tono="ok">Emitida · {f.ncf}</Chip> : <Chip tono="aviso">Borrador</Chip>}</Link>
-                          {a?.cliente_inactivo && f.estado === "borrador" && <div><Chip tono="peligro">Cliente inactivo</Chip></div>}</>
+                          {f.estado === "borrador" && f.detalle && <div className="sub" style={{ margin: 0 }}>{f.detalle}</div>}
+                          {a?.cliente_inactivo && f.estado === "borrador" && <div><Chip tono="peligro">Cliente inactivo</Chip></div>}
+                          {f.estado === "borrador" && puede(permisos, "contabilizar") && <Formulario accion={revisarYEmitirMes.bind(null, id, periodo, f.factura_id)} boton="Revisar y emitir" className="fila boton-chico"><span /></Formulario>}</>
                         : a?.cliente_inactivo || a?.cliente_no_fijo ? "—" : calculo && calculo.total === 0n ? <Chip tono="info">Mes gratis</Chip> : <Chip>Sin preparar</Chip>}
                     </td>
                     <td>
-                      {!f.factura_id ? "—" : f.verificada_por ? <Chip tono="ok" titulo={`Verificada por ${f.verificada_por}`}>Verificada · {f.verificada_por}</Chip>
+                      {!f.factura_id || f.estado !== "emitida" ? "—" : f.verificada_por ? <Chip tono="ok" titulo={`Verificada por ${f.verificada_por}`}>Verificada · {f.verificada_por}</Chip>
                         : registra ? <Formulario accion={verificarIgualaAccion.bind(null, id, f.factura_id)} boton="Verificar" className="fila boton-chico"><span /></Formulario>
                           : <Chip tono="aviso">Sin verificar</Chip>}
                     </td>
@@ -148,7 +180,7 @@ export default async function Igualas({ params, searchParams }: {
                       {f.estado !== "emitida" || !f.factura_id ? "—" : Number(f.saldo) <= 0 ? <Chip tono="ok">Pagada</Chip> : (
                         <div className="ui-fila">
                           {f.cobro_enviado && <Chip tono="info">Cobro enviado el {verFecha(f.cobro_enviado)}</Chip>}
-                          {envia && f.verificada_por && <EnviarWhatsApp empresaId={id} clave="cobro_iguala" docRef={{ tipo: "factura", id: f.factura_id }} etiqueta={f.cobro_enviado ? "Reenviar" : "Enviar cobro"} />}
+                          {envia && f.verificada_por && <EnviarWhatsApp empresaId={id} clave={f.acuerdo_id ? "cobro_iguala" : "envio_factura"} docRef={{ tipo: "factura", id: f.factura_id }} etiqueta={f.cobro_enviado ? "Reenviar" : "Enviar cobro"} />}
                           {cobra && <Link href={`/e/${id}/cxc/pagar?cliente=${f.cliente_id}&factura=${f.factura_id}`}>Registrar pago</Link>}
                         </div>
                       )}
@@ -160,6 +192,58 @@ export default async function Igualas({ params, searchParams }: {
                   </tr>
                 );
               })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <h2>Mensualidad del sistema</h2>
+      <p className="sub" style={{ marginTop: 0 }}>
+        Los clientes que usan el sistema (Vendario) pagan su mensualidad. Con iguala sale como segunda línea de la misma factura; sin iguala, en su propia factura.
+        {datos.precioSistema !== undefined && Number(datos.precioSistema) > 0 && <> Precio del catálogo: RD${verMonto(datos.precioSistema)}.</>}
+      </p>
+      {pone && !formularioSistema && <p><Link className="ui-boton" href={`${base}?sistema=nuevo&periodo=${periodo}`}><Icono nombre="mas" />Poner mensualidad a un cliente</Link></p>}
+      {formularioSistema && (
+        <Panel titulo={enSistema ? `Mensualidad de ${enSistema.cliente}` : "Nueva mensualidad del sistema"}>
+          <Formulario key={enSistema?.id ?? "nueva"} accion={guardarMensualidadAccion.bind(null, id)} boton="Guardar mensualidad" className="ui-form-grilla">
+            {enSistema ? <input type="hidden" name="cliente" value={enSistema.cliente_id} /> : (
+              <>
+                <input type="hidden" name="nuevo" value="1" />
+                <label className="completo">Cliente
+                  <select name="cliente" defaultValue="" required>
+                    <option value="" disabled>Elige el cliente…</option>
+                    {datos.clientes.filter((c) => !datos.mensualidades.some((m) => m.cliente_id === c.id)).map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+                  </select>
+                </label>
+              </>
+            )}
+            <label>Cargo mensual (sin ITBIS)<input name="monto" inputMode="decimal" required defaultValue={enSistema?.monto ?? (Number(datos.precioSistema) > 0 ? datos.precioSistema : "")} /></label>
+            <label>Se cobra desde<input type="date" name="desde" defaultValue={enSistema?.desde ?? hoy} required /></label>
+            <label>Día de facturación si no tiene iguala<input type="number" name="dia_facturacion" min={25} max={30} defaultValue={enSistema?.dia_facturacion ?? 25} /></label>
+            <label>Paga hasta el día si no tiene iguala<input type="number" name="dia_pago" min={1} max={30} defaultValue={enSistema?.dia_pago ?? DIA_DE_PAGO} /></label>
+            {enSistema && (
+              <label className="completo" style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                <input type="checkbox" name="activa" defaultChecked={enSistema.activa} style={{ minHeight: 0 }} /> Activa
+              </label>
+            )}
+          </Formulario>
+          <div className="ui-fila ui-aparte"><Link className="ui-boton chico" href={`${base}?periodo=${periodo}`}>Cancelar</Link></div>
+        </Panel>
+      )}
+      {datos.mensualidades.length > 0 && (
+        <div className="ui-tabla" style={{ margin: "12px 0 24px" }}>
+          <table>
+            <thead><tr><th>Cliente</th><th className="num">Mensualidad</th><th>Se cobra desde</th><th>Estado</th>{pone && <th />}</tr></thead>
+            <tbody>
+              {datos.mensualidades.map((m) => (
+                <tr key={m.id} style={m.activa ? undefined : { opacity: 0.55 }}>
+                  <td><strong>{m.cliente}</strong></td>
+                  <td className="num">{verMonto(m.monto)}</td>
+                  <td>{verFecha(m.desde)}</td>
+                  <td>{!m.activa ? <Chip>Inactiva</Chip> : m.cliente_inactivo ? <Chip tono="peligro">Cliente inactivo: no se factura</Chip> : <Chip tono="ok">Activa</Chip>}</td>
+                  {pone && <td className="num"><Link className="ui-boton chico" href={`${base}?sistema=${m.id}&periodo=${periodo}`}><Icono nombre="editar" />Editar</Link></td>}
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>

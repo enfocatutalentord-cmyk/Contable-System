@@ -300,7 +300,7 @@ export async function igualasEsperadas(tx: Tx, periodo: string): Promise<{ factu
   const [r] = await tx<{ facturado: string; por_cobrar: string }[]>`
     SELECT COALESCE(sum(f.total), 0)::text AS facturado, COALESCE(sum(s.saldo), 0)::text AS por_cobrar
       FROM facturas f JOIN saldos_factura s ON s.factura_id = f.id
-     WHERE f.acuerdo_id IS NOT NULL AND f.periodo = ${periodo} AND f.estado = 'emitida' AND NOT f.anulada`;
+     WHERE (f.acuerdo_id IS NOT NULL OR f.mensualidad_id IS NOT NULL) AND f.periodo = ${periodo} AND f.estado = 'emitida' AND NOT f.anulada`;
   return { facturado: aCentavos(r.facturado), porCobrar: aCentavos(r.por_cobrar) };
 }
 

@@ -5,7 +5,7 @@ import { after, before, test } from "node:test";
 import postgres from "postgres";
 import { CATALOGO_RD, nivelDeCodigo, TIPO_POR_CLASE } from "../lib/catalogo-rd.ts";
 import { avisosAcuerdo, fechaFacturacion, igualaDelMes, siguienteFecha } from "../lib/igualas.ts";
-import { confirmarAumento, crearRecurrenteDesdeFactura, prepararIgualas, prepararRecurrenteAhora, prepararRecurrentes } from "../lib/igualas-db.ts";
+import { crearRecurrenteDesdeFactura, prepararIgualas, prepararRecurrenteAhora, prepararRecurrentes } from "../lib/igualas-db.ts";
 
 const acuerdo = (extra = {}) => ({
   tipo: "normal", monto: "15000.00", tarifa_especial: null, tarifa_hasta: null, cuota: null, deuda_hasta: null,
@@ -42,15 +42,14 @@ test("tarifas especiales, mes gratis, cuota de acuerdo especial y declaración e
   assert.match(igualaDelMes(acuerdo({ tipo: "cero", monto: "1200.00" }), "202612").lineas[0].descripcion, /^Declaración en cero de diciembre 2026$/);
 });
 
-test("avisos: aniversario a 60 días, aumento por confirmar y fin de tarifa especial", () => {
+test("avisos: el aniversario con dos meses, el monto que viene y el fin de la tarifa especial", () => {
   const claves = (a, hoy, c = []) => avisosAcuerdo(a, hoy, c).map((x) => x.clave);
-  assert.deepEqual(claves(acuerdo(), "2026-09-20"), ["aniversario"], "faltan 51 días");
-  assert.deepEqual(claves(acuerdo(), "2026-09-01"), [], "faltan 70 días");
-  const aumento = avisosAcuerdo(acuerdo(), "2026-11-15", []).find((x) => x.clave === "aumento");
-  assert.equal(aumento.nuevo, "16500.00");
-  assert.equal(aumento.aniversario, "2026-11-10");
-  assert.deepEqual(claves(acuerdo(), "2026-11-15", ["2026-11-10"]), [], "ya confirmado");
-  assert.deepEqual(claves(acuerdo({ inicio: "2026-03-01" }), "2026-11-15"), [], "antes del primer aniversario no hay aumento");
+  assert.deepEqual(claves(acuerdo(), "2026-09-01"), ["aniversario"], "desde el segundo mes anterior");
+  assert.deepEqual(claves(acuerdo(), "2026-08-31"), [], "antes todavía no");
+  assert.match(avisosAcuerdo(acuerdo(), "2026-09-01", [])[0].texto, /desde diciembre 2026 la iguala pasa de RD\$15,000\.00 a RD\$16,500\.00/);
+  assert.deepEqual(claves(acuerdo(), "2026-12-01"), [], "pasado el mes ya no se avisa: el aumento entra solo");
+  assert.doesNotMatch(avisosAcuerdo(acuerdo(), "2026-11-15", ["2026-11-10"])[0].texto, /pasa de/, "si ya entró, solo el descuento");
+  assert.deepEqual(claves(acuerdo({ inicio: "2026-03-01" }), "2026-11-15"), [], "antes del primer aniversario no hay nada");
   assert.deepEqual(claves(acuerdo({ inicio: "2026-03-01", tarifa_especial: "9000.00", tarifa_hasta: "2026-12-01" }), "2026-11-15"), ["tarifa"]);
 });
 
@@ -133,14 +132,16 @@ test("preparar las igualas del mes: solo desde el día de facturación, sin repe
     periodo: "202611", notas: "Mes del aniversario: 10 % de descuento por fidelidad" }, "borrador con el comprobante habitual (tiene RNC) y el ITBIS del servicio");
 });
 
-test("aumento de 10 %: solo confirmado, una vez por aniversario, y la iguala siguiente ya lo trae", conBase, async () => {
-  const confirmar = (hoy) => leer(empresa, (tx) => confirmarAumento(tx, { empresaId: empresa, usuarioId: ana, acuerdoId, hoy }));
-  await assert.rejects(confirmar("2026-10-01"), /no tiene un aumento pendiente/, "antes del aniversario no hay aumento");
-  assert.equal(await confirmar("2026-11-15"), "16500.00");
-  await assert.rejects(confirmar("2026-11-20"), /no tiene un aumento pendiente/);
-  await leer(empresa, (tx) => prepararIgualas(tx, { empresaId: empresa, usuarioId: ana, periodo: "202612", hoy: "2026-12-30", soloHastaHoy: true }));
+test("aumento de 10 %: entra solo desde el mes siguiente al aniversario, una vez, y la iguala ya lo trae", conBase, async () => {
+  await leer(empresa, (tx) => tx`UPDATE acuerdos_cliente SET creado = '2025-11-10' WHERE id = ${acuerdoId}`);
+  const preparar = () => leer(empresa, (tx) => prepararIgualas(tx, { empresaId: empresa, usuarioId: ana, periodo: "202612", hoy: "2026-12-30", soloHastaHoy: true }));
+  await preparar();
+  await preparar();
   const [f] = await leer(empresa, (tx) => tx`SELECT subtotal::text FROM facturas WHERE acuerdo_id = ${acuerdoId} AND periodo = '202612'`);
   assert.equal(f.subtotal, "16500.00");
+  const aumentos = await leer(empresa, (tx) => tx`SELECT monto_nuevo::text AS nuevo, automatico, confirmado_por, to_char(aniversario, 'YYYY-MM-DD') AS aniversario
+    FROM aumentos_iguala WHERE acuerdo_id = ${acuerdoId}`);
+  assert.deepEqual(aumentos.map((x) => ({ ...x })), [{ nuevo: "16500.00", automatico: true, confirmado_por: null, aniversario: "2026-11-10" }]);
 });
 
 test("facturas recurrentes: la plantilla copia la factura, prepara lo atrasado y avanza; a solicitud al momento", conBase, async () => {

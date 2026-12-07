@@ -1,4 +1,6 @@
 import { pestanasDePropia } from "./acceso.ts";
+import { alertasDeIgualas } from "./alertas.ts";
+import { arranqueDeEmpresa } from "./arranque.ts";
 import { seguimientos, type Seguimiento } from "./cobranza.ts";
 import { conEmpresa, db } from "./db.ts";
 import { verFecha } from "./montos.ts";
@@ -26,4 +28,16 @@ export async function avisosDeCobro(firmaId: string, usuarioId: string, administ
   if (!propia) return [];
   const pendientes = await conEmpresa(propia, (tx) => seguimientos(tx, hoy, hoy, hoy));
   return pendientes.filter((s) => s.abierto).map((s) => avisoDeSeguimiento(propia, hoy, s));
+}
+
+// Las alertas de la facturación mensual (igualas por revisar, aumentos, IR-2) viven en la empresa que factura: las ve quien puede abrir
+// «Igualas» allí, en las campanas y en la pantalla de Alertas (reconstrucción 3a).
+export async function avisosDeFacturacion(firmaId: string, usuarioId: string, administrador: boolean, hoy: string) {
+  const [f] = await db()<{ propia: string | null }[]>`SELECT empresa_propia_id AS propia FROM firmas WHERE id = ${firmaId}`;
+  if (!f?.propia) return [];
+  const propia = f.propia;
+  const pestanas = await pestanasDePropia(propia, usuarioId, administrador);
+  if (pestanas === false || !puedeVer(pestanas, "/igualas")) return [];
+  const avisos = await conEmpresa(propia, async (tx) => alertasDeIgualas(tx, { hoy, base: `/e/${propia}`, arranque: await arranqueDeEmpresa(tx) }));
+  return avisos.map((a) => ({ ...a, clienteId: propia, cliente: "Facturación" }));
 }

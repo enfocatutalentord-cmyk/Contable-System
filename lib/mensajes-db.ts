@@ -62,7 +62,7 @@ export async function datosDe(tx: Tx, empresaId: string, ref: Ref | null): Promi
   if (ref.tipo === "factura") {
     const [f] = await tx<{ cliente_id: string; ncf: string | null; total: string; saldo: string | null; periodo: string | null; fecha: string; estado: string; anulada: boolean; moneda: string; iguala: boolean }[]>`
       SELECT f.cliente_id, f.ncf, f.total::text, s.saldo::text, f.periodo, to_char(f.fecha, 'YYYYMM') AS fecha, f.estado, f.anulada, f.moneda,
-             f.acuerdo_id IS NOT NULL AS iguala
+             (f.acuerdo_id IS NOT NULL OR f.mensualidad_id IS NOT NULL) AS iguala
         FROM facturas f LEFT JOIN saldos_factura s ON s.factura_id = f.id WHERE f.id = ${ref.id}`;
     if (!f || f.estado !== "emitida" || f.anulada) throw new ErrorMensaje("Solo se envían facturas emitidas y vigentes.");
     if (f.iguala && !(await puedeEnviarse(tx, ref.id))) throw new ErrorMensaje(SIN_VERIFICAR);

@@ -99,7 +99,7 @@ export async function estadoCorreos(tx: Tx, facturaIds: string[]): Promise<Map<s
 export const igualasPorCorreo = (tx: Tx, periodo: string) => tx<{ id: string; ncf: string; cliente: string; email: string | null }[]>`
   SELECT f.id, f.ncf, c.nombre AS cliente, NULLIF(btrim(c.email), '') AS email
     FROM facturas f JOIN clientes c ON c.id = f.cliente_id
-   WHERE f.acuerdo_id IS NOT NULL AND f.periodo = ${periodo} AND f.estado = 'emitida' AND NOT f.anulada
+   WHERE (f.acuerdo_id IS NOT NULL OR f.mensualidad_id IS NOT NULL) AND f.periodo = ${periodo} AND f.estado = 'emitida' AND NOT f.anulada
      AND EXISTS (SELECT 1 FROM verificaciones_iguala v WHERE v.factura_id = f.id AND v.total = f.total)
      AND NOT EXISTS (SELECT 1 FROM correos_enviados e WHERE e.ref_tipo = 'factura' AND e.ref_id = f.id AND e.estado = 'enviado')
    ORDER BY c.nombre`;

@@ -1,7 +1,7 @@
 import { SERVICIOS_INCLUIDOS } from "@/lib/igualas";
 import { verMonto } from "@/lib/montos";
 
-// Las condiciones de un cliente al darlo de alta (iguala, día, servicios incluidos y si usa la aplicación). Llevan precios: solo las ve la
+// Las condiciones de un cliente al darlo de alta (iguala, día, servicios incluidos, si usa la aplicación y si paga el sistema). Llevan precios: solo las ve la
 // administración. Los nombres son los que lee `leerCondiciones`.
 export function CamposCondiciones({ hayPropia, servicios, hoy, usaAplicacion = false, requerida = false }: {
   hayPropia: boolean; servicios: { id: string; nombre: string; precio: string }[]; hoy: string; usaAplicacion?: boolean; requerida?: boolean;
@@ -32,6 +32,10 @@ export function CamposCondiciones({ hayPropia, servicios, hoy, usaAplicacion = f
           <p className="sub" style={{ marginBottom: 4 }}>Servicios incluidos en la iguala</p>
           <div className="casillas">
             {SERVICIOS_INCLUIDOS.map(([k, v]) => <label key={k} className="casilla"><input type="checkbox" name="cond_incluidos" value={k} defaultChecked /> {v}</label>)}
+          </div>
+          <p className="sub" style={{ marginBottom: 4 }}>Si tiene el sistema (Vendario), escribe su cargo mensual: sale en la misma factura de la iguala, o solo si no tiene iguala.</p>
+          <div className="fila">
+            <label style={{ width: 260 }}>Mensualidad del sistema (sin ITBIS)<input name="cond_sistema_monto" inputMode="decimal" placeholder="Vacío: no lo tiene" /></label>
           </div>
         </>
       ) : <p className="sub" style={{ marginTop: 0 }}>Para ponerle iguala, primero elige la empresa que factura en Contabilidad.</p>}

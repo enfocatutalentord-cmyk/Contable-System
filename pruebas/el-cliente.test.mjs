@@ -10,7 +10,7 @@ import { crearEmpresa, crearFirma, leerFicha } from "../lib/empresas.ts";
 import { guardarArchivos } from "../lib/expediente.ts";
 import { leerLlegada } from "../lib/ficha.ts";
 import { avisosAcuerdo, fechaPago, igualaDelMes, leerCambios, montoEn, sumarMeses } from "../lib/igualas.ts";
-import { confirmarAumento, listarAcuerdos, prepararIgualas } from "../lib/igualas-db.ts";
+import { listarAcuerdos, prepararIgualas } from "../lib/igualas-db.ts";
 import { clasificarLegal, documentosLegales, subirLegales } from "../lib/legales.ts";
 import { filtrarClientes, leerFiltrosLista } from "../lib/lista-maestra.ts";
 import { armarMenus } from "../lib/menu.ts";
@@ -126,10 +126,12 @@ test("el cliente nuevo queda con su tipo, cómo llegó y sus condiciones; la igu
 });
 
 test("el aumento del aniversario parte del monto que rige y respeta los cambios programados", conBase, async () => {
-  const [a] = await conEmpresa(propia, (tx) => listarAcuerdos(tx));
-  assert.equal(await conEmpresa(propia, (tx) => confirmarAumento(tx, { empresaId: propia, usuarioId: ana, acuerdoId: a.id, hoy: "2027-12-05" })), "8800.00");
+  await facturar("202712", "2027-12-28");
+  assert.equal((await facturaDe("202712")).subtotal, "7200.00", "diciembre es el mes del aniversario: 8,000 con 10 % de descuento y sin aumento todavía");
+  await facturar("202801", "2028-01-28");
+  assert.equal((await facturaDe("202801")).subtotal, "8800.00", "desde el mes siguiente entra el aumento solo");
   const [d] = await conEmpresa(propia, (tx) => listarAcuerdos(tx));
-  assert.deepEqual([d.monto, d.cambios], ["6000.00", [{ periodo: "202702", monto: "8000.00" }, { periodo: "202712", monto: "8800.00" }]]);
+  assert.deepEqual([d.monto, d.cambios], ["6000.00", [{ periodo: "202702", monto: "8000.00" }, { periodo: "202801", monto: "8800.00" }]]);
 });
 
 test("solo los fijos generan iguala; pasar a fijo la vuelve a facturar y una iguala nueva marca al cliente como fijo", conBase, async () => {

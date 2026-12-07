@@ -19,7 +19,7 @@ export default async function NuevoCliente({ params }: { params: Promise<{ fid: 
   // Las condiciones llevan precios: las pone la administración (rediseño por menú, entrega B).
   const propia = firma.administrador ? firma.empresa_propia_id : null;
   const servicios = propia ? await conEmpresa(propia, (tx) => tx<{ id: string; nombre: string; precio: string }[]>`
-    SELECT id, nombre, precio::text FROM servicios WHERE activo ORDER BY nombre`) : [];
+    SELECT id, nombre, precio::text FROM servicios WHERE activo AND NOT pago_sistema ORDER BY nombre`) : [];
   return (
     <Pagina
       migas={[{ texto: "Clientes" }, { texto: "Nuevo cliente" }]}

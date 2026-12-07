@@ -2,5 +2,8 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
   "buildCommand": "npm run vercel-build",
-  "crons": [{ "path": "/api/vendario/v1/tarea", "schedule": "*/5 * * * *" }]
+  "crons": [
+    { "path": "/api/vendario/v1/tarea", "schedule": "*/5 * * * *" },
+    { "path": "/api/tareas/diaria", "schedule": "0 10 * * *" }
+  ]
 }

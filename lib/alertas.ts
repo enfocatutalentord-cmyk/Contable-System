@@ -2,8 +2,8 @@ import { verHora } from "./agenda.ts";
 import { antesDelArranque, arranqueDeEmpresa } from "./arranque.ts";
 import { porVencer } from "./bitacora.ts";
 import type { Tx } from "./db";
-import { avisosDe, listarAcuerdos } from "./igualas-db.ts";
-import { DIA_MAXIMO, DIA_MINIMO, fechaFacturacion, igualaDelMes, nombrePeriodo, periodoDe } from "./igualas.ts";
+import { avisosDe, ir2PorCobrar, listarAcuerdos, listarMensualidades } from "./igualas-db.ts";
+import { DIA_MAXIMO, DIA_MINIMO, fechaFacturacion, igualaDelMes, nombrePeriodo, periodoDe, sumarMeses } from "./igualas.ts";
 import { verFecha, verMonto } from "./montos.ts";
 import { sumarDias } from "./tramites.ts";
 
@@ -231,40 +231,56 @@ export async function alertasDeEmpresa(tx: Tx, d: { empresaId: string; hoy: stri
     }
   }
 
-  if (d.propia) {
-    // En la empresa propia: igualas vencidas sin cobrar y los avisos de los acuerdos (aniversario, aumento, fin de tarifa).
-    for (const f of await tx<{ cliente: string; saldo: string; vence: string }[]>`
-        SELECT c.nombre AS cliente, s.saldo::text, to_char(f.vence, 'YYYY-MM-DD') AS vence
-          FROM facturas f JOIN saldos_factura s ON s.factura_id = f.id JOIN clientes c ON c.id = f.cliente_id
-         WHERE f.acuerdo_id IS NOT NULL AND f.estado = 'emitida' AND NOT f.anulada AND s.saldo > 0 AND f.vence < ${hoy}::date`) {
-      poner("contrato", "urgente", `Iguala atrasada de ${f.cliente}: RD$${verMonto(f.saldo)} (venció el ${verFecha(f.vence)})`, `${base}/cxc`, f.vence);
-    }
-    const acuerdos = await listarAcuerdos(tx);
-    for (const x of avisosDe(acuerdos, hoy)) poner("contrato", x.clave === "aumento" ? "urgente" : "aviso", `${x.acuerdo.cliente}: ${x.texto}`, `${base}/igualas`);
-    // El ciclo de las igualas (rediseño por menú, entrega B): facturar del 25 al 30, verificar y enviar el cobro el 30. Se mira el mes
-    // pasado, por lo que haya quedado, y el mes en curso desde el 25.
-    const actual = periodoDe(hoy);
-    const [ay, am] = [Number(actual.slice(0, 4)), Number(actual.slice(4))];
-    const pasado = am === 1 ? `${ay - 1}12` : `${ay}${String(am - 1).padStart(2, "0")}`;
-    for (const periodo of [pasado, actual]) {
-      const desde = fechaFacturacion(periodo, DIA_MINIMO), cobro = fechaFacturacion(periodo, DIA_MAXIMO);
-      if (hoy < desde || antesDelArranque(cobro, arranque)) continue;
-      const mes = nombrePeriodo(periodo), enlace = `${base}/igualas?periodo=${periodo}`;
-      const facturas = await tx<{ acuerdo_id: string; estado: string; verificada: boolean; enviada: boolean; saldo: string }[]>`
-        SELECT f.acuerdo_id, f.estado, s.saldo::text,
-               EXISTS (SELECT 1 FROM verificaciones_iguala v WHERE v.factura_id = f.id AND v.total = f.total) AS verificada,
-               EXISTS (SELECT 1 FROM mensajes_enviados m WHERE m.ref_tipo = 'factura' AND m.ref_id = f.id) AS enviada
-          FROM facturas f LEFT JOIN saldos_factura s ON s.factura_id = f.id
-         WHERE f.acuerdo_id IS NOT NULL AND f.periodo = ${periodo} AND NOT f.anulada`;
-      const emitidas = facturas.filter((f) => f.estado === "emitida");
-      const hechas = new Set(emitidas.map((f) => f.acuerdo_id));
-      const faltan = acuerdos.filter((a) => a.activo && !a.cliente_inactivo && !a.cliente_no_fijo && !hechas.has(a.id) && (igualaDelMes(a, periodo)?.total ?? 0n) > 0n).length;
-      if (faltan) poner("contrato", hoy >= cobro ? "urgente" : "aviso", `Igualas de ${mes}: ${faltan === 1 ? "falta 1 por facturar" : `faltan ${faltan} por facturar`} (del ${DIA_MINIMO} al ${DIA_MAXIMO})`, enlace, cobro);
-      const sinVerificar = emitidas.filter((f) => !f.verificada && Number(f.saldo) > 0).length;
-      if (sinVerificar) poner("contrato", hoy >= cobro ? "urgente" : "aviso", `Igualas de ${mes}: ${sinVerificar} por verificar antes de enviar`, enlace, cobro);
-      const sinEnviar = emitidas.filter((f) => f.verificada && !f.enviada && Number(f.saldo) > 0).length;
-      if (sinEnviar && hoy >= cobro) poner("contrato", "urgente", `Igualas de ${mes}: ${sinEnviar === 1 ? "1 cobro por enviar" : `${sinEnviar} cobros por enviar`} por WhatsApp`, enlace, cobro);
-    }
-  }
+  if (d.propia) alertas.push(...await alertasDeIgualas(tx, { hoy, base, arranque }));
   return alertas.sort((x, y) => (x.nivel === y.nivel ? x.orden.localeCompare(y.orden) : x.nivel === "urgente" ? -1 : 1));
+}
+
+// Lo de la facturación mensual, que vive en la empresa que factura: atrasadas, avisos de los acuerdos, IR-2 por cobrar aparte, lo que no se
+// pudo preparar y el ciclo del mes.
+export async function alertasDeIgualas(tx: Tx, d: { hoy: string; base: string; arranque: string | null }): Promise<Alerta[]> {
+  const { hoy, base, arranque } = d;
+  const alertas: Alerta[] = [];
+  const poner = (nivel: Alerta["nivel"], texto: string, enlace: string, orden = hoy) => alertas.push({ tipo: "contrato", nivel, texto, enlace, orden });
+
+  for (const f of await tx<{ cliente: string; saldo: string; vence: string; iguala: boolean }[]>`
+      SELECT c.nombre AS cliente, s.saldo::text, to_char(f.vence, 'YYYY-MM-DD') AS vence, f.acuerdo_id IS NOT NULL AS iguala
+        FROM facturas f JOIN saldos_factura s ON s.factura_id = f.id JOIN clientes c ON c.id = f.cliente_id
+       WHERE (f.acuerdo_id IS NOT NULL OR f.mensualidad_id IS NOT NULL) AND f.estado = 'emitida' AND NOT f.anulada AND s.saldo > 0 AND f.vence < ${hoy}::date`) {
+    poner("urgente", `${f.iguala ? "Iguala atrasada" : "Mensualidad del sistema atrasada"} de ${f.cliente}: RD$${verMonto(f.saldo)} (venció el ${verFecha(f.vence)})`, `${base}/cxc`, f.vence);
+  }
+  const acuerdos = await listarAcuerdos(tx);
+  for (const x of avisosDe(acuerdos, hoy, arranque)) poner("aviso", `${x.acuerdo.cliente}: ${x.texto}`, `${base}/igualas`);
+  for (const x of await ir2PorCobrar(tx, acuerdos, hoy, arranque)) {
+    poner(x.vence < hoy ? "urgente" : "aviso", `${x.cliente}: cobrar aparte el IR-2 del ejercicio cerrado el ${verFecha(x.cierre)} (mínimo RD$${verMonto(x.iguala)})`, `${base}/igualas`, x.vence);
+  }
+  const [ultima] = await tx<{ errores: string[] }[]>`SELECT errores FROM generaciones_igualas ORDER BY fecha DESC LIMIT 1`;
+  if (ultima?.errores.length) poner("urgente", `No se pudieron preparar facturas del mes: ${ultima.errores.join("; ")}`, `${base}/igualas`);
+
+  // El ciclo (rediseño por menú, entrega B): facturar del 25 al 30, verificar y enviar el cobro el 30. Se mira el mes pasado, por lo que haya
+  // quedado, y el mes en curso desde el 25.
+  const actual = periodoDe(hoy);
+  for (const periodo of [sumarMeses(actual, -1), actual]) {
+    const desde = fechaFacturacion(periodo, DIA_MINIMO), cobro = fechaFacturacion(periodo, DIA_MAXIMO);
+    if (hoy < desde || antesDelArranque(cobro, arranque)) continue;
+    const mes = nombrePeriodo(periodo), enlace = `${base}/igualas?periodo=${periodo}`;
+    const facturas = await tx<{ acuerdo_id: string | null; mensualidad_id: string | null; estado: string; verificada: boolean; enviada: boolean; saldo: string }[]>`
+      SELECT f.acuerdo_id, f.mensualidad_id, f.estado, s.saldo::text,
+             EXISTS (SELECT 1 FROM verificaciones_iguala v WHERE v.factura_id = f.id AND v.total = f.total) AS verificada,
+             EXISTS (SELECT 1 FROM mensajes_enviados m WHERE m.ref_tipo = 'factura' AND m.ref_id = f.id) AS enviada
+        FROM facturas f LEFT JOIN saldos_factura s ON s.factura_id = f.id
+       WHERE (f.acuerdo_id IS NOT NULL OR f.mensualidad_id IS NOT NULL) AND f.periodo = ${periodo} AND NOT f.anulada`;
+    const emitidas = facturas.filter((f) => f.estado === "emitida");
+    const hechas = new Set(emitidas.flatMap((f) => [f.acuerdo_id, f.mensualidad_id]));
+    const sinIguala = acuerdos.filter((a) => a.activo && !a.cliente_inactivo && !a.cliente_no_fijo && !hechas.has(a.id) && (igualaDelMes(a, periodo)?.total ?? 0n) > 0n);
+    const conIguala = new Set(sinIguala.map((a) => a.cliente_id));
+    const sinSistema = (await listarMensualidades(tx, true))
+      .filter((m) => !m.cliente_inactivo && periodoDe(m.desde) <= periodo && !hechas.has(m.id) && !conIguala.has(m.cliente_id));
+    const faltan = sinIguala.length + sinSistema.length;
+    if (faltan) poner(hoy >= cobro ? "urgente" : "aviso", `Igualas de ${mes}: ${faltan === 1 ? "falta 1 por facturar" : `faltan ${faltan} por facturar`} (del ${DIA_MINIMO} al ${DIA_MAXIMO})`, enlace, cobro);
+    const sinVerificar = emitidas.filter((f) => !f.verificada && Number(f.saldo) > 0).length;
+    if (sinVerificar) poner(hoy >= cobro ? "urgente" : "aviso", `Igualas de ${mes}: ${sinVerificar} por verificar antes de enviar`, enlace, cobro);
+    const sinEnviar = emitidas.filter((f) => f.verificada && !f.enviada && Number(f.saldo) > 0).length;
+    if (sinEnviar && hoy >= cobro) poner("urgente", `Igualas de ${mes}: ${sinEnviar === 1 ? "1 cobro por enviar" : `${sinEnviar} cobros por enviar`} por WhatsApp`, enlace, cobro);
+  }
+  return alertas;
 }

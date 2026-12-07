@@ -57,6 +57,13 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
         FROM acuerdos_cliente a JOIN clientes c ON c.id = a.cliente_id JOIN servicios s ON s.id = a.servicio_id
        WHERE c.empresa_vinculada_id = ${id} AND a.activo ORDER BY a.creado DESC LIMIT 1`;
   }) : [];
+  // La mensualidad del sistema (Vendario), si la paga.
+  const [sistema] = propiaId && !esPropia ? await db().begin(async (tx) => {
+    await tx`SELECT set_config('app.empresa_id', ${propiaId}, true)`;
+    return tx<{ monto: string }[]>`
+      SELECT m.monto::text FROM mensualidades_sistema m JOIN clientes c ON c.id = m.cliente_id
+       WHERE m.empresa_id = ${propiaId} AND c.empresa_vinculada_id = ${id} AND m.activa`;
+  }) : [];
   const incluidos = new Map(SERVICIOS_INCLUIDOS);
   const { ficha: f, socios, contactos, empleados, sugerida, formalizado } = await conEmpresa(id, (tx) => leerFicha(tx, id, verEmpleados));
   const [logo] = await conEmpresa(id, (tx) => tx<{ id: string }[]>`
@@ -362,6 +369,15 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
                         : <> La pone una administradora.</>)}
                     </p>
                   )}
+                </div>
+              )}
+              {!esPropia && propiaId && (
+                <div>
+                  <strong>Mensualidad del sistema</strong>
+                  <p style={{ margin: "4px 0 0" }}>
+                    {sistema ? <>RD${verMonto(sistema.monto)} al mes (sin ITBIS).</> : "No paga el sistema."}
+                    {adminFirma && <> <Link href={`/e/${propiaId}/igualas`}>{sistema ? "Ver o cambiar en Igualas" : "Ponerla en Igualas"}</Link></>}
+                  </p>
                 </div>
               )}
               {f.fecha_inicio_contrato && <p className="sub" style={{ margin: 0 }}>Contrato desde el {verFecha(String(f.fecha_inicio_contrato))}.</p>}

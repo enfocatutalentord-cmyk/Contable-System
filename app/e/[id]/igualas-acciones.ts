@@ -6,11 +6,11 @@ import { bitacora, ErrorContable } from "@/lib/asientos";
 import { conEmpresa, mensajeError, type Tx } from "@/lib/db";
 import { DIA_DE_PAGO, DIA_MAXIMO, DIA_MINIMO, esPeriodo, FRECUENCIAS, igualaBajoMinimo, leerCambios, nombrePeriodo, SERVICIOS_INCLUIDOS, TIPOS_ACUERDO } from "@/lib/igualas";
 import {
-  confirmarAumento, crearRecurrenteDesdeFactura, prepararIgualas, prepararRecurrenteAhora, prepararRecurrentes, type Preparacion, verificarIguala,
+  crearRecurrenteDesdeFactura, guardarMensualidad, marcarIr2Cobrado, prepararIgualas, prepararRecurrenteAhora, prepararRecurrentes, type Preparacion,
+  revisarYEmitir, verificarIguala,
 } from "@/lib/igualas-db";
 import { aCentavos, deCentavos, hoyISO, leerMonto } from "@/lib/montos";
 import { fechaValida } from "@/lib/reportes";
-import { emitir } from "@/lib/ventas";
 import type { Estado } from "../../acciones-cuenta";
 
 // Bloque 2, entrega 2b: igualas (pestaña /igualas) y facturas recurrentes (/recurrentes).
@@ -117,15 +117,19 @@ export async function prepararMes(empresaId: string, periodo: string): Promise<E
   }
 }
 
-// Emite los borradores de iguala del período, uno por uno: si uno falla (sin NCF disponibles, por ejemplo), los demás siguen.
-export async function emitirMes(empresaId: string, periodo: string): Promise<Estado> {
+// Un clic: revisar y emitir los borradores del período (o uno solo). Ahí toman su NCF y quedan listos para enviar. Uno por uno: si uno falla
+// (sin NCF disponibles, por ejemplo), los demás siguen.
+export async function revisarYEmitirMes(empresaId: string, periodo: string, facturaId: string | null): Promise<Estado> {
   const { usuario } = await exigirPermiso(empresaId, "contabilizar", "/igualas");
-  if (!esPeriodo(periodo)) return { error: "Período no válido." };
+  if (!esPeriodo(periodo) || (facturaId !== null && !esUuid(facturaId))) return { error: "Período no válido." };
   const borradores = await conEmpresa(empresaId, (tx) => tx<{ id: string; cliente: string; inactivo: boolean; no_fijo: boolean }[]>`
     SELECT f.id, c.nombre AS cliente, cliente_inactivo_en_firma(c.id) AS inactivo,
-           (c.empresa_vinculada_id IS NOT NULL AND COALESCE(c.tipo_cliente IN ('esporadico', 'por_trabajo'), false)) AS no_fijo FROM facturas f JOIN clientes c ON c.id = f.cliente_id
-     WHERE f.acuerdo_id IS NOT NULL AND f.periodo = ${periodo} AND f.estado = 'borrador' ORDER BY c.nombre`);
-  if (!borradores.length) return { error: `No hay borradores de iguala de ${nombrePeriodo(periodo)} por emitir.` };
+           (f.acuerdo_id IS NOT NULL AND c.empresa_vinculada_id IS NOT NULL AND COALESCE(c.tipo_cliente IN ('esporadico', 'por_trabajo'), false)) AS no_fijo
+      FROM facturas f JOIN clientes c ON c.id = f.cliente_id
+     WHERE (f.acuerdo_id IS NOT NULL OR f.mensualidad_id IS NOT NULL) AND f.periodo = ${periodo} AND f.estado = 'borrador'
+       ${facturaId ? tx`AND f.id = ${facturaId}` : tx``}
+     ORDER BY c.nombre`);
+  if (!borradores.length) return { error: `No hay borradores de iguala de ${nombrePeriodo(periodo)} por revisar.` };
   let emitidas = 0;
   const errores: string[] = [];
   for (const b of borradores) {
@@ -133,15 +137,59 @@ export async function emitirMes(empresaId: string, periodo: string): Promise<Est
     if (b.inactivo) { errores.push(`${b.cliente}: el cliente está inactivo en la firma (descarta el borrador o emítelo desde la factura)`); continue; }
     if (b.no_fijo) { errores.push(`${b.cliente}: ya no está como cliente fijo (descarta el borrador o emítelo desde la factura)`); continue; }
     try {
-      await conEmpresa(empresaId, (tx) => emitir(tx, { empresaId, usuarioId: usuario.id, facturaId: b.id }));
+      await conEmpresa(empresaId, async (tx) => {
+        await revisarYEmitir(tx, { empresaId, usuarioId: usuario.id, facturaId: b.id });
+        await bitacora(tx, empresaId, usuario.id, "iguala_verificada", { facturaId: b.id });
+      });
       emitidas++;
     } catch (e) {
       errores.push(`${b.cliente}: ${sinPunto(mensajeError(e))}`);
     }
   }
   revalidatePath(`/e/${empresaId}`, "layout");
-  const ok = `${emitidas} ${emitidas === 1 ? "iguala emitida" : "igualas emitidas"} con su NCF y asiento`;
+  const ok = `${emitidas} ${emitidas === 1 ? "factura emitida con su NCF y lista" : "facturas emitidas con su NCF y listas"} para enviar`;
   return errores.length ? { error: `${ok}. No se emitieron: ${errores.join("; ")}.` } : { ok: `${ok}.` };
+}
+
+// ───── Mensualidad del sistema ─────
+
+export async function guardarMensualidadAccion(empresaId: string, _: Estado, fd: FormData): Promise<Estado> {
+  const { usuario, adminFirma } = await exigirPermiso(empresaId, "registrar", "/igualas");
+  if (!adminFirma) return { error: "Los cargos mensuales los ponen las administradoras." };
+  try {
+    const clienteId = texto(fd, "cliente");
+    if (!esUuid(clienteId)) throw new ErrorContable("Elige el cliente");
+    const monto = montoOpcional(fd, "monto", "Mensualidad");
+    if (monto === null || aCentavos(monto) <= 0n) throw new ErrorContable("Escribe el cargo mensual del sistema");
+    const desde = fechaOpcional(fd, "desde", "Se cobra desde") ?? hoyISO();
+    const dia = Number(texto(fd, "dia_facturacion") || DIA_MINIMO);
+    if (!Number.isInteger(dia) || dia < DIA_MINIMO || dia > DIA_MAXIMO) throw new ErrorContable(`Se factura del ${DIA_MINIMO} al ${DIA_MAXIMO}`);
+    const diaPago = Number(texto(fd, "dia_pago") || DIA_DE_PAGO);
+    if (!Number.isInteger(diaPago) || diaPago < 1 || diaPago > 30) throw new ErrorContable("El día de pago va del 1 al 30");
+    const activa = fd.get("nuevo") === "1" || fd.get("activa") === "on";
+    await conEmpresa(empresaId, async (tx) => {
+      await guardarMensualidad(tx, { empresaId, clienteId, monto, desde, diaFacturacion: dia, diaPago, activa, hoy: hoyISO() });
+      await bitacora(tx, empresaId, usuario.id, "mensualidad_guardada", { clienteId, monto, activa });
+    });
+  } catch (e) {
+    return { error: e instanceof ErrorContable ? e.message : mensajeError(e) };
+  }
+  revalidatePath(`/e/${empresaId}`, "layout");
+  return { ok: "Mensualidad guardada." };
+}
+
+// ───── IR-2 aparte ─────
+
+export async function marcarIr2Accion(empresaId: string, clienteId: string, ejercicio: string): Promise<Estado> {
+  const { usuario } = await exigirPermiso(empresaId, "registrar", "/igualas");
+  if (!esUuid(clienteId) || !esPeriodo(ejercicio)) return { error: "Datos no válidos." };
+  try {
+    await conEmpresa(empresaId, (tx) => marcarIr2Cobrado(tx, { empresaId, usuarioId: usuario.id, clienteId, ejercicio }));
+  } catch (e) {
+    return { error: mensajeError(e) };
+  }
+  revalidatePath(`/e/${empresaId}`, "layout");
+  return { ok: "Anotado: ya no se recuerda este año." };
 }
 
 // La secretaria revisa el monto y lo demás antes de enviar la iguala (rediseño por menú, entrega B).
@@ -158,23 +206,6 @@ export async function verificarIgualaAccion(empresaId: string, facturaId: string
   }
   revalidatePath(`/e/${empresaId}`, "layout");
   return { ok: "Verificada: ya se puede enviar." };
-}
-
-// El aumento de 10 % del aniversario se aplica solo cuando lo confirma quien edita la ficha de la empresa (Patricia).
-export async function confirmarAumentoIguala(empresaId: string, acuerdoId: string): Promise<Estado> {
-  const { usuario } = await exigirPermiso(empresaId, "empresa", "/igualas");
-  if (!esUuid(acuerdoId)) return { error: "El acuerdo no existe." };
-  try {
-    const nuevo = await conEmpresa(empresaId, async (tx) => {
-      const n = await confirmarAumento(tx, { empresaId, usuarioId: usuario.id, acuerdoId, hoy: hoyISO() });
-      await bitacora(tx, empresaId, usuario.id, "aumento_iguala_confirmado", { acuerdoId, monto: n });
-      return n;
-    });
-    revalidatePath(`/e/${empresaId}/igualas`);
-    return { ok: `Aumento confirmado: la iguala pasa a RD$${Number(nuevo).toLocaleString("es-DO", { minimumFractionDigits: 2 })} desde la próxima factura.` };
-  } catch (e) {
-    return { error: e instanceof ErrorContable ? e.message : mensajeError(e) };
-  }
 }
 
 // ───── Facturas recurrentes ─────

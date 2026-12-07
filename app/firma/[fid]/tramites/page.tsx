@@ -38,7 +38,7 @@ export default async function TramitesAbiertos({ params, searchParams }: {
   // Para dar de alta al cliente con todos sus datos desde aquí: las condiciones llevan precios y solo las pone la administración.
   const propiaId = firma.administrador && firma.crear_clientes ? firma.empresa_propia_id : null;
   const servicios = propiaId ? await conEmpresa(propiaId, (tx) => tx<{ id: string; nombre: string; precio: string }[]>`
-    SELECT id, nombre, precio::text FROM servicios WHERE activo ORDER BY nombre`) : [];
+    SELECT id, nombre, precio::text FROM servicios WHERE activo AND NOT pago_sistema ORDER BY nombre`) : [];
   const condiciones = firma.administrador ? { hayPropia: !!propiaId, servicios: servicios.map((s) => ({ ...s })) } : null;
   // Se llega con el cliente y el nombre ya puestos desde la agenda o desde una solicitud.
   const inicial = {
