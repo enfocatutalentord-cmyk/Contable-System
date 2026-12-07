@@ -95,14 +95,14 @@ export function CargaPadron() {
         <input ref={entrada} type="file" accept=".zip,.txt,.csv" disabled={cargando || leyendo} onChange={(e) => elegir(e.target.files?.[0])} />
       </label>
       {leyendo && <p className="sub">Leyendo el archivo… puede tardar unos segundos.</p>}
-      {error && <p className="error" role="alert">{error}</p>}
-      {listo && <p className="exito" role="status">Listo: se leyeron {listo.filas.toLocaleString("es-DO")} contribuyentes{listo.rechazadas ? ` (${listo.rechazadas.toLocaleString("es-DO")} líneas no se pudieron leer)` : ""}. Ya se puede buscar por RNC o cédula.</p>}
+      {error && <p className="ui-nota error" role="alert">{error}</p>}
+      {listo && <p className="ui-nota ok" role="status">Listo: se leyeron {listo.filas.toLocaleString("es-DO")} contribuyentes{listo.rechazadas ? ` (${listo.rechazadas.toLocaleString("es-DO")} líneas no se pudieron leer)` : ""}. Ya se puede buscar por RNC o cédula.</p>}
       {vista && archivo && !cargando && (
         <>
           <p className="sub">
             «{archivo}»: {lineas.length.toLocaleString("es-DO")} líneas. Así se leen las primeras; si algo está en la columna equivocada, avísame antes de cargar.
           </p>
-          <div className="tabla-envoltura">
+          <div className="ui-tabla">
             <table>
               <thead><tr><th>RNC o cédula</th><th>Nombre</th><th>Nombre comercial</th><th>Actividad</th><th>Inicio</th><th>Estado</th><th>Régimen</th></tr></thead>
               <tbody>
@@ -115,7 +115,7 @@ export function CargaPadron() {
               </tbody>
             </table>
           </div>
-          <div><button type="button" onClick={cargar}>Cargar {lineas.length.toLocaleString("es-DO")} líneas</button></div>
+          <div><button type="button" className="ui-boton primario" onClick={cargar}>Cargar {lineas.length.toLocaleString("es-DO")} líneas</button></div>
         </>
       )}
       {cargando && avance && (

@@ -135,6 +135,13 @@ h3 { color: var(--titulo); }
 .barra-marca .producto { margin: 0; font-size: 0.9rem; }
 .logo-completo { display: grid; justify-items: center; gap: 6px; margin: 0 auto 20px; }
 .logo-completo img { width: 230px; height: auto; }
+.logo-completo img.oscuro { display: none; }
+:root[data-theme="dark"] .logo-completo img.claro { display: none; }
+:root[data-theme="dark"] .logo-completo img.oscuro { display: block; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .logo-completo img.claro { display: none; }
+  :root:not([data-theme="light"]) .logo-completo img.oscuro { display: block; }
+}
 .logo-completo .producto { color: var(--suave); font-size: 0.95rem; letter-spacing: 0.04em; margin: 0; }
 .principal { min-width: 0; display: flex; flex-direction: column; }
 .barra-cliente { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 10px 32px; background: var(--superficie); border-bottom: 1px solid var(--borde); }
@@ -343,9 +350,6 @@ form.it1 .tabla-envoltura, form.it1 .ui-tabla { margin-bottom: 12px; }
 .carpetas-expediente .carpeta.elegida { border-color: var(--dorado); box-shadow: inset 0 0 0 1px var(--dorado); }
 
 /* Formulario en línea para el cliente (bloque 6a). */
-.formulario-publico { min-height: 100vh; background: var(--fondo, #f6f3ec); }
-.formulario-cliente fieldset { border: 1px solid var(--borde); margin: 0 0 12px; }
-.formulario-cliente legend { padding: 0 6px; }
 .revision-formulario fieldset { border: 1px solid var(--borde); border-radius: 8px; margin: 0 0 10px; padding: 8px 12px; }
 .revision-formulario table { width: 100%; }
 

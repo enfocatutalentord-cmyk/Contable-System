@@ -7,6 +7,8 @@ import { verFecha } from "@/lib/montos";
 import { esDuenaPlataforma } from "@/lib/plataforma";
 import { cambiarClave } from "../acciones-cuenta";
 import { Formulario } from "../formulario";
+import { Chip, Pagina, Panel } from "../ui/componentes";
+import { Icono } from "../ui/icono";
 import { cancelarDosPasos, confirmarDosPasos, desactivarDosPasos, empezarDosPasos, nuevosCodigos } from "./acciones-dos-pasos";
 
 export const metadata = { title: "Mi cuenta · Empire Tax & Legal" };
@@ -26,13 +28,21 @@ export default async function MiCuenta({ searchParams }: { searchParams: Promise
   const qr = configurando ? await QRCode.toString(enlaceAutenticador(dp.secreto!, usuario.email), { type: "svg", margin: 1, errorCorrectionLevel: "M" }) : "";
 
   return (
-    <main className="centro">
-      <div className="tarjeta" style={{ width: "100%", maxWidth: 560 }}>
-        <h1>Mi cuenta</h1>
-        <p className="sub">{usuario.nombre} · {usuario.email}</p>
-        {duena && <p><Link className="boton" href="/plataforma">Consola de la plataforma</Link>{!dp.desde && " (pide la verificación en dos pasos)"}</p>}
+    <main className="ui-hoja angosta">
+      <Pagina
+        migas={[{ texto: "Inicio", href: "/empresas" }, { texto: "Mi cuenta" }]}
+        titulo="Mi cuenta"
+        descripcion={`${usuario.nombre} · ${usuario.email}`}
+        acciones={<Link className="ui-boton" href="/empresas"><Icono nombre="atras" />Volver al sistema</Link>}
+      >
+      <div className="ui-pila">
+      {duena && (
+        <p className="ui-fila" style={{ margin: 0 }}>
+          <Link className="ui-boton" href="/plataforma">Consola de la plataforma</Link>{!dp.desde && <span className="sub" style={{ margin: 0 }}>Pide la verificación en dos pasos.</span>}
+        </p>
+      )}
 
-        <h2 id="dos-pasos">Verificación en dos pasos</h2>
+      <Panel titulo="Verificación en dos pasos" id="dos-pasos" acciones={dp.desde ? <Chip tono="ok">Activa</Chip> : <Chip tono="aviso">Sin activar</Chip>}>
         {desactivada && !dp.desde && <p className="exito" role="status">Verificación en dos pasos desactivada. Al entrar solo se pide la contraseña.</p>}
         {exigido && !dp.desde && (
           <p className="error" role="alert">{exigido === "consola" ? "La Consola de la plataforma" : dp.exigida.join(", ") || "Tu firma"} exige la verificación en dos pasos. Actívala para seguir trabajando.</p>
@@ -88,13 +98,16 @@ export default async function MiCuenta({ searchParams }: { searchParams: Promise
           </>
         )}
 
-        <h2>Cambiar contraseña</h2>
+      </Panel>
+
+      <Panel titulo="Cambiar contraseña">
         <Formulario accion={cambiarClave} boton="Cambiar contraseña">
           <label>Contraseña actual<input name="actual" type="password" autoComplete="current-password" required /></label>
           <label>Nueva contraseña (mínimo 10 caracteres)<input name="nueva" type="password" autoComplete="new-password" minLength={10} required /></label>
         </Formulario>
-        <p style={{ marginTop: 16 }}><Link href="/empresas">← Volver al sistema</Link></p>
+      </Panel>
       </div>
+      </Pagina>
     </main>
   );
 }

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { anexosDe, seccionesDe, type Columna, type ModoLevantamiento, type Pregunta } from "@/lib/levantamiento";
 import { aCentavos, deCentavos, leerMonto, verMonto } from "@/lib/montos";
+import { Icono } from "../../ui/icono";
 
 const estilo = (ancho: number) => ({ flex: `1 1 ${ancho}px` });
 
@@ -86,14 +87,14 @@ export function CamposLevantamiento({ clave, iniciales, modo = "completo" }: { c
   return (
     <div ref={caja} onInput={() => { calcular(); guardar(); }} onChange={guardar} style={{ display: "contents" }}>
       {SECCIONES.map((s) => (
-        <fieldset key={s.titulo} className="tarjeta">
-          <legend><strong>{s.titulo}</strong></legend>
+        <fieldset key={s.titulo} className="ui-bloque">
+          <legend>{s.titulo}</legend>
           <div className="fila">{s.preguntas.map((p) => <Campo key={p.k} p={p} inicial={iniciales[p.k]} />)}</div>
         </fieldset>
       ))}
       {ANEXOS.map((a) => (
-        <fieldset key={a.clave} className="tarjeta">
-          <legend><strong>{a.titulo}</strong></legend>
+        <fieldset key={a.clave} className="ui-bloque">
+          <legend>{a.titulo}</legend>
           <p className="sub" style={{ marginTop: 0 }}>{a.ayuda}</p>
           {Array.from({ length: filas[a.clave] }, (_, i) => (
             <div key={i} className="fila" style={{ borderBottom: "1px solid var(--borde)", paddingBottom: 8, marginBottom: 8 }}>
@@ -102,21 +103,21 @@ export function CamposLevantamiento({ clave, iniciales, modo = "completo" }: { c
           ))}
           <div className="entre">
             {filas[a.clave] < a.max
-              ? <button type="button" className="boton" onClick={() => setFilas((f) => ({ ...f, [a.clave]: Math.min(a.max, f[a.clave] + 1) }))}>+ Agregar fila</button>
+              ? <button type="button" className="ui-boton chico" onClick={() => setFilas((f) => ({ ...f, [a.clave]: Math.min(a.max, f[a.clave] + 1) }))}><Icono nombre="mas" />Agregar fila</button>
               : <span className="sub">Máximo de filas alcanzado.</span>}
             <strong>Total: RD${totales[a.clave] ?? "0.00"}</strong>
           </div>
           {a.clave === "gv" && <label style={{ marginTop: 8 }}>Costos directos al mes (RD$), si los tiene<input name="costos_directos" inputMode="decimal" maxLength={30} /></label>}
         </fieldset>
       ))}
-      <fieldset className="tarjeta">
-        <legend><strong>Documentos</strong></legend>
+      <fieldset className="ui-bloque">
+        <legend>Documentos</legend>
         <label>Estatutos, acta, RNC y lo que tenga a mano (fotos o PDF; hasta 10 y 4 MB en total)
           <input type="file" name="archivos" multiple accept="application/pdf,image/jpeg,image/png" />
         </label>
       </fieldset>
-      <fieldset className="tarjeta">
-        <legend><strong>{modo === "simple" ? "Validación" : "10. Validación"}</strong></legend>
+      <fieldset className="ui-bloque">
+        <legend>{modo === "simple" ? "Validación" : "10. Validación"}</legend>
         <div className="fila">
           <label style={estilo(240)}>Su nombre<input name="acepta_nombre" required maxLength={200} /></label>
           <label style={estilo(180)}>Su cédula o RNC<input name="acepta_cedula" required maxLength={20} /></label>

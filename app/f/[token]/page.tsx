@@ -1,5 +1,5 @@
 import { Formulario } from "../../formulario";
-import { LogoCompleto } from "../../marca";
+import { Portada, Tarjeta } from "../../ui/portada";
 import { CAPITAL_MINIMO, formularioPorToken, PRIORIDADES, serviciosDeLaFirma, TIPOS_FORMULARIO } from "@/lib/formularios";
 import { GRUPOS_SERVICIO } from "@/lib/precios";
 import { verMonto } from "@/lib/montos";
@@ -18,8 +18,8 @@ const SiNo = ({ n, t }: { n: string; t: string }) => (
 
 function Socios({ titulo, filas = 5 }: { titulo: string; filas?: number }) {
   return (
-    <fieldset className="tarjeta">
-      <legend><strong>{titulo}</strong></legend>
+    <fieldset className="ui-bloque">
+      <legend>{titulo}</legend>
       <p className="sub" style={{ marginTop: 0 }}>Los porcentajes deben sumar 100 %.</p>
       {Array.from({ length: filas }, (_, i) => (
         <div key={i} className="fila">
@@ -35,8 +35,8 @@ function Socios({ titulo, filas = 5 }: { titulo: string; filas?: number }) {
 
 function Contacto({ rol, titulo, cargo }: { rol: string; titulo: string; cargo?: boolean }) {
   return (
-    <fieldset className="tarjeta">
-      <legend><strong>{titulo}</strong></legend>
+    <fieldset className="ui-bloque">
+      <legend>{titulo}</legend>
       <div className="fila">
         <Campo n={`c_${rol}_nombre`} t="Nombre" ancho={220} />
         <Campo n={`c_${rol}_cedula`} t="Cédula" ancho={140} />
@@ -50,8 +50,8 @@ function Contacto({ rol, titulo, cargo }: { rol: string; titulo: string; cargo?:
 }
 
 const Adjuntos = ({ texto }: { texto: string }) => (
-  <fieldset className="tarjeta">
-    <legend><strong>Documentos</strong></legend>
+  <fieldset className="ui-bloque">
+    <legend>Documentos</legend>
     <label>{texto} (fotos o PDF; hasta 10 y 4 MB en total)
       <input type="file" name="archivos" multiple accept="application/pdf,image/jpeg,image/png" />
     </label>
@@ -74,22 +74,22 @@ export default async function FormularioEnLinea({ params }: { params: Promise<{ 
   }) : {};
 
   return (
-    <main className="formulario-publico">
-      <div style={{ maxWidth: 760, margin: "0 auto", padding: "16px" }}>
-        <LogoCompleto />
+    <Portada ancho={760} larga>
         {!f || !def ? (
-          <div className="tarjeta"><h1>Enlace no disponible</h1><p>El enlace venció o ya no está disponible. Pida uno nuevo a la firma.</p></div>
+          <Tarjeta titulo="Enlace no disponible"><p>El enlace venció o ya no está disponible. Pida uno nuevo a la firma.</p></Tarjeta>
         ) : f.estado !== "pendiente" ? (
-          <div className="tarjeta"><h1>{def.nombre}</h1><p>Ya recibimos este formulario. ¡Gracias! Si necesita cambiar algo, escríbale a la firma.</p></div>
+          <Tarjeta titulo={def.nombre}><p>Ya recibimos este formulario. ¡Gracias! Si necesita cambiar algo, escríbale a la firma.</p></Tarjeta>
         ) : (
           <>
-            <h1 style={{ marginBottom: 4 }}>{def.nombre}{f.tipo === "levantamiento" && f.modo === "simple" ? " (simple)" : ""}</h1>
-            <p className="sub">{f.empresa} · {f.firma} · {f.tipo === "levantamiento" && f.modo === "simple" ? "sin anexos" : def.codigo}. Llénelo desde aquí; al enviarlo, la firma lo revisa antes de guardarlo.</p>
+            <div className="ui-portada-titulo">
+              <h1>{def.nombre}{f.tipo === "levantamiento" && f.modo === "simple" ? " (simple)" : ""}</h1>
+              <p>{f.empresa} · {f.firma} · {f.tipo === "levantamiento" && f.modo === "simple" ? "sin anexos" : def.codigo}. Llénelo desde aquí; al enviarlo, la firma lo revisa antes de guardarlo.</p>
+            </div>
             <Formulario accion={enviarFormularioPublico.bind(null, token)} boton="Enviar" className="formulario formulario-cliente">
               {f.tipo === "ficha" && (
                 <>
-                  <fieldset className="tarjeta">
-                    <legend><strong>La empresa</strong></legend>
+                  <fieldset className="ui-bloque">
+                    <legend>La empresa</legend>
                     <div className="fila">
                       <Campo n="nombre" t="Razón social" req ancho={260} />
                       <Campo n="nombre_comercial" t="Nombre comercial" ancho={200} />
@@ -108,8 +108,8 @@ export default async function FormularioEnLinea({ params }: { params: Promise<{ 
                   <Contacto rol="representante" titulo="Representante legal (firma las cartas)" cargo />
                   <Contacto rol="principal" titulo="Contacto principal para la firma" />
                   <Contacto rol="alterno" titulo="Contacto alterno" />
-                  <fieldset className="tarjeta">
-                    <legend><strong>Operaciones</strong></legend>
+                  <fieldset className="ui-bloque">
+                    <legend>Operaciones</legend>
                     <div className="fila">
                       <Campo n="ventas_mes" t="Ventas al mes (RD$, aproximado)" ancho={180} />
                       <Campo n="facturas_mes" t="Facturas al mes (compras y ventas)" ancho={180} />
@@ -125,8 +125,8 @@ export default async function FormularioEnLinea({ params }: { params: Promise<{ 
               )}
               {f.tipo === "constitucion" && (
                 <>
-                  <fieldset className="tarjeta">
-                    <legend><strong>La empresa que se va a constituir</strong></legend>
+                  <fieldset className="ui-bloque">
+                    <legend>La empresa que se va a constituir</legend>
                     <div className="fila">
                       <Campo n="n1" t="Nombre propuesto 1" req ancho={220} />
                       <Campo n="n2" t="Nombre propuesto 2" ancho={220} />
@@ -139,8 +139,8 @@ export default async function FormularioEnLinea({ params }: { params: Promise<{ 
                   </fieldset>
                   <Socios titulo="Accionistas" />
                   <Contacto rol="gerente" titulo="Gerente o representante" cargo />
-                  <fieldset className="tarjeta">
-                    <legend><strong>Notas</strong></legend>
+                  <fieldset className="ui-bloque">
+                    <legend>Notas</legend>
                     <label>Algo más que debamos saber<textarea name="notas" rows={3} maxLength={500} /></label>
                   </fieldset>
                   <Adjuntos texto="Cédulas de los accionistas (ambos lados), certificado de ONAPI y recibo del impuesto sobre el capital si ya los tiene" />
@@ -149,8 +149,8 @@ export default async function FormularioEnLinea({ params }: { params: Promise<{ 
               {f.tipo === "levantamiento" && <CamposLevantamiento clave={token.slice(0, 12)} iniciales={iniciales} modo={f.modo} />}
               {f.tipo === "solicitud" && (
                 <>
-                  <fieldset className="tarjeta">
-                    <legend><strong>¿Qué necesita?</strong></legend>
+                  <fieldset className="ui-bloque">
+                    <legend>¿Qué necesita?</legend>
                     {servicios.length > 0 && (
                       <label>Servicio
                         <select name="servicio_id" defaultValue="">
@@ -176,7 +176,6 @@ export default async function FormularioEnLinea({ params }: { params: Promise<{ 
             </Formulario>
           </>
         )}
-      </div>
-    </main>
+    </Portada>
   );
 }

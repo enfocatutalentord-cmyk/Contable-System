@@ -73,18 +73,18 @@ export function FirmaForm({ token }: { token: string }) {
 
   if (estado.ok) {
     return (
-      <div className="tarjeta" role="status">
+      <div className="ui-portada-tarjeta" role="status">
         <h2 style={{ marginTop: 0 }}>Firmado</h2>
         <p>{estado.ok}</p>
-        <p><a className="boton primario" href={`/firmar/${token}/firmado`}>Bajar mi copia firmada (PDF)</a></p>
+        <p><a className="ui-boton primario" href={`/firmar/${token}/firmado`}>Bajar mi copia firmada (PDF)</a></p>
       </div>
     );
   }
-  if (rechazo.ok) return <div className="tarjeta" role="status"><h2 style={{ marginTop: 0 }}>Recibido</h2><p>{rechazo.ok}</p></div>;
+  if (rechazo.ok) return <div className="ui-portada-tarjeta" role="status"><h2 style={{ marginTop: 0 }}>Recibido</h2><p>{rechazo.ok}</p></div>;
 
   return (
     <>
-      <form onSubmit={alEnviar} className="tarjeta" style={{ display: "grid", gap: 12 }}>
+      <form onSubmit={alEnviar} className="ui-portada-tarjeta" style={{ display: "grid", gap: 12 }}>
         <h2 style={{ margin: 0 }}>Firmar</h2>
         <label>Nombre completo<input name="nombre" required maxLength={120} autoComplete="name" placeholder="Como aparece en su cédula" /></label>
         <div className="fila">
@@ -100,26 +100,24 @@ export function FirmaForm({ token }: { token: string }) {
           <canvas ref={lienzo} onPointerDown={empezar} onPointerMove={mover} onPointerUp={terminar} onPointerCancel={terminar} onPointerLeave={terminar}
             style={{ width: "100%", height: 180, border: "1px solid var(--borde)", borderRadius: 8, background: "#fff", touchAction: "none", cursor: "crosshair", display: "block" }}
             aria-label="Recuadro para dibujar su firma" />
-          <button type="button" className="boton" onClick={borrar} style={{ marginTop: 6 }}>Borrar y volver a firmar</button>
+          <button type="button" className="ui-boton chico" onClick={borrar} style={{ marginTop: 6 }}>Borrar y volver a firmar</button>
         </div>
-        <label style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
-          <input type="checkbox" name="leido" required style={{ minHeight: 0, marginTop: 4 }} /> Leí el documento completo.
+        <label className="ui-casilla">
+          <input type="checkbox" name="leido" required /> Leí el documento completo.
         </label>
-        <label style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
-          <input type="checkbox" name="acepto" required style={{ minHeight: 0, marginTop: 4 }} /> Acepto firmar este documento por medios electrónicos. Se guardará la fecha, la hora y la dirección de internet desde la que firmo.
+        <label className="ui-casilla">
+          <input type="checkbox" name="acepto" required /> Acepto firmar este documento por medios electrónicos. Se guardará la fecha, la hora y la dirección de internet desde la que firmo.
         </label>
-        {(aviso || estado.error) && <p className="error" role="alert" style={{ margin: 0 }}>{aviso || estado.error}</p>}
-        <div><button className="primario" disabled={enviando}>{enviando ? "Firmando…" : "Firmar el documento"}</button></div>
+        {(aviso || estado.error) && <p className="ui-nota error" role="alert">{aviso || estado.error}</p>}
+        <div><button className="ui-boton primario" disabled={enviando}>{enviando ? "Firmando…" : "Firmar el documento"}</button></div>
       </form>
 
-      <p style={{ marginTop: 12 }}>
-        {!rechazar && <button type="button" className="boton" onClick={() => setRechazar(true)}>No puedo firmar este documento</button>}
-      </p>
+      {!rechazar && <div><button type="button" className="ui-boton" onClick={() => setRechazar(true)}>No puedo firmar este documento</button></div>}
       {rechazar && (
-        <form action={enviarRechazo} className="tarjeta" style={{ display: "grid", gap: 8 }}>
+        <form action={enviarRechazo} className="ui-portada-tarjeta" style={{ display: "grid", gap: 8 }}>
           <label>Cuéntele a la firma por qué no firma<input name="motivo" required minLength={3} maxLength={500} placeholder="Por ejemplo: hay un error en el monto" /></label>
-          {rechazo.error && <p className="error" role="alert" style={{ margin: 0 }}>{rechazo.error}</p>}
-          <div className="fila"><button className="primario" disabled={rechazando}>Enviar</button><button type="button" className="boton" onClick={() => setRechazar(false)}>Volver</button></div>
+          {rechazo.error && <p className="ui-nota error" role="alert">{rechazo.error}</p>}
+          <div className="ui-fila"><button className="ui-boton primario" disabled={rechazando}>Enviar</button><button type="button" className="ui-boton" onClick={() => setRechazar(false)}>Volver</button></div>
         </form>
       )}
     </>

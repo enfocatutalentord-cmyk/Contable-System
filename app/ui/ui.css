@@ -173,3 +173,35 @@ details.ui-panel > summary .ui-icono { width: 16px; height: 16px; vertical-align
 .ui-avisos:empty { display: none; }
 /* Filtros con etiqueta: los controles quedan alineados abajo. */
 .ui-filtros:has(> label) { align-items: flex-end; }
+
+/* Pantallas sin menú: entrar, registro, recuperar y los enlaces que abre el cliente. */
+.ui-portada { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: center; padding: 24px 16px 40px; }
+.ui-portada.larga { align-content: start; }
+.ui-portada-caja { width: 100%; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; }
+.ui-portada .logo-completo { margin-bottom: 4px; }
+.ui-portada-tarjeta { background: var(--superficie); border: 1px solid var(--borde); border-top: 3px solid var(--dorado); border-radius: var(--radio); padding: 22px; min-width: 0; box-shadow: 0 10px 30px rgba(0, 30, 12, 0.08); }
+.ui-portada-tarjeta h1 { margin: 0 0 4px; font-size: 1.35rem; }
+.ui-portada-tarjeta > .sub { margin: 0 0 14px; }
+.ui-portada-tarjeta > p:last-child, .ui-portada-tarjeta > form:last-child { margin-bottom: 0; }
+.ui-portada-tarjeta .formulario { max-width: none; }
+.ui-portada-tarjeta .formulario button.primario { width: 100%; justify-content: center; }
+.ui-portada-pie { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--borde); color: var(--suave); font-size: 0.92rem; }
+.ui-portada-pie p { margin: 0 0 4px; }
+.ui-portada-pie p:last-child { margin-bottom: 0; }
+.ui-portada-titulo h1 { margin: 0 0 4px; }
+.ui-portada-titulo p { margin: 0; color: var(--suave); }
+
+/* Bloque de un formulario largo: un grupo de campos con su título. */
+fieldset.ui-bloque { margin: 0; min-width: 0; background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); padding: 14px 16px; }
+fieldset.ui-bloque > legend { float: left; width: 100%; padding: 0 0 8px; margin: 0 0 12px; border-bottom: 1px solid var(--borde); color: var(--titulo); font-weight: 700; }
+fieldset.ui-bloque > legend + * { clear: both; }
+.formulario.formulario-cliente { max-width: none; }
+label.ui-casilla { flex-direction: row; align-items: flex-start; gap: 8px; }
+label.ui-casilla input { min-height: 0; margin-top: 4px; }
+
+/* Páginas del sistema sin menú lateral (Mi cuenta, panel de firmas, consola). */
+.ui-hoja { width: 100%; max-width: 1100px; margin: 0 auto; padding: 24px 24px 48px; min-width: 0; }
+.ui-hoja.angosta { max-width: 760px; }
+.ui-hoja details { margin: 8px 0; }
+.ui-hoja details > summary { cursor: pointer; color: var(--primario); margin-bottom: 8px; }
+@media (max-width: 560px) { .ui-hoja { padding: 16px 12px 32px; } .ui-portada-tarjeta { padding: 18px 16px; } }

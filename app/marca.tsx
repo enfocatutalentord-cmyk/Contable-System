@@ -33,11 +33,10 @@ export function MarcaMenu() {
 export function LogoCompleto() {
   return (
     <div className="logo-completo">
-      <picture>
-        <source srcSet="/marca/logo-inverso.png" media="(prefers-color-scheme: dark)" />
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/marca/logo.png" alt="Empire Tax &amp; Legal" width={230} height={234} />
-      </picture>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img className="claro" src="/marca/logo.png" alt="Empire Tax &amp; Legal" width={230} height={234} />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img className="oscuro" src="/marca/logo-inverso.png" alt="Empire Tax &amp; Legal" width={230} height={234} />
       <div className="producto">Sistema contable</div>
     </div>
   );

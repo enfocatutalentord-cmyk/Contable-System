@@ -6,6 +6,8 @@ import { conEmpresa, db } from "@/lib/db";
 import { verFecha } from "@/lib/montos";
 import { REGIMENES } from "@/lib/permisos";
 import { salir } from "../acciones-cuenta";
+import { Chip, Pagina, Panel, Vacio } from "../ui/componentes";
+import { Icono } from "../ui/icono";
 
 export const metadata = { title: "Panel de la firma · Empire Tax & Legal" };
 
@@ -16,7 +18,7 @@ type Cliente = {
   id: string; nombre: string; rnc: string | null; regimen: string; activa: boolean; fecha_bloqueo: string | null; perfil: string | null;
 };
 
-export default async function Panel({ searchParams }: { searchParams: Promise<{ q?: string; sin_permiso?: string; inactivos?: string; bienvenida?: string }> }) {
+export default async function PanelDeFirmas({ searchParams }: { searchParams: Promise<{ q?: string; sin_permiso?: string; inactivos?: string; bienvenida?: string }> }) {
   const usuario = await exigirUsuario();
   const sp = await searchParams;
   const q = (sp.q ?? "").trim().toLowerCase();
@@ -54,92 +56,92 @@ export default async function Panel({ searchParams }: { searchParams: Promise<{ 
   }));
 
   return (
-    <div className="contenido" style={{ margin: "0 auto" }}>
-      <div className="entre">
-        <div>
-          <h1>Panel de la firma</h1>
-          <p className="sub">Hola, {usuario.nombre}. <Link href="/cuenta">Mi cuenta</Link></p>
+    <main className="ui-hoja">
+      <Pagina
+        migas={[{ texto: "Inicio" }]}
+        titulo="Panel de la firma"
+        descripcion={`Hola, ${usuario.nombre}.`}
+        acciones={
+          <>
+            <Link className="ui-boton" href="/cuenta"><Icono nombre="usuario" />Mi cuenta</Link>
+            <form action={salir}><button className="ui-boton">Salir</button></form>
+          </>
+        }
+      >
+        <div className="ui-avisos">
+          {sp.bienvenida && <p className="ui-nota ok" role="status">Listo, tu contraseña quedó guardada. Desde ahora entras con tu correo y esa contraseña.</p>}
+          {sp.sin_permiso && <p className="ui-nota aviso">Esa sección es solo para administradores de la firma.</p>}
         </div>
-        <form action={salir}><button>Salir</button></form>
-      </div>
-      {sp.bienvenida && <p className="exito">Listo, tu contraseña quedó guardada. Desde ahora entras con tu correo y esa contraseña.</p>}
-      {sp.sin_permiso && <p className="aviso">Esa sección es solo para administradores de la firma.</p>}
-      {firmas.length === 0 ? (
-        <div className="aviso">
-          <strong>Tu usuario todavía no pertenece a ninguna firma.</strong> Pide a un administrador de la firma que te agregue en
-          «Equipo». Cuando lo haga, aquí verás los clientes que te asignó y, dentro de cada uno, todos sus módulos.
-        </div>
-      ) : (
-        <div className="tarjeta guia-panel">
-          <strong>Cómo se usa:</strong> aquí están los clientes de tu firma. <strong>Los módulos están dentro de cada cliente:</strong>{" "}
-          toca el nombre de un cliente para abrir su menú.
-          <div className="modulos-guia" aria-label="Módulos de cada cliente">
-            {MODULOS.map((m) => <span key={m} className="etiqueta-rol">{m}</span>)}
-          </div>
-        </div>
-      )}
-
-      {porFirma.map(({ firma, clientes, total }) => (
-        <section key={firma.id} style={{ marginBottom: 36 }}>
-          <div className="entre" style={{ alignItems: "center" }}>
-            <h2 style={{ margin: 0 }}>{firma.nombre}{firma.rnc && <span className="sub" style={{ fontSize: "0.9rem" }}> · RNC {firma.rnc}</span>}</h2>
-            {firma.administrador && (
-              <div className="fila">
-                <Link className="boton" href={`/firma/${firma.id}`}>Abrir</Link>
-                <Link className="boton" href={`/firma/${firma.id}/equipo`}>Equipo</Link>
-                <Link className="boton" href={`/firma/${firma.id}/perfiles`}>Perfiles y permisos</Link>
-                <Link className="boton primario" href={`/firma/${firma.id}/clientes/nuevo`}>+ Nuevo cliente</Link>
+        <div className="ui-pila">
+          {firmas.length === 0 ? (
+            <Panel>
+              <Vacio icono="usuarios" titulo="Tu usuario todavía no pertenece a ninguna firma."
+                texto="Pide a un administrador de la firma que te agregue en «Equipo». Cuando lo haga, aquí verás los clientes que te asignó y, dentro de cada uno, todos sus módulos." />
+            </Panel>
+          ) : (
+            <div className="ui-nota">
+              <strong>Cómo se usa:</strong> aquí están los clientes de tu firma. <strong>Los módulos están dentro de cada cliente:</strong>{" "}
+              toca el nombre de un cliente para abrir su menú.
+              <div className="modulos-guia" aria-label="Módulos de cada cliente">
+                {MODULOS.map((m) => <Chip key={m}>{m}</Chip>)}
               </div>
-            )}
-          </div>
-          {total > 6 || q ? (
-            <form className="fila" style={{ margin: "12px 0" }}>
-              <label style={{ flex: "1 1 260px" }}>Buscar cliente<input name="q" defaultValue={sp.q} placeholder="Nombre o RNC" /></label>
-              <label style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                <input type="checkbox" name="inactivos" value="1" defaultChecked={sp.inactivos === "1"} style={{ minHeight: 0 }} /> Incluir inactivos
-              </label>
-              <button>Buscar</button>
-            </form>
-          ) : null}
-          <div className="tabla-envoltura" style={{ marginTop: 12 }}>
-            <table>
-              <thead><tr><th>Cliente</th><th>Régimen</th><th className="num">Borradores</th><th className="num">Asientos del mes</th><th>Último asiento</th><th>Cerrado hasta</th><th>Tu acceso</th></tr></thead>
-              <tbody>
-                {clientes.map((c) => (
-                  <tr key={c.id} style={c.activa ? undefined : { opacity: 0.55 }}>
-                    <td>
-                      <Link href={`/e/${c.id}`}><strong>{c.nombre}</strong></Link>
-                      {c.rnc && <div className="sub" style={{ margin: 0 }}>{c.rnc}</div>}
-                    </td>
-                    <td>{REGIMENES[c.regimen]?.replace(/ \(.*\)/, "") ?? c.regimen}</td>
-                    <td className="num">{c.borradores ? <Link href={`/e/${c.id}/asientos?estado=borrador`}>{c.borradores}</Link> : "—"}</td>
-                    <td className="num">{c.mes}</td>
-                    <td>{c.ultimo ? verFecha(c.ultimo) : "—"}</td>
-                    <td>{c.fecha_bloqueo ? verFecha(c.fecha_bloqueo) : "—"}</td>
-                    <td><span className="etiqueta-rol">{firma.administrador ? "Administrador" : c.perfil}</span></td>
-                  </tr>
-                ))}
-                {clientes.length === 0 && (
-                  <tr><td colSpan={7}>
-                    {total > 0 ? "Ningún cliente coincide con la búsqueda." : firma.administrador ? (
-                      <>
-                        <strong>Esta firma todavía no tiene clientes</strong>, por eso no ves módulos. Crea el primero con
-                        {" "}<Link href={`/firma/${firma.id}/clientes/nuevo`}>+ Nuevo cliente</Link>: al guardarlo se le carga el catálogo
-                        de cuentas y la configuración de impuestos, y al abrirlo aparece el menú con todos los módulos.
-                      </>
-                    ) : (
-                      <>
-                        <strong>Todavía no tienes clientes asignados</strong>, por eso no ves módulos. Pide a un administrador de
-                        la firma que te asigne clientes en «Equipo».
-                      </>
-                    )}
-                  </td></tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      ))}
-    </div>
+            </div>
+          )}
+
+          {porFirma.map(({ firma, clientes, total }) => (
+            <Panel key={firma.id} titulo={`${firma.nombre}${firma.rnc ? ` · RNC ${firma.rnc}` : ""}`} acciones={firma.administrador && (
+              <>
+                <Link className="ui-boton chico" href={`/firma/${firma.id}`}>Abrir</Link>
+                <Link className="ui-boton chico" href={`/firma/${firma.id}/equipo`}>Equipo</Link>
+                <Link className="ui-boton chico" href={`/firma/${firma.id}/perfiles`}>Perfiles y permisos</Link>
+                <Link className="ui-boton chico primario" href={`/firma/${firma.id}/clientes/nuevo`}><Icono nombre="mas" />Nuevo cliente</Link>
+              </>
+            )}>
+              {total > 6 || q ? (
+                <form className="ui-filtros">
+                  <label style={{ flex: "1 1 260px" }}>Buscar cliente<input name="q" defaultValue={sp.q} placeholder="Nombre o RNC" /></label>
+                  <label className="ui-casilla">
+                    <input type="checkbox" name="inactivos" value="1" defaultChecked={sp.inactivos === "1"} /> Incluir inactivos
+                  </label>
+                  <button className="ui-boton">Buscar</button>
+                </form>
+              ) : null}
+              {clientes.length === 0 ? (
+                total > 0 ? <Vacio icono="buscar" titulo="Ningún cliente coincide con la búsqueda." /> : firma.administrador ? (
+                  <Vacio icono="usuarios" titulo="Esta firma todavía no tiene clientes"
+                    texto="Por eso no ves módulos. Al guardar el primero se le carga el catálogo de cuentas y la configuración de impuestos, y al abrirlo aparece el menú con todos los módulos."
+                    accion={<Link className="ui-boton primario" href={`/firma/${firma.id}/clientes/nuevo`}><Icono nombre="mas" />Nuevo cliente</Link>} />
+                ) : (
+                  <Vacio icono="usuarios" titulo="Todavía no tienes clientes asignados"
+                    texto="Por eso no ves módulos. Pide a un administrador de la firma que te asigne clientes en «Equipo»." />
+                )
+              ) : (
+                <div className="ui-tabla">
+                  <table>
+                    <thead><tr><th>Cliente</th><th>Régimen</th><th className="num">Borradores</th><th className="num">Asientos del mes</th><th>Último asiento</th><th>Cerrado hasta</th><th>Tu acceso</th></tr></thead>
+                    <tbody>
+                      {clientes.map((c) => (
+                        <tr key={c.id} style={c.activa ? undefined : { opacity: 0.55 }}>
+                          <td>
+                            <Link href={`/e/${c.id}`}><strong>{c.nombre}</strong></Link>
+                            {c.rnc && <div className="sub" style={{ margin: 0 }}>{c.rnc}</div>}
+                          </td>
+                          <td>{REGIMENES[c.regimen]?.replace(/ \(.*\)/, "") ?? c.regimen}</td>
+                          <td className="num">{c.borradores ? <Link href={`/e/${c.id}/asientos?estado=borrador`}>{c.borradores}</Link> : "—"}</td>
+                          <td className="num">{c.mes}</td>
+                          <td>{c.ultimo ? verFecha(c.ultimo) : "—"}</td>
+                          <td>{c.fecha_bloqueo ? verFecha(c.fecha_bloqueo) : "—"}</td>
+                          <td><Chip>{firma.administrador ? "Administrador" : c.perfil}</Chip></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Panel>
+          ))}
+        </div>
+      </Pagina>
+    </main>
   );
 }

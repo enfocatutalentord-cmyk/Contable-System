@@ -1334,8 +1334,13 @@ No se pasa a la siguiente sin su autorización expresa.
   bitácora y su reporte, certificado, documentos recibidos, IT-1/IR-17/IR-2/proyección, factura electrónica, editar tasa y retención, ficha, expediente,
   propuestas, levantamiento y diagnóstico, y las piezas de pago, aprobación e inicio de la aplicación del cliente (35 direcciones sin desborde en
   celular; probado guardar propuesta, documento que vence, gestión y secciones del reporte; **el inicio de la aplicación no se vio con una cuenta de
-  cliente**). **Faltan:** las de fuera del menú: Mi cuenta, entrar, registro y recuperar, las páginas públicas (formularios, firmar, unirse) y la
-  consola de la plataforma. Talleres y Laboratorio solo tienen el aviso
+  cliente**). Después, el mismo 7-dic, **las de fuera del menú**:
+  entrar y código, registro, recuperar, enlace del correo, firma suspendida, crear cuenta del cliente, Mi cuenta, panel de firmas, los
+  formularios y la firma que abre el cliente y la consola de la plataforma (usan `app/ui/portada.tsx` y `.ui-hoja`; sin desborde en celular;
+  probado agregar filas en el levantamiento y firmar un documento desde el enlace; el logo ahora sigue el tema elegido, no solo el del equipo).
+  La consola y el panel de firmas se vieron dando por un momento ese acceso al usuario de prueba local (ya quitado). No se probó entrar,
+  registrarse ni activar los dos pasos (cerraría o cambiaría la sesión local). **Con esto ya no queda ninguna pantalla por pasar al diseño
+  nuevo** (la ventana de «Enviar por WhatsApp» y la factura imprimible se dejaron como estaban). Talleres y Laboratorio solo tienen el aviso
   «Próximamente». Visto sin cambiar (viene de antes): en Historial de cambios, los datos del análisis salen como «[object Object]» y con el nombre
   interno de la tabla. Cada bloque se compila, se abre en local y pasa las 620 pruebas (al correr todas juntas a veces falla alguna por tiempo de
   conexión o por la limpieza de otra, y sola pasa).
