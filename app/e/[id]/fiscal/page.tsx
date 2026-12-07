@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Formulario } from "@/app/formulario";
+import { Chip, Cifra, Cifras, Pagina, Panel } from "@/app/ui/componentes";
 import { accesoEmpresa } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
 import { obligacionesDeEmpresa, perfilFiscal } from "@/lib/fiscal";
@@ -21,20 +22,18 @@ export default async function PerfilFiscal({ params }: { params: Promise<{ id: s
   const sinConfirmar = obligaciones.some((o) => !o.confirmada);
 
   return (
-    <>
-      <h1>Perfil fiscal</h1>
-      <p className="sub">
-        Cómo tributa este cliente. No todas las empresas tienen las mismas obligaciones ni todo lo que venden lleva ITBIS:
-        lo que marques aquí guía los cálculos y las declaraciones.
-      </p>
+    <Pagina
+      migas={[{ texto: "Impuestos" }, { texto: "Perfil fiscal" }]}
+      titulo="Perfil fiscal"
+      descripcion="Cómo tributa este cliente. No todas las empresas tienen las mismas obligaciones ni todo lo que venden lleva ITBIS: lo que marques aquí guía los cálculos y las declaraciones."
+    >
+      <Cifras>
+        <Cifra etiqueta="Impuestos activos" valor={resumen.impuestos} href={`/e/${id}/fiscal/impuestos`} />
+        <Cifra etiqueta="Retenciones activas" valor={resumen.retenciones} href={`/e/${id}/fiscal/retenciones`} />
+        <Cifra etiqueta="Rangos de comprobantes disponibles" valor={resumen.rangos} href={`/e/${id}/comprobantes`} tono={resumen.rangos ? "ok" : "aviso"} />
+      </Cifras>
 
-      <div className="cifras">
-        <Link className="tarjeta cifra" href={`/e/${id}/fiscal/impuestos`}><div className="etiqueta">Impuestos activos</div><div className="valor">{resumen.impuestos}</div></Link>
-        <Link className="tarjeta cifra" href={`/e/${id}/fiscal/retenciones`}><div className="etiqueta">Retenciones activas</div><div className="valor">{resumen.retenciones}</div></Link>
-        <Link className="tarjeta cifra" href={`/e/${id}/comprobantes`}><div className="etiqueta">Rangos de comprobantes disponibles</div><div className="valor">{resumen.rangos}</div></Link>
-      </div>
-
-      <div className="tarjeta">
+      <Panel titulo="Cómo tributa">
         <Formulario accion={guardarPerfilFiscal.bind(null, id)} boton={editable ? "Guardar perfil fiscal" : ""} className="">
           <fieldset disabled={!editable} style={{ border: 0, padding: 0, margin: 0, display: "grid", gap: 14 }}>
             <div className="fila">
@@ -73,16 +72,16 @@ export default async function PerfilFiscal({ params }: { params: Promise<{ id: s
             </p>
           </fieldset>
         </Formulario>
-      </div>
+      </Panel>
 
-      <h2>Obligaciones ante la DGII</h2>
+      <h2 style={{ fontSize: "1.05rem", margin: "20px 0 6px" }}>Obligaciones ante la DGII</h2>
       <p className="sub">
         Marca las declaraciones que presenta este cliente. Las sugerencias salen del perfil fiscal; tú decides.
         Si la fecha cae en fin de semana o feriado, pasa al siguiente día hábil.
       </p>
-      {sinConfirmar && <p className="aviso">Hay obligaciones que todavía son solo una sugerencia. Revísalas y guarda para confirmarlas.</p>}
+      {sinConfirmar && <p className="ui-nota aviso" style={{ marginBottom: 12 }}>Hay obligaciones que todavía son solo una sugerencia. Revísalas y guarda para confirmarlas.</p>}
       <Formulario accion={guardarObligaciones.bind(null, id)} boton={editable ? "Guardar obligaciones" : ""} className="">
-        <div className="tabla-envoltura">
+        <div className="ui-tabla">
           <table>
             <thead><tr><th>Aplica</th><th>Formulario</th><th>Obligación</th><th>Frecuencia</th><th>Vence</th><th>Sugerencia</th></tr></thead>
             <tbody>
@@ -90,7 +89,7 @@ export default async function PerfilFiscal({ params }: { params: Promise<{ id: s
                 <tr key={o.clave}>
                   <td><input type="checkbox" name={`ob_${o.clave}`} defaultChecked={o.activa} disabled={!editable} aria-label={`Aplica ${o.formulario}`} /></td>
                   <td><strong>{o.formulario}</strong></td>
-                  <td>{o.nombre}{!o.confirmada && <span className="etiqueta-rol" style={{ marginLeft: 6 }}>sin confirmar</span>}</td>
+                  <td>{o.nombre}{!o.confirmada && <> <Chip tono="aviso">Sin confirmar</Chip></>}</td>
                   <td>{o.periodicidad}</td>
                   <td>{o.vence}</td>
                   <td className="sub" style={{ margin: 0 }}>{o.sugeridaAhora ? `Sí (${o.motivo})` : o.motivo.startsWith("Márcala") ? o.motivo : "No"}</td>
@@ -103,6 +102,6 @@ export default async function PerfilFiscal({ params }: { params: Promise<{ id: s
       <p className="sub" style={{ marginTop: 16 }}>
         Plazos según el calendario tributario de la DGII y la Norma General 07-2018 (formatos 606, 607, 608 y 609).
       </p>
-    </>
+    </Pagina>
   );
 }

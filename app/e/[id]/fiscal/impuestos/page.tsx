@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { Formulario } from "@/app/formulario";
+import { Chip, Cifra, Cifras, Pagina, Vacio } from "@/app/ui/componentes";
+import { Icono } from "@/app/ui/icono";
 import { accesoEmpresa } from "@/lib/acceso";
 import { listarCuentas } from "@/lib/cuentas";
 import { conEmpresa } from "@/lib/db";
@@ -26,16 +28,20 @@ export default async function Impuestos({ params, searchParams }: {
   const editable = puede(permisos, "impuestos");
   const hoy = hoyISO();
 
+  const vigentes = impuestos.filter((i) => i.activo && i.vigente_desde <= hoy && (!i.vigente_hasta || i.vigente_hasta >= hoy)).length;
+
   return (
-    <>
-      <h1>{contable ? "Impuestos" : "Tasas de impuestos"}</h1>
-      <p className="sub">
-        {contable ? "Las tasas que se usan en ventas y compras, cada una con sus cuentas contables."
-          : "Qué impuesto lleva este cliente en sus ventas y compras: ITBIS 18 %, ITBIS 16 %, exento…"} Las facturas guardan la tasa que
-        aplicaron, así que cambiar o cerrar una tasa no altera lo ya registrado.
-      </p>
-      {sp.guardado && <p className="exito">Impuesto actualizado.</p>}
-      <div className="tabla-envoltura">
+    <Pagina
+      migas={[{ texto: "Impuestos" }, { texto: contable ? "Impuestos" : "Tasas" }]}
+      titulo={contable ? "Impuestos" : "Tasas de impuestos"}
+      descripcion={`${contable ? "Las tasas que se usan en ventas y compras, cada una con sus cuentas contables." : "Qué impuesto lleva este cliente en sus ventas y compras: ITBIS 18 %, ITBIS 16 %, exento…"} Las facturas guardan la tasa que aplicaron, así que cambiar o cerrar una tasa no altera lo ya registrado.`}
+    >
+      <Cifras>
+        <Cifra etiqueta="Vigentes" valor={vigentes} tono="ok" />
+        <Cifra etiqueta="Otros (cerrados, futuros o inactivos)" valor={impuestos.length - vigentes} />
+      </Cifras>
+      {sp.guardado && <p className="ui-nota ok" style={{ marginBottom: 14 }}>Impuesto actualizado.</p>}
+      <div className="ui-tabla">
         <table>
           <thead><tr><th>Nombre</th><th>Tipo</th><th className="num">Tasa</th>{contable && <><th>Cuenta en ventas</th><th>Cuenta en compras</th></>}<th>Vigencia</th><th>Estado</th>{editable && <th />}</tr></thead>
           <tbody>
@@ -51,23 +57,25 @@ export default async function Impuestos({ params, searchParams }: {
                     <td>{i.cuenta_compras_id ? nombreCuenta.get(i.cuenta_compras_id) : "—"}</td>
                   </>}
                   <td>{vigenciaTexto(i.vigente_desde, i.vigente_hasta, verFecha)}</td>
-                  <td>{!i.activo ? "Inactivo" : vigente ? "Vigente" : i.vigente_desde > hoy ? "Futuro" : "Vencido"}</td>
+                  <td><Chip tono={vigente ? "ok" : i.vigente_desde > hoy && i.activo ? "info" : "neutro"}>{!i.activo ? "Inactivo" : vigente ? "Vigente" : i.vigente_desde > hoy ? "Futuro" : "Vencido"}</Chip></td>
                   {editable && <td className="num"><Link href={`/e/${id}/fiscal/impuestos/${i.id}`}>Editar</Link></td>}
                 </tr>
               );
             })}
-            {impuestos.length === 0 && <tr><td colSpan={columnas}>No hay impuestos configurados.</td></tr>}
+            {impuestos.length === 0 && <tr><td colSpan={columnas}><Vacio icono="documento" titulo="No hay impuestos configurados" /></td></tr>}
           </tbody>
         </table>
       </div>
       {editable && (
-        <div className="tarjeta" style={{ marginTop: 20 }}>
-          <h2 style={{ marginTop: 0 }}>Agregar impuesto</h2>
-          <Formulario accion={guardarImpuesto.bind(null, id, null)} boton="Agregar impuesto" className="">
-            <CamposImpuesto cuentas={cuentas.filter((c) => c.de_detalle && c.activa)} sinCuentas={!contable} />
-          </Formulario>
-        </div>
+        <details className="ui-panel" style={{ marginTop: 14 }}>
+          <summary><strong><Icono nombre="mas" /> Agregar impuesto</strong></summary>
+          <div className="cuerpo">
+            <Formulario accion={guardarImpuesto.bind(null, id, null)} boton="Agregar impuesto" className="">
+              <CamposImpuesto cuentas={cuentas.filter((c) => c.de_detalle && c.activa)} sinCuentas={!contable} />
+            </Formulario>
+          </div>
+        </details>
       )}
-    </>
+    </Pagina>
   );
 }

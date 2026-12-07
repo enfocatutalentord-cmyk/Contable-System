@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { VolverAImpuestos } from "./volver";
 import { Descargar } from "@/app/descargar";
+import { Chip, Cifra, Cifras, Pagina, Panel } from "@/app/ui/componentes";
+import { Icono } from "@/app/ui/icono";
 import { Formulario } from "@/app/formulario";
 import { accesoEmpresa } from "@/lib/acceso";
 import { CODIGOS_606, TIPOS_INGRESO } from "@/lib/fiscal";
@@ -43,29 +45,37 @@ export default async function ReportesDgii({ params, searchParams }: {
   const puedeMarcar = puedeOPide(permisos, conAprobacion, "impuestos");
   const mesTexto = new Date(`${p.inicio}T12:00:00Z`).toLocaleDateString("es-DO", { month: "long", year: "numeric", timeZone: "UTC" });
 
+  const mesCorto = `${p.periodo.slice(0, 4)}-${p.periodo.slice(4)}`;
+  const estadoDe = (f: Formato) => {
+    const ar = armados.find((x) => x.formato === f)!;
+    const env = envios.find((e) => e.formato === f);
+    return env ? (env.huella !== ar.huella ? "cambio" : "enviado") : ar.avisos.some((x) => x.nivel === "error") ? "errores" : "listo";
+  };
+  const enviados = (["606", "607", "608"] as Formato[]).filter((f) => estadoDe(f) === "enviado").length;
+  const conErrores = (["606", "607", "608"] as Formato[]).filter((f) => estadoDe(f) === "errores").length;
+
   return (
-    <>
-      <VolverAImpuestos id={id} desde={desde} mes={mes} />
-      <div className="entre">
-        <div>
-          <h1>Reportes DGII</h1>
-          <p className="sub">
-            Formatos de envío de datos 606, 607 y 608 (Norma General 07-2018), armados con lo registrado. Se envían por la Oficina
-            Virtual a más tardar el día 15 del mes siguiente, aunque no haya operaciones («Declaraciones en cero»).
-          </p>
-        </div>
-      </div>
-      <form className="fila" style={{ marginBottom: 12 }}>
-        <label>Mes que se reporta<input type="month" name="mes" defaultValue={`${p.periodo.slice(0, 4)}-${p.periodo.slice(4)}`} /></label>
-        <button>Ver</button>
-        <p className={vencido && envios.length < 3 ? "error" : "sub"} style={{ margin: 0, alignSelf: "center" }}>
-          {mesTexto} · período {p.periodo} · vence el {verFecha(p.vence)}
-        </p>
+    <Pagina
+      migas={[{ texto: "Impuestos" }, { texto: "Reportes DGII" }]}
+      titulo="Reportes DGII"
+      descripcion="Formatos de envío de datos 606, 607 y 608 (Norma General 07-2018), armados con lo registrado. Se envían por la Oficina Virtual a más tardar el día 15 del mes siguiente, aunque no haya operaciones («Declaraciones en cero»)."
+      acciones={<VolverAImpuestos id={id} desde={desde} mes={mes} />}
+    >
+      <Cifras>
+        <Cifra etiqueta="Enviados" valor={`${enviados} de 3`} tono={enviados === 3 ? "ok" : "neutro"} />
+        <Cifra etiqueta="Con errores por corregir" valor={conErrores} tono={conErrores ? "peligro" : "neutro"} />
+        <Cifra etiqueta="Compras sin revisar" valor={sinRevisar} tono={sinRevisar ? "aviso" : "neutro"} href={`/e/${id}/compras?mes=${mesCorto}`} />
+        <Cifra etiqueta="Vence el" valor={verFecha(p.vence)} tono={vencido && envios.length < 3 ? "peligro" : "neutro"} nota={`Período ${p.periodo}`} />
+      </Cifras>
+      <form className="ui-filtros">
+        <label>Mes que se reporta<input type="month" name="mes" defaultValue={mesCorto} /></label>
+        <button className="ui-boton"><Icono nombre="buscar" />Ver</button>
+        <span className="sub" style={{ textTransform: "capitalize" }}>{mesTexto}</span>
       </form>
       {sinRevisar > 0 && (
-        <p className="aviso">
+        <p className="ui-nota aviso" style={{ marginBottom: 14 }}>
           {sinRevisar === 1 ? "Hay 1 compra del mes sin revisar" : `Hay ${sinRevisar} compras del mes sin revisar`} (tipo de gasto, bien o servicio, ITBIS y retenciones).{" "}
-          <Link href={`/e/${id}/compras?mes=${p.periodo.slice(0, 4)}-${p.periodo.slice(4)}`}>Ver las compras</Link>
+          <Link href={`/e/${id}/compras?mes=${mesCorto}`}>Ver las compras</Link>
         </p>
       )}
 
@@ -73,49 +83,35 @@ export default async function ReportesDgii({ params, searchParams }: {
         <Seccion key={a.formato} id={id} a={a} periodo={p.periodo} envio={envios.find((e) => e.formato === a.formato)} puedeMarcar={puedeMarcar} />
       ))}
 
-      <section className="tarjeta formato-dgii">
-        <div className="entre">
-          <h2 style={{ margin: 0 }}>IT-1 · Declaración del ITBIS</h2>
-          <Link className="boton primario" href={`/e/${id}/dgii/it1?mes=${p.periodo.slice(0, 4)}-${p.periodo.slice(4)}`}>Abrir el IT-1 de {p.periodo}</Link>
-        </div>
-        <p className="sub" style={{ marginBottom: 0 }}>Se presenta después del 606 y el 607, a más tardar el día 20 del mes siguiente. El borrador toma sus cifras de lo registrado.</p>
-      </section>
+      <div className="ui-cifras" style={{ marginTop: 14 }}>
+        <Otro titulo="IT-1 · Declaración del ITBIS" texto="Se presenta después del 606 y el 607, a más tardar el día 20 del mes siguiente. El borrador toma sus cifras de lo registrado." href={`/e/${id}/dgii/it1?mes=${mesCorto}`} boton={`Abrir el IT-1 de ${p.periodo}`} />
+        <Otro titulo="IR-17 · Otras retenciones" texto="Retenciones de ISR hechas en los pagos del mes, con su anexo IR-6. Se presenta a más tardar el día 10 del mes siguiente." href={`/e/${id}/dgii/ir17?mes=${mesCorto}`} boton={`Abrir el IR-17 de ${p.periodo}`} />
+        <Otro titulo="IR-2 · ISR anual de sociedades" texto="Anexos A-1 (balance), B-1 (estado de resultados) y J (comprobantes) del ejercicio." href={`/e/${id}/dgii/ir2`} boton="Abrir el IR-2" />
+        <Otro titulo="Proyección de cierre fiscal" texto="Lo acumulado del ejercicio, el resultado proyectado al cierre, el ISR estimado y alertas antes del cierre." href={`/e/${id}/dgii/proyeccion?mes=${mesCorto}`} boton="Ver la proyección" secundario />
+      </div>
 
-      <section className="tarjeta formato-dgii">
-        <div className="entre">
-          <h2 style={{ margin: 0 }}>IR-17 · Otras retenciones y retribuciones complementarias</h2>
-          <Link className="boton primario" href={`/e/${id}/dgii/ir17?mes=${p.periodo.slice(0, 4)}-${p.periodo.slice(4)}`}>Abrir el IR-17 de {p.periodo}</Link>
-        </div>
-        <p className="sub" style={{ marginBottom: 0 }}>Retenciones de ISR hechas en los pagos del mes, con su anexo IR-6. Se presenta a más tardar el día 10 del mes siguiente.</p>
-      </section>
+      <div style={{ marginTop: 14 }}>
+        <Panel titulo="Cómo enviarlos">
+          <ol className="pasos" style={{ margin: 0 }}>
+            <li>Revisa que ningún formato tenga errores (en rojo). Cada error lleva al documento que hay que corregir.</li>
+            <li>Descarga el «Archivo TXT»: es el mismo archivo que genera la herramienta de la DGII con «Generar Archivo». El Excel y el PDF son para revisarlo.</li>
+            <li>Si quieres, prevalídalo con la «Herramienta de Pre-validación de Envío de Datos» de la DGII.</li>
+            <li>Envíalo en la Oficina Virtual › Formatos de Envíos › Enviar Archivos, con el período {p.periodo}. En el 607 completa también el «Resumen General de Facturas de Consumo» con las cifras de arriba.</li>
+            <li>Vuelve aquí y marca el formato como enviado con la referencia que te da la Oficina Virtual.</li>
+          </ol>
+        </Panel>
+      </div>
+    </Pagina>
+  );
+}
 
-      <section className="tarjeta formato-dgii">
-        <div className="entre">
-          <h2 style={{ margin: 0 }}>IR-2 · ISR anual de sociedades</h2>
-          <Link className="boton primario" href={`/e/${id}/dgii/ir2`}>Abrir el IR-2</Link>
-        </div>
-        <p className="sub" style={{ marginBottom: 0 }}>Anexos A-1 (balance), B-1 (estado de resultados) y J (comprobantes) del ejercicio, tomados de la contabilidad.</p>
-      </section>
-
-      <section className="tarjeta formato-dgii">
-        <div className="entre">
-          <h2 style={{ margin: 0 }}>Proyección de cierre fiscal</h2>
-          <Link className="boton" href={`/e/${id}/dgii/proyeccion?mes=${p.periodo.slice(0, 4)}-${p.periodo.slice(4)}`}>Ver la proyección</Link>
-        </div>
-        <p className="sub" style={{ marginBottom: 0 }}>Lo acumulado del ejercicio, el resultado proyectado al cierre, el ISR estimado y alertas antes del cierre.</p>
-      </section>
-
-      <section className="tarjeta" style={{ marginTop: 16 }}>
-        <h2 style={{ marginTop: 0 }}>Cómo enviarlos</h2>
-        <ol className="pasos">
-          <li>Revisa que ningún formato tenga errores (en rojo). Cada error lleva al documento que hay que corregir.</li>
-          <li>Descarga el «Archivo TXT»: es el mismo archivo que genera la herramienta de la DGII con «Generar Archivo». El Excel y el PDF son para revisarlo.</li>
-          <li>Si quieres, prevalídalo con la «Herramienta de Pre-validación de Envío de Datos» de la DGII.</li>
-          <li>Envíalo en la Oficina Virtual › Formatos de Envíos › Enviar Archivos, con el período {p.periodo}. En el 607 completa también el «Resumen General de Facturas de Consumo» con las cifras de arriba.</li>
-          <li>Vuelve aquí y marca el formato como enviado con la referencia que te da la Oficina Virtual.</li>
-        </ol>
-      </section>
-    </>
+function Otro({ titulo, texto, href, boton, secundario }: { titulo: string; texto: string; href: string; boton: string; secundario?: boolean }) {
+  return (
+    <div className="ui-panel" style={{ padding: 14, display: "grid", gap: 8, alignContent: "start" }}>
+      <strong>{titulo}</strong>
+      <span className="sub" style={{ margin: 0 }}>{texto}</span>
+      <Link className={`ui-boton chico${secundario ? "" : " primario"}`} href={href} style={{ justifySelf: "start" }}>{boton}</Link>
+    </div>
   );
 }
 
@@ -125,13 +121,14 @@ function Seccion({ id, a, periodo, envio, puedeMarcar }: { id: string; a: Armado
   const cambio = envio && envio.huella !== a.huella;
   const sinDatos = a.filas.length === 0 && !(a.consumo && a.consumo.cantidad > 0);
   return (
-    <section className="tarjeta formato-dgii" id={`f${a.formato}`}>
-      <div className="entre">
-        <h2 style={{ margin: 0 }}>{a.formato} · {FORMATOS[a.formato]}</h2>
-        <span className={`estado-envio ${envio ? (cambio ? "cambio" : "enviado") : errores.length ? "con-errores" : "listo"}`}>
+    <section className="ui-panel formato-dgii" id={`f${a.formato}`} style={{ marginBottom: 14 }}>
+      <header>
+        <h2>{a.formato} · {FORMATOS[a.formato]}</h2>
+        <Chip tono={envio ? (cambio ? "aviso" : "ok") : errores.length ? "peligro" : "info"}>
           {envio ? (cambio ? "Cambió después del envío" : envio.en_cero ? "Enviado en cero" : "Enviado") : errores.length ? `${errores.length} por corregir` : sinDatos ? "Se envía en cero" : "Listo para enviar"}
-        </span>
-      </div>
+        </Chip>
+      </header>
+      <div className="cuerpo">
       <Resumen a={a} />
       {errores.length > 0 && (
         <ul className="avisos-dgii">
@@ -171,6 +168,7 @@ function Seccion({ id, a, periodo, envio, puedeMarcar }: { id: string; a: Armado
           <Detalle id={id} a={a} />
         </details>
       )}
+      </div>
     </section>
   );
 }
@@ -215,7 +213,7 @@ function Resumen({ a }: { a: Armado }) {
 function Detalle({ id, a }: { id: string; a: Armado }) {
   if (a.formato === "606") {
     return (
-      <div className="tabla-envoltura"><table>
+      <div className="ui-tabla"><table>
         <thead><tr><th>NCF</th><th>Proveedor</th><th>Fecha</th><th>Tipo de gasto</th><th className="num">Facturado</th><th className="num">ITBIS</th><th className="num">ITBIS retenido</th><th className="num">ISR retenido</th><th>Forma de pago</th></tr></thead>
         <tbody>{(a.detalle as Detalle606[]).map((f) => (
           <tr key={`${f.id}${f.reenvio}`}>
@@ -229,7 +227,7 @@ function Detalle({ id, a }: { id: string; a: Armado }) {
   }
   if (a.formato === "607") {
     return (
-      <div className="tabla-envoltura"><table>
+      <div className="ui-tabla"><table>
         <thead><tr><th>NCF</th><th>Cliente</th><th>Fecha</th><th>Tipo de ingreso</th><th className="num">Monto facturado</th><th className="num">ITBIS</th><th className="num">ITBIS retenido</th><th className="num">ISR retenido</th></tr></thead>
         <tbody>{(a.detalle as Detalle607[]).map((f) => (
           <tr key={`${f.id}${f.reenvio}`}>
@@ -241,7 +239,7 @@ function Detalle({ id, a }: { id: string; a: Armado }) {
     );
   }
   return (
-    <div className="tabla-envoltura"><table>
+    <div className="ui-tabla"><table>
       <thead><tr><th>NCF</th><th>Cliente o proveedor</th><th>Fecha del comprobante</th><th>Tipo de anulación</th></tr></thead>
       <tbody>{(a.detalle as Detalle608[]).map((f) => (
         <tr key={f.id}>

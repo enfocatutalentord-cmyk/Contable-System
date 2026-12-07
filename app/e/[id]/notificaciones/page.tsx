@@ -1,5 +1,7 @@
 import { Fragment } from "react";
 import { Formulario } from "@/app/formulario";
+import { Chip, Cifra, Cifras, Pagina, Vacio, type Tono } from "@/app/ui/componentes";
+import { Icono } from "@/app/ui/icono";
 import { accesoEmpresa } from "@/lib/acceso";
 import { EnviarWhatsApp } from "@/app/whatsapp";
 import { ESTADOS_NOTIFICACION, listarNotificaciones, porVencer, TIPOS_NOTIFICACION } from "@/lib/bitacora";
@@ -26,36 +28,45 @@ export default async function Notificaciones({ params }: { params: Promise<{ id:
   const mesAnterior = (() => { const d = new Date(`${hoy}T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); })();
   const alertas = lista.filter((n) => porVencer(n, hoy));
 
+  const pendientes = lista.filter((n) => n.estado !== "pagada");
+  const tonoEstado = (e: string): Tono => (e === "pagada" ? "ok" : e === "enviada" ? "info" : "aviso");
+
   return (
-    <>
-      <h1>Notificaciones de pago</h1>
-      <p className="sub">
-        Las notificaciones de la TSS y de la DGII de {empresa.nombre}. Se suben aquí, quedan pendientes de enviar al cliente y, cuando
-        se envían, queda en la bitácora con fecha, hora y quién. Si faltan 3 días o menos para la fecha límite y no consta el pago, avisa.
-      </p>
+    <Pagina
+      migas={[{ texto: "Impuestos" }, { texto: "Notificaciones y pago de impuestos" }]}
+      titulo="Notificaciones de pago"
+      descripcion={`Las notificaciones de la TSS y de la DGII de ${empresa.nombre}. Se suben aquí, quedan pendientes de enviar al cliente y, cuando se envían, queda en la bitácora con fecha, hora y quién. Si faltan 3 días o menos para la fecha límite y no consta el pago, avisa.`}
+    >
+      <Cifras>
+        <Cifra etiqueta="Sin pagar" valor={pendientes.length} tono={pendientes.length ? "aviso" : "neutro"} />
+        <Cifra etiqueta="Por vencer o vencidas" valor={alertas.length} tono={alertas.length ? "peligro" : "neutro"} />
+        <Cifra etiqueta="Pagadas" valor={lista.length - pendientes.length} tono="ok" />
+      </Cifras>
       {alertas.length > 0 && (
-        <p className="aviso">
+        <p className="ui-nota aviso" style={{ marginBottom: 14 }}>
           {alertas.map((n) => `${TIPOS_NOTIFICACION[n.tipo]} de ${periodoVisible(n.periodo)}: ${porVencer(n, hoy) === "vencida" ? "venció" : "vence"} el ${verFecha(n.fecha_limite)} sin pago registrado`).join(" · ")}.
         </p>
       )}
       {registra && (
-        <div className="tarjeta" style={{ marginBottom: 16 }}>
-          <h2 style={{ marginTop: 0 }}>Subir una notificación</h2>
-          <Formulario accion={registrarNotificacion.bind(null, id)} boton="Registrar notificación" className="fila">
-            <label>De
-              <select name="tipo" defaultValue="tss">
-                {Object.entries(TIPOS_NOTIFICACION).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-              </select>
-            </label>
-            <label>Mes<input type="month" name="periodo" defaultValue={mesAnterior} required /></label>
-            <label style={{ width: 150 }}>Monto<input name="monto" inputMode="decimal" required /></label>
-            <label>Fecha límite<input type="date" name="fecha_limite" required /></label>
-            <label style={{ flex: "2 1 220px" }}>Concepto<input name="concepto" maxLength={200} placeholder="Ej.: Seguridad social de octubre" /></label>
-            <label style={{ flex: "1 1 240px" }}>Notificación (PDF, JPG o PNG)<input type="file" name="archivo" accept="application/pdf,image/jpeg,image/png" /></label>
-          </Formulario>
-        </div>
+        <details className="ui-panel" style={{ marginBottom: 14 }}>
+          <summary><strong><Icono nombre="mas" /> Subir una notificación</strong></summary>
+          <div className="cuerpo">
+            <Formulario accion={registrarNotificacion.bind(null, id)} boton="Registrar notificación" className="fila">
+              <label>De
+                <select name="tipo" defaultValue="tss">
+                  {Object.entries(TIPOS_NOTIFICACION).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                </select>
+              </label>
+              <label>Mes<input type="month" name="periodo" defaultValue={mesAnterior} required /></label>
+              <label style={{ width: 150 }}>Monto<input name="monto" inputMode="decimal" required /></label>
+              <label>Fecha límite<input type="date" name="fecha_limite" required /></label>
+              <label style={{ flex: "2 1 220px" }}>Concepto<input name="concepto" maxLength={200} placeholder="Ej.: Seguridad social de octubre" /></label>
+              <label style={{ flex: "1 1 240px" }}>Notificación (PDF, JPG o PNG)<input type="file" name="archivo" accept="application/pdf,image/jpeg,image/png" /></label>
+            </Formulario>
+          </div>
+        </details>
       )}
-      <div className="tabla-envoltura">
+      <div className="ui-tabla">
         <table>
           <thead><tr><th>De</th><th>Mes</th><th>Concepto</th><th className="num">Monto</th><th>Fecha límite</th><th>Estado</th>{registra && <th />}</tr></thead>
           <tbody>
@@ -75,7 +86,7 @@ export default async function Notificaciones({ params }: { params: Promise<{ id:
                     {verFecha(n.fecha_limite)}{alerta === "vencida" ? " · vencida" : alerta === "por_vencer" ? " · por vencer" : ""}
                   </td>
                   <td>
-                    {ESTADOS_NOTIFICACION[n.estado]}
+                    <Chip tono={tonoEstado(n.estado)}>{ESTADOS_NOTIFICACION[n.estado]}</Chip>
                     {n.enviada_en && <div className="sub" style={{ margin: 0 }}>enviada {n.enviada_en.toLocaleString("es-DO", { timeZone: "America/Santo_Domingo", dateStyle: "short", timeStyle: "short" })}</div>}
                     {n.estado === "pagada" && n.pago_quien && (
                       <div className="sub" style={{ margin: 0 }}>
@@ -118,10 +129,10 @@ export default async function Notificaciones({ params }: { params: Promise<{ id:
                 </Fragment>
               );
             })}
-            {lista.length === 0 && <tr><td colSpan={7}>Todavía no hay notificaciones.</td></tr>}
+            {lista.length === 0 && <tr><td colSpan={7}><Vacio icono="documento" titulo="Todavía no hay notificaciones" texto="Sube la de la TSS o la DGII y queda pendiente de enviar al cliente." /></td></tr>}
           </tbody>
         </table>
       </div>
-    </>
+    </Pagina>
   );
 }

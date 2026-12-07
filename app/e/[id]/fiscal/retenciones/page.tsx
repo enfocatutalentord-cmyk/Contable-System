@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { Formulario } from "@/app/formulario";
+import { Chip, Cifra, Cifras, Pagina, Vacio } from "@/app/ui/componentes";
+import { Icono } from "@/app/ui/icono";
 import { accesoEmpresa } from "@/lib/acceso";
 import { listarCuentas } from "@/lib/cuentas";
 import { conEmpresa } from "@/lib/db";
@@ -23,19 +25,26 @@ export default async function Retenciones({ params, searchParams }: {
   const editable = puede(permisos, "impuestos");
   const hoy = hoyISO();
 
+  const vigentes = retenciones.filter((r) => r.activo && r.vigente_desde <= hoy && (!r.vigente_hasta || r.vigente_hasta >= hoy)).length;
+  const sinIr17 = retenciones.filter((r) => r.impuesto === "isr" && !r.codigo_ir17).length;
+
   return (
-    <>
-      <h1>Retenciones</h1>
-      <p className="sub">
-        Las de ITBIS se calculan sobre el ITBIS facturado; las de ISR, sobre el monto sin impuestos. Cada una sirve en los dos sentidos:
-        cuando un cliente nos retiene y cuando retenemos a un proveedor.
-      </p>
-      <p className="aviso">
+    <Pagina
+      migas={[{ texto: "Impuestos" }, { texto: "Retenciones" }]}
+      titulo="Retenciones"
+      descripcion="Las de ITBIS se calculan sobre el ITBIS facturado; las de ISR, sobre el monto sin impuestos. Cada una sirve en los dos sentidos: cuando un cliente nos retiene y cuando retenemos a un proveedor."
+    >
+      <Cifras>
+        <Cifra etiqueta="Vigentes" valor={vigentes} tono="ok" />
+        <Cifra etiqueta="Otras (cerradas, futuras o inactivas)" valor={retenciones.length - vigentes} />
+        <Cifra etiqueta="ISR sin concepto del IR-17" valor={sinIr17} tono={sinIr17 ? "peligro" : "neutro"} />
+      </Cifras>
+      <p className="ui-nota aviso" style={{ marginBottom: 14 }}>
         Las tasas cambian con las normas (por ejemplo, la Ley 30-26 subió desde julio de 2026 la retención por honorarios a personas
         físicas). Confirma con el contador de la firma las que aplican a este cliente antes de usarlas.
       </p>
-      {sp.guardado && <p className="exito">Retención actualizada.</p>}
-      <div className="tabla-envoltura">
+      {sp.guardado && <p className="ui-nota ok" style={{ marginBottom: 14 }}>Retención actualizada.</p>}
+      <div className="ui-tabla">
         <table>
           <thead><tr><th>Nombre</th><th>Impuesto</th><th className="num">Tasa</th><th>606</th><th>IR-17</th>{contable && <><th>Cuando nos retienen</th><th>Cuando retenemos</th></>}<th>Vigencia</th><th>Estado</th>{editable && <th />}</tr></thead>
           <tbody>
@@ -54,23 +63,25 @@ export default async function Retenciones({ params, searchParams }: {
                     <td>{nombreCuenta.get(r.cuenta_a_terceros_id)}</td>
                   </>}
                   <td>{vigenciaTexto(r.vigente_desde, r.vigente_hasta, verFecha)}</td>
-                  <td>{!r.activo ? "Inactiva" : vigente ? "Vigente" : r.vigente_desde > hoy ? "Futura" : "Vencida"}</td>
+                  <td><Chip tono={vigente ? "ok" : r.vigente_desde > hoy && r.activo ? "info" : "neutro"}>{!r.activo ? "Inactiva" : vigente ? "Vigente" : r.vigente_desde > hoy ? "Futura" : "Vencida"}</Chip></td>
                   {editable && <td className="num"><Link href={`/e/${id}/fiscal/retenciones/${r.id}`}>Editar</Link></td>}
                 </tr>
               );
             })}
-            {retenciones.length === 0 && <tr><td colSpan={(contable ? 9 : 7) + (editable ? 1 : 0)}>No hay retenciones configuradas.</td></tr>}
+            {retenciones.length === 0 && <tr><td colSpan={(contable ? 9 : 7) + (editable ? 1 : 0)}><Vacio icono="documento" titulo="No hay retenciones configuradas" /></td></tr>}
           </tbody>
         </table>
       </div>
       {editable && (
-        <div className="tarjeta" style={{ marginTop: 20 }}>
-          <h2 style={{ marginTop: 0 }}>Agregar retención</h2>
-          <Formulario accion={guardarRetencion.bind(null, id, null)} boton="Agregar retención" className="">
-            <CamposRetencion cuentas={cuentas.filter((c) => c.de_detalle && c.activa)} sinCuentas={!contable} />
-          </Formulario>
-        </div>
+        <details className="ui-panel" style={{ marginTop: 14 }}>
+          <summary><strong><Icono nombre="mas" /> Agregar retención</strong></summary>
+          <div className="cuerpo">
+            <Formulario accion={guardarRetencion.bind(null, id, null)} boton="Agregar retención" className="">
+              <CamposRetencion cuentas={cuentas.filter((c) => c.de_detalle && c.activa)} sinCuentas={!contable} />
+            </Formulario>
+          </div>
+        </details>
       )}
-    </>
+    </Pagina>
   );
 }

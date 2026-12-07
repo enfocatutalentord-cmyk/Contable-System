@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Chip, Cifra, Cifras, Pagina, Vacio } from "@/app/ui/componentes";
 import { accesoFirma, soloCliente } from "@/lib/acceso";
 import { conEmpresa, db } from "@/lib/db";
 import { certificadosDeEmpresa } from "@/lib/ecf-emision";
@@ -32,41 +33,48 @@ export default async function Firmantes({ params }: { params: Promise<{ fid: str
   const porVencer = filas.flatMap((f) => f.certs).filter((c) => faltan(c.vence) <= 30).length;
 
   return (
-    <>
-      <h1>Firmantes de e-CF</h1>
-      <p className="sub">
-        Quién firma las facturas electrónicas de cada empresa, con qué certificado y cuándo vence. Cada certificado avisa en Alertas 30 días antes.
-        {porVencer > 0 && ` ${porVencer} vence${porVencer > 1 ? "n" : ""} en 30 días o menos.`}
-      </p>
-      <div className="tabla-envoltura">
-        <table>
-          <thead><tr><th>Empresa</th><th>Usuario</th><th>Titular del certificado</th><th>Vence</th><th>Principal</th></tr></thead>
-          <tbody>
-            {filas.flatMap(({ e, certs, sinCert }) => [
-              ...certs.map((c) => {
-                const n = faltan(c.vence);
-                return (
-                  <tr key={c.id}>
-                    <td><Link href={`/e/${e.id}/fiscal/ecf`}>{e.propia ? `${e.nombre} (propia)` : e.nombre}</Link></td>
-                    <td>{c.usuario ?? "—"}</td>
-                    <td>{c.titular}{c.identificacion && <span className="sub"> · {c.identificacion}</span>}</td>
-                    <td style={n <= 30 ? { color: "var(--peligro)", fontWeight: 600 } : undefined}>{verFecha(c.vence)}{n < 0 ? " · vencido" : n <= 30 ? ` · faltan ${n} días` : ""}</td>
-                    <td>{c.principal ? "Sí" : "—"}</td>
+    <Pagina
+      migas={[{ texto: "Impuestos" }, { texto: "Firmantes de e-CF" }]}
+      titulo="Firmantes de e-CF"
+      descripcion="Quién firma las facturas electrónicas de cada empresa, con qué certificado y cuándo vence. Cada certificado avisa en Alertas 30 días antes."
+    >
+      <Cifras>
+        <Cifra etiqueta="Certificados" valor={filas.reduce((n, f) => n + f.certs.length, 0)} />
+        <Cifra etiqueta="Vencen en 30 días o menos" valor={porVencer} tono={porVencer ? "peligro" : "neutro"} />
+        <Cifra etiqueta="Facturan sin certificado" valor={filas.reduce((n, f) => n + f.sinCert.length, 0)} tono={filas.some((f) => f.sinCert.length) ? "aviso" : "neutro"} />
+      </Cifras>
+      {filas.length === 0 ? (
+        <div className="ui-panel"><Vacio icono="documento" titulo="Ninguna empresa tiene firmantes todavía" texto="Los certificados se suben en «Mi certificado» de cada empresa." /></div>
+      ) : (
+        <div className="ui-tabla">
+          <table>
+            <thead><tr><th>Empresa</th><th>Usuario</th><th>Titular del certificado</th><th>Vence</th><th>Principal</th></tr></thead>
+            <tbody>
+              {filas.flatMap(({ e, certs, sinCert }) => [
+                ...certs.map((c) => {
+                  const n = faltan(c.vence);
+                  return (
+                    <tr key={c.id}>
+                      <td><Link href={`/e/${e.id}/fiscal/ecf`}>{e.propia ? `${e.nombre} (propia)` : e.nombre}</Link></td>
+                      <td>{c.usuario ?? "—"}</td>
+                      <td>{c.titular}{c.identificacion && <span className="sub"> · {c.identificacion}</span>}</td>
+                      <td>{verFecha(c.vence)} <Chip tono={n < 0 ? "peligro" : n <= 30 ? "aviso" : "ok"}>{n < 0 ? "Vencido" : n <= 30 ? `Faltan ${n} días` : "Vigente"}</Chip></td>
+                      <td>{c.principal ? <Chip tono="dorado">Principal</Chip> : "—"}</td>
+                    </tr>
+                  );
+                }),
+                ...sinCert.map((s) => (
+                  <tr key={`${e.id}-${s.usuario_id}`}>
+                    <td><Link href={`/e/${e.id}/fiscal/ecf`}>{e.nombre}</Link></td>
+                    <td>{s.nombre}</td>
+                    <td colSpan={3}><Chip tono="aviso">Sin certificado</Chip> <span className="sub">Factura desde el sistema pero no ha subido su certificado y la empresa no tiene principal.</span></td>
                   </tr>
-                );
-              }),
-              ...sinCert.map((s) => (
-                <tr key={`${e.id}-${s.usuario_id}`}>
-                  <td><Link href={`/e/${e.id}/fiscal/ecf`}>{e.nombre}</Link></td>
-                  <td>{s.nombre}</td>
-                  <td colSpan={3} className="sub">Factura desde el sistema pero no ha subido su certificado y la empresa no tiene principal.</td>
-                </tr>
-              )),
-            ])}
-            {filas.length === 0 && <tr><td colSpan={5}>Ninguna empresa tiene firmantes todavía.</td></tr>}
-          </tbody>
-        </table>
-      </div>
-    </>
+                )),
+              ])}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Pagina>
   );
 }

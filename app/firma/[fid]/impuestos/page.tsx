@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { Descargar } from "@/app/descargar";
+import { Cifra, Cifras, Pagina, Vacio } from "@/app/ui/componentes";
+import { Icono } from "@/app/ui/icono";
 import { Formulario } from "@/app/formulario";
 import { AbrirEnPanel } from "@/app/panel-formulario";
 import { marcarEnviado } from "@/app/e/[id]/dgii-acciones";
@@ -46,34 +48,31 @@ export default async function ImpuestosDelMes({ params, searchParams }: {
   const aPagar = deCentavos(todas.reduce((s, f) => s + aCentavos(f.aPagar), 0n));
 
   return (
-    <>
-      <div className="entre">
-        <div>
-          <h1>Impuestos del mes</h1>
-          <p className="sub">
-            Lo que declara cada cliente en {nombreMes(mes)} según su perfil fiscal: revisar las compras, preparar y presentar cada
-            formulario (con su constancia y monto a pagar). Toca la casilla de un cliente y su formulario se abre aquí mismo.
-          </p>
-        </div>
-        <Descargar href={`/firma/${fid}/impuestos/exportar?mes=${mes}`} />
-      </div>
-      <nav className="fila" style={{ marginBottom: 12, alignItems: "center" }} aria-label="Mes">
-        <Link className="boton" href={enlace({ mes: moverMes(mes, -1) })}>← {nombreMes(moverMes(mes, -1))}</Link>
+    <Pagina
+      migas={[{ texto: "Impuestos" }, { texto: "Impuestos del mes" }]}
+      titulo="Impuestos del mes"
+      descripcion={`Lo que declara cada cliente en ${nombreMes(mes)} según su perfil fiscal: revisar las compras, preparar y presentar cada formulario (con su constancia y monto a pagar). Toca la casilla de un cliente y su formulario se abre aquí mismo.`}
+      acciones={<Descargar href={`/firma/${fid}/impuestos/exportar?mes=${mes}`} />}
+    >
+      <Cifras>
+        <Cifra etiqueta="Clientes al día" valor={`${cuenta.listos} de ${todas.length}`} tono={todas.length > 0 && cuenta.listos === todas.length ? "ok" : "neutro"} />
+        <Cifra etiqueta="Declaraciones vencidas" valor={cuenta.vencidas} tono={cuenta.vencidas ? "peligro" : "neutro"} />
+        <Cifra etiqueta="Compras sin revisar" valor={cuenta.sinRevisar} tono={cuenta.sinRevisar ? "aviso" : "neutro"} />
+        <Cifra etiqueta="A pagar por los clientes" valor={`RD$ ${verMonto(aPagar)}`} />
+      </Cifras>
+      <div className="ui-filtros" role="navigation" aria-label="Mes y filtros">
+        <Link className="ui-boton chico" href={enlace({ mes: moverMes(mes, -1) })}><Icono nombre="atras" />{nombreMes(moverMes(mes, -1))}</Link>
         <strong style={{ textTransform: "capitalize" }}>{nombreMes(mes)}</strong>
-        <Link className="boton" href={enlace({ mes: moverMes(mes, 1) })}>{nombreMes(moverMes(mes, 1))} →</Link>
-        {Object.entries(FILTROS).map(([k, v]) => <Link key={k} className={`boton${ver === k ? " primario" : ""}`} href={enlace({ ver: k })}>{v}</Link>)}
-        <Link className="boton" href={`/firma/${fid}/impuestos?${new URLSearchParams({ mes, ver, ...(mios ? {} : { mios: "1" }) })}`}>{mios ? "Todos los responsables" : "Solo mis clientes"}</Link>
-      </nav>
-      <div className="cifras" style={{ marginBottom: 16 }}>
-        <div className="tarjeta cifra"><div className="etiqueta">Clientes al día</div><div className="valor">{cuenta.listos} de {todas.length}</div></div>
-        <div className="tarjeta cifra"><div className="etiqueta">Declaraciones vencidas</div><div className="valor" style={cuenta.vencidas ? { color: "var(--peligro)" } : undefined}>{cuenta.vencidas}</div></div>
-        <div className="tarjeta cifra"><div className="etiqueta">Compras sin revisar</div><div className="valor">{cuenta.sinRevisar}</div></div>
-        <div className="tarjeta cifra"><div className="etiqueta">A pagar por los clientes</div><div className="valor">RD${verMonto(aPagar)}</div></div>
+        <Link className="ui-boton chico" href={enlace({ mes: moverMes(mes, 1) })}>{nombreMes(moverMes(mes, 1))}<Icono nombre="flecha" /></Link>
+        <span className="ui-pastillas" style={{ marginLeft: 8 }}>
+          {Object.entries(FILTROS).map(([k, v]) => <Link key={k} className="ui-pastilla" aria-current={ver === k ? "true" : undefined} href={enlace({ ver: k })}>{v}</Link>)}
+          <Link className="ui-pastilla" aria-current={mios ? "true" : undefined} href={`/firma/${fid}/impuestos?${new URLSearchParams({ mes, ver, ...(mios ? {} : { mios: "1" }) })}`}>Solo mis clientes</Link>
+        </span>
       </div>
       {todas.some((f) => f.anteriores.length > 0) && (
-        <p className="aviso">Lo que vencía antes de la fecha de arranque de la firma no se muestra ni cuenta como pendiente.</p>
+        <p className="ui-nota aviso" style={{ marginBottom: 14 }}>Lo que vencía antes de la fecha de arranque de la firma no se muestra ni cuenta como pendiente.</p>
       )}
-      <div className="tabla-envoltura">
+      <div className="ui-tabla">
         <table className="tabla-impuestos">
           <thead>
             <tr>
@@ -119,14 +118,14 @@ export default async function ImpuestosDelMes({ params, searchParams }: {
                 </tr>
               );
             })}
-            {filas.length === 0 && <tr><td colSpan={MENSUALES.length + 3}>No hay clientes con ese filtro.</td></tr>}
+            {filas.length === 0 && <tr><td colSpan={MENSUALES.length + 3}><Vacio icono="check" titulo="No hay clientes con ese filtro" /></td></tr>}
           </tbody>
         </table>
       </div>
-      <p className="sub">
+      <p className="sub" style={{ marginTop: 12 }}>
         «En cero» marca el formato como enviado sin operaciones (solo si no tiene registros). Al presentar el IT-1 o el IR-17 con monto a
         pagar se crea su notificación de pago para enviarla por WhatsApp.
       </p>
-    </>
+    </Pagina>
   );
 }
