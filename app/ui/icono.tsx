@@ -16,6 +16,10 @@ const TRAZOS = {
   papelera: "M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13",
   calendario: "M5 6h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Zm3-3v5m8-5v5M4 11h16",
   documento: "M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Zm7 0v5h5M9 13h6M9 17h6",
+  chat: "M5 5h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-8l-5 4v-4H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm3 5h8m-8 3h5",
+  campana: "M6 16V11a6 6 0 0 1 12 0v5l2 2H4l2-2Zm4 5h4",
+  menu: "M4 7h16M4 12h16M4 17h16",
+  clip: "m20 11-8.5 8.5a5 5 0 0 1-7-7L13 4a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4L14.5 7",
 } as const;
 
 export type NombreIcono = keyof typeof TRAZOS;

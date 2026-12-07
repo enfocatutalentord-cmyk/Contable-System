@@ -106,7 +106,7 @@ export default async function Asientos({ params, searchParams }: {
                 <tr key={a.id} className={a.estado === "anulado" ? "anulado" : undefined}>
                   <td><Link href={`/e/${id}/asientos/${a.id}`}><strong>{a.numero ?? "Borrador"}</strong></Link></td>
                   <td>{verFecha(a.fecha)}</td>
-                  <td>{a.concepto}{a.adjuntos > 0 && <span className="sub" title="Documentos adjuntos"> · 📎 {a.adjuntos}</span>}</td>
+                  <td>{a.concepto}{a.adjuntos > 0 && <span className="sub" title="Documentos adjuntos"> · <Icono nombre="clip" /> {a.adjuntos}<span className="solo-lector"> adjuntos</span></span>}</td>
                   <td>{a.referencia}</td>
                   <td>{a.creado_por}</td>
                   <td><Chip tono={TONO[a.estado] ?? "neutro"}>{estadoTexto(a)}</Chip></td>

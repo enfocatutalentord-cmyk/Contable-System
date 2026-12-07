@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Formulario } from "@/app/formulario";
+import { Pagina, Panel, Vacio } from "@/app/ui/componentes";
 import { esUuid, exigirPermiso } from "@/lib/acceso";
 import { listarCuentas } from "@/lib/cuentas";
 import { deudaPorCliente, pendientesAl, type DeudaCliente } from "@/lib/cxc";
@@ -46,81 +47,92 @@ export default async function PagarConVoucher({ params, searchParams }: {
   );
 
   return (
-    <>
-      <p><Link href={`/e/${id}/cxc/pagar`}>← Pagos de clientes</Link> · <Link href={`/e/${id}/cxc`}>Cuentas por cobrar</Link></p>
-      <h1>El cliente pagó</h1>
-      <p className="sub">{d.cliente.nombre}. Marca lo que paga, escribe lo que entró y sube el voucher: la deuda baja sola, empezando por la factura más vieja.</p>
-      {enPesos.length === 0 ? (
-        <p className="aviso">Este cliente no tiene facturas pendientes en pesos.</p>
-      ) : (
-        <div className="tarjeta" style={{ maxWidth: 760 }}>
-          <Formulario accion={registrarPagoVoucher.bind(null, id, sp.cliente)} boton="Registrar el pago">
-            <div className="tabla-envoltura">
-              <table>
-                <thead><tr><th>Paga</th><th>Factura</th><th>Vence</th><th className="num">Pendiente RD$</th></tr></thead>
-                <tbody>
-                  {enPesos.map((f) => (
-                    <tr key={f.id}>
-                      <td><input type="checkbox" name="factura" value={f.id} defaultChecked={marcadas.has(f.id)} aria-label={`Paga ${f.ncf}`} style={{ minHeight: 0 }} /></td>
-                      <td>{f.ncf} <span className="sub">del {verFecha(f.fecha)}</span></td>
-                      <td>{verFecha(f.vence)}</td>
-                      <td className="num">{verMonto(f.saldo)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="fila">
-              <label>Fecha del pago<input type="date" name="fecha" defaultValue={hoy} max={hoy} required /></label>
-              <label style={{ width: 170 }}>Entró (RD$)<input name="recibido" inputMode="decimal" defaultValue={sugerido} required /></label>
-              <label>Cómo pagó
-                <select name="forma_pago" defaultValue="transferencia">
-                  <option value="transferencia">Transferencia o depósito</option><option value="efectivo">Efectivo</option><option value="cheque">Cheque</option>
-                  <option value="tarjeta">Tarjeta</option><option value="otro">Otra forma</option>
-                </select>
-              </label>
-              <label style={{ flex: "2 1 220px" }}>Entró a
-                <select name="cuenta_destino" defaultValue="" required>
-                  <option value="" disabled>Elige banco o caja</option>
-                  {d.cuentas.map((c) => <option key={c.id} value={c.id}>{c.codigo} · {c.nombre}</option>)}
-                </select>
-              </label>
-              <label style={{ flex: "1 1 180px" }}>Referencia<input name="referencia" maxLength={60} placeholder="N.º de transferencia o cheque" /></label>
-            </div>
-            <label>Voucher (foto o PDF, hasta 4 MB)<input type="file" name="voucher" accept="image/jpeg,image/png,application/pdf" required /></label>
-            {retencion(1)}
-            {retencion(2)}
-            <p className="sub" style={{ margin: 0 }}>Lo que se abona a las facturas es lo que entró más lo retenido.</p>
-          </Formulario>
-        </div>
-      )}
-      {d.pendientes.length > enPesos.length && (
-        <p className="sub">Las facturas en dólares se cobran en <Link href={`/e/${id}/cobros/nuevo?cliente=${sp.cliente}`}>Registrar cobro</Link>.</p>
-      )}
-    </>
+    <Pagina
+      migas={[{ texto: "Facturación" }, { texto: "Cuentas por cobrar", href: `/e/${id}/cxc` }, { texto: "El cliente pagó" }]}
+      titulo="El cliente pagó"
+      descripcion={`${d.cliente.nombre}. Marca lo que paga, escribe lo que entró y sube el voucher: la deuda baja sola, empezando por la factura más vieja.`}
+      acciones={<Link className="ui-boton" href={`/e/${id}/cxc/pagar`}>Elegir otro cliente</Link>}
+    >
+      <div className="ui-pila" style={{ maxWidth: 820 }}>
+        {enPesos.length === 0 ? (
+          <p className="ui-nota aviso">Este cliente no tiene facturas pendientes en pesos.</p>
+        ) : (
+          <Panel titulo="El pago">
+            <Formulario accion={registrarPagoVoucher.bind(null, id, sp.cliente)} boton="Registrar el pago">
+              <div className="ui-tabla">
+                <table>
+                  <thead><tr><th>Paga</th><th>Factura</th><th>Vence</th><th className="num">Pendiente RD$</th></tr></thead>
+                  <tbody>
+                    {enPesos.map((f) => (
+                      <tr key={f.id}>
+                        <td><input type="checkbox" name="factura" value={f.id} defaultChecked={marcadas.has(f.id)} aria-label={`Paga ${f.ncf}`} style={{ minHeight: 0 }} /></td>
+                        <td>{f.ncf} <span className="sub">del {verFecha(f.fecha)}</span></td>
+                        <td>{verFecha(f.vence)}</td>
+                        <td className="num">{verMonto(f.saldo)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="fila">
+                <label>Fecha del pago<input type="date" name="fecha" defaultValue={hoy} max={hoy} required /></label>
+                <label style={{ width: 170 }}>Entró (RD$)<input name="recibido" inputMode="decimal" defaultValue={sugerido} required /></label>
+                <label>Cómo pagó
+                  <select name="forma_pago" defaultValue="transferencia">
+                    <option value="transferencia">Transferencia o depósito</option><option value="efectivo">Efectivo</option><option value="cheque">Cheque</option>
+                    <option value="tarjeta">Tarjeta</option><option value="otro">Otra forma</option>
+                  </select>
+                </label>
+                <label style={{ flex: "2 1 220px" }}>Entró a
+                  <select name="cuenta_destino" defaultValue="" required>
+                    <option value="" disabled>Elige banco o caja</option>
+                    {d.cuentas.map((c) => <option key={c.id} value={c.id}>{c.codigo} · {c.nombre}</option>)}
+                  </select>
+                </label>
+                <label style={{ flex: "1 1 180px" }}>Referencia<input name="referencia" maxLength={60} placeholder="N.º de transferencia o cheque" /></label>
+              </div>
+              <label>Voucher (foto o PDF, hasta 4 MB)<input type="file" name="voucher" accept="image/jpeg,image/png,application/pdf" required /></label>
+              {retencion(1)}
+              {retencion(2)}
+              <p className="sub" style={{ margin: 0 }}>Lo que se abona a las facturas es lo que entró más lo retenido.</p>
+            </Formulario>
+          </Panel>
+        )}
+        {d.pendientes.length > enPesos.length && (
+          <p className="ui-nota">Las facturas en dólares se cobran en <Link href={`/e/${id}/cobros/nuevo?cliente=${sp.cliente}`}>Registrar cobro</Link>.</p>
+        )}
+      </div>
+    </Pagina>
   );
 }
 
 function ElegirQuienPago({ id, deudas }: { id: string; deudas: DeudaCliente[] }) {
   const lista = [...deudas].sort((a, b) => a.cliente.localeCompare(b.cliente, "es"));
   return (
-    <>
-      <h1>Pagos de clientes</h1>
-      <p className="sub">Elige quién pagó. Después marcas las facturas, escribes lo que entró y subes el voucher.</p>
+    <Pagina
+      migas={[{ texto: "Facturación" }, { texto: "Pagos de clientes" }]}
+      titulo="Pagos de clientes"
+      descripcion="Elige quién pagó. Después marcas las facturas, escribes lo que entró y subes el voucher."
+      acciones={<>
+        <Link className="ui-boton" href={`/e/${id}/cxc`}>Cuentas por cobrar</Link>
+        <Link className="ui-boton" href={`/e/${id}/cobros`}>Ver los cobros registrados</Link>
+      </>}
+    >
       {lista.length === 0 ? (
-        <p className="aviso">Ningún cliente tiene facturas pendientes.</p>
+        <div className="ui-panel"><Vacio icono="check" titulo="Ningún cliente tiene facturas pendientes" /></div>
       ) : (
-        <form method="get" className="tarjeta fila" style={{ maxWidth: 760, alignItems: "flex-end" }}>
-          <label style={{ flex: "2 1 320px" }}>Cliente
-            <select name="cliente" required defaultValue="">
-              <option value="" disabled>Elige el cliente</option>
-              {lista.map((d) => <option key={d.clienteId} value={d.clienteId}>{d.cliente} · debe RD${verMonto(d.saldo)}</option>)}
-            </select>
-          </label>
-          <button className="primario" type="submit">Continuar</button>
-        </form>
+        <Panel titulo="¿Quién pagó?">
+          <form method="get" className="fila" style={{ alignItems: "flex-end" }}>
+            <label style={{ flex: "2 1 320px" }}>Cliente
+              <select name="cliente" required defaultValue="">
+                <option value="" disabled>Elige el cliente</option>
+                {lista.map((d) => <option key={d.clienteId} value={d.clienteId}>{d.cliente} · debe RD${verMonto(d.saldo)}</option>)}
+              </select>
+            </label>
+            <button className="ui-boton primario" type="submit">Continuar</button>
+          </form>
+        </Panel>
       )}
-      <p className="sub"><Link href={`/e/${id}/cobros`}>Ver los cobros registrados</Link></p>
-    </>
+    </Pagina>
   );
 }

@@ -1,10 +1,13 @@
 import Link from "next/link";
 import { BotonImprimir } from "@/app/imprimir";
+import { Pagina } from "@/app/ui/componentes";
 import { accesoEmpresa } from "@/lib/acceso";
 import { estadoCuenta, pendientesAl } from "@/lib/cxc";
 import { conEmpresa } from "@/lib/db";
 import { hoyISO, verFecha, verMonto } from "@/lib/montos";
 import { fechaValida } from "@/lib/reportes";
+
+export const metadata = { title: "Estado de cuenta · Empire Tax & Legal" };
 
 export default async function EstadoDeCuenta({ params, searchParams }: {
   params: Promise<{ id: string }>;
@@ -31,31 +34,29 @@ export default async function EstadoDeCuenta({ params, searchParams }: {
   const simbolo = moneda === "USD" ? "US$" : "RD$";
 
   return (
-    <>
-      <div className="no-imprimir">
-        <h1>Estado de cuenta</h1>
-        <p className="sub">Facturas, notas de crédito y cobros de un cliente, con su saldo.</p>
-        <form className="fila" style={{ marginBottom: 16 }}>
-          <label style={{ flex: "1 1 240px" }}>Cliente
-            <select name="cliente" defaultValue={datos.cliente?.id ?? ""} required>
-              <option value="" disabled>Elige…</option>
-              {datos.clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
-            </select>
-          </label>
-          <label>Desde<input type="date" name="desde" defaultValue={desde} /></label>
-          <label>Hasta<input type="date" name="hasta" defaultValue={hasta} /></label>
-          {datos.cliente && datos.usd && (
-            <label>Moneda<select name="moneda" defaultValue={moneda}><option value="DOP">DOP</option><option value="USD">USD</option></select></label>
-          )}
-          <button>Ver</button>
-          {datos.cliente && (
-            <>
-              <BotonImprimir texto="Imprimir o PDF" />
-              <a className="boton" href={`/e/${id}/exportar/estado-cuenta?cliente=${datos.cliente.id}&desde=${desde}&hasta=${hasta}&moneda=${moneda}`}>Descargar Excel</a>
-            </>
-          )}
-        </form>
-      </div>
+    <Pagina
+      migas={[{ texto: "Facturación" }, { texto: "Cuentas por cobrar", href: `/e/${id}/cxc` }, { texto: "Estado de cuenta" }]}
+      titulo="Estado de cuenta"
+      descripcion="Facturas, notas de crédito y cobros de un cliente, con su saldo."
+      acciones={datos.cliente && <>
+        <BotonImprimir texto="Imprimir o PDF" className="ui-boton" />
+        <a className="ui-boton" href={`/e/${id}/exportar/estado-cuenta?cliente=${datos.cliente.id}&desde=${desde}&hasta=${hasta}&moneda=${moneda}`}>Descargar Excel</a>
+      </>}
+    >
+      <form className="ui-filtros no-imprimir" style={{ alignItems: "flex-end" }}>
+        <label style={{ flex: "1 1 240px" }}>Cliente
+          <select name="cliente" defaultValue={datos.cliente?.id ?? ""} required>
+            <option value="" disabled>Elige…</option>
+            {datos.clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+          </select>
+        </label>
+        <label>Desde<input type="date" name="desde" defaultValue={desde} /></label>
+        <label>Hasta<input type="date" name="hasta" defaultValue={hasta} /></label>
+        {datos.cliente && datos.usd && (
+          <label>Moneda<select name="moneda" defaultValue={moneda}><option value="DOP">DOP</option><option value="USD">USD</option></select></label>
+        )}
+        <button className="ui-boton">Ver</button>
+      </form>
       {datos.cliente && datos.estado && (
         <div className="documento">
           <div className="cabecera">
@@ -66,7 +67,7 @@ export default async function EstadoDeCuenta({ params, searchParams }: {
             <dt>Cliente</dt><dd>{datos.cliente.nombre}</dd>
             {datos.cliente.rnc && <><dt>RNC / cédula</dt><dd>{datos.cliente.rnc}</dd></>}
           </dl>
-          <div className="tabla-envoltura">
+          <div className="ui-tabla">
             <table>
               <thead><tr><th>Fecha</th><th>Documento</th><th>Detalle</th><th className="num">Cargos</th><th className="num">Abonos</th><th className="num">Saldo</th></tr></thead>
               <tbody>
@@ -88,7 +89,7 @@ export default async function EstadoDeCuenta({ params, searchParams }: {
           {datos.pendientes && datos.pendientes.length > 0 && (
             <>
               <h2>Facturas pendientes al {verFecha(hasta)}</h2>
-              <div className="tabla-envoltura">
+              <div className="ui-tabla">
                 <table>
                   <thead><tr><th>NCF</th><th>Fecha</th><th>Vence</th><th className="num">Días vencida</th><th className="num">Saldo</th></tr></thead>
                   <tbody>
@@ -105,6 +106,6 @@ export default async function EstadoDeCuenta({ params, searchParams }: {
           )}
         </div>
       )}
-    </>
+    </Pagina>
   );
 }

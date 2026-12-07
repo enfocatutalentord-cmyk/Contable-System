@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { Icono } from "./ui/icono";
 
 // En el celular el menú se abre desde la barra de arriba (html[data-menu="abierto"]) y se cierra solo al cambiar de pantalla.
 export function BotonMenu() {
@@ -14,7 +15,7 @@ export function BotonMenu() {
   }, [abierto]);
   return (
     <button type="button" className="boton-menu" aria-expanded={abierto} aria-controls="menu-principal" aria-label={abierto ? "Cerrar el menú" : "Abrir el menú"} onClick={() => setAbierto(!abierto)}>
-      <span aria-hidden="true">{abierto ? "✕" : "☰"}</span>
+      <Icono nombre={abierto ? "equis" : "menu"} />
     </button>
   );
 }

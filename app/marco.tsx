@@ -10,6 +10,7 @@ import { MenuUsuario } from "./menu-usuario";
 import { SelectorCliente } from "./selector-cliente";
 import { EnPanel } from "./panel-formulario";
 import { nombreCorto } from "@/lib/nombre-corto";
+import { Icono } from "./ui/icono";
 
 // Marco único de la aplicación (reconstrucción, entrega 1): barra de arriba con la marca, el buscador (Ctrl+K), el chat del equipo, los dos
 // íconos de alertas y el menú de la persona; a la izquierda, un menú aparte por cada trabajo. El cliente se elige dentro de cada pestaña; los
@@ -52,7 +53,7 @@ export function Marco({ firma, clientes, actual, usuario, perfil, admin, crearCl
         <div className="acciones-superior">
           {!soloCliente && (
             <Link href={`/firma/${firma.id}/chat`} className="icono-barra" aria-label={chatSinLeer ? `Chat del equipo, ${chatSinLeer} sin leer` : "Chat del equipo"}>
-              <span aria-hidden="true">💬</span><span className="texto-icono">Chat</span>
+              <Icono nombre="chat" /><span className="texto-icono">Chat</span>
               {chatSinLeer > 0 && <span className="contador-barra">{chatSinLeer}</span>}
             </Link>
           )}

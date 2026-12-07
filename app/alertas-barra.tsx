@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { ResumenAlertas } from "@/lib/alertas-resumen";
+import { Icono } from "./ui/icono";
 
 const PASO_MS = 120_000;
 
@@ -42,8 +43,8 @@ export function AlertasBarra({ firmaId }: { firmaId: string }) {
   useEffect(() => { setAbierto(null); }, [ruta]);
 
   const grupos = [
-    { clave: "pendientes" as const, titulo: "Pendientes", icono: "🔔", vacio: "No hay pendientes." },
-    { clave: "impuestos" as const, titulo: "Impuestos del mes", icono: "🧾", vacio: "No hay impuestos por atender." },
+    { clave: "pendientes" as const, titulo: "Pendientes", icono: "campana" as const, vacio: "No hay pendientes." },
+    { clave: "impuestos" as const, titulo: "Impuestos del mes", icono: "factura" as const, vacio: "No hay impuestos por atender." },
   ];
   return (
     <div className="acciones-superior" ref={caja}>
@@ -53,7 +54,7 @@ export function AlertasBarra({ firmaId }: { firmaId: string }) {
           <div key={g.clave} className="ancla-panel">
             <button type="button" className="icono-barra" aria-haspopup="true" aria-expanded={abierto === g.clave}
               aria-label={`${g.titulo}: ${r ? r.total : "cargando"}${r?.urgentes ? `, ${r.urgentes} urgentes` : ""}`} onClick={() => setAbierto(abierto === g.clave ? null : g.clave)}>
-              <span aria-hidden="true">{g.icono}</span><span className="texto-icono">{g.titulo}</span>
+              <Icono nombre={g.icono} /><span className="texto-icono">{g.titulo}</span>
               {r && r.total > 0 && <span className={`contador-barra${r.urgentes ? " urgente" : ""}`}>{r.total}</span>}
             </button>
             {abierto === g.clave && (

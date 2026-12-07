@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Resultado } from "@/lib/buscar";
+import { Icono } from "./ui/icono";
 
 export type Pantalla = { nombre: string; href: string; seccion: string };
 
@@ -76,7 +77,7 @@ export function Buscador({ firmaId, pantallas }: { firmaId: string; pantallas: P
   return (
     <>
       <button type="button" className="icono-barra buscar-boton" onClick={abrir} aria-label="Buscar (Ctrl+K)">
-        <span><span aria-hidden="true">🔍</span> <span className="texto-buscar">Buscar clientes, trámites, facturas…</span></span>
+        <span className="buscar-etiqueta"><Icono nombre="buscar" /><span className="texto-buscar">Buscar clientes, trámites, facturas…</span></span>
         <kbd>Ctrl K</kbd>
       </button>
       <dialog ref={dialogo} className="paleta" aria-label="Buscar" onClick={(e) => { if (e.target === dialogo.current) cerrar(); }}>

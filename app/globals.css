@@ -445,6 +445,8 @@ html.en-panel .app { display: block; min-height: 0; }
   line-height: 1.35em; text-align: center; }
 .icono-barra .contador-barra.urgente { background: #e5483f; color: #fff; }
 .barra-superior .boton-menu { display: none; }
+.barra-superior .ui-icono { width: 20px; height: 20px; flex: 0 0 auto; }
+.barra-superior .buscar-etiqueta { display: inline-flex; align-items: center; gap: 8px; }
 .panel-barra { position: absolute; right: 0; top: calc(100% + 6px); width: min(380px, 92vw); max-height: 70vh; overflow-y: auto; background: var(--superficie); color: var(--texto);
   border: 1px solid var(--borde); border-radius: var(--radio); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28); padding: 10px 12px; z-index: 60; text-align: left; }
 .panel-barra a, .panel-barra button { color: var(--primario); }
@@ -486,3 +488,6 @@ dialog.paleta::backdrop { background: rgba(0, 20, 8, 0.5); }
   .barra-superior .espacio { display: block; }
   .panel-barra { position: fixed; left: 8px; right: 8px; top: calc(var(--alto-barra) + 6px); width: auto; }
 }
+
+/* Texto que solo leen los lectores de pantalla. */
+.solo-lector { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
