@@ -1,4 +1,6 @@
 import { notFound } from "next/navigation";
+import { Pagina, Panel, Vacio } from "@/app/ui/componentes";
+import { Icono } from "@/app/ui/icono";
 import { accesoFirma, esUuid, exigirPermiso, soloCliente } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
 import { clientesDeFirma } from "@/lib/firma";
@@ -37,32 +39,30 @@ export default async function Nomina({ params, searchParams }: { params: Promise
   }
 
   return (
-    <>
-      <h1>Nómina y archivo de la TSS</h1>
-      <p className="sub">
-        La nómina de un cliente para el mes: lo que se le descuenta a cada empleado (AFP, SFS e ISR), lo que paga el empleador (AFP, SFS, riesgos laborales e INFOTEP), el neto a pagar y el
-        archivo de autodeterminación para cargar en el SUIR Plus de la TSS. Las tasas, topes y posiciones del archivo salen de los documentos oficiales de la TSS; la escala del ISR, de la DGII.
-      </p>
-      <form method="get" className="tarjeta fila" style={{ marginBottom: 16, alignItems: "flex-end" }}>
+    <Pagina
+      migas={[{ texto: "Laboral" }, { texto: "Nómina y archivo TSS" }]}
+      titulo="Nómina y archivo de la TSS"
+      descripcion="La nómina de un cliente para el mes: lo que se le descuenta a cada empleado (AFP, SFS e ISR), lo que paga el empleador (AFP, SFS, riesgos laborales e INFOTEP), el neto a pagar y el archivo de autodeterminación para cargar en el SUIR Plus de la TSS. Las tasas, topes y posiciones del archivo salen de los documentos oficiales de la TSS; la escala del ISR, de la DGII."
+    >
+      <form method="get" className="ui-filtros">
         <label style={{ flex: "2 1 260px" }}>Cliente
           <select name="empresa" required defaultValue={elegido?.id ?? ""}>
             <option value="" disabled>Elige el cliente</option>
             {clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
           </select>
         </label>
-        <button className="primario" type="submit">Continuar</button>
+        <button className="ui-boton primario" type="submit">Continuar<Icono nombre="flecha" /></button>
       </form>
-      {!elegido && <p className="sub">Elige el cliente al que pertenece la nómina.</p>}
+      {!elegido && <div className="ui-panel"><Vacio icono="usuarios" titulo="Elige un cliente" texto="Elige el cliente al que pertenece la nómina." /></div>}
       {elegido && (
         <>
-          <h2>{elegido.nombre}</h2>
-          {!rnc && <p className="aviso" role="status">Este cliente no tiene RNC en su ficha: sin él no se puede armar el archivo de la TSS.</p>}
-          {empleados.length === 0 && <p className="sub">No hay empleados en su ficha, o tu perfil no puede verlos: escribe los datos a mano.</p>}
+          <h2 style={{ fontSize: "1.05rem", margin: "6px 0 10px" }}>{elegido.nombre}</h2>
+          {!rnc && <p className="ui-nota aviso" role="status">Este cliente no tiene RNC en su ficha: sin él no se puede armar el archivo de la TSS.</p>}
+          {empleados.length === 0 && <p className="ui-nota">No hay empleados en su ficha, o tu perfil no puede verlos: escribe los datos a mano.</p>}
           <NominaForm key={elegido.id} firmaId={fid} empresaId={elegido.id} empleados={empleados} puedeGuardar={puedeGuardar} />
           {guardadas.length > 0 && (
-            <section className="tarjeta" style={{ marginBottom: 16 }}>
-              <h2 style={{ marginTop: 0 }}>Hojas de nómina guardadas en el expediente</h2>
-              <p className="sub">En la carpeta 04 · Declaraciones de {elegido.nombre}. Llevan sueldos y cédulas: solo las ve quien puede editar la ficha.</p>
+            <Panel titulo="Hojas de nómina guardadas en el expediente">
+              <p className="sub" style={{ marginTop: 0 }}>En la carpeta 04 · Declaraciones de {elegido.nombre}. Llevan sueldos y cédulas: solo las ve quien puede editar la ficha.</p>
               <ul style={{ margin: 0, paddingLeft: 18 }}>
                 {guardadas.map((g) => (
                   <li key={g.id}>
@@ -71,10 +71,10 @@ export default async function Nomina({ params, searchParams }: { params: Promise
                   </li>
                 ))}
               </ul>
-            </section>
+            </Panel>
           )}
         </>
       )}
-    </>
+    </Pagina>
   );
 }

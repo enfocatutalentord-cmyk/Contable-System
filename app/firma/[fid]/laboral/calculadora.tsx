@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { alEnviar } from "@/app/enviar";
+import { Cifra, Cifras, Panel } from "@/app/ui/componentes";
 import { DECISIONES, FUENTE, REGLAS, TERMINACIONES, type Terminacion } from "@/lib/prestaciones";
 import type { Estado } from "@/app/acciones-cuenta";
 import { buscarPorCedula } from "@/lib/empleados";
@@ -38,7 +39,7 @@ export function Calculadora({ firmaId, empresaId, empleados, puedeGuardar }: { f
 
   return (
     <>
-      <form onSubmit={alEnviar(enviar)} className="tarjeta" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12, marginBottom: 16 }}>
+      <form onSubmit={alEnviar(enviar)} className="ui-panel" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12, marginBottom: 14, padding: 16 }}>
         {empleados.length > 0 && (
           <div className="fila">
             <label style={{ flex: "1 1 200px" }}>Cédula del empleado
@@ -76,35 +77,35 @@ export function Calculadora({ firmaId, empresaId, empleados, puedeGuardar }: { f
           <label>Salarios ordinarios devengados este año (RD$, si los sabes)<input name="devengado" inputMode="decimal" value={v.devengado} onChange={set("devengado")} placeholder="Opcional" style={{ textAlign: "right" }} /></label>
           <label>Salario mínimo (RD$, para el tope de la Navidad)<input name="minimo" inputMode="decimal" value={v.minimo} onChange={set("minimo")} placeholder="Opcional" style={{ textAlign: "right" }} /></label>
         </div>
-        {estado.error && <p className="error" role="alert" style={{ margin: 0 }}>{estado.error}</p>}
-        <div><button className="primario" disabled={enviando}>{enviando ? "Calculando…" : "Calcular"}</button></div>
+        {estado.error && <p className="ui-nota error" role="alert" style={{ margin: 0 }}>{estado.error}</p>}
+        <div><button className="ui-boton primario" disabled={enviando}>{enviando ? "Calculando…" : "Calcular"}</button></div>
       </form>
 
       {r && (
-        <section className="tarjeta" style={{ marginBottom: 16 }}>
-          <div className="fila" style={{ alignItems: "center", justifyContent: "space-between" }}>
-            <h2 style={{ margin: 0 }}>Resultado</h2>
+        <Panel titulo="Resultado">
+          <div className="fila" style={{ alignItems: "center", justifyContent: "flex-end", marginBottom: 10 }}>
             <div className="fila" style={{ gap: 8 }}>
               <form method="post" action={`/firma/${firmaId}/laboral/pdf`} target="_blank">
                 <input type="hidden" name="empresa" value={empresaId} />
                 {Object.entries(v).map(([k, val]) => <input key={k} type="hidden" name={k} value={val} />)}
-                <button className="boton" type="submit">Hoja en PDF</button>
+                <button className="ui-boton" type="submit">Hoja en PDF</button>
               </form>
               {puedeGuardar && (
                 <form onSubmit={alEnviar(guardar)}>
                   {Object.entries(v).map(([k, val]) => <input key={k} type="hidden" name={k} value={val} />)}
-                  <button className="boton" type="submit" disabled={guardando}>{guardando ? "Guardando…" : "Guardar en el expediente"}</button>
+                  <button className="ui-boton" type="submit" disabled={guardando}>{guardando ? "Guardando…" : "Guardar en el expediente"}</button>
                 </form>
               )}
             </div>
           </div>
-          {guardado.ok && <p className="exito" role="status">{guardado.ok}</p>}
-          {guardado.error && <p className="error" role="alert">{guardado.error}</p>}
-          <p className="sub">
-            Antigüedad: <strong>{r.antiguedad}</strong> · Salario diario: RD${fmt(r.salarioDiario)}
-            {r.salarioDiarioPromedio !== r.salarioDiario && <> (con el promedio: RD${fmt(r.salarioDiarioPromedio)})</>}
-          </p>
-          <div className="tabla-envoltura">
+          {guardado.ok && <p className="ui-nota ok" role="status">{guardado.ok}</p>}
+          {guardado.error && <p className="ui-nota error" role="alert">{guardado.error}</p>}
+          <Cifras>
+            <Cifra etiqueta="Total a pagar" valor={`RD$ ${fmt(r.total)}`} tono="ok" />
+            <Cifra etiqueta="Antigüedad" valor={r.antiguedad} />
+            <Cifra etiqueta="Salario diario" valor={`RD$ ${fmt(r.salarioDiario)}`} nota={r.salarioDiarioPromedio !== r.salarioDiario ? `Con el promedio: RD$ ${fmt(r.salarioDiarioPromedio)}` : undefined} />
+          </Cifras>
+          <div className="ui-tabla">
             <table>
               <thead><tr><th style={{ minWidth: 130 }}>Concepto</th><th className="num">Días</th><th className="num" style={{ minWidth: 100 }}>RD$</th><th style={{ minWidth: 240 }}>Cómo se calcula</th></tr></thead>
               <tbody>
@@ -123,18 +124,20 @@ export function Calculadora({ firmaId, empresaId, empleados, puedeGuardar }: { f
           <p className="sub">
             Plazo de pago (Art. 86): hasta el {fechaLarga(r.fechaLimite)}. Cada día de retraso suma un día de salario (RD${fmt(r.recargoDiario)}).
           </p>
-          {r.advertencias.map((a, i) => <p key={i} className="aviso" role="status">{a}</p>)}
-        </section>
+          {r.advertencias.map((a, i) => <p key={i} className="ui-nota aviso" role="status">{a}</p>)}
+        </Panel>
       )}
 
-      <details className="tarjeta" style={{ marginBottom: 16 }}>
+      <details className="ui-panel">
         <summary><strong>Reglas que usa esta calculadora</strong></summary>
-        <ul style={{ marginTop: 8 }}>
+        <div className="cuerpo">
+        <ul style={{ marginTop: 0 }}>
           {REGLAS.map((x) => <li key={x.articulo + x.titulo}><strong>{x.articulo} · {x.titulo}:</strong> {x.texto}</li>)}
         </ul>
         <h3 style={{ marginBottom: 4 }}>Cómo se resolvieron los puntos dudosos</h3>
         <ul>{DECISIONES.map((x) => <li key={x}>{x}</li>)}</ul>
         <p className="sub">Fuente: {FUENTE}.</p>
+        </div>
       </details>
     </>
   );

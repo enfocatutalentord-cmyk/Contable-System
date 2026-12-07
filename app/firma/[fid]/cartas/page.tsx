@@ -1,5 +1,7 @@
 import { notFound } from "next/navigation";
 import { Formulario } from "@/app/formulario";
+import { Pagina, Panel } from "@/app/ui/componentes";
+import { Icono } from "@/app/ui/icono";
 import { accesoFirma, soloCliente } from "@/lib/acceso";
 import { esCartaDeTrabajo } from "@/lib/cartas-trabajo";
 import { clientesDeFirma } from "@/lib/firma";
@@ -25,19 +27,17 @@ export default async function Cartas({ params, searchParams }: {
   const carta = cartas.find((p) => p.id === sp.plantilla);
 
   return (
-    <>
-      <h1>Cartas de trabajo</h1>
-      <p className="sub">
-        Constancias de trabajo, comunicaciones y avisos para los empleados de un cliente. Eliges al cliente, la carta y al empleado de su ficha, y el sistema llena sus datos (nombre, cédula,
-        cargo, fecha de ingreso, tiempo de servicio y salario, también en letras). El documento sale en Word, con su número de referencia, y queda en el expediente del cliente.
-      </p>
+    <Pagina
+      migas={[{ texto: "Laboral" }, { texto: "Cartas de trabajo" }]}
+      titulo="Cartas de trabajo"
+      descripcion="Constancias de trabajo, comunicaciones y avisos para los empleados de un cliente. Eliges al cliente, la carta y al empleado de su ficha, y el sistema llena sus datos (nombre, cédula, cargo, fecha de ingreso, tiempo de servicio y salario, también en letras). El documento sale en Word, con su número de referencia, y queda en el expediente del cliente."
+    >
 
       <DocumentoHecho hecho={sp.hecho} empresa={sp.e} referencia={sp.ref} />
 
       {/* Todo en la misma pestaña: se elige el cliente y la carta, y abajo se llena y se genera. */}
-      <section className="tarjeta" style={{ marginBottom: 16 }}>
-        <h2 style={{ marginTop: 0 }}>Hacer una carta</h2>
-        <form key={`${sp.empresa ?? ""}:${sp.plantilla ?? ""}`} method="get" className="fila">
+      <Panel titulo="Hacer una carta">
+        <form key={`${sp.empresa ?? ""}:${sp.plantilla ?? ""}`} method="get" className="ui-filtros" style={{ margin: 0 }}>
           <label style={{ flex: "2 1 260px" }}>Cliente
             <select name="empresa" required defaultValue={cliente?.id ?? ""}>
               <option value="" disabled>Elige el cliente</option>
@@ -50,15 +50,15 @@ export default async function Cartas({ params, searchParams }: {
               {cartas.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
             </select>
           </label>
-          <button className="primario" type="submit" disabled={cartas.length === 0}>Continuar</button>
+          <button className="ui-boton primario" type="submit" disabled={cartas.length === 0}>Continuar<Icono nombre="flecha" /></button>
         </form>
         {cartas.length === 0 && (
-          <p className="aviso" style={{ marginBottom: 0 }}>
+          <p className="ui-nota aviso" style={{ marginBottom: 0 }}>
             Todavía no hay cartas de trabajo. {firma.administrador ? "Agrega las de ejemplo aquí abajo o sube la tuya en Documentos y plantillas." : "Pídele a una administradora que las agregue."}
           </p>
         )}
-        {clientes.length === 0 && <p className="aviso" style={{ marginBottom: 0 }}>No tienes clientes activos para hacerles una carta.</p>}
-      </section>
+        {clientes.length === 0 && <p className="ui-nota aviso" style={{ marginBottom: 0 }}>No tienes clientes activos para hacerles una carta.</p>}
+      </Panel>
 
       {cliente && carta && (
         <section style={{ marginBottom: 24 }}>
@@ -67,22 +67,21 @@ export default async function Cartas({ params, searchParams }: {
       )}
 
       {firma.administrador && (
-        <section className="tarjeta" style={{ marginBottom: 16 }}>
-          <h2 style={{ marginTop: 0 }}>Cartas de ejemplo</h2>
-          <p className="sub">
+        <Panel titulo="Cartas de ejemplo">
+          <p className="sub" style={{ marginTop: 0 }}>
             Tres borradores para empezar: <strong>constancia de trabajo</strong>, <strong>comunicación de desahucio</strong> (artículos 75 a 80 y 86 del Código de Trabajo) y <strong>aviso de vacaciones</strong>{" "}
             (artículos 177 a 182). Son textos de ejemplo: revísalos y ajústalos antes de usarlos con un cliente. Se agregan a Documentos y plantillas, donde puedes bajarlos, cambiarles el texto en Word y
             volver a subirlos, o subir las tuyas con los mismos espacios.
           </p>
           <Formulario accion={agregarCartasAccion.bind(null, fid)} boton="Agregar las cartas de ejemplo" className="fila"><span /></Formulario>
-        </section>
+        </Panel>
       )}
 
-      <h2>Espacios del empleado</h2>
-      <p className="sub">
+      <Panel titulo="Espacios del empleado">
+      <p className="sub" style={{ marginTop: 0 }}>
         Úsalos en cualquier plantilla de Word. Se llenan al elegir al empleado de la ficha del cliente (solo quien puede editar la ficha ve a los empleados; los demás los escriben a mano).
       </p>
-      <div className="tabla-envoltura">
+      <div className="ui-tabla">
         <table>
           <tbody>
             {[
@@ -93,6 +92,7 @@ export default async function Cartas({ params, searchParams }: {
           </tbody>
         </table>
       </div>
-    </>
+      </Panel>
+    </Pagina>
   );
 }

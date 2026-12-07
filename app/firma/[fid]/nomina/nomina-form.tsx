@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { alEnviar } from "@/app/enviar";
+import { Cifra, Cifras, Panel } from "@/app/ui/componentes";
 import { DECISIONES_NOMINA, FUENTES_NOMINA, REGLAS_NOMINA, TIPOS_INGRESO } from "@/lib/nomina";
 import type { Estado } from "@/app/acciones-cuenta";
 import { buscarPorCedula } from "@/lib/empleados";
@@ -46,7 +47,7 @@ export function NominaForm({ firmaId, empresaId, empleados, puedeGuardar }: { fi
 
   return (
     <>
-      <form onSubmit={alEnviarNomina} method="post" encType="multipart/form-data" className="tarjeta" style={{ display: "grid", gap: 12, marginBottom: 16 }}>
+      <form onSubmit={alEnviarNomina} method="post" encType="multipart/form-data" className="ui-panel" style={{ display: "grid", gap: 12, marginBottom: 14, padding: 16 }}>
         <input type="hidden" name="empresa" value={empresaId} />
         <input type="hidden" name="n" value={filas.length} />
         <div className="fila">
@@ -62,7 +63,7 @@ export function NominaForm({ firmaId, empresaId, empleados, puedeGuardar }: { fi
           factor de riesgo: escribe el de su notificación.
         </p>
 
-        <div className="tabla-envoltura">
+        <div className="ui-tabla">
           <table>
             <thead>
               <tr>
@@ -90,35 +91,34 @@ export function NominaForm({ firmaId, empresaId, empleados, puedeGuardar }: { fi
             </tbody>
           </table>
         </div>
-        <div><button type="button" className="boton" onClick={() => setFilas([...filas, vacia()])}>+ Agregar empleado</button></div>
+        <div><button type="button" className="ui-boton" onClick={() => setFilas([...filas, vacia()])}>+ Agregar empleado</button></div>
         {empleados.length > 0 && <p className="sub" style={{ margin: 0 }}>Al escribir la cédula de un empleado de la ficha, salen su nombre y su sueldo.</p>}
         <p className="sub" style={{ margin: 0 }}>
           Aquí no se guarda nada, salvo que guardes la hoja en el expediente: cada mes se vuelven a escribir las partes que cambian (los empleados y sus sueldos vienen de la ficha del cliente si tu perfil puede verla).
           Los extranjeros sin cédula se reportan directamente en el SUIR Plus.
         </p>
 
-        {estado.error && <p className="error" role="alert" style={{ margin: 0 }}>{estado.error}</p>}
+        {estado.error && <p className="ui-nota error" role="alert" style={{ margin: 0 }}>{estado.error}</p>}
         <div className="fila" style={{ alignItems: "center" }}>
-          <button className="primario" disabled={enviando}>{enviando ? "Calculando…" : "Calcular"}</button>
-          <button type="submit" className="boton" data-descarga="1" formAction={`/firma/${firmaId}/nomina/hoja`} formTarget="_blank" name="formato" value="xlsx">Hoja en Excel</button>
-          <button type="submit" className="boton" data-descarga="1" formAction={`/firma/${firmaId}/nomina/hoja`} formTarget="_blank" name="formato" value="pdf">Hoja en PDF</button>
-          <button type="submit" className="boton" data-descarga="1" formAction={`/firma/${firmaId}/nomina/archivo`} formTarget="_blank">Archivo para la TSS</button>
-          {puedeGuardar && <button type="submit" className="boton" data-guardar="1" disabled={guardando}>{guardando ? "Guardando…" : "Guardar la hoja en el expediente"}</button>}
+          <button className="ui-boton primario" disabled={enviando}>{enviando ? "Calculando…" : "Calcular"}</button>
+          <button type="submit" className="ui-boton" data-descarga="1" formAction={`/firma/${firmaId}/nomina/hoja`} formTarget="_blank" name="formato" value="xlsx">Hoja en Excel</button>
+          <button type="submit" className="ui-boton" data-descarga="1" formAction={`/firma/${firmaId}/nomina/hoja`} formTarget="_blank" name="formato" value="pdf">Hoja en PDF</button>
+          <button type="submit" className="ui-boton" data-descarga="1" formAction={`/firma/${firmaId}/nomina/archivo`} formTarget="_blank">Archivo para la TSS</button>
+          {puedeGuardar && <button type="submit" className="ui-boton" data-guardar="1" disabled={guardando}>{guardando ? "Guardando…" : "Guardar la hoja en el expediente"}</button>}
         </div>
-        {guardado.ok && <p className="exito" role="status" style={{ margin: 0 }}>{guardado.ok}</p>}
-        {guardado.error && <p className="error" role="alert" style={{ margin: 0 }}>{guardado.error}</p>}
+        {guardado.ok && <p className="ui-nota ok" role="status" style={{ margin: 0 }}>{guardado.ok}</p>}
+        {guardado.error && <p className="ui-nota error" role="alert" style={{ margin: 0 }}>{guardado.error}</p>}
       </form>
 
       {r && (
-        <section className="tarjeta" style={{ marginBottom: 16 }}>
-          <h2 style={{ marginTop: 0 }}>Resultado</h2>
-          <div className="cifras">
-            <div className="tarjeta cifra"><div className="etiqueta">Pago a los empleados (neto)</div><div className="valor">RD${fmt(r.totales.neto)}</div></div>
-            <div className="tarjeta cifra"><div className="etiqueta">A pagar a la TSS</div><div className="valor">RD${fmt(r.totales.totalTSS)}</div><div className="sub">trabajadores y empleador</div></div>
-            <div className="tarjeta cifra"><div className="etiqueta">ISR retenido (IR-3)</div><div className="valor">RD${fmt(r.totales.isr)}</div></div>
-            <div className="tarjeta cifra"><div className="etiqueta">INFOTEP</div><div className="valor">RD${fmt(r.totales.infotep)}</div></div>
-          </div>
-          <div className="tabla-envoltura">
+        <Panel titulo="Resultado">
+          <Cifras>
+            <Cifra etiqueta="Pago a los empleados (neto)" valor={`RD$ ${fmt(r.totales.neto)}`} tono="ok" />
+            <Cifra etiqueta="A pagar a la TSS" valor={`RD$ ${fmt(r.totales.totalTSS)}`} nota="Trabajadores y empleador" />
+            <Cifra etiqueta="ISR retenido (IR-3)" valor={`RD$ ${fmt(r.totales.isr)}`} />
+            <Cifra etiqueta="INFOTEP" valor={`RD$ ${fmt(r.totales.infotep)}`} />
+          </Cifras>
+          <div className="ui-tabla">
             <table>
               <thead>
                 <tr><th style={{ minWidth: 150 }}>Empleado</th><th className="num">Neto a pagar</th><th className="num">AFP 2.87 %</th><th className="num">SFS 3.04 %</th><th className="num">ISR</th><th className="num">Salario cotizable</th>
@@ -144,18 +144,20 @@ export function NominaForm({ firmaId, empresaId, empleados, puedeGuardar }: { fi
             Costo para el empleador por encima de los salarios: RD${fmt(r.totales.costoEmpleador)} (AFP, SFS, riesgos laborales e INFOTEP). Topes de cotización: riesgos laborales RD${fmt(r.topes.srl)}, salud RD${fmt(r.topes.sfs)}, pensiones RD${fmt(r.topes.afp)}.
             La TSS se paga hasta el tercer día laborable del mes siguiente; el ISR retenido se declara a más tardar el día 10.
           </p>
-          <p className="aviso" role="status">El ISR es un estimado: la DGII calcula la retención con lo que se reporta a la TSS. Revisa cómo se calcula en «Reglas que usa esta nómina».</p>
-          {r.advertencias.map((a, i) => <p key={i} className="aviso" role="status">{a}</p>)}
-        </section>
+          <p className="ui-nota aviso" role="status">El ISR es un estimado: la DGII calcula la retención con lo que se reporta a la TSS. Revisa cómo se calcula en «Reglas que usa esta nómina».</p>
+          {r.advertencias.map((a, i) => <p key={i} className="ui-nota aviso" role="status">{a}</p>)}
+        </Panel>
       )}
 
-      <details className="tarjeta" style={{ marginBottom: 16 }}>
+      <details className="ui-panel">
         <summary><strong>Reglas que usa esta nómina</strong></summary>
-        <ul style={{ marginTop: 8 }}>{REGLAS_NOMINA.map((x) => <li key={x.titulo}><strong>{x.titulo}:</strong> {x.texto}</li>)}</ul>
+        <div className="cuerpo">
+        <ul style={{ marginTop: 0 }}>{REGLAS_NOMINA.map((x) => <li key={x.titulo}><strong>{x.titulo}:</strong> {x.texto}</li>)}</ul>
         <h3 style={{ marginBottom: 4 }}>Cómo se resolvió lo que las fuentes no dicen</h3>
         <ul>{DECISIONES_NOMINA.map((x) => <li key={x}>{x}</li>)}</ul>
         <h3 style={{ marginBottom: 4 }}>Fuentes</h3>
         <ul>{FUENTES_NOMINA.map((x) => <li key={x}>{x}</li>)}</ul>
+        </div>
       </details>
     </>
   );
