@@ -1301,7 +1301,7 @@ No se pasa a la siguiente sin su autorización expresa.
   `reconstruccion` (nada a `main` sin su «sí»). Sobre el choque «nada se borra de verdad» de la plantilla: el documento de Patricia sí
   pide «eliminar» clientes, así que se mantiene eliminar solo a un cliente sin movimientos (propuesto en la pregunta 6), los dos prompts de Patricia y qué más se conserva (sugerido: facturas emitidas de Empire y sus comprobantes,
   personas y accesos, igualas, trámites e historial).
-  **Reconstrucción · Entrega 1 · Base visual** (migración 092, rama `reconstruccion`, sin publicar): **barra de arriba** en `app/marco.tsx` (marca, buscador,
+  **Reconstrucción · Entrega 1 · Base visual** (migración 092, rama `reconstruccion`; en `main` y producción el 6-dic-2026 a las 8:18 p. m. de RD, «sí» de Patricia, `10adc3d`, migración 092 aplicada; las pantallas y `/api/alertas` y `/api/buscar` piden entrar; sin otro respaldo previo: valía el de ese día): **barra de arriba** en `app/marco.tsx` (marca, buscador,
   chat, dos íconos de alertas y menú de la persona; en el celular el botón del menú está en la barra, `app/boton-menu.tsx`), **tema claro, oscuro o
   automático** (`app/tema.tsx`; `data-theme` en `<html>` puesto por un script en `app/layout.tsx` antes de pintar; tokens en `app/globals.css`),
   **buscador Ctrl+K o /** (`app/buscador.tsx`, `/api/buscar`, `lib/buscar.ts`: pantallas del menú en el navegador; clientes por nombre o RNC, trámites
