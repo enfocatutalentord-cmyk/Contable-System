@@ -1,5 +1,5 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Pagina } from "@/app/ui/componentes";
 import { accesoFirma, soloCliente } from "@/lib/acceso";
 import { FormularioDocumento } from "../formulario-documento";
 
@@ -11,10 +11,11 @@ export default async function Generar({ params, searchParams }: { params: Promis
   const { firma, usuario } = await accesoFirma(fid, false);
   if (await soloCliente(fid, usuario.id)) notFound();
   return (
-    <>
-      <p><Link href={`/firma/${fid}/plantillas`}>← Documentos y plantillas</Link></p>
-      <h1>Generar un documento</h1>
+    <Pagina
+      migas={[{ texto: "Documentos y trámites" }, { texto: "Documentos y plantillas", href: `/firma/${fid}/plantillas` }, { texto: "Generar" }]}
+      titulo="Generar un documento"
+    >
       <FormularioDocumento firma={firma} usuario={usuario} empresaId={sp.empresa ?? ""} plantillaId={sp.plantilla ?? ""} empleadoId={sp.empleado} volver="plantillas" />
-    </>
+    </Pagina>
   );
 }

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Formulario } from "@/app/formulario";
+import { Chip, Pagina, Panel, type Tono } from "@/app/ui/componentes";
 import { EnviarWhatsApp } from "@/app/whatsapp";
 import { accesoEmpresa, esUuid, soloCliente } from "@/lib/acceso";
 import { conEmpresa, db } from "@/lib/db";
@@ -59,37 +60,35 @@ export default async function TrabajoPantalla({ params, searchParams }: { params
   const cerrada = ["entregada", "descartada"].includes(t.estado);
   const alEntregar = t.estado === "entregada" && aviso && Object.hasOwn(AL_ENTREGAR, aviso) ? (aviso as AlEntregar) : null;
 
+  const tonoEstado: Tono = t.estado === "entregada" ? "ok" : t.estado === "descartada" ? "neutro" : t.estado === "recibida" ? "aviso" : "info";
+
   return (
-    <>
-      <p><Link href={`/e/${id}/solicitudes`}>← Solicitudes y formularios</Link></p>
-      <div className="entre">
-        <div>
-          <h1>{t.servicio ?? (t.tipo === "requerimiento" ? "Requerimiento" : "Trabajo")}</h1>
-          <p className="sub">{empresa.nombre} · {ESTADOS_SOLICITUD[t.estado]} · prioridad {PRIORIDADES[t.prioridad].toLowerCase()} · {ORIGENES_SOLICITUD[t.origen]}, {fechaHora(t.creado)}{t.responsable && ` · ${t.responsable}`}</p>
-        </div>
-      </div>
+    <Pagina
+      migas={[{ texto: "Clientes" }, { texto: "Solicitudes y formularios", href: `/e/${id}/solicitudes` }, { texto: t.servicio ?? (t.tipo === "requerimiento" ? "Requerimiento" : "Trabajo") }]}
+      titulo={t.servicio ?? (t.tipo === "requerimiento" ? "Requerimiento" : "Trabajo")}
+      descripcion={<>{empresa.nombre} · <Chip tono={tonoEstado}>{ESTADOS_SOLICITUD[t.estado]}</Chip> · prioridad {PRIORIDADES[t.prioridad].toLowerCase()} · {ORIGENES_SOLICITUD[t.origen]}, {fechaHora(t.creado)}{t.responsable && ` · ${t.responsable}`}</>}
+    >
       {alEntregar && (
-        <p className={["creada", "ya", "propuesta_facturada"].includes(alEntregar) ? "exito" : "aviso"} role="status">
+        <p className={["creada", "ya", "propuesta_facturada"].includes(alEntregar) ? "ui-nota ok" : "ui-nota aviso"} role="status">
           Trabajo entregado. {AL_ENTREGAR[alEntregar]}
         </p>
       )}
       {/* La solicitud es lo que se pide y se cobra; el trámite es el trabajo y nace de ella (rediseño por menú, entrega D). */}
       {deLaFirma && (tramites.length > 0 || (registra && !cerrada)) && (
-        <section className="tarjeta" style={{ marginBottom: 16 }}>
-          <h2 style={{ marginTop: 0 }}>Trámite</h2>
+        <Panel titulo="Trámite">
           {tramites.map((x) => (
             <p key={x.id} style={{ margin: "0 0 6px" }}>
               <Link href={`/firma/${empresa.firma_id}/tramites/${id}/${x.id}`}>{x.tipo}</Link> · {ETAPAS[x.etapa]} · entrega estimada el {verFecha(x.plazo)}
             </p>
           ))}
           {registra && !cerrada && (
-            <Link className="boton" href={`/firma/${empresa.firma_id}/tramites?${new URLSearchParams({ nuevo: "1", cliente: id, nombre: (t.servicio ?? t.descripcion).slice(0, 120), solicitud: t.id })}`}>
+            <Link className="ui-boton primario" href={`/firma/${empresa.firma_id}/tramites?${new URLSearchParams({ nuevo: "1", cliente: id, nombre: (t.servicio ?? t.descripcion).slice(0, 120), solicitud: t.id })}`}>
               {tramites.length ? "Crear otro trámite" : "Crear el trámite de este trabajo"}
             </Link>
           )}
-        </section>
+        </Panel>
       )}
-      <section className="tarjeta" style={{ marginBottom: 16 }}>
+      <Panel titulo="Lo que se pide">
         <p style={{ marginTop: 0 }}>{t.descripcion}</p>
         {t.para_que && <p className="sub">Para: {t.para_que}</p>}
         {t.fecha_requerida && <p className="sub">Para cuándo: {verFecha(t.fecha_requerida)}</p>}
@@ -100,25 +99,24 @@ export default async function TrabajoPantalla({ params, searchParams }: { params
             ))}
           </div>
         )}
-        {pendientes > 0 && !cerrada && <p className="aviso">{pendientes === 1 ? "Falta 1 requisito obligatorio" : `Faltan ${pendientes} requisitos obligatorios`}: sin {pendientes === 1 ? "él" : "ellos"} el trabajo no se puede entregar.</p>}
-      </section>
+        {pendientes > 0 && !cerrada && <p className="ui-nota aviso">{pendientes === 1 ? "Falta 1 requisito obligatorio" : `Faltan ${pendientes} requisitos obligatorios`}: sin {pendientes === 1 ? "él" : "ellos"} el trabajo no se puede entregar.</p>}
+      </Panel>
 
-      <section className="tarjeta" style={{ marginBottom: 16 }}>
-        <h2 style={{ marginTop: 0 }}>Requisitos</h2>
+      <Panel titulo="Requisitos">
         {requisitos.length === 0 ? (
           <>
             <p className="sub">Todavía no se le han pedido requisitos a este cliente para este trabajo.</p>
             {registra && t.servicio_id && <Formulario accion={cargarRequisitos.bind(null, id, t.id)} boton="Cargar los requisitos del servicio" className="fila"><span /></Formulario>}
           </>
         ) : (
-          <div className="tabla-envoltura">
+          <div className="ui-tabla" style={{ marginBottom: 12 }}>
             <table>
               <thead><tr><th>Qué se le pide</th><th>Estado</th><th /></tr></thead>
               <tbody>
                 {requisitos.map((r) => (
                   <tr key={r.id} style={r.estado === "pendiente" ? undefined : { opacity: 0.7 }}>
                     <td>{r.texto}{!r.obligatorio && <span className="sub"> (opcional)</span>}</td>
-                    <td>{ESTADOS_REQUISITO[r.estado]}{r.recibido_en && <div className="sub" style={{ margin: 0 }}>{fechaHora(r.recibido_en)}{r.recibido_por && ` · ${r.recibido_por}`}</div>}</td>
+                    <td><Chip tono={r.estado === "recibido" ? "ok" : r.estado === "pendiente" ? "aviso" : "neutro"}>{ESTADOS_REQUISITO[r.estado]}</Chip>{r.recibido_en && <div className="sub" style={{ margin: 0 }}>{fechaHora(r.recibido_en)}{r.recibido_por && ` · ${r.recibido_por}`}</div>}</td>
                     <td className="num" style={{ whiteSpace: "nowrap" }}>
                       {registra && (["recibido", "no_aplica", "pendiente"] as const).filter((e) => e !== r.estado).map((e) => (
                         <Formulario key={e} accion={marcarRequisito.bind(null, id, r.id, e)} boton={e === "pendiente" ? "Devolver a pendiente" : e === "recibido" ? "Recibido" : "No aplica"} className="fila boton-chico"><span /></Formulario>
@@ -139,11 +137,10 @@ export default async function TrabajoPantalla({ params, searchParams }: { params
         {deLaFirma && puede(permisos, "exportar") && textoRequisitos(requisitos) && (
           <p style={{ marginTop: 12 }}><EnviarWhatsApp empresaId={id} clave="requisitos_servicio" extra={{ servicio: t.servicio ?? "su solicitud", requisitos: textoRequisitos(requisitos) }} etiqueta="Pedirle lo que falta por WhatsApp" /></p>
         )}
-      </section>
+      </Panel>
 
-      <section className="tarjeta">
-        <h2 style={{ marginTop: 0 }}>Precio y factura</h2>
-        {propia === null && <p className="aviso">Sin empresa propia elegida no se puede facturar: elígela en Empresas Empire.</p>}
+      <Panel titulo="Precio y factura">
+        {propia === null && <p className="ui-nota aviso">Sin empresa propia elegida no se puede facturar: elígela en Empresas Empire.</p>}
         {t.propuesta_numero && propia && <p className="sub">Cotizado en la propuesta n.º {t.propuesta_numero}. <Link href={`/e/${propia}/propuestas`}>Ver propuestas</Link></p>}
         {factura ? (
           <p>
@@ -162,7 +159,7 @@ export default async function TrabajoPantalla({ params, searchParams }: { params
             {registra && propia && t.estado !== "descartada" && <Formulario accion={facturarTrabajo.bind(null, id, t.id)} boton="Crear la factura (borrador)" className="fila"><span /></Formulario>}
           </>
         )}
-      </section>
-    </>
+      </Panel>
+    </Pagina>
   );
 }

@@ -1,10 +1,13 @@
 import { Formulario } from "@/app/formulario";
+import { Chip, Pagina, Panel, Vacio, type Tono } from "@/app/ui/componentes";
 import { conEmpresa, db } from "@/lib/db";
 import { ESTADOS_FORMULARIO, ESTADOS_SOLICITUD, listarFormularios, listarSolicitudes, PRIORIDADES, serviciosDeLaFirma, TIPOS_FORMULARIO } from "@/lib/formularios";
 import { hoyISO, verFecha } from "@/lib/montos";
 import { GRUPOS_SERVICIO } from "@/lib/precios";
 import { ESTADOS_REQUISITO } from "@/lib/trabajos";
 import { llenarFormulario, pedirServicio } from "../cliente-acciones";
+
+const tonoSolicitud = (e: string): Tono => (e === "entregada" ? "ok" : e === "descartada" ? "neutro" : e === "recibida" ? "aviso" : "info");
 
 // «Mis solicitudes» del cliente o del prospecto en la aplicación (bloque 8a): pedir un servicio o un requerimiento, llenar sus
 // formularios y ver cómo va cada cosa. Lo que pide entra a la misma lista que ve el equipo (origen «Aplicación»).
@@ -24,14 +27,12 @@ export async function SolicitudesCliente({ id, firmaId }: { id: string; firmaId:
   const ultimo = (tipo: string) => datos.formularios.find((f) => f.tipo === tipo);
 
   return (
-    <>
-      <h1>Mis solicitudes</h1>
+    <Pagina migas={[{ texto: "Mis solicitudes" }]} titulo="Mis solicitudes">
       {datos.estado === "prospecto" && (
-        <p className="aviso">Tu cuenta está como prospecto: puedes pedir servicios, llenar tus formularios y subir tus documentos. Cuando firmes el contrato,
+        <p className="ui-nota aviso">Tu cuenta está como prospecto: puedes pedir servicios, llenar tus formularios y subir tus documentos. Cuando firmes el contrato,
           esta misma cuenta pasa a cliente y verás tu pantalla de inicio con lo de cada mes.</p>
       )}
-      <div className="tarjeta" style={{ marginBottom: 16 }}>
-        <h2 style={{ marginTop: 0 }}>Pedir algo a Empire</h2>
+      <Panel titulo="Pedir algo a Empire">
         <Formulario accion={pedirServicio.bind(null, id)} boton="Enviar solicitud">
           <label>¿Qué es?
             <select name="tipo" defaultValue="servicio">
@@ -60,10 +61,9 @@ export async function SolicitudesCliente({ id, firmaId }: { id: string; firmaId:
             </label>
           </div>
         </Formulario>
-      </div>
+      </Panel>
 
-      <div className="tarjeta" style={{ marginBottom: 16 }}>
-        <h2 style={{ marginTop: 0 }}>Mis formularios</h2>
+      <Panel titulo="Mis formularios">
         <div className="fila">
           {(["ficha", "constitucion"] as const).map((t) => {
             const f = ultimo(t);
@@ -81,10 +81,13 @@ export async function SolicitudesCliente({ id, firmaId }: { id: string; firmaId:
             );
           })}
         </div>
-      </div>
+      </Panel>
 
-      <h2>Lo que he pedido</h2>
-      <div className="tabla-envoltura">
+      <h2 style={{ fontSize: "1.05rem", margin: "16px 0 10px" }}>Lo que he pedido</h2>
+      {datos.solicitudes.length === 0 ? (
+        <div className="ui-panel"><Vacio icono="documento" titulo="Todavía no has pedido nada" texto="Usa «Pedir algo a Empire» y aquí ves cómo va." /></div>
+      ) : (
+      <div className="ui-tabla">
         <table>
           <thead><tr><th>Fecha</th><th>Qué</th><th>Para cuándo</th><th>Estado</th></tr></thead>
           <tbody>
@@ -105,13 +108,13 @@ export async function SolicitudesCliente({ id, firmaId }: { id: string; firmaId:
                   )}
                 </td>
                 <td>{s.fecha_requerida ? verFecha(s.fecha_requerida) : "—"}</td>
-                <td>{ESTADOS_SOLICITUD[s.estado]}</td>
+                <td><Chip tono={tonoSolicitud(s.estado)}>{ESTADOS_SOLICITUD[s.estado]}</Chip></td>
               </tr>
             ))}
-            {datos.solicitudes.length === 0 && <tr><td colSpan={4}>Todavía no has pedido nada.</td></tr>}
           </tbody>
         </table>
       </div>
-    </>
+      )}
+    </Pagina>
   );
 }

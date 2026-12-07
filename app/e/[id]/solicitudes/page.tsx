@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { Formulario } from "@/app/formulario";
+import { Chip, Cifra, Cifras, Pagina, Panel, Vacio, type Tono } from "@/app/ui/componentes";
+import { Icono } from "@/app/ui/icono";
 import { EnviarWhatsApp } from "@/app/whatsapp";
 import { accesoEmpresa, soloCliente } from "@/lib/acceso";
 import { conEmpresa, db } from "@/lib/db";
@@ -30,6 +32,9 @@ const POR_SECCION: Record<string, string[]> = {
   sociedad: ["tipo_sociedad", "fecha_constitucion", "municipio", "provincia", "capital_social"],
   operaciones: ["ventas_mes", "facturas_mes", "empleados_mes", "tiene_tss", "emite_ecf", "sistema_usa"],
 };
+const tonoFormulario = (e: string): Tono => (e === "aceptado" ? "ok" : e === "recibido" ? "aviso" : e === "descartado" ? "neutro" : "info");
+const tonoSolicitud = (e: string): Tono => (e === "entregada" ? "ok" : e === "descartada" ? "neutro" : e === "recibida" ? "aviso" : "info");
+const tonoPrioridad = (p: string): Tono => (p === "alta" ? "peligro" : p === "media" ? "aviso" : "neutro");
 const fechaHora = (d: Date | null) => d?.toLocaleString("es-DO", { timeZone: "America/Santo_Domingo", dateStyle: "short", timeStyle: "short" }) ?? "";
 const valor = (v: unknown) => (v === true ? "Sí" : v === false ? "No" : v === "si" ? "Sí" : v === "no" ? "No" : v === null || v === undefined || v === "" ? "—" : String(v));
 
@@ -56,20 +61,27 @@ export default async function Solicitudes({ params, searchParams }: { params: Pr
   const actual: Record<string, unknown> = { ...datos.ficha.ficha, ...datos.empresa };
   const porRevisar = datos.formularios.filter((f) => f.estado === "recibido");
 
+  const abiertas = datos.solicitudes.filter((s) => !["entregada", "descartada"].includes(s.estado));
+  const atrasadas = abiertas.filter((s) => s.fecha_requerida && s.fecha_requerida < hoy).length;
+
   return (
-    <>
-      <h1>Solicitudes y formularios</h1>
-      <p className="sub">
-        Los formularios en línea que llena {empresa.nombre} desde el celular y todo lo que pide, en un solo lugar. Lo recibido no entra a la ficha hasta
-        que alguien de la firma lo acepta.
-      </p>
+    <Pagina
+      migas={[{ texto: "Clientes" }, { texto: "Solicitudes y formularios" }]}
+      titulo="Solicitudes y formularios"
+      descripcion={`Los formularios en línea que llena ${empresa.nombre} desde el celular y todo lo que pide, en un solo lugar. Lo recibido no entra a la ficha hasta que alguien de la firma lo acepta.`}
+    >
+      <Cifras>
+        <Cifra etiqueta="Formularios por revisar" valor={porRevisar.length} tono={porRevisar.length ? "aviso" : "neutro"} />
+        <Cifra etiqueta="Solicitudes abiertas" valor={abiertas.length} />
+        <Cifra etiqueta="Atrasadas" valor={atrasadas} tono={atrasadas ? "peligro" : "neutro"} />
+      </Cifras>
       {paso_a_cliente !== undefined && datos.estado.estado_cliente !== "prospecto" && (
-        <p className="exito" role="status">
+        <p className="ui-nota ok" role="status">
           Pasó a cliente.{paso_a_cliente !== "0" && " Su usuario ya tiene el rol «Cliente · Con aplicación» y le avisamos por correo."}
         </p>
       )}
       {datos.estado.estado_cliente === "prospecto" && (
-        <div className="aviso" style={{ marginBottom: 16 }}>
+        <div className="ui-nota aviso">
           <p style={{ marginTop: 0 }}>
             Prospecto{datos.estado.alta_app ? ` que creó su cuenta en la aplicación el ${fechaHora(datos.estado.alta_app)}` : ""}: todavía no tiene contrato.
             Cuando lo firme, pásalo a cliente; su misma cuenta toma el rol «Cliente · Con aplicación» y le avisamos por correo.
@@ -79,7 +91,7 @@ export default async function Solicitudes({ params, searchParams }: { params: Pr
       )}
 
       {porRevisar.filter((f) => f.tipo === "levantamiento").map((f) => (
-        <p key={f.id} className="aviso"><strong>Levantamiento contable por revisar:</strong> recibido el {fechaHora(f.recibido_en)}. <Link href={`/e/${id}/solicitudes/levantamiento/${f.id}`}>Abrir la revisión</Link></p>
+        <p key={f.id} className="ui-nota aviso"><strong>Levantamiento contable por revisar:</strong> recibido el {fechaHora(f.recibido_en)}. <Link href={`/e/${id}/solicitudes/levantamiento/${f.id}`}>Abrir la revisión</Link></p>
       ))}
       {porRevisar.filter((f) => f.tipo !== "levantamiento").map((f) => {
         const r = f.respuestas ?? {};
@@ -87,8 +99,9 @@ export default async function Solicitudes({ params, searchParams }: { params: Pr
         const socios = Array.from({ length: MAX_SOCIOS_FORMULARIO }, (_, i) => i).filter((i) => r[`s${i}_nombre`]);
         const contactos = ["principal", "alterno", "representante", "gerente"].filter((c) => r[`c_${c}_nombre`]);
         return (
-          <section key={f.id} className="tarjeta revision-formulario" style={{ marginBottom: 16 }}>
-            <h2 style={{ marginTop: 0 }}>Por revisar: {TIPOS_FORMULARIO[f.tipo].nombre}</h2>
+          <section key={f.id} className="ui-panel revision-formulario">
+            <header><h2>Por revisar: {TIPOS_FORMULARIO[f.tipo].nombre}</h2><div className="ui-acciones"><Chip tono="aviso">Recibido</Chip></div></header>
+            <div className="cuerpo">
             <p className="sub" style={{ marginTop: 0 }}>Recibido el {fechaHora(f.recibido_en)}. Marca lo que quieres cargar; lo que el cliente dejó en blanco no borra lo que ya hay.</p>
             <Formulario accion={aceptarFormularioAccion.bind(null, id, f.id)} boton={f.tipo === "ficha" ? "Cargar lo marcado" : "Aceptar y abrir la empresa nueva"}>
               {(f.tipo === "ficha" ? ["empresa", "sociedad", "operaciones"] : []).map((sec) => (
@@ -131,46 +144,52 @@ export default async function Solicitudes({ params, searchParams }: { params: Pr
               {sugerida && <p className="sub">Categoría sugerida por lo que dijo de sus operaciones: <strong>{CATEGORIAS[sugerida]}</strong> (se elige en la ficha, en Relación con la firma).</p>}
             </Formulario>
             {registra && <Formulario accion={descartarFormularioAccion.bind(null, id, f.id)} boton="Descartar" className="fila"><span /></Formulario>}
+            </div>
           </section>
         );
       })}
 
-      <h2>Formularios en línea</h2>
+      <h2 style={{ fontSize: "1.05rem", margin: "18px 0 10px" }}>Formularios en línea</h2>
       {registra && (
-        <Formulario accion={crearFormulario.bind(null, id)} boton="Preparar formulario" className="fila">
-          <label>Formulario<select name="tipo" defaultValue="ficha">{Object.entries(TIPOS_FORMULARIO).map(([k, v]) => <option key={k} value={k}>{v.nombre} ({v.codigo})</option>)}</select></label>
-          <label>Si es levantamiento<select name="modo" defaultValue="completo"><option value="completo">Completo (con anexos)</option><option value="simple">Simple (sin anexos)</option></select></label>
-        </Formulario>
+        <Panel titulo="Preparar un formulario">
+          <Formulario accion={crearFormulario.bind(null, id)} boton="Preparar formulario" className="fila">
+            <label>Formulario<select name="tipo" defaultValue="ficha">{Object.entries(TIPOS_FORMULARIO).map(([k, v]) => <option key={k} value={k}>{v.nombre} ({v.codigo})</option>)}</select></label>
+            <label>Si es levantamiento<select name="modo" defaultValue="completo"><option value="completo">Completo (con anexos)</option><option value="simple">Simple (sin anexos)</option></select></label>
+          </Formulario>
+        </Panel>
       )}
-      <div className="tabla-envoltura" style={{ margin: "12px 0 24px" }}>
-        <table>
-          <thead><tr><th>Formulario</th><th>Preparado</th><th>Estado</th><th /></tr></thead>
-          <tbody>
-            {datos.formularios.map((f) => (
-              <tr key={f.id} style={["aceptado", "descartado"].includes(f.estado) ? { opacity: 0.65 } : undefined}>
-                <td>{f.tipo === "levantamiento" && f.estado !== "pendiente" && f.estado !== "descartado" ? <Link href={`/e/${id}/solicitudes/levantamiento/${f.id}`}>{TIPOS_FORMULARIO[f.tipo].nombre}{f.modo === "simple" ? " (simple)" : ""}</Link> : `${TIPOS_FORMULARIO[f.tipo].nombre}${f.tipo === "levantamiento" && f.modo === "simple" ? " (simple)" : ""}`}</td>
-                <td>{fechaHora(f.creado)}{f.creado_por && <div className="sub" style={{ margin: 0 }}>{f.creado_por}</div>}</td>
-                <td>{ESTADOS_FORMULARIO[f.estado]}{f.estado === "pendiente" && f.vence && <div className="sub" style={{ margin: 0 }}>enlace hasta el {verFecha(f.vence.toISOString().slice(0, 10))}</div>}
-                  {f.revisado_por && <div className="sub" style={{ margin: 0 }}>por {f.revisado_por}</div>}</td>
-                <td className="num" style={{ whiteSpace: "nowrap" }}>
-                  {f.estado === "pendiente" && deLaFirma && puede(permisos, "exportar") && (
-                    <EnviarWhatsApp empresaId={id} clave={TIPOS_FORMULARIO[f.tipo].mensaje} docRef={{ tipo: "formulario", id: f.id }} etiqueta="Enviar por WhatsApp" />
-                  )}
-                  {f.estado === "pendiente" && registra && <Formulario accion={enlaceParaCopiar.bind(null, id, f.id)} boton="Enlace para copiar" className="fila"><span /></Formulario>}
-                  {f.estado === "pendiente" && registra && <Formulario accion={descartarFormularioAccion.bind(null, id, f.id)} boton="Descartar" className="fila"><span /></Formulario>}
-                </td>
-              </tr>
-            ))}
-            {datos.formularios.length === 0 && <tr><td colSpan={4}>Todavía no se le ha enviado ningún formulario.</td></tr>}
-          </tbody>
-        </table>
-      </div>
+      {datos.formularios.length === 0 ? (
+        <div className="ui-panel"><Vacio icono="documento" titulo="Todavía no se le ha enviado ningún formulario" texto="Prepara uno arriba y envíaselo por WhatsApp o con el enlace para copiar." /></div>
+      ) : (
+        <div className="ui-tabla" style={{ margin: "12px 0 24px" }}>
+          <table>
+            <thead><tr><th>Formulario</th><th>Preparado</th><th>Estado</th><th /></tr></thead>
+            <tbody>
+              {datos.formularios.map((f) => (
+                <tr key={f.id} style={["aceptado", "descartado"].includes(f.estado) ? { opacity: 0.7 } : undefined}>
+                  <td>{f.tipo === "levantamiento" && f.estado !== "pendiente" && f.estado !== "descartado" ? <Link href={`/e/${id}/solicitudes/levantamiento/${f.id}`}>{TIPOS_FORMULARIO[f.tipo].nombre}{f.modo === "simple" ? " (simple)" : ""}</Link> : `${TIPOS_FORMULARIO[f.tipo].nombre}${f.tipo === "levantamiento" && f.modo === "simple" ? " (simple)" : ""}`}</td>
+                  <td>{fechaHora(f.creado)}{f.creado_por && <div className="sub" style={{ margin: 0 }}>{f.creado_por}</div>}</td>
+                  <td><Chip tono={tonoFormulario(f.estado)}>{ESTADOS_FORMULARIO[f.estado]}</Chip>{f.estado === "pendiente" && f.vence && <div className="sub" style={{ margin: 0 }}>enlace hasta el {verFecha(f.vence.toISOString().slice(0, 10))}</div>}
+                    {f.revisado_por && <div className="sub" style={{ margin: 0 }}>por {f.revisado_por}</div>}</td>
+                  <td className="num" style={{ whiteSpace: "nowrap" }}>
+                    {f.estado === "pendiente" && deLaFirma && puede(permisos, "exportar") && (
+                      <EnviarWhatsApp empresaId={id} clave={TIPOS_FORMULARIO[f.tipo].mensaje} docRef={{ tipo: "formulario", id: f.id }} etiqueta="Enviar por WhatsApp" />
+                    )}
+                    {f.estado === "pendiente" && registra && <Formulario accion={enlaceParaCopiar.bind(null, id, f.id)} boton="Enlace para copiar" className="fila"><span /></Formulario>}
+                    {f.estado === "pendiente" && registra && <Formulario accion={descartarFormularioAccion.bind(null, id, f.id)} boton="Descartar" className="fila"><span /></Formulario>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
-      <h2>Solicitudes</h2>
+      <h2 style={{ fontSize: "1.05rem", margin: "18px 0 10px" }}>Solicitudes</h2>
       {registra && (
-        <details className="tarjeta" style={{ marginBottom: 12 }}>
-          <summary><strong>Anotar una solicitud</strong> (llegó por WhatsApp, por escrito o en una llamada)</summary>
-          <Formulario accion={registrarSolicitud.bind(null, id)} boton="Anotar" className="fila">
+        <details className="ui-panel" style={{ marginBottom: 12 }}>
+          <summary><strong><Icono nombre="mas" /> Anotar una solicitud</strong> (llegó por WhatsApp, por escrito o en una llamada)</summary>
+          <div className="cuerpo"><Formulario accion={registrarSolicitud.bind(null, id)} boton="Anotar" className="fila">
             <label>Llegó por<select name="origen" defaultValue="whatsapp">{Object.entries(ORIGENES_SOLICITUD).filter(([k]) => k !== "formulario" && k !== "app").map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
             <label>Tipo<select name="tipo" defaultValue="servicio"><option value="servicio">Servicio para cotizar</option><option value="requerimiento">Requerimiento (carta, certificación…)</option></select></label>
             <label style={{ flex: "1 1 220px" }}>Servicio<input name="servicio" maxLength={200} placeholder="Ej.: Carta de ingresos" /></label>
@@ -179,25 +198,28 @@ export default async function Solicitudes({ params, searchParams }: { params: Pr
             <label>Para cuándo<input type="date" name="fecha_requerida" /></label>
             <label>Prioridad<select name="prioridad" defaultValue="media">{Object.entries(PRIORIDADES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
             <label>Responsable<select name="responsable" defaultValue={usuario.id}><option value="">—</option>{equipo.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}</select></label>
-          </Formulario>
+          </Formulario></div>
         </details>
       )}
-      <div className="tabla-envoltura">
+      {datos.solicitudes.length === 0 ? (
+        <div className="ui-panel"><Vacio icono="documento" titulo="No hay solicitudes" texto="Lo que pida el cliente por la aplicación, WhatsApp o llamada aparece aquí." /></div>
+      ) : (
+      <div className="ui-tabla">
         <table>
           <thead><tr><th>Solicitud</th><th>Para cuándo</th><th>Prioridad</th><th>Estado</th><th /></tr></thead>
           <tbody>
             {datos.solicitudes.map((s) => {
               const atrasada = s.fecha_requerida && s.fecha_requerida < hoy && !["entregada", "descartada"].includes(s.estado);
               return (
-                <tr key={s.id} style={["entregada", "descartada"].includes(s.estado) ? { opacity: 0.65 } : undefined}>
+                <tr key={s.id} style={["entregada", "descartada"].includes(s.estado) ? { opacity: 0.7 } : undefined}>
                   <td>
                     <Link href={`/e/${id}/solicitudes/${s.id}`}><strong>{s.servicio ?? (s.tipo === "requerimiento" ? "Requerimiento" : "Servicio")}</strong>: {s.descripcion}</Link>
                     {s.para_que && <div className="sub" style={{ margin: 0 }}>Para: {s.para_que}</div>}
                     <div className="sub" style={{ margin: 0 }}>{ORIGENES_SOLICITUD[s.origen]} · {fechaHora(s.creado)}{s.responsable && ` · ${s.responsable}`}</div>
                   </td>
                   <td style={atrasada ? { color: "var(--peligro)", fontWeight: 600 } : undefined}>{s.fecha_requerida ? verFecha(s.fecha_requerida) : "—"}</td>
-                  <td>{PRIORIDADES[s.prioridad]}</td>
-                  <td>{ESTADOS_SOLICITUD[s.estado]}{s.propuesta_id && propia && <div><Link href={`/e/${propia}/propuestas/${s.propuesta_id}`}>Propuesta n.º {s.propuesta_numero}</Link></div>}</td>
+                  <td><Chip tono={tonoPrioridad(s.prioridad)}>{PRIORIDADES[s.prioridad]}</Chip></td>
+                  <td><Chip tono={tonoSolicitud(s.estado)}>{ESTADOS_SOLICITUD[s.estado]}</Chip>{s.propuesta_id && propia && <div><Link href={`/e/${propia}/propuestas/${s.propuesta_id}`}>Propuesta n.º {s.propuesta_numero}</Link></div>}</td>
                   <td className="num" style={{ whiteSpace: "nowrap" }}>
                     {registra && s.estado === "recibida" && s.tipo === "servicio" && <Formulario accion={cotizarSolicitud.bind(null, id, s.id)} boton="Cotizar" className="fila"><span /></Formulario>}
                     {registra && (PASOS_SOLICITUD[s.estado] ?? []).filter((e) => e !== "cotizada").map((e) => (
@@ -207,10 +229,10 @@ export default async function Solicitudes({ params, searchParams }: { params: Pr
                 </tr>
               );
             })}
-            {datos.solicitudes.length === 0 && <tr><td colSpan={5}>No hay solicitudes.</td></tr>}
           </tbody>
         </table>
       </div>
-    </>
+      )}
+    </Pagina>
   );
 }
