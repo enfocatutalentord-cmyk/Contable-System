@@ -1418,7 +1418,7 @@ No se pasa a la siguiente sin su autorización expresa.
   mensualidad sin iguala se factura el 25 y se paga el 5; el IR-2 se recuerda aunque el acuerdo marque «Declaración anual» incluida; un
   borrador descartado se vuelve a preparar. **Publicada el 7-dic-2026 hacia las 11:59 (hora de RD)** con el «sí» de ese día («Copia hecha, publica»; la copia de Neon no se vio desde aquí).
   Comprobado sin sesión: Vercel terminó bien, `/api/tareas/diaria` responde 401 sin clave, las pantallas piden entrar, alertas y buscador
-  vienen vacíos y la entrada y la tarea de Vendario responden 401. No revisada todavía con la cuenta real. **Falta:** confirmar `CRON_SECRET` en Vercel (sin ella se preparan cuando
+  vienen vacíos y la entrada y la tarea de Vendario responden 401. Revisada después con la cuenta real el mismo 7-dic: «se ve bien». **Falta:** confirmar `CRON_SECRET` en Vercel (sin ella se preparan cuando
   alguien entra) y, antes del 25-dic, que Empire esté elegida como la empresa que factura, con su rango de NCF, y cada cliente fijo con su
   iguala. Siguen 3b, 3c y 3d, cada una con su «sí».
 
