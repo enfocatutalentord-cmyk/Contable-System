@@ -1,11 +1,20 @@
 import Link from "next/link";
+import { Descargar } from "@/app/descargar";
+import { Chip, Cifra, Cifras, Pagina, Vacio, type Tono } from "@/app/ui/componentes";
+import { Icono } from "@/app/ui/icono";
 import { accesoEmpresa } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
-import { Descargar } from "@/app/descargar";
-import { consultaFiltros, estadoFactura, ESTADOS_FACTURA as ESTADOS, leerFiltrosDocumentos, listarFacturas } from "@/lib/listas";
+import { consultaFiltros, estadoFactura, ESTADOS_FACTURA as ESTADOS, leerFiltrosDocumentos, listarFacturas, type FilaFactura } from "@/lib/listas";
 import { verFecha, verMonto } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
 
+export const metadata = { title: "Facturas emitidas · Empire Tax & Legal" };
+
+const TONO: Record<string, Tono> = { Borrador: "aviso", Pagada: "ok", Vencida: "peligro", Pendiente: "info", Anulada: "neutro" };
+const esNota = (f: FilaFactura) => f.tipo_ncf === "B04" || f.tipo_ncf === "E34";
+const suma = (filas: FilaFactura[], campo: "total" | "saldo") => filas.reduce((s, f) => s + Number(f[campo] ?? 0), 0);
+
+// Facturas emitidas: las cifras del mes arriba, filtros por estado y la lista. El borrador no tiene NCF; al emitirse lo toma.
 export default async function Facturas({ params, searchParams }: {
   params: Promise<{ id: string }>;
   searchParams: Promise<{ mes?: string; estado?: string; q?: string; descartada?: string }>;
@@ -15,67 +24,86 @@ export default async function Facturas({ params, searchParams }: {
   const { permisos } = await accesoEmpresa(id);
   const filtros = leerFiltrosDocumentos(sp, ESTADOS);
   const { mes, estado, q, hoy } = filtros;
-  const filas = await conEmpresa(id, (tx) => listarFacturas(tx, filtros));
-  const vigentes = filas.filter((f) => f.estado === "emitida" && !f.anulada && f.tipo_ncf !== "B04" && f.tipo_ncf !== "E34" && f.moneda === "DOP");
+  const filtrando = estado !== "todas" || !!q;
+  // Las cifras son del mes completo, con cualquier filtro de estado o búsqueda que haya puesto la persona.
+  const [filas, delMes] = await conEmpresa(id, async (tx) => {
+    const todas = await listarFacturas(tx, { ...filtros, estado: "todas", q: "" });
+    return [filtrando ? await listarFacturas(tx, filtros) : todas, todas] as const;
+  });
+  const vigentes = delMes.filter((f) => f.estado === "emitida" && !f.anulada && !esNota(f) && f.moneda === "DOP");
+  const vencidas = vigentes.filter((f) => Number(f.saldo ?? 0) > 0 && f.vence < hoy);
+  const borradores = delMes.filter((f) => f.estado === "borrador");
+  const base = `/e/${id}/facturas`;
+  const enlace = (cambios: Record<string, string>) => `${base}?${new URLSearchParams({ mes, estado, q, ...cambios })}`;
 
   return (
-    <>
-      <div className="entre">
-        <div>
-          <h1>Facturas</h1>
-          <p className="sub">Facturas y notas de crédito. El borrador no tiene NCF; al emitirse toma el NCF y registra su asiento.</p>
-        </div>
-        <div className="acciones">
+    <Pagina
+      migas={[{ texto: "Facturación" }, { texto: "Facturas emitidas" }]}
+      titulo="Facturas emitidas"
+      descripcion="Facturas y notas de crédito. El borrador no tiene NCF: lo toma al emitirse."
+      acciones={
+        <>
           {puede(permisos, "exportar") && <Descargar href={`/e/${id}/exportar/facturas?${consultaFiltros(filtros)}`} />}
-          {puede(permisos, "registrar") && <Link className="boton primario" href={`/e/${id}/facturas/nueva`}>+ Nueva factura</Link>}
-        </div>
-      </div>
-      {sp.descartada && <p className="exito">Borrador descartado. Queda constancia en el historial de cambios.</p>}
-      <form className="fila" style={{ marginBottom: 12 }}>
-        <label>Mes<input type="month" name="mes" defaultValue={mes} /></label>
-        <label>Estado
-          <select name="estado" defaultValue={estado}>
-            {Object.entries(ESTADOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select>
-        </label>
-        <label style={{ flex: "1 1 220px" }}>Buscar<input name="q" defaultValue={q} placeholder="NCF o cliente" /></label>
-        <button>Ver</button>
-        <Link className="boton" href={`/e/${id}/facturas?mes=&estado=pendientes`}>Todas las pendientes</Link>
+          {puede(permisos, "registrar") && <Link className="ui-boton primario" href={`/e/${id}/facturas/nueva`}><Icono nombre="mas" />Nueva factura</Link>}
+        </>
+      }
+    >
+      {sp.descartada && <p className="exito" role="status">Borrador descartado. Queda constancia en el historial de cambios.</p>}
+
+      <Cifras>
+        <Cifra etiqueta="Facturado" valor={`RD$ ${verMonto(suma(vigentes, "total"))}`} nota={`${vigentes.length} ${vigentes.length === 1 ? "factura vigente" : "facturas vigentes"} en pesos`} tono="ok" />
+        <Cifra etiqueta="Por cobrar" valor={`RD$ ${verMonto(suma(vigentes, "saldo"))}`} nota="Saldo de las vigentes" href={enlace({ estado: "pendientes" })} activa={estado === "pendientes"} />
+        <Cifra etiqueta="Vencidas" valor={vencidas.length} nota={vencidas.length ? `RD$ ${verMonto(suma(vencidas, "saldo"))} sin cobrar` : "Nada vencido"} tono={vencidas.length ? "peligro" : "neutro"}
+          href={enlace({ estado: "vencidas" })} activa={estado === "vencidas"} />
+        <Cifra etiqueta="Borradores" valor={borradores.length} nota="Sin NCF todavía" tono={borradores.length ? "aviso" : "neutro"} href={enlace({ estado: "borradores" })} activa={estado === "borradores"} />
+      </Cifras>
+
+      <form className="ui-filtros" aria-label="Filtros">
+        <label style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>Mes<input type="month" name="mes" defaultValue={mes} /></label>
+        <input type="search" name="q" defaultValue={q} placeholder="Buscar por NCF o cliente" aria-label="Buscar por NCF o cliente" />
+        <input type="hidden" name="estado" value={estado} />
+        <button className="ui-boton"><Icono nombre="buscar" />Ver</button>
+        <nav className="ui-pastillas" aria-label="Estado">
+          {Object.entries(ESTADOS).map(([k, v]) => (
+            <Link key={k} className="ui-pastilla" href={enlace({ estado: k })} aria-current={estado === k ? "true" : undefined}>{v}</Link>
+          ))}
+        </nav>
+        <Link href={`${base}?mes=&estado=pendientes`}>Todas las pendientes de cualquier mes</Link>
       </form>
-      <div className="tabla-envoltura">
-        <table>
-          <thead><tr><th>NCF</th><th>Fecha</th><th>Cliente</th><th>Vence</th><th className="num">Total</th><th className="num">Saldo</th><th>Estado</th></tr></thead>
-          <tbody>
-            {filas.map((f) => {
-              const esNota = f.tipo_ncf === "B04" || f.tipo_ncf === "E34";
-              const borrador = f.estado === "borrador";
-              const estadoTexto = estadoFactura(f, hoy);
-              return (
-                <tr key={f.id} className={f.anulada ? "anulado" : borrador ? "borrador" : undefined}>
-                  <td><Link href={`/e/${id}/facturas/${f.id}`}>{f.ncf ?? `Borrador ${f.tipo_ncf}`}</Link></td>
-                  <td>{verFecha(f.fecha)}</td>
-                  <td>{f.cliente}</td>
-                  <td>{esNota ? "" : verFecha(f.vence)}</td>
-                  <td className="num">{f.moneda === "USD" && "US$ "}{verMonto(esNota ? -Number(f.total) : f.total)}</td>
-                  <td className="num">{esNota || f.anulada || borrador ? "" : verMonto(f.saldo)}</td>
-                  <td className={estadoTexto === "Vencida" ? "error" : undefined}>{estadoTexto}</td>
-                </tr>
-              );
-            })}
-            {filas.length === 0 && <tr><td colSpan={7}>No hay comprobantes con esos filtros.</td></tr>}
-          </tbody>
-          {vigentes.length > 0 && (
-            <tfoot>
-              <tr>
-                <td colSpan={4}>Facturas vigentes en pesos ({vigentes.length})</td>
-                <td className="num">{verMonto(vigentes.reduce((s, f) => s + Number(f.total), 0))}</td>
-                <td className="num">{verMonto(vigentes.reduce((s, f) => s + Number(f.saldo ?? 0), 0))}</td>
-                <td />
-              </tr>
-            </tfoot>
-          )}
-        </table>
-      </div>
-    </>
+
+      {filas.length === 0 ? (
+        <div className="ui-panel">
+          <Vacio icono="factura" titulo={filtrando ? "Ningún comprobante cumple los filtros" : "No hay comprobantes en este mes"}
+            texto={filtrando ? "Prueba con otro estado, otro mes o quita la búsqueda." : "Las facturas y notas que emitas aparecen aquí."}
+            accion={filtrando ? <Link className="ui-boton chico" href={`${base}?mes=${mes}`}>Quitar filtros</Link>
+              : puede(permisos, "registrar") ? <Link className="ui-boton chico primario" href={`/e/${id}/facturas/nueva`}>Nueva factura</Link> : undefined} />
+        </div>
+      ) : (
+        <div className="ui-tabla">
+          <table>
+            <thead><tr><th>NCF</th><th>Fecha</th><th>Cliente</th><th>Vence</th><th className="num">Total</th><th className="num">Saldo</th><th>Estado</th></tr></thead>
+            <tbody>
+              {filas.map((f) => {
+                const nota = esNota(f);
+                const borrador = f.estado === "borrador";
+                const texto = estadoFactura(f, hoy);
+                const clave = texto.startsWith("Nota") ? "Nota" : texto;
+                return (
+                  <tr key={f.id} className={f.anulada ? "anulado" : undefined}>
+                    <td><Link href={`/e/${id}/facturas/${f.id}`}><strong>{f.ncf ?? `Borrador ${f.tipo_ncf}`}</strong></Link></td>
+                    <td>{verFecha(f.fecha)}</td>
+                    <td>{f.cliente}{f.rnc && <div className="sub" style={{ margin: 0, fontSize: "0.8rem" }}>{f.rnc}</div>}</td>
+                    <td>{nota ? "" : verFecha(f.vence)}</td>
+                    <td className="num">{f.moneda === "USD" && "US$ "}{verMonto(nota ? -Number(f.total) : f.total)}</td>
+                    <td className="num">{nota || f.anulada || borrador ? "" : verMonto(f.saldo)}</td>
+                    <td><Chip tono={TONO[clave] ?? "neutro"}>{texto}</Chip></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Pagina>
   );
 }

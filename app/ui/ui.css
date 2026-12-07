@@ -121,3 +121,10 @@ dialog.ui-confirmar::backdrop { background: rgba(0, 20, 8, 0.5); }
 /* Acciones del detalle en fila */
 .ui-fila { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .ui-aparte { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--borde); }
+
+/* Cabecera de una lista (filtros chicos arriba de los elementos) */
+.ui-ld-cab { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--borde); }
+.ui-item .precio { font-variant-numeric: tabular-nums; font-weight: 650; }
+.ui-item .linea { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.ui-form-grilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; align-items: end; }
+.ui-form-grilla .completo { grid-column: 1 / -1; }
