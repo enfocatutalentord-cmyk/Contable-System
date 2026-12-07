@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { Pagina } from "@/app/ui/componentes";
 import { exigirPermiso } from "@/lib/acceso";
 import { pendientesAl } from "@/lib/cxc";
 import { listarCuentas } from "@/lib/cuentas";
@@ -10,6 +10,8 @@ import { listarRetenciones } from "@/lib/fiscal";
 import { deCentavos, hoyISO } from "@/lib/montos";
 import { crearCobro } from "../../ventas-acciones";
 import { FormularioCobro } from "./formulario-cobro";
+
+export const metadata = { title: "Registrar cobro · Empire Tax & Legal" };
 
 export default async function NuevoCobro({ params, searchParams }: {
   params: Promise<{ id: string }>;
@@ -37,14 +39,13 @@ export default async function NuevoCobro({ params, searchParams }: {
   const conSaldo = new Set(pendientes.map((p) => p.cliente_id));
 
   return (
-    <>
-      <p><Link href={`/e/${id}/cobros`}>← Cobros</Link></p>
-      <h1>Registrar cobro</h1>
-      <p className="sub">
-        Elige el cliente, marca las facturas que paga y las retenciones que te hizo (salen de la configuración tributaria;
-        las habituales del cliente vienen marcadas). El monto sugerido se puede ajustar al del comprobante de retención.
-      </p>
-      {banco && <p className="aviso">Desde el banco: movimiento del {verFecha(banco.fecha)} por {verMonto(banco.monto)}. Si lo que entra al banco coincide, queda conciliado al registrarlo.</p>}
+    <Pagina
+      migas={[{ texto: "Facturación" }, { texto: "Abonos y pagos", href: `/e/${id}/cobros` }, { texto: "Registrar cobro" }]}
+      titulo="Registrar cobro"
+      descripcion="Elige el cliente, marca las facturas que paga y las retenciones que te hizo (salen de la configuración tributaria; las habituales del cliente vienen marcadas). El monto sugerido se puede ajustar al del comprobante de retención."
+    >
+      {banco && <p className="ui-nota aviso" style={{ marginBottom: 12 }}>Desde el banco: movimiento del {verFecha(banco.fecha)} por {verMonto(banco.monto)}. Si lo que entra al banco coincide, queda conciliado al registrarlo.</p>}
+      {pendientes.length === 0 && <p className="ui-nota" style={{ marginBottom: 12 }}>No hay facturas pendientes de cobro.</p>}
       <FormularioCobro
         accion={crearCobro.bind(null, id)}
         clientes={clientes.filter((c) => conSaldo.has(c.id))}
@@ -61,6 +62,6 @@ export default async function NuevoCobro({ params, searchParams }: {
         facturaInicial={factura?.id ?? ""}
         banco={banco ? { movimientoId: sp.movimiento!, fecha: banco.fecha, referencia: banco.referencia, cuentaId: banco.cuenta_id, monto: banco.monto } : undefined}
       />
-    </>
+    </Pagina>
   );
 }

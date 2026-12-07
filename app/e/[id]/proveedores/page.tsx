@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { CampoRnc } from "@/app/campo-rnc";
 import { Formulario } from "@/app/formulario";
+import { Chip, Pagina, Vacio } from "@/app/ui/componentes";
+import { Icono } from "@/app/ui/icono";
 import { accesoEmpresa } from "@/lib/acceso";
 import { TIPOS_GASTO } from "@/lib/compras";
 import { listarCuentas } from "@/lib/cuentas";
@@ -15,6 +17,8 @@ type Proveedor = {
   direccion: string | null; dias_credito: number; tipo_gasto: string | null; cuenta_gasto_id: string | null; retenciones: string[];
   del_exterior: boolean; activo: boolean; saldo: string;
 };
+
+export const metadata = { title: "Proveedores · Empire Tax & Legal" };
 
 export default async function Proveedores({ params, searchParams }: {
   params: Promise<{ id: string }>;
@@ -39,43 +43,43 @@ export default async function Proveedores({ params, searchParams }: {
   const enEdicion = editable ? proveedores.find((p) => p.id === sp.editar) : undefined;
 
   return (
-    <>
-      <h1>Proveedores</h1>
-      <p className="sub">
-        A quién le compras. El tipo de gasto, la cuenta y las retenciones habituales se proponen en cada compra y pago.
-        Para crédito fiscal (B01) el proveedor necesita RNC o cédula; para el comprobante de compras (B11), cédula.
-      </p>
+    <Pagina
+      migas={[{ texto: "Contabilidad" }, { texto: "Proveedores" }]}
+      titulo="Proveedores"
+      descripcion="A quién le compras. El tipo de gasto, la cuenta y las retenciones habituales se proponen en cada compra y pago. Para crédito fiscal (B01) el proveedor necesita RNC o cédula; para el comprobante de compras (B11), cédula."
+    >
       {editable && (
-        <div className="tarjeta" style={{ marginBottom: 16 }}>
-          <h2 style={{ marginTop: 0 }}>{enEdicion ? `Editar ${enEdicion.nombre}` : "Nuevo proveedor"}</h2>
-          <Formulario key={enEdicion?.id ?? "nuevo"} accion={guardarProveedor.bind(null, id)} boton="Guardar proveedor" className="fila">
+        <details className="ui-panel" style={{ marginBottom: 14 }} key={enEdicion?.id ?? "nuevo"} open={!!enEdicion || (proveedores.length === 0 && !q)}>
+          <summary><strong>{enEdicion ? `Editar ${enEdicion.nombre}` : "Nuevo proveedor"}</strong></summary>
+          <div className="cuerpo">
+            <Formulario accion={guardarProveedor.bind(null, id)} boton="Guardar proveedor" className="ui-form-grilla">
             {enEdicion && <input type="hidden" name="id" value={enEdicion.id} />}
-            <label style={{ flex: "2 1 260px" }}>Nombre o razón social<input name="nombre" defaultValue={enEdicion?.nombre} required /></label>
+            <label>Nombre o razón social<input name="nombre" defaultValue={enEdicion?.nombre} required /></label>
             <label>Identificación
               <select name="tipo_identificacion" defaultValue={enEdicion?.tipo_identificacion ?? "rnc"}>
                 {Object.entries(TIPOS_IDENTIFICACION).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select>
             </label>
-            <CampoRnc etiqueta="Número" name="rnc" defaultValue={enEdicion?.rnc ?? ""} llena={{ nombre: "nombre" }} estilo={{ flex: "1 1 200px" }} />
-            <label style={{ width: 130 }}>Días de crédito<input name="dias_credito" type="number" min={0} max={365} defaultValue={enEdicion?.dias_credito ?? 30} /></label>
-            <label style={{ flex: "1 1 260px" }}>Tipo de gasto habitual (606)
+            <CampoRnc etiqueta="Número" name="rnc" defaultValue={enEdicion?.rnc ?? ""} llena={{ nombre: "nombre" }} />
+            <label>Días de crédito<input name="dias_credito" type="number" min={0} max={365} defaultValue={enEdicion?.dias_credito ?? 30} /></label>
+            <label>Tipo de gasto habitual (606)
               <select name="tipo_gasto" defaultValue={enEdicion?.tipo_gasto ?? ""}>
                 <option value="">Elegir en cada compra</option>
                 {Object.entries(TIPOS_GASTO).map(([k, v]) => <option key={k} value={k}>{k} · {v}</option>)}
               </select>
             </label>
-            <label style={{ flex: "1 1 260px" }}>Cuenta habitual
+            <label>Cuenta habitual
               <select name="cuenta_gasto" defaultValue={enEdicion?.cuenta_gasto_id ?? ""}>
                 <option value="">La de Configuración de cuentas (otros gastos)</option>
                 {cuentas.map((c) => <option key={c.id} value={c.id}>{c.codigo} · {c.nombre}</option>)}
               </select>
             </label>
-            <label style={{ flex: "1 1 200px" }}>Correo<input name="email" type="email" defaultValue={enEdicion?.email ?? ""} /></label>
-            <label style={{ flex: "1 1 150px" }}>Teléfono<input name="telefono" defaultValue={enEdicion?.telefono ?? ""} /></label>
-            <label style={{ flex: "2 1 260px" }}>Dirección<input name="direccion" defaultValue={enEdicion?.direccion ?? ""} /></label>
+            <label>Correo<input name="email" type="email" defaultValue={enEdicion?.email ?? ""} /></label>
+            <label>Teléfono<input name="telefono" defaultValue={enEdicion?.telefono ?? ""} /></label>
+            <label>Dirección<input name="direccion" defaultValue={enEdicion?.direccion ?? ""} /></label>
             <label className="casilla"><input type="checkbox" name="del_exterior" defaultChecked={enEdicion?.del_exterior} /> Proveedor del exterior (no residente)</label>
             {retenciones.length > 0 && (
-              <fieldset style={{ border: 0, padding: 0, margin: 0, flex: "1 1 100%" }}>
+              <fieldset className="completo" style={{ border: 0, padding: 0, margin: 0 }}>
                 <legend className="sub" style={{ margin: 0 }}>Retenciones que le haces habitualmente al pagarle</legend>
                 <div className="casillas">
                   {retenciones.map((r) => (
@@ -87,21 +91,26 @@ export default async function Proveedores({ params, searchParams }: {
               </fieldset>
             )}
             {enEdicion && <label className="casilla"><input type="checkbox" name="activo" defaultChecked={enEdicion.activo} /> Activo</label>}
-          </Formulario>
-          {enEdicion && <p><Link href={`/e/${id}/proveedores`}>Cancelar</Link></p>}
-        </div>
+            </Formulario>
+            {enEdicion && <p style={{ marginBottom: 0 }}><Link href={`/e/${id}/proveedores`}>Cancelar</Link></p>}
+          </div>
+        </details>
       )}
-      <form className="fila" style={{ marginBottom: 12 }}>
-        <label style={{ flex: "1 1 260px" }}>Buscar<input name="q" defaultValue={q} placeholder="Nombre o RNC" /></label>
-        <button>Buscar</button>
+      <form className="ui-filtros" role="search">
+        <input type="search" name="q" defaultValue={q} placeholder="Nombre o RNC" aria-label="Buscar por nombre o RNC" />
+        <button className="ui-boton"><Icono nombre="buscar" />Buscar</button>
+        {q && <Link href={`/e/${id}/proveedores`}>Quitar la búsqueda</Link>}
       </form>
-      <div className="tabla-envoltura">
-        <table>
+      {proveedores.length === 0 ? (
+        <div className="ui-panel"><Vacio titulo={q ? "Nada cumple la búsqueda" : "No hay proveedores todavía"} texto={q ? "Prueba con otro nombre o RNC." : "Agrega el primero en «Nuevo proveedor»."} /></div>
+      ) : (
+        <div className="ui-tabla">
+          <table>
           <thead><tr><th>Proveedor</th><th>Identificación</th><th>Gasto 606</th><th>Le retenemos</th><th>Crédito</th><th className="num">Por pagar (DOP)</th><th /></tr></thead>
           <tbody>
             {proveedores.map((p) => (
               <tr key={p.id} className={p.activo ? undefined : "inactivo"}>
-                <td>{p.nombre}{!p.activo && " (inactivo)"}{p.del_exterior && <span className="etiqueta-rol" style={{ marginLeft: 6 }}>exterior</span>}</td>
+                <td>{p.nombre}{!p.activo && <> <Chip>Inactivo</Chip></>}{p.del_exterior && <> <Chip tono="info">Exterior</Chip></>}</td>
                 <td>{p.rnc && <>{TIPOS_IDENTIFICACION[p.tipo_identificacion ?? "rnc"]} {p.rnc}</>}</td>
                 <td>{p.tipo_gasto ?? "—"}</td>
                 <td>{p.retenciones.map((r) => nombreRetencion.get(r)).filter(Boolean).join(", ") || "—"}</td>
@@ -113,10 +122,10 @@ export default async function Proveedores({ params, searchParams }: {
                 </td>
               </tr>
             ))}
-            {proveedores.length === 0 && <tr><td colSpan={7}>No hay proveedores todavía.</td></tr>}
           </tbody>
-        </table>
-      </div>
-    </>
+          </table>
+        </div>
+      )}
+    </Pagina>
   );
 }

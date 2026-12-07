@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { Pagina } from "@/app/ui/componentes";
 import { notFound } from "next/navigation";
 import { esUuid, exigirPermiso } from "@/lib/acceso";
 import { TIPOS_GASTO } from "@/lib/compras";
@@ -8,6 +8,8 @@ import { puede } from "@/lib/permisos";
 import { guardarCompra } from "../../../compras-acciones";
 import { datosFormularioCompra } from "../../datos-formulario";
 import { FormularioCompra, type InicialCompra, type OrigenNota } from "../../nueva/formulario-compra";
+
+export const metadata = { title: "Editar compra · Empire Tax & Legal" };
 
 export default async function EditarCompra({ params }: { params: Promise<{ id: string; cid: string }> }) {
   const { id, cid } = await params;
@@ -45,11 +47,12 @@ export default async function EditarCompra({ params }: { params: Promise<{ id: s
     : undefined;
   const propio = empresa.requiere_aprobacion && c.creado_por === usuario.id;
   return (
-    <>
-      <p><Link href={`/e/${id}/compras/${cid}`}>← Borrador de compra</Link></p>
-      <h1>Editar borrador de compra</h1>
+    <Pagina
+      migas={[{ texto: "Contabilidad" }, { texto: "Compras y gastos", href: `/e/${id}/compras` }, { texto: "Borrador", href: `/e/${id}/compras/${cid}` }, { texto: "Editar" }]}
+      titulo="Editar borrador de compra"
+    >
       <FormularioCompra accion={guardarCompra.bind(null, id, cid)} {...datos} tiposGasto={TIPOS_GASTO} hoy={hoy} inicial={inicial} origen={origen}
         puedeRegistrar={puede(permisos, "contabilizar") && !propio} />
-    </>
+    </Pagina>
   );
 }

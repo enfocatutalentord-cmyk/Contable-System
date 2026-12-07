@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { CampoRnc } from "@/app/campo-rnc";
 import { Formulario } from "@/app/formulario";
+import { Chip, Pagina, Vacio } from "@/app/ui/componentes";
+import { Icono } from "@/app/ui/icono";
 import { accesoEmpresa } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
 import { CATEGORIAS } from "@/lib/ficha";
@@ -12,6 +14,8 @@ import { NOMBRE_NCF, TIPOS_FACTURA } from "@/lib/ventas";
 import { guardarCliente } from "../ventas-acciones";
 
 type Cliente = { id: string; nombre: string; rnc: string | null; tipo_identificacion: string | null; ncf_predeterminado: string | null; tipo_ingreso: string; retenciones: string[]; email: string | null; telefono: string | null; direccion: string | null; dias_credito: number; activo: boolean; saldo: string; categoria: string | null; empresa_vinculada_id: string | null };
+
+export const metadata = { title: "Clientes y contactos · Empire Tax & Legal" };
 
 export default async function Clientes({ params, searchParams }: {
   params: Promise<{ id: string }>;
@@ -35,24 +39,24 @@ export default async function Clientes({ params, searchParams }: {
   const enEdicion = editable ? clientes.find((c) => c.id === sp.editar) : undefined;
 
   return (
-    <>
-      <h1>Clientes</h1>
-      <p className="sub">
-        Personas y empresas a las que les facturas. Para crédito fiscal (B01), régimen especial (B14) y gubernamental (B15)
-        el cliente necesita RNC o cédula. Las retenciones habituales se sugieren al registrar sus cobros.
-      </p>
+    <Pagina
+      migas={[{ texto: "Facturación" }, { texto: "Clientes y contactos" }]}
+      titulo="Clientes y contactos"
+      descripcion="Personas y empresas a las que les facturas. Para crédito fiscal (B01), régimen especial (B14) y gubernamental (B15) el cliente necesita RNC o cédula. Las retenciones habituales se sugieren al registrar sus cobros."
+    >
       {editable && (
-        <div className="tarjeta" style={{ marginBottom: 16 }}>
-          <h2 style={{ marginTop: 0 }}>{enEdicion ? `Editar ${enEdicion.nombre}` : "Nuevo cliente"}</h2>
-          <Formulario key={enEdicion?.id ?? "nuevo"} accion={guardarCliente.bind(null, id)} boton="Guardar cliente" className="fila">
+        <details className="ui-panel" style={{ marginBottom: 14 }} key={enEdicion?.id ?? "nuevo"} open={!!enEdicion || (clientes.length === 0 && !q)}>
+          <summary><strong>{enEdicion ? `Editar ${enEdicion.nombre}` : "Nuevo cliente"}</strong></summary>
+          <div className="cuerpo">
+            <Formulario accion={guardarCliente.bind(null, id)} boton="Guardar cliente" className="ui-form-grilla">
             {enEdicion && <input type="hidden" name="id" value={enEdicion.id} />}
-            <label style={{ flex: "2 1 260px" }}>Nombre o razón social<input name="nombre" defaultValue={enEdicion?.nombre} required /></label>
+            <label>Nombre o razón social<input name="nombre" defaultValue={enEdicion?.nombre} required /></label>
             <label>Identificación
               <select name="tipo_identificacion" defaultValue={enEdicion?.tipo_identificacion ?? "rnc"}>
                 {Object.entries(TIPOS_IDENTIFICACION).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select>
             </label>
-            <CampoRnc etiqueta="Número" name="rnc" defaultValue={enEdicion?.rnc ?? ""} placeholder="Opcional para consumo (B02)" llena={{ nombre: "nombre" }} estilo={{ flex: "1 1 200px" }} />
+            <CampoRnc etiqueta="Número" name="rnc" defaultValue={enEdicion?.rnc ?? ""} placeholder="Opcional para consumo (B02)" llena={{ nombre: "nombre" }} />
             <label>Comprobante habitual
               <select name="ncf_predeterminado" defaultValue={enEdicion?.ncf_predeterminado ?? ""}>
                 <option value="">Según tenga RNC o no</option>
@@ -71,12 +75,12 @@ export default async function Clientes({ params, searchParams }: {
                 {Object.entries(CATEGORIAS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select>
             </label>
-            <label style={{ width: 130 }}>Días de crédito<input name="dias_credito" type="number" min={0} max={365} defaultValue={enEdicion?.dias_credito ?? 30} /></label>
-            <label style={{ flex: "1 1 200px" }}>Correo<input name="email" type="email" defaultValue={enEdicion?.email ?? ""} /></label>
-            <label style={{ flex: "1 1 150px" }}>Teléfono<input name="telefono" defaultValue={enEdicion?.telefono ?? ""} /></label>
-            <label style={{ flex: "2 1 260px" }}>Dirección<input name="direccion" defaultValue={enEdicion?.direccion ?? ""} /></label>
+            <label>Días de crédito<input name="dias_credito" type="number" min={0} max={365} defaultValue={enEdicion?.dias_credito ?? 30} /></label>
+            <label>Correo<input name="email" type="email" defaultValue={enEdicion?.email ?? ""} /></label>
+            <label>Teléfono<input name="telefono" defaultValue={enEdicion?.telefono ?? ""} /></label>
+            <label>Dirección<input name="direccion" defaultValue={enEdicion?.direccion ?? ""} /></label>
             {retenciones.length > 0 && (
-              <fieldset style={{ border: 0, padding: 0, margin: 0, flex: "1 1 100%" }}>
+              <fieldset className="completo" style={{ border: 0, padding: 0, margin: 0 }}>
                 <legend className="sub" style={{ margin: 0 }}>Retenciones que este cliente suele hacerte al pagar</legend>
                 <div className="casillas">
                   {retenciones.map((r) => (
@@ -92,21 +96,26 @@ export default async function Clientes({ params, searchParams }: {
                 <input type="checkbox" name="activo" defaultChecked={enEdicion.activo} style={{ minHeight: 0 }} /> Activo
               </label>
             )}
-          </Formulario>
-          {enEdicion && <p><Link href={`/e/${id}/clientes`}>Cancelar</Link></p>}
-        </div>
+            </Formulario>
+            {enEdicion && <p style={{ marginBottom: 0 }}><Link href={`/e/${id}/clientes`}>Cancelar</Link></p>}
+          </div>
+        </details>
       )}
-      <form className="fila" style={{ marginBottom: 12 }}>
-        <label style={{ flex: "1 1 260px" }}>Buscar<input name="q" defaultValue={q} placeholder="Nombre o RNC" /></label>
-        <button>Buscar</button>
+      <form className="ui-filtros" role="search">
+        <input type="search" name="q" defaultValue={q} placeholder="Nombre o RNC" aria-label="Buscar por nombre o RNC" />
+        <button className="ui-boton"><Icono nombre="buscar" />Buscar</button>
+        {q && <Link href={`/e/${id}/clientes`}>Quitar la búsqueda</Link>}
       </form>
-      <div className="tabla-envoltura">
-        <table>
+      {clientes.length === 0 ? (
+        <div className="ui-panel"><Vacio titulo={q ? "Nada cumple la búsqueda" : "No hay clientes todavía"} texto={q ? "Prueba con otro nombre o RNC." : "Agrega el primero en «Nuevo cliente»."} /></div>
+      ) : (
+        <div className="ui-tabla">
+          <table>
           <thead><tr><th>Cliente</th><th>Identificación</th><th>Comprobante</th><th>Categoría</th><th>Retiene</th><th>Crédito</th><th className="num">Saldo (DOP)</th><th /></tr></thead>
           <tbody>
             {clientes.map((c) => (
-              <tr key={c.id} style={c.activo ? undefined : { opacity: 0.55 }}>
-                <td>{c.nombre}{!c.activo && " (inactivo)"}{c.email && <div className="sub" style={{ margin: 0 }}>{c.email}</div>}</td>
+              <tr key={c.id} className={c.activo ? undefined : "inactivo"}>
+                <td>{c.nombre}{!c.activo && <> <Chip>Inactivo</Chip></>}{c.email && <div className="sub" style={{ margin: 0 }}>{c.email}</div>}</td>
                 <td>{c.rnc && <>{TIPOS_IDENTIFICACION[c.tipo_identificacion ?? "rnc"]} {c.rnc}</>}</td>
                 <td>{c.ncf_predeterminado ?? (c.rnc ? "B01" : "B02")}</td>
                 <td>{c.categoria ? CATEGORIAS[c.categoria] : "—"}{c.empresa_vinculada_id && <div className="sub" style={{ margin: 0 }}>de la ficha</div>}</td>
@@ -119,10 +128,10 @@ export default async function Clientes({ params, searchParams }: {
                 </td>
               </tr>
             ))}
-            {clientes.length === 0 && <tr><td colSpan={8}>No hay clientes todavía.</td></tr>}
           </tbody>
-        </table>
-      </div>
-    </>
+          </table>
+        </div>
+      )}
+    </Pagina>
   );
 }

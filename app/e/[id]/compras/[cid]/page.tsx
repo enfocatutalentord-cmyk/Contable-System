@@ -2,6 +2,8 @@ import Link from "next/link";
 import { puedeVer } from "@/lib/pestanas";
 import { notFound } from "next/navigation";
 import { Formulario } from "@/app/formulario";
+import { Chip, Pagina, Panel } from "@/app/ui/componentes";
+import { Icono } from "@/app/ui/icono";
 import { accesoEmpresa, esUuid } from "@/lib/acceso";
 import { esNotaProveedor, esPropio, nombreComprobante, TIPOS_GASTO } from "@/lib/compras";
 import { aprobacionDe, historialDe } from "@/lib/aprobaciones";
@@ -29,6 +31,8 @@ type Compra = {
 };
 
 const fechaHora = (d: Date | null) => d?.toLocaleString("es-DO", { timeZone: "America/Santo_Domingo" }) ?? "";
+
+export const metadata = { title: "Compra · Empire Tax & Legal" };
 
 export default async function VerCompra({ params, searchParams }: {
   params: Promise<{ id: string; cid: string }>;
@@ -91,178 +95,206 @@ export default async function VerCompra({ params, searchParams }: {
   const apr = await conEmpresa(id, async (tx) => { const a = await aprobacionDe(tx, "compra", cid); return { a, h: a ? await historialDe(tx, a.id) : [] }; });
   const enEspera = apr.a?.estado === "pendiente";
 
+  const estadoTexto = borrador ? "Borrador" : c.anulada ? "Anulada" : esNota ? "Registrada" : saldo <= 0 ? "Pagada" : c.vence < hoyISO() ? "Vencida" : "Por pagar";
+  const estadoTono = borrador ? "aviso" : c.anulada ? "neutro" : esNota || saldo <= 0 ? "ok" : c.vence < hoyISO() ? "peligro" : "info";
+  const titulo = `${borrador ? "Borrador de " : ""}${esNota ? "nota de crédito del proveedor" : "compra"} ${c.ncf ?? ""}`.trim();
+
   return (
-    <>
-      <p>{deLaDuena ? <Link href={`/e/${id}/compras${borrador ? "?estado=borradores&mes=" : ""}`}>← Compras</Link>
-        : <Link href={`/e/${id}/facturas-subidas?estado=todas`}>← Facturas del cliente</Link>}</p>
-      {sp.guardada && <p className="exito">Borrador guardado. No tiene asiento hasta que se registre.</p>}
-      {sp.registrada && !borrador && <p className="exito">{esNota ? "Nota de crédito registrada" : "Compra registrada"} con NCF {c.ncf}{c.asiento && <> y asiento n.º {c.asiento}</>}.</p>}
-      {sp.anulada && <p className="exito">Compra anulada{c.asiento ? "; su asiento también" : ""}.</p>}
-      {sp.pagado && <p className="exito">Pago n.º {sp.pagado} registrado: va al 606 con su fecha, forma y retenciones.</p>}
-      {sp.pago_anulado && <p className="exito">Pago n.º {sp.pago_anulado} anulado.</p>}
-      {c.anulada && (
-        <p className="aviso">
-          Anulada{c.de_vendario ? " en Vendario" : ""}{c.motivo_anulacion ? `: ${c.motivo_anulacion}` : ""}.{" "}
-          {c.reverso ? `Se registró el asiento inverso n.º ${c.reverso}.` : c.asiento ? "El asiento también quedó anulado." : ""}
-        </p>
-      )}
-      <div className="entre" style={{ marginBottom: 12 }}>
-        <div>
-          <h1>{borrador ? "Borrador de " : ""}{esNota ? "nota de crédito del proveedor" : "compra"} {c.ncf ?? ""}</h1>
-          <p className="sub">{c.proveedor}{c.rnc && ` · ${c.rnc}`} · {verFecha(c.fecha)} · {c.tipo_comprobante} {nombreComprobante(c.tipo_comprobante)}</p>
-        </div>
-        <span className={`estado estado-${borrador ? "borrador" : c.anulada ? "anulado" : "contabilizado"}`}>
-          {borrador ? "Borrador" : c.anulada ? "Anulada" : "Registrada"}
-        </span>
-      </div>
-      {!borrador && !c.anulada && (
-        <div className={`tarjeta${revision?.estado === "corregir" ? " revision-corregir" : ""}`} style={{ marginBottom: 16 }}>
-          <p style={{ margin: 0 }}>
-            {revision
-              ? revision.estado === "revisada"
-                ? <>✓ Revisada por {revision.quien ?? "—"} el {revision.en.toLocaleString("es-DO", { timeZone: "America/Santo_Domingo", dateStyle: "short", timeStyle: "short" })}</>
-                : <><strong>Por corregir:</strong> {revision.nota} <span className="sub">({revision.quien ?? "—"}, {revision.en.toLocaleDateString("es-DO", { timeZone: "America/Santo_Domingo" })})</span></>
-              : <>Sin revisar: confirma el tipo de gasto del 606, si cada línea es bien o servicio, el ITBIS con o sin crédito y las retenciones.</>}
-          </p>
-          {puede(permisos, "contabilizar") && (
-            <div className="fila" style={{ marginTop: 8, alignItems: "flex-start" }}>
-              {revision?.estado !== "revisada" && <Formulario accion={revisarCompraAccion.bind(null, id, cid, "revisada")} boton="Marcar como revisada" className="fila"><span /></Formulario>}
-              <Formulario accion={revisarCompraAccion.bind(null, id, cid, "corregir")} boton="Pedir corrección" className="fila">
-                <input name="nota" placeholder="Qué hay que corregir" maxLength={500} aria-label="Qué hay que corregir" style={{ minWidth: 240 }} />
-              </Formulario>
-            </div>
-          )}
-        </div>
-      )}
-      <div className="fila" style={{ marginBottom: 16 }}>
+    <Pagina
+      migas={deLaDuena
+        ? [{ texto: "Contabilidad" }, { texto: "Compras y gastos", href: `/e/${id}/compras${borrador ? "?estado=borradores&mes=" : ""}` }, { texto: c.ncf ?? "Borrador" }]
+        : [{ texto: "Facturas y documentos" }, { texto: "Facturas del cliente", href: `/e/${id}/facturas-subidas?estado=todas` }, { texto: c.ncf ?? "Borrador" }]}
+      titulo={titulo.charAt(0).toUpperCase() + titulo.slice(1)}
+      descripcion={<>{c.proveedor}{c.rnc && ` · ${c.rnc}`} · {verFecha(c.fecha)} · {c.tipo_comprobante} {nombreComprobante(c.tipo_comprobante)}</>}
+      acciones={<>
+        <Chip tono={estadoTono}>{estadoTexto}</Chip>
         {conPagos && !esNota && !borrador && !c.anulada && saldo > 0 && puede(permisos, "contabilizar") && (
-          <Link className="boton primario" href={`/e/${id}/pagos/nuevo?compra=${c.id}`}>Registrar pago</Link>
+          <Link className="ui-boton primario" href={`/e/${id}/pagos/nuevo?compra=${c.id}`}><Icono nombre="mas" />Registrar pago</Link>
         )}
-        {c.asiento && puedeVer(pestanas, "/asientos") && <Link className="boton" href={`/e/${id}/asientos/${c.asiento_id}`}>Ver asiento n.º {c.asiento}</Link>}
-        {borrador && puede(permisos, "registrar") && !enEspera && <Link className="boton" href={`/e/${id}/compras/${cid}/editar`}>Editar</Link>}
-        {borrador && pideApr && !enEspera && fueraDeCierre && (
-          <Formulario accion={registrarBorradorCompra.bind(null, id, cid)} boton={apr.a?.estado === "devuelta" ? "Volver a pedir la aprobación" : "Pedir aprobación para registrar"} className="fila"><span /></Formulario>
-        )}
-        {borrador && puede(permisos, "contabilizar") && !propioConAprobacion && fueraDeCierre && (
-          <Formulario accion={registrarBorradorCompra.bind(null, id, cid)} boton={esNota ? "Registrar nota de crédito" : "Registrar compra"} className="fila"><span /></Formulario>
-        )}
-        {borrador && puede(permisos, "registrar") && !enEspera && (
-          <Formulario accion={descartarCompra.bind(null, id, cid)} boton="Descartar borrador" className="fila"><span /></Formulario>
+        {c.asiento && puedeVer(pestanas, "/asientos") && <Link className="ui-boton" href={`/e/${id}/asientos/${c.asiento_id}`}>Ver asiento n.º {c.asiento}</Link>}
+      </>}
+    >
+      <div style={{ display: "grid", gap: 8, marginBottom: 12 }}>
+        {sp.guardada && <p className="ui-nota ok">Borrador guardado. No tiene asiento hasta que se registre.</p>}
+        {sp.registrada && !borrador && <p className="ui-nota ok">{esNota ? "Nota de crédito registrada" : "Compra registrada"} con NCF {c.ncf}{c.asiento && <> y asiento n.º {c.asiento}</>}.</p>}
+        {sp.anulada && <p className="ui-nota ok">Compra anulada{c.asiento ? "; su asiento también" : ""}.</p>}
+        {sp.pagado && <p className="ui-nota ok">Pago n.º {sp.pagado} registrado: va al 606 con su fecha, forma y retenciones.</p>}
+        {sp.pago_anulado && <p className="ui-nota ok">Pago n.º {sp.pago_anulado} anulado.</p>}
+        {c.anulada && (
+          <p className="ui-nota aviso">
+            Anulada{c.de_vendario ? " en Vendario" : ""}{c.motivo_anulacion ? `: ${c.motivo_anulacion}` : ""}.{" "}
+            {c.reverso ? `Se registró el asiento inverso n.º ${c.reverso}.` : c.asiento ? "El asiento también quedó anulado." : ""}
+          </p>
         )}
       </div>
-      {apr.a && <EstadoAprobacion empresaId={id} aprobacion={apr.a} historial={apr.h} puedeAprobar={puede(permisos, "aprobar")} usuarioId={usuario.id} />}
-      {borrador && propioConAprobacion && <p className="sub">Este borrador lo registraste tú: en esta empresa debe registrarlo otra persona.</p>}
-      {borrador && !fueraDeCierre && <p className="aviso">La fecha cae en un período cerrado: cámbiala para poder registrarla.</p>}
 
-      <dl className="ficha-datos">
-        <dt>Comprobante</dt><dd>{c.ncf ?? `Se asigna al registrar (${c.tipo_comprobante})`}</dd>
-        {esNota && c.origen_ncf && <><dt>Modifica</dt><dd><Link href={`/e/${id}/compras/${c.origen_id}`}>{c.origen_ncf}</Link></dd></>}
-        {!esNota && <><dt>Vence</dt><dd>{verFecha(c.vence)}</dd></>}
-        <dt>Tipo de gasto (606)</dt><dd>{c.tipo_gasto} · {TIPOS_GASTO[c.tipo_gasto]}</dd>
-        <dt>ITBIS</dt><dd>{c.itbis_al_costo ? "Llevado al costo (sin crédito)" : "Con crédito fiscal (ITBIS pagado en compras)"}</dd>
-        <dt>Moneda</dt><dd>{c.moneda}{c.moneda === "USD" && ` (tasa ${Number(c.tasa).toFixed(2)})`}</dd>
-      </dl>
+      <div className="ui-factura">
+        <div className="ui-factura-contenido">
+          {apr.a && <EstadoAprobacion empresaId={id} aprobacion={apr.a} historial={apr.h} puedeAprobar={puede(permisos, "aprobar")} usuarioId={usuario.id} />}
+          {borrador && (
+            <Panel titulo="Qué sigue con este borrador">
+              <div className="fila">
+                {puede(permisos, "registrar") && !enEspera && <Link className="ui-boton" href={`/e/${id}/compras/${cid}/editar`}><Icono nombre="editar" />Editar</Link>}
+                {pideApr && !enEspera && fueraDeCierre && (
+                  <Formulario accion={registrarBorradorCompra.bind(null, id, cid)} boton={apr.a?.estado === "devuelta" ? "Volver a pedir la aprobación" : "Pedir aprobación para registrar"} className="fila"><span /></Formulario>
+                )}
+                {puede(permisos, "contabilizar") && !propioConAprobacion && fueraDeCierre && (
+                  <Formulario accion={registrarBorradorCompra.bind(null, id, cid)} boton={esNota ? "Registrar nota de crédito" : "Registrar compra"} className="fila"><span /></Formulario>
+                )}
+                {puede(permisos, "registrar") && !enEspera && (
+                  <Formulario accion={descartarCompra.bind(null, id, cid)} boton="Descartar borrador" className="fila"><span /></Formulario>
+                )}
+              </div>
+              {propioConAprobacion && <p className="ui-nota" style={{ marginTop: 8 }}>Este borrador lo registraste tú: en esta empresa debe registrarlo otra persona.</p>}
+              {!fueraDeCierre && <p className="ui-nota aviso" style={{ marginTop: 8 }}>La fecha cae en un período cerrado: cámbiala para poder registrarla.</p>}
+            </Panel>
+          )}
 
-      <div className="tabla-envoltura">
-        <table>
-          <thead><tr><th>Descripción</th><th>Tipo</th><th>Cuenta</th><th className="num">Cantidad</th><th className="num">Precio</th><th>Impuestos</th><th className="num">Importe</th></tr></thead>
-          <tbody>
-            {lineas.map((l, i) => (
-              <tr key={i}>
-                <td>{l.descripcion}</td>
-                <td style={{ textTransform: "capitalize" }}>{l.clase}</td>
-                <td>{l.cuenta}</td>
-                <td className="num">{Number(l.cantidad).toLocaleString("es-DO", { maximumFractionDigits: 4 })}</td>
-                <td className="num">{verMonto(l.precio)}</td>
-                <td>{l.impuestos}</td>
-                <td className="num">{verMonto(l.subtotal)}</td>
-              </tr>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr><td colSpan={6}>Subtotal</td><td className="num">{verMonto(c.subtotal)}</td></tr>
-            <tr><td colSpan={6}>ITBIS{c.itbis_al_costo && " (al costo)"}</td><td className="num">{verMonto(c.itbis)}</td></tr>
-            {Number(c.otros_impuestos) > 0 && <tr><td colSpan={6}>Otros cargos</td><td className="num">{verMonto(c.otros_impuestos)}</td></tr>}
-            <tr><td colSpan={6}>Total {simbolo}</td><td className="num">{verMonto(c.total)}</td></tr>
-          </tfoot>
-        </table>
-      </div>
-      {c.notas && <p>{c.notas}</p>}
+          {!borrador && !c.anulada && (
+            <Panel titulo="Revisión">
+              <p className={revision?.estado === "corregir" ? "ui-nota error" : "sub"} style={{ margin: 0 }}>
+                {revision
+                  ? revision.estado === "revisada"
+                    ? <><Chip tono="ok">Revisada</Chip> por {revision.quien ?? "—"} el {revision.en.toLocaleString("es-DO", { timeZone: "America/Santo_Domingo", dateStyle: "short", timeStyle: "short" })}</>
+                    : <><strong>Por corregir:</strong> {revision.nota} <span className="sub">({revision.quien ?? "—"}, {revision.en.toLocaleDateString("es-DO", { timeZone: "America/Santo_Domingo" })})</span></>
+                  : <>Sin revisar: confirma el tipo de gasto del 606, si cada línea es bien o servicio, el ITBIS con o sin crédito y las retenciones.</>}
+              </p>
+              {puede(permisos, "contabilizar") && (
+                <div className="fila" style={{ marginTop: 10, alignItems: "flex-start" }}>
+                  {revision?.estado !== "revisada" && <Formulario accion={revisarCompraAccion.bind(null, id, cid, "revisada")} boton="Marcar como revisada" className="fila"><span /></Formulario>}
+                  <Formulario accion={revisarCompraAccion.bind(null, id, cid, "corregir")} boton="Pedir corrección" className="fila">
+                    <input name="nota" placeholder="Qué hay que corregir" maxLength={500} aria-label="Qué hay que corregir" style={{ minWidth: 240 }} />
+                  </Formulario>
+                </div>
+              )}
+            </Panel>
+          )}
 
-      {!conPagos && !esNota && !borrador && !c.anulada && saldo > 0 && puede(permisos, "contabilizar") && (
-        <PagoEnDocumento tipo="pago" accion={pagarCompra.bind(null, id, c.id)} saldo={c.saldo ?? "0.00"} moneda={c.moneda} retenciones={retenciones} />
-      )}
-      {!esNota && !borrador && (
-        <>
-          <h2>Pagos y notas de crédito</h2>
-          <div className="tabla-envoltura">
-            <table>
-              <tbody>
-                {movimientos.map((m, i) => (
-                  <tr key={i}>
-                    <td>{verFecha(m.fecha)}</td>
-                    <td>
-                      {m.tipo} {conPagos || m.numero === null ? <Link href={`/e/${id}${m.enlace}`}>{m.documento}</Link> : m.documento}
-                      {!conPagos && m.detalle && <div className="sub" style={{ margin: 0 }}>{m.detalle}</div>}
-                      {!conPagos && m.numero !== null && puede(permisos, "revertir") && (
-                        <details><summary className="sub">Anular este pago</summary>
-                          <Formulario accion={anularPagoDeCompra.bind(null, id, c.id, m.numero)} boton="Anular el pago" className="fila">
-                            <input name="motivo" required minLength={3} maxLength={300} placeholder="Motivo" aria-label="Motivo" />
-                          </Formulario>
-                        </details>
-                      )}
-                    </td>
-                    <td className="num">{verMonto(m.monto)}</td>
-                  </tr>
-                ))}
-                {movimientos.length === 0 && <tr><td>Sin pagos todavía.</td></tr>}
-              </tbody>
-              {!c.anulada && <tfoot><tr><td colSpan={2}>Saldo pendiente {simbolo}</td><td className="num">{verMonto(c.saldo)}</td></tr></tfoot>}
-            </table>
-          </div>
-        </>
-      )}
+          <Panel titulo="Detalle">
+            <div className="ui-tabla">
+              <table>
+                <thead><tr><th>Descripción</th><th>Tipo</th><th>Cuenta</th><th className="num">Cantidad</th><th className="num">Precio</th><th>Impuestos</th><th className="num">Importe</th></tr></thead>
+                <tbody>
+                  {lineas.map((l, i) => (
+                    <tr key={i}>
+                      <td>{l.descripcion}</td>
+                      <td style={{ textTransform: "capitalize" }}>{l.clase}</td>
+                      <td>{l.cuenta}</td>
+                      <td className="num">{Number(l.cantidad).toLocaleString("es-DO", { maximumFractionDigits: 4 })}</td>
+                      <td className="num">{verMonto(l.precio)}</td>
+                      <td>{l.impuestos}</td>
+                      <td className="num">{verMonto(l.subtotal)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {c.notas && <p style={{ marginBottom: 0 }}>{c.notas}</p>}
+          </Panel>
 
-      {!borrador && !c.anulada && puedeOPide(permisos, conAprobacion, "revertir") && (
-        <>
-          {!esNota && saldo > 0 && (
+          {!conPagos && !esNota && !borrador && !c.anulada && saldo > 0 && puede(permisos, "contabilizar") && (
+            <PagoEnDocumento tipo="pago" accion={pagarCompra.bind(null, id, c.id)} saldo={c.saldo ?? "0.00"} moneda={c.moneda} retenciones={retenciones} />
+          )}
+          {!esNota && !borrador && (
+            <Panel titulo="Pagos y notas de crédito">
+              <div className="ui-tabla">
+                <table>
+                  <tbody>
+                    {movimientos.map((m, i) => (
+                      <tr key={i}>
+                        <td>{verFecha(m.fecha)}</td>
+                        <td>
+                          {m.tipo} {conPagos || m.numero === null ? <Link href={`/e/${id}${m.enlace}`}>{m.documento}</Link> : m.documento}
+                          {!conPagos && m.detalle && <div className="sub" style={{ margin: 0 }}>{m.detalle}</div>}
+                          {!conPagos && m.numero !== null && puede(permisos, "revertir") && (
+                            <details><summary className="sub">Anular este pago</summary>
+                              <Formulario accion={anularPagoDeCompra.bind(null, id, c.id, m.numero)} boton="Anular el pago" className="fila">
+                                <input name="motivo" required minLength={3} maxLength={300} placeholder="Motivo" aria-label="Motivo" />
+                              </Formulario>
+                            </details>
+                          )}
+                        </td>
+                        <td className="num">{verMonto(m.monto)}</td>
+                      </tr>
+                    ))}
+                    {movimientos.length === 0 && <tr><td colSpan={3}>Sin pagos todavía.</td></tr>}
+                  </tbody>
+                  {!c.anulada && <tfoot><tr><td colSpan={2}>Saldo pendiente {simbolo}</td><td className="num">{verMonto(c.saldo)}</td></tr></tfoot>}
+                </table>
+              </div>
+            </Panel>
+          )}
+
+          {!borrador && !c.anulada && puedeOPide(permisos, conAprobacion, "revertir") && (
             <>
-              <h2>Nota de crédito del proveedor</h2>
-              <p className="sub">Si el proveedor te dio un descuento o una devolución con su nota de crédito (B04 o E34), regístrala para rebajar el saldo.</p>
-              <Link className="boton" href={`/e/${id}/compras/nueva?origen=${c.id}`}>Registrar nota de crédito del proveedor</Link>
+              {!esNota && saldo > 0 && (
+                <Panel titulo="Nota de crédito del proveedor">
+                  <p className="sub" style={{ marginTop: 0 }}>Si el proveedor te dio un descuento o una devolución con su nota de crédito (B04 o E34), regístrala para rebajar el saldo.</p>
+                  <Link className="ui-boton" href={`/e/${id}/compras/nueva?origen=${c.id}`}>Registrar nota de crédito del proveedor</Link>
+                </Panel>
+              )}
+              <Panel titulo="Anular compra">
+                {fueraDeCierre ? (
+                  <>
+                    <p className="sub" style={{ marginTop: 0 }}>Para una compra mal registrada. Su asiento también queda anulado. {esNota ? "" : "Solo si no tiene pagos ni notas de crédito vigentes."}</p>
+                    <Formulario accion={anularLaCompra.bind(null, id, c.id)} boton="Anular compra" className="fila">
+                      {esPropio(c.tipo_comprobante) && (
+                        <label style={{ flex: "1 1 240px" }}>Tipo de anulación (formato 608)
+                          <select name="motivo_608" required defaultValue="">
+                            <option value="" disabled>Elige…</option>
+                            {Object.entries(MOTIVOS_608).map(([k, v]) => <option key={k} value={k}>{k} · {v}</option>)}
+                          </select>
+                        </label>
+                      )}
+                      <label style={{ flex: "1 1 320px" }}>Motivo<input name="motivo" required /></label>
+                    </Formulario>
+                  </>
+                ) : <p className="sub" style={{ margin: 0 }}>Esta compra está en un período cerrado y no se puede anular.</p>}
+              </Panel>
             </>
           )}
-          <h2>Anular compra</h2>
-          {fueraDeCierre ? (
-            <>
-              <p className="sub">Para una compra mal registrada. Su asiento también queda anulado. {esNota ? "" : "Solo si no tiene pagos ni notas de crédito vigentes."}</p>
-              <Formulario accion={anularLaCompra.bind(null, id, c.id)} boton="Anular compra" className="fila">
-                {esPropio(c.tipo_comprobante) && (
-                  <label style={{ flex: "1 1 240px" }}>Tipo de anulación (formato 608)
-                    <select name="motivo_608" required defaultValue="">
-                      <option value="" disabled>Elige…</option>
-                      {Object.entries(MOTIVOS_608).map(([k, v]) => <option key={k} value={k}>{k} · {v}</option>)}
-                    </select>
-                  </label>
-                )}
-                <label style={{ flex: "1 1 320px" }}>Motivo<input name="motivo" required /></label>
-              </Formulario>
-            </>
-          ) : <p className="sub">Esta compra está en un período cerrado y no se puede anular.</p>}
-        </>
-      )}
 
-      <DocumentosSoporte empresaId={id} entidad="compra" entidadId={cid} retirables={borrador}
-        puedeAdjuntar={puede(permisos, "adjuntar") && !c.anulada} />
-      <p className="sub" style={{ marginTop: 16 }}>
-        Registrada por {c.creado_por ?? "—"}{c.registrada_en && <> · contabilizada por {c.registrada_por} el {fechaHora(c.registrada_en)}</>}
-      </p>
-      {puede(permisos, "auditoria") && (
-        <>
-          <h2>Historial de cambios</h2>
-          <HistorialRegistro empresaId={id} registroId={cid} />
-        </>
-      )}
-    </>
+          <div style={{ display: "grid", gap: 14 }}>
+            <DocumentosSoporte empresaId={id} entidad="compra" entidadId={cid} retirables={borrador}
+              puedeAdjuntar={puede(permisos, "adjuntar") && !c.anulada} />
+            {puede(permisos, "auditoria") && (
+              <Panel titulo="Historial de cambios">
+                <HistorialRegistro empresaId={id} registroId={cid} />
+              </Panel>
+            )}
+          </div>
+        </div>
+
+        <div className="ui-lateral">
+          <aside className="ui-panel" aria-label="Resumen de la compra">
+            <header><h2>Resumen</h2></header>
+            <div className="cuerpo">
+              <dl className="ui-datos">
+                <dt>Subtotal</dt><dd>{verMonto(c.subtotal)}</dd>
+                <dt>ITBIS{c.itbis_al_costo && " (al costo)"}</dt><dd>{verMonto(c.itbis)}</dd>
+                {Number(c.otros_impuestos) > 0 && <><dt>Otros cargos</dt><dd>{verMonto(c.otros_impuestos)}</dd></>}
+                <dt><strong>Total {simbolo}</strong></dt><dd><strong>{verMonto(c.total)}</strong></dd>
+                {!esNota && !borrador && !c.anulada && <><dt>Saldo pendiente</dt><dd>{verMonto(c.saldo)}</dd></>}
+              </dl>
+            </div>
+          </aside>
+          <aside className="ui-panel" aria-label="Datos de la compra">
+            <header><h2>Datos</h2></header>
+            <div className="cuerpo">
+              <dl className="ui-datos">
+                <dt>Comprobante</dt><dd>{c.ncf ?? `Se asigna al registrar (${c.tipo_comprobante})`}</dd>
+                {esNota && c.origen_ncf && <><dt>Modifica</dt><dd><Link href={`/e/${id}/compras/${c.origen_id}`}>{c.origen_ncf}</Link></dd></>}
+                {!esNota && <><dt>Vence</dt><dd>{verFecha(c.vence)}</dd></>}
+                <dt>Tipo de gasto (606)</dt><dd>{c.tipo_gasto} · {TIPOS_GASTO[c.tipo_gasto]}</dd>
+                <dt>ITBIS</dt><dd>{c.itbis_al_costo ? "Llevado al costo (sin crédito)" : "Con crédito fiscal (ITBIS pagado en compras)"}</dd>
+                <dt>Moneda</dt><dd>{c.moneda}{c.moneda === "USD" && ` (tasa ${Number(c.tasa).toFixed(2)})`}</dd>
+                <dt>Registrada por</dt><dd>{c.creado_por ?? "—"}</dd>
+                {c.registrada_en && <><dt>Contabilizada</dt><dd>{c.registrada_por} · {fechaHora(c.registrada_en)}</dd></>}
+              </dl>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </Pagina>
   );
 }

@@ -1326,10 +1326,11 @@ No se pasa a la siguiente sin su autorización expresa.
   de Empire (presupuesto, cargo por la aplicación, salidas, cuenta de la socia, tareas, mensajes y los dos resúmenes). El 7-dic: estados
   financieros, cuentas por cobrar (con pagos de clientes y estado de cuenta) y cuentas por pagar (con estado de cuenta de proveedor).
   **Sin emojis en la interfaz** (pedido del 7-dic: «se ven poco profesional»): solo íconos de línea de `app/ui/icono.tsx`; quedan los «✓» de
-  texto simple en algunas listas. **Faltan:** anticipos, cobros, pagos, compras, proveedores y clientes de la facturación; `firma/contabilidad`;
-  las demás pantallas de la Firma y de Administración; Talleres y Laboratorio; y del cliente: bitácora, certificado, IT-1/IR-17/IR-2/proyección,
-  ficha, expediente, perfil fiscal, historial, recepción, usuarios, propuesta y levantamiento. Cada bloque se compila, se abre en local y pasa
-  las 620 pruebas (al correr todas juntas a veces falla alguna por tiempo de conexión o por la limpieza de otra, y sola pasa).
+  texto simple en algunas listas. También el 7-dic: anticipos, cobros, pagos, compras, proveedores y clientes de la facturación (probado en
+  local el ciclo compra → pago → anulaciones y un cobro con su anulación). **Faltan:** `firma/contabilidad`; las demás pantallas de la Firma y de
+  Administración; Talleres y Laboratorio; y del cliente: bitácora, certificado, IT-1/IR-17/IR-2/proyección, ficha, expediente, perfil fiscal,
+  historial, recepción, usuarios, propuesta y levantamiento. Cada bloque se compila, se abre en local y pasa las 620 pruebas (al correr todas
+  juntas a veces falla alguna por tiempo de conexión o por la limpieza de otra, y sola pasa).
 - **Nueva navegación** (aprobada por Joannie el 28-oct-2026, en 3 partes; dijo que la firma se llama **Empire Tax’N Legal**:
   lo cambia ella en Clientes de la firma › Datos de la firma, no se toca la base a mano). Parte 1 (marco único, Inicio de la
   firma, Actividad, Clientes) en `main` (`b328ea3`, 29-oct). Parte 2 (roles con pestañas, roles definidos, Facturación y menú

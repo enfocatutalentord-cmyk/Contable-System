@@ -3,6 +3,7 @@ import { puedeVer } from "@/lib/pestanas";
 import { notFound } from "next/navigation";
 import { Formulario } from "@/app/formulario";
 import { BotonImprimir } from "@/app/imprimir";
+import { Chip, Pagina, Panel } from "@/app/ui/componentes";
 import { accesoEmpresa } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
 import { verFecha, verMonto } from "@/lib/montos";
@@ -17,6 +18,8 @@ type Pago = {
   pagado: string; retencion_itbis: string; retencion_isr: string; anulado: boolean; motivo_anulacion: string | null;
   proveedor: string; rnc: string | null; cuenta: string; asiento: number | null; asiento_id: string | null; creado_por: string | null;
 };
+
+export const metadata = { title: "Comprobante de pago · Empire Tax & Legal" };
 
 export default async function VerPago({ params, searchParams }: {
   params: Promise<{ id: string; numero: string }>;
@@ -51,17 +54,22 @@ export default async function VerPago({ params, searchParams }: {
   const fueraDeCierre = !empresa.fecha_bloqueo || c.fecha > empresa.fecha_bloqueo;
 
   return (
-    <>
-      <div className="no-imprimir">
-        <p><Link href={`/e/${id}/pagos`}>← Pagos</Link></p>
-        {sp.nuevo && <p className="exito">Pago registrado{c.asiento && <> con el asiento n.º {c.asiento}</>}.</p>}
-        {sp.anulado && <p className="exito">Pago anulado. Las compras vuelven a quedar pendientes.</p>}
-        {c.anulado && <p className="aviso">Pago anulado. Motivo: {c.motivo_anulacion}</p>}
-        <div className="fila" style={{ marginBottom: 16 }}>
-          <BotonImprimir />
-          {c.asiento && puedeVer(pestanas, "/asientos") && <Link className="boton" href={`/e/${id}/asientos/${c.asiento_id}`}>Ver asiento n.º {c.asiento}</Link>}
-        </div>
+    <Pagina
+      migas={[{ texto: "Contabilidad" }, { texto: "Pagos a proveedores", href: `/e/${id}/pagos` }, { texto: `Pago n.º ${numero}` }]}
+      titulo={`Comprobante de pago n.º ${numero}`}
+      descripcion={<>{c.proveedor} · {verFecha(c.fecha)}</>}
+      acciones={<>
+        {c.anulado && <Chip>Anulado</Chip>}
+        <BotonImprimir className="ui-boton" />
+        {c.asiento && puedeVer(pestanas, "/asientos") && <Link className="ui-boton" href={`/e/${id}/asientos/${c.asiento_id}`}>Ver asiento n.º {c.asiento}</Link>}
+      </>}
+    >
+      <div className="no-imprimir" style={{ display: "grid", gap: 8, marginBottom: 12 }}>
+        {sp.nuevo && <p className="ui-nota ok">Pago registrado{c.asiento && <> con el asiento n.º {c.asiento}</>}.</p>}
+        {sp.anulado && <p className="ui-nota ok">Pago anulado. Las compras vuelven a quedar pendientes.</p>}
+        {c.anulado && <p className="ui-nota aviso">Pago anulado. Motivo: {c.motivo_anulacion}</p>}
       </div>
+      <div className="ui-pila">
       <div className="documento">
         <div className="cabecera">
           <div><h2>{empresa.nombre}</h2>{empresa.rnc && <div>RNC {empresa.rnc}</div>}</div>
@@ -78,7 +86,7 @@ export default async function VerPago({ params, searchParams }: {
             {c.moneda === "USD" && <><dt>Tasa</dt><dd>{Number(c.tasa).toFixed(2)}</dd></>}
           </dl>
         </div>
-        <div className="tabla-envoltura">
+        <div className="ui-tabla">
           <table>
             <thead><tr><th>Compra (NCF)</th><th>Fecha</th><th className="num">Total compra</th><th className="num">Aplicado</th></tr></thead>
             <tbody>
@@ -104,24 +112,25 @@ export default async function VerPago({ params, searchParams }: {
       </div>
       {!c.anulado && puede(permisos, "revertir") && (
         <div className="no-imprimir">
-          <h2>Anular pago</h2>
-          {fueraDeCierre ? (
-            <Formulario accion={anularElPago.bind(null, id, numero)} boton="Anular pago" className="fila">
-              <label style={{ flex: "1 1 320px" }}>Motivo<input name="motivo" required /></label>
-            </Formulario>
-          ) : <p className="sub">Este pago está en un período cerrado y no se puede anular.</p>}
+          <Panel titulo="Anular pago">
+            {fueraDeCierre ? (
+              <Formulario accion={anularElPago.bind(null, id, numero)} boton="Anular pago" className="fila">
+                <label style={{ flex: "1 1 320px" }}>Motivo<input name="motivo" required /></label>
+              </Formulario>
+            ) : <p className="sub" style={{ margin: 0 }}>Este pago está en un período cerrado y no se puede anular.</p>}
+          </Panel>
         </div>
       )}
-      <div className="no-imprimir">
+      <div className="no-imprimir" style={{ display: "grid", gap: 14 }}>
         <DocumentosSoporte empresaId={id} entidad="pago" entidadId={c.id} retirables={false} puedeAdjuntar={puede(permisos, "adjuntar") && !c.anulado} />
-        <p className="sub" style={{ marginTop: 16 }}>Registrado por {c.creado_por ?? "—"}.</p>
         {puede(permisos, "auditoria") && (
-          <>
-            <h2>Historial de cambios</h2>
+          <Panel titulo="Historial de cambios">
             <HistorialRegistro empresaId={id} registroId={c.id} />
-          </>
+          </Panel>
         )}
+        <p className="sub" style={{ margin: 0 }}>Registrado por {c.creado_por ?? "—"}.</p>
       </div>
-    </>
+      </div>
+    </Pagina>
   );
 }

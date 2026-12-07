@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Pagina } from "@/app/ui/componentes";
 import { esUuid, exigirPermiso } from "@/lib/acceso";
 import { TIPOS_GASTO } from "@/lib/compras";
 import { conEmpresa } from "@/lib/db";
@@ -7,6 +8,8 @@ import { puede } from "@/lib/permisos";
 import { guardarCompra, guardarCompraConDocumento } from "../../compras-acciones";
 import { datosFormularioCompra } from "../datos-formulario";
 import { FormularioCompra, type OrigenNota } from "./formulario-compra";
+
+export const metadata = { title: "Nueva compra · Empire Tax & Legal" };
 
 export default async function NuevaCompra({ params, searchParams }: {
   params: Promise<{ id: string }>; searchParams: Promise<{ origen?: string; recepcion?: string }>;
@@ -30,23 +33,25 @@ export default async function NuevaCompra({ params, searchParams }: {
     return { datos: await datosFormularioCompra(tx, hoy), origen, recepcion };
   });
   return (
-    <>
-      <p><Link href={origen ? `/e/${id}/compras/${origen.id}` : `/e/${id}/compras`}>← {origen ? `Compra ${origen.ncf}` : "Compras"}</Link></p>
-      <h1>{origen ? `Nota de crédito del proveedor a ${origen.ncf}` : "Nueva compra"}</h1>
-      <p className="sub">
+    <Pagina
+      migas={[{ texto: "Contabilidad" }, { texto: "Compras y gastos", href: `/e/${id}/compras` },
+        ...(origen ? [{ texto: `Compra ${origen.ncf}`, href: `/e/${id}/compras/${origen.id}` }] : []), { texto: origen ? "Nota de crédito" : "Nueva compra" }]}
+      titulo={origen ? `Nota de crédito del proveedor a ${origen.ncf}` : "Nueva compra"}
+      descripcion={<>
         {origen ? "Registra la nota de crédito que te entregó el proveedor: rebaja el saldo de la compra y revierte el gasto y el ITBIS."
           : "Copia los datos de la factura del proveedor. Los impuestos salen de la configuración de este cliente, según la fecha."}
         {empresa.requiere_aprobacion && <> En esta empresa las compras las registra otra persona: guárdala como borrador.</>}
         {datos.proveedores.length === 0 && <> Primero <Link href={`/e/${id}/proveedores`}>crea un proveedor</Link>.</>}
-      </p>
+      </>}
+    >
       {recepcion && (
-        <p className="aviso">
+        <p className="ui-nota aviso" style={{ marginBottom: 12 }}>
           Registrando el documento <a href={`/e/${id}/recepcion/${recepcion.id}`} target="_blank" rel="noopener">{recepcion.nombre}</a> (ábrelo para copiar los datos)
           {recepcion.nota && <> · nota del cliente: «{recepcion.nota}»</>}. Al guardar queda como soporte de la compra y el documento pasa a «Procesado».
         </p>
       )}
       <FormularioCompra accion={recepcion ? guardarCompraConDocumento.bind(null, id, recepcion.id) : guardarCompra.bind(null, id, null)} {...datos} tiposGasto={TIPOS_GASTO} hoy={hoy} origen={origen}
         puedeRegistrar={puede(permisos, "contabilizar") && !empresa.requiere_aprobacion} />
-    </>
+    </Pagina>
   );
 }

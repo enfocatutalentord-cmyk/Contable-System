@@ -5,6 +5,7 @@ import { Formulario } from "@/app/formulario";
 import { BotonImprimir } from "@/app/imprimir";
 import { accesoEmpresa, misFirmas } from "@/lib/acceso";
 import { EnviarWhatsApp } from "@/app/whatsapp";
+import { Chip, Pagina, Panel } from "@/app/ui/componentes";
 import { conEmpresa } from "@/lib/db";
 import { verFecha, verMonto } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
@@ -17,6 +18,8 @@ type Cobro = {
   recibido: string; retencion_itbis: string; retencion_isr: string; anulado: boolean; motivo_anulacion: string | null;
   cliente: string; rnc: string | null; cuenta: string; asiento: number | null; asiento_id: string | null; creado_por: string | null;
 };
+
+export const metadata = { title: "Recibo de ingreso · Empire Tax & Legal" };
 
 export default async function VerCobro({ params, searchParams }: {
   params: Promise<{ id: string; numero: string }>;
@@ -52,21 +55,26 @@ export default async function VerCobro({ params, searchParams }: {
   const fueraDeCierre = !empresa.fecha_bloqueo || c.fecha > empresa.fecha_bloqueo;
 
   return (
-    <>
-      <div className="no-imprimir">
-        <p><Link href={`/e/${id}/cobros`}>← Cobros</Link></p>
-        {sp.nuevo && <p className="exito">Cobro registrado{c.asiento && <> con el asiento n.º {c.asiento}</>}.</p>}
-        {sp.anulado && <p className="exito">Recibo anulado. Las facturas vuelven a quedar pendientes.</p>}
-        {c.anulado && <p className="aviso">Recibo anulado. Motivo: {c.motivo_anulacion}</p>}
-        <div className="fila" style={{ marginBottom: 16 }}>
-          <BotonImprimir />
-          {puede(permisos, "exportar") && <a className="boton" href={`/e/${id}/exportar/recibo?numero=${numero}&formato=pdf`}>Recibo en PDF</a>}
-          {c.asiento && puedeVer(pestanas, "/asientos") && <Link className="boton" href={`/e/${id}/asientos/${c.asiento_id}`}>Ver asiento n.º {c.asiento}</Link>}
-        </div>
+    <Pagina
+      migas={[{ texto: "Facturación" }, { texto: "Abonos y pagos", href: `/e/${id}/cobros` }, { texto: `Recibo n.º ${numero}` }]}
+      titulo={`Recibo de ingreso n.º ${numero}`}
+      descripcion={<>{c.cliente} · {verFecha(c.fecha)}</>}
+      acciones={<>
+        {c.anulado && <Chip>Anulado</Chip>}
+        <BotonImprimir className="ui-boton" />
+        {puede(permisos, "exportar") && <a className="ui-boton" href={`/e/${id}/exportar/recibo?numero=${numero}&formato=pdf`}>Recibo en PDF</a>}
+        {c.asiento && puedeVer(pestanas, "/asientos") && <Link className="ui-boton" href={`/e/${id}/asientos/${c.asiento_id}`}>Ver asiento n.º {c.asiento}</Link>}
+      </>}
+    >
+      <div className="no-imprimir" style={{ display: "grid", gap: 8, marginBottom: 12 }}>
+        {sp.nuevo && <p className="ui-nota ok">Cobro registrado{c.asiento && <> con el asiento n.º {c.asiento}</>}.</p>}
+        {sp.anulado && <p className="ui-nota ok">Recibo anulado. Las facturas vuelven a quedar pendientes.</p>}
+        {c.anulado && <p className="ui-nota aviso">Recibo anulado. Motivo: {c.motivo_anulacion}</p>}
         {propia && !c.anulado && puede(permisos, "exportar") && (
-          <div style={{ marginBottom: 16 }}><EnviarWhatsApp empresaId={id} clave="pago_recibido" docRef={{ tipo: "cobro", id: c.id }} etiqueta="Confirmar el pago por WhatsApp" /></div>
+          <div><EnviarWhatsApp empresaId={id} clave="pago_recibido" docRef={{ tipo: "cobro", id: c.id }} etiqueta="Confirmar el pago por WhatsApp" /></div>
         )}
       </div>
+      <div className="ui-pila">
       <div className="documento">
         <div className="cabecera">
           <div><h2>{empresa.nombre}</h2>{empresa.rnc && <div>RNC {empresa.rnc}</div>}</div>
@@ -83,7 +91,7 @@ export default async function VerCobro({ params, searchParams }: {
             {c.moneda === "USD" && <><dt>Tasa</dt><dd>{Number(c.tasa).toFixed(2)}</dd></>}
           </dl>
         </div>
-        <div className="tabla-envoltura">
+        <div className="ui-tabla">
           <table>
             <thead><tr><th>Factura (NCF)</th><th>Fecha</th><th className="num">Total factura</th><th className="num">Pagado</th></tr></thead>
             <tbody>
@@ -109,24 +117,25 @@ export default async function VerCobro({ params, searchParams }: {
       </div>
       {!c.anulado && puede(permisos, "revertir") && (
         <div className="no-imprimir">
-          <h2>Anular recibo</h2>
-          {fueraDeCierre ? (
-            <Formulario accion={anularRecibo.bind(null, id, numero)} boton="Anular recibo" className="fila">
-              <label style={{ flex: "1 1 320px" }}>Motivo<input name="motivo" required /></label>
-            </Formulario>
-          ) : <p className="sub">Este recibo está en un período cerrado y no se puede anular.</p>}
+          <Panel titulo="Anular recibo">
+            {fueraDeCierre ? (
+              <Formulario accion={anularRecibo.bind(null, id, numero)} boton="Anular recibo" className="fila">
+                <label style={{ flex: "1 1 320px" }}>Motivo<input name="motivo" required /></label>
+              </Formulario>
+            ) : <p className="sub" style={{ margin: 0 }}>Este recibo está en un período cerrado y no se puede anular.</p>}
+          </Panel>
         </div>
       )}
-      <div className="no-imprimir">
+      <div className="no-imprimir" style={{ display: "grid", gap: 14 }}>
         <DocumentosSoporte empresaId={id} entidad="cobro" entidadId={c.id} retirables={false} puedeAdjuntar={puede(permisos, "adjuntar") && !c.anulado} />
-        <p className="sub" style={{ marginTop: 16 }}>Registrado por {c.creado_por ?? "—"}.</p>
         {puede(permisos, "auditoria") && (
-          <>
-            <h2>Historial de cambios</h2>
+          <Panel titulo="Historial de cambios">
             <HistorialRegistro empresaId={id} registroId={c.id} />
-          </>
+          </Panel>
         )}
+        <p className="sub" style={{ margin: 0 }}>Registrado por {c.creado_por ?? "—"}.</p>
       </div>
-    </>
+      </div>
+    </Pagina>
   );
 }

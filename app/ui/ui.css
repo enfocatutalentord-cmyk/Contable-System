@@ -129,6 +129,7 @@ dialog.ui-confirmar::backdrop { background: rgba(0, 20, 8, 0.5); }
 .ui-item .linea { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
 .ui-form-grilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; align-items: end; }
 .ui-form-grilla .completo { grid-column: 1 / -1; }
+.ui-form-grilla > .error, .ui-form-grilla > .exito { grid-column: 1 / -1; margin: 0; }
 
 /* Factura: formulario y detalle en dos columnas (contenido + resumen fijo) */
 .ui-factura { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
