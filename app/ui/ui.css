@@ -128,3 +128,30 @@ dialog.ui-confirmar::backdrop { background: rgba(0, 20, 8, 0.5); }
 .ui-item .linea { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
 .ui-form-grilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; align-items: end; }
 .ui-form-grilla .completo { grid-column: 1 / -1; }
+
+/* Factura: formulario y detalle en dos columnas (contenido + resumen fijo) */
+.ui-factura { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+.ui-factura-contenido { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; }
+.ui-resumen { position: sticky; top: 72px; }
+.ui-resumen dl { margin: 0; display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; }
+.ui-resumen dt { color: var(--texto-suave, inherit); opacity: .8; }
+.ui-resumen dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.ui-resumen .total { font-size: 1.25rem; font-weight: 700; border-top: 1px solid var(--borde); padding-top: 8px; margin-top: 4px; }
+.ui-resumen .botones { display: grid; gap: 8px; margin-top: 14px; }
+.ui-resumen .botones .ui-boton { justify-content: center; }
+.ui-nota { margin: 0; padding: 8px 12px; border-radius: var(--radio); border: 1px solid var(--borde); font-size: .9rem; }
+.ui-nota.aviso { border-color: #d9a21b; background: rgba(217, 162, 27, .12); }
+.ui-nota.error { border-color: #c0392b; background: rgba(192, 57, 43, .1); }
+.ui-lineas input, .ui-lineas select { min-width: 0; }
+@media (max-width: 960px) {
+  .ui-factura { grid-template-columns: minmax(0, 1fr); }
+  .ui-resumen { position: static; }
+}
+.ui-nota.ok { border-color: #2e8b57; background: rgba(46, 139, 87, .12); }
+.ui-factura-contenido > .ui-panel + .ui-panel { margin-top: 0; }
+.ui-lateral { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; }
+.ui-lateral .ui-panel + .ui-panel { margin-top: 0; }
+details.ui-panel > summary { padding: 12px 16px; cursor: pointer; }
+details.ui-panel[open] > summary { border-bottom: 1px solid var(--borde); }
+details.ui-panel > .cuerpo { padding: 14px 16px; }
+@media print { .ui-migas, .ui-cabecera { display: none !important; } .ui-factura { display: block; } }

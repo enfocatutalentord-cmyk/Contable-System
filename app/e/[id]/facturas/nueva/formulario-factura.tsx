@@ -6,6 +6,8 @@ import type { Estado } from "@/app/acciones-cuenta";
 import { TIPOS_INGRESO } from "@/lib/fiscal";
 import { verMonto } from "@/lib/montos";
 import { SelectorUnidad, type UnidadOpcion } from "@/app/unidad";
+import { Panel } from "@/app/ui/componentes";
+import { Icono } from "@/app/ui/icono";
 
 export type ClienteFactura = { id: string; nombre: string; rnc: string | null; dias_credito: number; ncf_predeterminado: string | null; tipo_ingreso: string; categoria: string | null; tipo_cliente?: string | null;
   cargo_pct?: string | null; /* P3b: el cliente usa la aplicación y sus precios llevan este cargo (en %) */ };
@@ -112,124 +114,146 @@ export function FormularioFactura({ accion, clientes, servicios, impuestos, impu
   const sinRnc = cliente && !cliente.rnc && CON_RNC.includes(tipo);
   const lineaInvalida = lineas.some((l) => (l.descripcion || l.precio) && !principales.some((p) => p.id === l.impuesto));
 
+  const simbolo = moneda === "USD" ? "US$" : "RD$";
+  const invalido = !clienteId || total <= 0 || lineaInvalida;
+
   return (
-    <form onSubmit={alEnviar(enviar)}>
-      <div className="fila" style={{ marginBottom: 16 }}>
-        <label style={{ flex: "2 1 260px" }}>Cliente
-          <select name="cliente" value={clienteId} onChange={(e) => elegirCliente(e.target.value)} required>
-            <option value="">Elige el cliente…</option>
-            {clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}{c.rnc ? ` · ${c.rnc}` : ""}</option>)}
-          </select>
-        </label>
-        <label>Comprobante
-          <select name="tipo" value={tipo} onChange={(e) => setTipo(e.target.value)}>
-            {TIPOS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select>
-        </label>
-        <label>Fecha<input type="date" name="fecha" value={fecha} onChange={(e) => { setFecha(e.target.value); if (cliente) setVence(sumarDias(e.target.value, cliente.dias_credito)); }} required /></label>
-        <label>Vence<input type="date" name="vence" value={vence} min={fecha} onChange={(e) => setVence(e.target.value)} required /></label>
-        <label>Moneda
-          <select name="moneda" value={moneda} onChange={(e) => setMoneda(e.target.value)}>
-            <option value="DOP">Pesos (DOP)</option><option value="USD">Dólares (USD)</option>
-          </select>
-        </label>
-        <label>Tipo de ingreso (607)
-          <select name="tipo_ingreso" value={tipoIngreso} onChange={(e) => setTipoIngreso(e.target.value)}>
-            {Object.entries(TIPOS_INGRESO).map(([k, v]) => <option key={k} value={k}>{k} · {v}</option>)}
-          </select>
-        </label>
-        {moneda === "USD" && <label style={{ width: 120 }}>Tasa<input name="tasa" inputMode="decimal" placeholder="60.50" defaultValue={inicial?.tasa} required /></label>}
+    <form onSubmit={alEnviar(enviar)} className="ui-factura">
+      <div className="ui-factura-contenido">
+        <Panel titulo="Datos del comprobante">
+          <div className="ui-form-grilla">
+            <label className="completo">Cliente
+              <select name="cliente" value={clienteId} onChange={(e) => elegirCliente(e.target.value)} required>
+                <option value="">Elige el cliente…</option>
+                {clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}{c.rnc ? ` · ${c.rnc}` : ""}</option>)}
+              </select>
+            </label>
+            <label>Comprobante
+              <select name="tipo" value={tipo} onChange={(e) => setTipo(e.target.value)}>
+                {TIPOS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </select>
+            </label>
+            <label>Fecha<input type="date" name="fecha" value={fecha} onChange={(e) => { setFecha(e.target.value); if (cliente) setVence(sumarDias(e.target.value, cliente.dias_credito)); }} required /></label>
+            <label>Vence<input type="date" name="vence" value={vence} min={fecha} onChange={(e) => setVence(e.target.value)} required /></label>
+            <label>Moneda
+              <select name="moneda" value={moneda} onChange={(e) => setMoneda(e.target.value)}>
+                <option value="DOP">Pesos (DOP)</option><option value="USD">Dólares (USD)</option>
+              </select>
+            </label>
+            {moneda === "USD" && <label>Tasa del dólar<input name="tasa" inputMode="decimal" placeholder="60.50" defaultValue={inicial?.tasa} required /></label>}
+            <label>Tipo de ingreso (607)
+              <select name="tipo_ingreso" value={tipoIngreso} onChange={(e) => setTipoIngreso(e.target.value)}>
+                {Object.entries(TIPOS_INGRESO).map(([k, v]) => <option key={k} value={k}>{k} · {v}</option>)}
+              </select>
+            </label>
+          </div>
+          {(cliente || (disponibles[tipo] ?? 0) === 0 || sinRnc) && (
+            <div style={{ display: "grid", gap: 8, marginTop: 12 }}>
+              {cliente && (
+                <p className="ui-nota">
+                  {cliente.tipo_cliente === "iguala" ? <><strong>Cliente fijo con iguala:</strong> su iguala del mes se prepara sola en Igualas. Esta factura es aparte, por un servicio extra.</>
+                    : cliente.tipo_cliente === "por_trabajo" ? <><strong>Cliente por trabajo:</strong> se factura cada trabajo.</>
+                    : cliente.tipo_cliente === "esporadico" ? <><strong>Cliente esporádico o nuevo:</strong> se factura el trabajo puntual.</>
+                    : <>Este cliente no tiene tipo (fijo con iguala, por trabajo o esporádico). Se pone en la ficha de su empresa.</>}
+                </p>
+              )}
+              {(disponibles[tipo] ?? 0) === 0 && <p className="ui-nota aviso">No tienes comprobantes {tipo} disponibles. Puedes guardar el borrador; para emitir, agrega el rango en Comprobantes fiscales.</p>}
+              {sinRnc && <p className="ui-nota aviso">Este cliente no tiene RNC ni cédula. Para {tipo} hace falta: usa B02 (consumo) o agrega su identificación.</p>}
+            </div>
+          )}
+        </Panel>
+
+        <Panel titulo="Servicios y productos" acciones={<button type="button" className="ui-boton chico" onClick={() => setLineas((ls) => [...ls, { ...vacia(), unidad: ls[ls.length - 1]?.unidad ?? "" }])}><Icono nombre="mas" />Agregar línea</button>}>
+          <div style={{ display: "grid", gap: 8, marginBottom: 10 }}>
+            {cliente && servicios.some((s) => Object.keys(s.precios).length) && (
+              <p className="ui-nota">
+                {cliente.categoria
+                  ? <>Precios de la lista para la categoría <strong>{NOMBRE_CATEGORIA[cliente.categoria]}</strong>; puedes cambiarlos en cada línea.</>
+                  : <>Este cliente no tiene categoría: se usa el precio general. La categoría se pone en Clientes (o en la ficha de su empresa).</>}
+              </p>
+            )}
+            {cliente?.cargo_pct && moneda === "DOP" && (
+              <p className="ui-nota aviso">
+                Este cliente usa la aplicación: el precio de sus servicios ya incluye el cargo de {Number(cliente.cargo_pct)} %. La factura no lo muestra separado.
+              </p>
+            )}
+          </div>
+          <input type="hidden" name="lineas" value={JSON.stringify(lineas)} />
+          <div className="ui-tabla ui-lineas">
+            <table>
+              <thead>
+                <tr>
+                  <th style={{ minWidth: 170 }}>Producto o servicio</th><th style={{ minWidth: 200 }}>Descripción</th><th className="num">Cantidad</th>
+                  <th className="num">Precio</th><th>ITBIS</th>{adicionales.length > 0 && <th>Otro cargo</th>}{unidades.length > 0 && <th>Unidad</th>}<th className="num">Importe</th><th />
+                </tr>
+              </thead>
+              <tbody>
+                {lineas.map((l, i) => (
+                  <tr key={i}>
+                    <td>
+                      <select aria-label={`Producto de la línea ${i + 1}`} value={l.servicioId} onChange={(e) => elegirServicio(i, e.target.value)} style={{ width: "100%" }}>
+                        <option value="">Libre…</option>
+                        {servicios.map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}
+                      </select>
+                    </td>
+                    <td><input aria-label={`Descripción de la línea ${i + 1}`} value={l.descripcion} onChange={(e) => cambiar(i, "descripcion", e.target.value)} style={{ width: "100%" }} /></td>
+                    <td className="num"><input aria-label={`Cantidad de la línea ${i + 1}`} inputMode="decimal" value={l.cantidad} onChange={(e) => cambiar(i, "cantidad", e.target.value)} style={{ width: 80, textAlign: "right" }} /></td>
+                    <td className="num"><input aria-label={`Precio de la línea ${i + 1}`} inputMode="decimal" value={l.precio} onChange={(e) => cambiar(i, "precio", e.target.value)} style={{ width: 120, textAlign: "right" }} /></td>
+                    <td>
+                      <select aria-label={`ITBIS de la línea ${i + 1}`} value={l.impuesto} onChange={(e) => cambiar(i, "impuesto", e.target.value)}>
+                        {!principales.some((p) => p.id === l.impuesto) && <option value={l.impuesto}>Elige…</option>}
+                        {principales.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+                      </select>
+                    </td>
+                    {adicionales.length > 0 && (
+                      <td>
+                        <select aria-label={`Otro cargo de la línea ${i + 1}`} value={l.adicional} onChange={(e) => cambiar(i, "adicional", e.target.value)}>
+                          <option value="">Ninguno</option>
+                          {adicionales.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+                        </select>
+                      </td>
+                    )}
+                    {unidades.length > 0 && (
+                      <td><SelectorUnidad unidades={unidades} valor={l.unidad ?? ""} cambiar={(v) => cambiar(i, "unidad", v)} etiqueta={`Unidad de la línea ${i + 1}`} /></td>
+                    )}
+                    <td className="num">{verMonto(calc[i].sub)}</td>
+                    <td><button type="button" className="ui-boton chico" title="Quitar línea" aria-label={`Quitar la línea ${i + 1}`} onClick={() => setLineas((ls) => ls.length > 1 ? ls.filter((_, j) => j !== i) : ls)} disabled={lineas.length <= 1}><Icono nombre="papelera" /></button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+
+        <Panel titulo="Notas">
+          <label>Notas (salen en la factura)<textarea name="notas" rows={2} defaultValue={inicial?.notas} /></label>
+        </Panel>
       </div>
-      {cliente && (
-        <p className="sub" style={{ margin: "0 0 8px" }}>
-          {cliente.tipo_cliente === "iguala" ? <><strong>Cliente fijo con iguala:</strong> su iguala del mes se prepara sola en Igualas. Esta factura es aparte, por un servicio extra.</>
-            : cliente.tipo_cliente === "por_trabajo" ? <><strong>Cliente por trabajo:</strong> se factura cada trabajo.</>
-            : cliente.tipo_cliente === "esporadico" ? <><strong>Cliente esporádico o nuevo:</strong> se factura el trabajo puntual.</>
-            : <>Este cliente no tiene tipo (fijo con iguala, por trabajo o esporádico). Se pone en la ficha de su empresa.</>}
-        </p>
-      )}
-      {(disponibles[tipo] ?? 0) === 0 && <p className="aviso">No tienes comprobantes {tipo} disponibles. Puedes guardar el borrador; para emitir, agrega el rango en Comprobantes fiscales.</p>}
-      {cliente && servicios.some((s) => Object.keys(s.precios).length) && (
-        <p className="sub">
-          {cliente.categoria
-            ? <>Precios de la lista para la categoría <strong>{NOMBRE_CATEGORIA[cliente.categoria]}</strong>; puedes cambiarlos en cada línea.</>
-            : <>Este cliente no tiene categoría: se usa el precio general. La categoría se pone en Clientes (o en la ficha de su empresa).</>}
-        </p>
-      )}
-      {cliente?.cargo_pct && moneda === "DOP" && (
-        <p className="aviso">
-          Este cliente usa la aplicación: el precio de sus servicios ya incluye el cargo de {Number(cliente.cargo_pct)} %. La factura no lo muestra separado.
-        </p>
-      )}
-      {sinRnc && <p className="aviso">Este cliente no tiene RNC ni cédula. Para {tipo} hace falta: usa B02 (consumo) o agrega su identificación.</p>}
-      <input type="hidden" name="lineas" value={JSON.stringify(lineas)} />
-      <div className="tabla-envoltura">
-        <table>
-          <thead>
-            <tr>
-              <th style={{ minWidth: 170 }}>Producto o servicio</th><th style={{ minWidth: 200 }}>Descripción</th><th className="num">Cantidad</th>
-              <th className="num">Precio</th><th>ITBIS</th>{adicionales.length > 0 && <th>Otro cargo</th>}{unidades.length > 0 && <th>Unidad</th>}<th className="num">Importe</th><th />
-            </tr>
-          </thead>
-          <tbody>
-            {lineas.map((l, i) => (
-              <tr key={i}>
-                <td>
-                  <select aria-label={`Producto de la línea ${i + 1}`} value={l.servicioId} onChange={(e) => elegirServicio(i, e.target.value)} style={{ width: "100%" }}>
-                    <option value="">Libre…</option>
-                    {servicios.map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}
-                  </select>
-                </td>
-                <td><input aria-label={`Descripción de la línea ${i + 1}`} value={l.descripcion} onChange={(e) => cambiar(i, "descripcion", e.target.value)} style={{ width: "100%" }} /></td>
-                <td className="num"><input aria-label={`Cantidad de la línea ${i + 1}`} inputMode="decimal" value={l.cantidad} onChange={(e) => cambiar(i, "cantidad", e.target.value)} style={{ width: 80, textAlign: "right" }} /></td>
-                <td className="num"><input aria-label={`Precio de la línea ${i + 1}`} inputMode="decimal" value={l.precio} onChange={(e) => cambiar(i, "precio", e.target.value)} style={{ width: 120, textAlign: "right" }} /></td>
-                <td>
-                  <select aria-label={`ITBIS de la línea ${i + 1}`} value={l.impuesto} onChange={(e) => cambiar(i, "impuesto", e.target.value)}>
-                    {!principales.some((p) => p.id === l.impuesto) && <option value={l.impuesto}>Elige…</option>}
-                    {principales.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
-                  </select>
-                </td>
-                {adicionales.length > 0 && (
-                  <td>
-                    <select aria-label={`Otro cargo de la línea ${i + 1}`} value={l.adicional} onChange={(e) => cambiar(i, "adicional", e.target.value)}>
-                      <option value="">Ninguno</option>
-                      {adicionales.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
-                    </select>
-                  </td>
-                )}
-                {unidades.length > 0 && (
-                  <td><SelectorUnidad unidades={unidades} valor={l.unidad ?? ""} cambiar={(v) => cambiar(i, "unidad", v)} etiqueta={`Unidad de la línea ${i + 1}`} /></td>
-                )}
-                <td className="num">{verMonto(calc[i].sub)}</td>
-                <td><button type="button" title="Quitar línea" onClick={() => setLineas((ls) => ls.length > 1 ? ls.filter((_, j) => j !== i) : ls)} disabled={lineas.length <= 1}>×</button></td>
-              </tr>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr><td colSpan={5 + (adicionales.length ? 1 : 0) + (unidades.length ? 1 : 0)}>Subtotal</td><td className="num">{verMonto(subtotal)}</td><td /></tr>
-            <tr><td colSpan={5 + (adicionales.length ? 1 : 0) + (unidades.length ? 1 : 0)}>ITBIS</td><td className="num">{verMonto(itbis)}</td><td /></tr>
-            {otros > 0 && <tr><td colSpan={5 + (adicionales.length ? 1 : 0) + (unidades.length ? 1 : 0)}>Otros cargos</td><td className="num">{verMonto(otros)}</td><td /></tr>}
-            <tr><td colSpan={5 + (adicionales.length ? 1 : 0) + (unidades.length ? 1 : 0)}>Total {moneda === "USD" ? "US$" : "RD$"}</td><td className="num">{verMonto(total)}</td><td /></tr>
-          </tfoot>
-        </table>
-      </div>
-      <div className="fila" style={{ marginTop: 12 }}>
-        <button type="button" onClick={() => setLineas((ls) => [...ls, { ...vacia(), unidad: ls[ls.length - 1]?.unidad ?? "" }])}>+ Agregar línea</button>
-      </div>
-      <label style={{ marginTop: 12 }}>Notas (salen en la factura)<textarea name="notas" rows={2} defaultValue={inicial?.notas} /></label>
-      <div className="fila" style={{ marginTop: 12 }}>
-        <button name="accion" value="borrador" disabled={enviando || !clienteId || total <= 0 || lineaInvalida}>Guardar borrador</button>
-        {puedeEmitir && (
-          <button className="primario" name="accion" value="emitir" disabled={enviando || !clienteId || total <= 0 || !!sinRnc || lineaInvalida}>
-            {enviando ? "Guardando…" : "Emitir factura"}
-          </button>
-        )}
-      </div>
-      <p className="sub" style={{ marginTop: 8 }}>
-        El borrador no tiene NCF ni asiento y se puede cambiar. Al emitir toma el siguiente NCF y registra el asiento;
-        después solo se corrige con una nota de crédito o anulándola.
-      </p>
-      {estado.error && <p className="error" role="alert">{estado.error}</p>}
+
+      <aside className="ui-panel ui-resumen" aria-label="Resumen de la factura">
+        <header><h2>Resumen</h2></header>
+        <div className="cuerpo">
+          <dl>
+            <dt>Subtotal</dt><dd>{verMonto(subtotal)}</dd>
+            <dt>ITBIS</dt><dd>{verMonto(itbis)}</dd>
+            {otros > 0 && <><dt>Otros cargos</dt><dd>{verMonto(otros)}</dd></>}
+          </dl>
+          <dl className="total"><dt>Total {simbolo}</dt><dd>{verMonto(total)}</dd></dl>
+          <div className="botones">
+            {puedeEmitir && (
+              <button className="ui-boton primario lleno" name="accion" value="emitir" disabled={enviando || invalido || !!sinRnc}>
+                {enviando ? "Guardando…" : "Emitir factura"}
+              </button>
+            )}
+            <button className="ui-boton" name="accion" value="borrador" disabled={enviando || invalido}>Guardar borrador</button>
+          </div>
+          <p className="sub" style={{ marginTop: 12, fontSize: ".85rem" }}>
+            El borrador no tiene NCF ni asiento y se puede cambiar. Al emitir toma el siguiente NCF y registra el asiento;
+            después solo se corrige con una nota de crédito o anulándola.
+          </p>
+          {estado.error && <p className="ui-nota error" role="alert">{estado.error}</p>}
+        </div>
+      </aside>
     </form>
   );
 }

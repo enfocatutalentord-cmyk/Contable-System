@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { Pagina } from "@/app/ui/componentes";
 import { notFound } from "next/navigation";
 import { esUuid, exigirPermiso } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
@@ -36,12 +36,13 @@ export default async function EditarFactura({ params }: { params: Promise<{ id: 
   };
   const propio = empresa.requiere_aprobacion && f.creado_por === usuario.id;
   return (
-    <>
-      <p><Link href={`/e/${id}/facturas/${fid}`}>← Borrador de factura</Link></p>
-      <h1>Editar borrador de factura</h1>
-      <p className="sub">Mientras sea borrador no tiene NCF ni asiento.</p>
+    <Pagina
+      migas={[{ texto: "Facturación" }, { texto: "Facturas emitidas", href: `/e/${id}/facturas?estado=borradores` }, { texto: "Borrador", href: `/e/${id}/facturas/${fid}` }, { texto: "Editar" }]}
+      titulo="Editar borrador de factura"
+      descripcion="Mientras sea borrador no tiene NCF ni asiento."
+    >
       <FormularioFactura accion={guardarFactura.bind(null, id, fid)} {...datos} hoy={hoy} inicial={inicial}
         puedeEmitir={puede(permisos, "contabilizar") && !propio} />
-    </>
+    </Pagina>
   );
 }
