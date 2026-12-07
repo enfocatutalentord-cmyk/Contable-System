@@ -14,7 +14,7 @@ import { verPorcentaje } from "@/lib/fiscal";
 import { hoyISO, verFecha, verMonto } from "@/lib/montos";
 import { puede, puedeOPide } from "@/lib/permisos";
 import { puedeVer } from "@/lib/pestanas";
-import { ECF_DE, esEcf, MOTIVOS_608, NOMBRE_NCF, type TipoNcf } from "@/lib/ventas";
+import { dondeEmiteEcf, ECF_DE, emisorEcf, esEcf, MOTIVOS_608, NOMBRE_NCF, type TipoNcf } from "@/lib/ventas";
 import { DocumentosSoporte } from "../../documentos/soporte";
 import { HistorialRegistro } from "../../historial/registro";
 import { anularComprobante, crearNotaCredito, descartarFactura, emitirBorrador, registrarEcf } from "../../ventas-acciones";
@@ -38,7 +38,6 @@ type Factura = {
   emitida_por: string | null; emitida_en: Date | null; saldo: string | null; acuerdo_id: string | null;
   ecf_codigo: string | null; ecf_firmada: string | null; de_vendario: boolean; reverso: number | null;
 };
-type EmisorEcf = { emisor_ecf: boolean; ecf_desde: string | null; ecf_via: string | null; ecf_proveedor: string | null };
 
 const fechaHora = (d: Date | null) => d?.toLocaleString("es-DO", { timeZone: "America/Santo_Domingo" }) ?? "";
 
@@ -94,8 +93,7 @@ export default async function VerFactura({ params, searchParams }: {
     // Anticipos del cliente con saldo (bloque 2c), para aplicarlos a esta factura.
     const [{ cliente_id }] = await tx<{ cliente_id: string }[]>`SELECT cliente_id FROM facturas WHERE id = ${fid}`;
     const anticipos = (await listarAnticipos(tx, cliente_id)).filter((a) => !a.anulado && Number(a.saldo) > 0);
-    const [ecf] = await tx<EmisorEcf[]>`
-      SELECT emisor_ecf, to_char(ecf_desde, 'YYYY-MM-DD') AS ecf_desde, ecf_via, ecf_proveedor FROM empresas WHERE id = ${id}`;
+    const ecf = await emisorEcf(tx, id);
     // Emisión propia (entrega E2a): con certificado se puede generar el XML firmado de prueba. E3a: firma con el de quien lo genera
     // o, si no tiene uno, con el principal de la empresa.
     const mio = await miCertificado(tx, usuario.id);
@@ -112,7 +110,7 @@ export default async function VerFactura({ params, searchParams }: {
   const esNota = f.tipo_ncf === "B04" || f.tipo_ncf === "E34";
   const electronica = esEcf(f.tipo_ncf);
   // Entrega E1: la empresa emite e-CF fuera del sistema; el borrador se registra con su e-NCF.
-  const dondeEmite = ecf.ecf_via === "gratuito" ? "el Facturador Gratuito de la DGII" : ecf.ecf_proveedor || (ecf.ecf_via === "proveedor" ? "el proveedor" : "el Facturador Gratuito o con el proveedor");
+  const dondeEmite = dondeEmiteEcf(ecf);
   const ecfVigente = ecf.emisor_ecf && (!ecf.ecf_desde || f.fecha >= ecf.ecf_desde);
   const simbolo = f.moneda === "USD" ? "US$" : "RD$";
   const saldo = Number(f.saldo ?? 0);

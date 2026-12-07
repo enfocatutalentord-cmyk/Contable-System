@@ -309,6 +309,23 @@ export async function emitir(
 // e-NCF, el código de seguridad y la fecha de firma que dio el Facturador Gratuito o el proveedor, y se emite sin tomar del rango.
 export const ECF_DE: Record<string, string> = { B01: "E31", B02: "E32", B14: "E44", B15: "E45", B16: "E46" };
 
+// Los datos de factura electrónica del perfil fiscal. Mientras la empresa no se marque como emisora, nada cambia.
+export type EmisorEcf = { emisor_ecf: boolean; ecf_desde: string | null; ecf_via: string | null; ecf_proveedor: string | null };
+
+export async function emisorEcf(tx: Tx, empresaId: string): Promise<EmisorEcf> {
+  const [e] = await tx<EmisorEcf[]>`
+    SELECT emisor_ecf, to_char(ecf_desde, 'YYYY-MM-DD') AS ecf_desde, ecf_via, ecf_proveedor FROM empresas WHERE id = ${empresaId}`;
+  return e;
+}
+
+// ¿Esta factura le toca como e-CF? (empresa emisora, fecha desde que emite y un comprobante B que tiene equivalente electrónico).
+export const tocaEcf = (e: EmisorEcf, fecha: string, tipo: string): boolean =>
+  e.emisor_ecf && (!e.ecf_desde || fecha >= e.ecf_desde) && tipo in ECF_DE;
+
+export const dondeEmiteEcf = (e: EmisorEcf): string =>
+  e.ecf_via === "gratuito" ? "el Facturador Gratuito de la DGII"
+    : e.ecf_proveedor || (e.ecf_via === "proveedor" ? "el proveedor" : "el Facturador Gratuito o con el proveedor");
+
 export async function registrarEcfEmitida(
   tx: Tx, d: { empresaId: string; usuarioId: string; facturaId: string; encf: string; codigo: string | null; firmada: string | null },
 ): Promise<{ ncf: string; asiento: number | null }> {

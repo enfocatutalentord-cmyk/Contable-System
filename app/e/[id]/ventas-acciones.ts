@@ -13,12 +13,13 @@ import { cargoDelCliente } from "@/lib/cargo-aplicacion";
 import { conEmpresa, mensajeError } from "@/lib/db";
 import { limpiarRnc } from "@/lib/empresas";
 import { cargarListaP01 } from "@/lib/lista-p01";
+import { verificarSiEsIguala } from "@/lib/igualas-db";
 import { aCentavos, hoyISO, leerMonto } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
 import { fechaValida } from "@/lib/reportes";
 import {
   anularCobro, anularFactura, CLAVES_CUENTAS, descartarBorradorFactura, emitir, emitirNotaCredito, esTipoFactura, guardarBorradorFactura,
-  leerCantidad, leerCodigoEcf, leerTasa, MOTIVOS_608, registrarCobro, registrarEcfEmitida, type LineaEntrada,
+  leerCantidad, leerCodigoEcf, leerTasa, MOTIVOS_608, registrarCobro, registrarEcfEmitida, emisorEcf, tocaEcf, type LineaEntrada,
 } from "@/lib/ventas";
 import { montoAbono } from "@/lib/cxc";
 import type { Tx } from "@/lib/db";
@@ -222,7 +223,9 @@ export async function guardarFactura(empresaId: string, facturaId: string | null
         facturaId, empresaId, usuarioId: usuario.id, clienteId, tipo, fecha, vence, moneda, tasa, notas: texto(fd, "notas") || null, lineas,
         tipoIngreso: texto(fd, "tipo_ingreso") || "01", cargoAppPct: await cargoDelCliente(tx, clienteId), // el formulario ya mostró los precios con el cargo
       });
-      return { id, ncf: emitirAhora ? (await emitir(tx, { empresaId, usuarioId: usuario.id, facturaId: id })).ncf : null };
+      // Si ya se emite factura electrónica, «emitir» deja el borrador: en la factura está dónde emitirla y cómo registrarla.
+      const emite = emitirAhora && !tocaEcf(await emisorEcf(tx, empresaId), fecha, tipo);
+      return { id, ncf: emite ? (await emitir(tx, { empresaId, usuarioId: usuario.id, facturaId: id })).ncf : null };
     }));
   } catch (e) {
     return { error: mensajeError(e) };
@@ -306,6 +309,9 @@ export async function registrarEcf(empresaId: string, facturaId: string, _: Esta
   try {
     recibo = await conEmpresa(empresaId, async (tx) => {
       await registrarEcfEmitida(tx, { empresaId, usuarioId: usuario.id, facturaId, encf: texto(fd, "encf"), codigo, firmada });
+      if (await verificarSiEsIguala(tx, { empresaId, usuarioId: usuario.id, facturaId })) {
+        await bitacora(tx, empresaId, usuario.id, "iguala_verificada", { facturaId });
+      }
       return abonoAlFacturar(tx, { empresaId, usuarioId: usuario.id, facturaId }, fd);
     });
   } catch (e) {

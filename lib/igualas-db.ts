@@ -7,7 +7,7 @@ import {
 } from "./igualas.ts";
 import { aCentavos } from "./montos.ts";
 import { cargoDelCliente, conCargo } from "./cargo-aplicacion.ts";
-import { emitir, guardarBorradorFactura, type LineaEntrada, type TipoFactura } from "./ventas.ts";
+import { dondeEmiteEcf, emisorEcf, emitir, guardarBorradorFactura, type LineaEntrada, type TipoFactura, tocaEcf } from "./ventas.ts";
 
 // Bloque 2, entrega 2b, y reconstrucción 3a: lo que toca la base. Las igualas, la mensualidad del sistema y las recurrentes se preparan como
 // borradores (decisión de Patricia del 4-nov-2026), con el comprobante habitual del cliente; toman su NCF cuando alguien las revisa y emite.
@@ -214,6 +214,7 @@ export async function prepararIgualas(tx: Tx, d: {
 }
 
 export type FilaMes = {
+  fecha: string | null; tipo_ncf: string | null; // de la factura, para saber si le toca como e-CF
   acuerdo_id: string | null; mensualidad_id: string | null; // sin acuerdo: la factura es solo la mensualidad del sistema
   cliente: string; tipo: string | null; factura_id: string | null; estado: string | null; ncf: string | null; total: string | null;
   notas: string | null; cargo_app_pct: string | null; // P3b: la iguala ya lleva el cargo por la aplicación
@@ -241,7 +242,7 @@ export const igualasDelPeriodo = (tx: Tx, periodo: string) => tx<FilaMes[]>`
                                AND NOT EXISTS (SELECT 1 FROM facturas x WHERE x.acuerdo_id = a.id AND x.periodo = ${periodo} AND NOT x.anulada)))
   )
   SELECT x.acuerdo_id, x.mensualidad_id, c.nombre AS cliente, x.tipo, f.id AS factura_id, f.estado, f.ncf, f.total::text, f.notas, f.cargo_app_pct::text,
-         c.id AS cliente_id, s.saldo::text,
+         c.id AS cliente_id, s.saldo::text, to_char(f.fecha, 'YYYY-MM-DD') AS fecha, f.tipo_ncf,
          (SELECT string_agg(l.descripcion, ' + ' ORDER BY l.orden) FROM lineas_factura l WHERE l.factura_id = f.id) AS detalle,
          (SELECT u.nombre FROM verificaciones_iguala v JOIN usuarios u ON u.id = v.verificada_por WHERE v.factura_id = f.id AND v.total = f.total) AS verificada_por,
          (SELECT to_char(max(m.enviado_en) AT TIME ZONE 'America/Santo_Domingo', 'YYYY-MM-DD') FROM mensajes_enviados m
@@ -261,10 +262,26 @@ export async function verificarIguala(tx: Tx, d: { empresaId: string; usuarioId:
   if (r.count === 0) throw new ErrorContable("Esa factura no es una iguala vigente.");
 }
 
-// Un clic: la persona que revisó el borrador lo emite (ahí toma su NCF) y queda verificado para enviarse.
+// Un clic: la persona que revisó el borrador lo emite (ahí toma su NCF) y queda verificado para enviarse. Si la empresa ya emite factura
+// electrónica, el clic no gasta un comprobante B: la iguala se emite fuera y se registra con su e-NCF desde la factura.
 export async function revisarYEmitir(tx: Tx, d: { empresaId: string; usuarioId: string; facturaId: string }) {
+  const [f] = await tx<{ fecha: string; tipo_ncf: string; ncf_externo: string | null }[]>`
+    SELECT to_char(fecha, 'YYYY-MM-DD') AS fecha, tipo_ncf, ncf_externo FROM facturas WHERE id = ${d.facturaId}`;
+  const ecf = await emisorEcf(tx, d.empresaId);
+  if (f && !f.ncf_externo && tocaEcf(ecf, f.fecha, f.tipo_ncf)) {
+    throw new ErrorContable(`Ya se emite factura electrónica: emítela en ${dondeEmiteEcf(ecf)} y regístrala con su e-NCF desde la factura`);
+  }
   await emitir(tx, d);
   await verificarIguala(tx, d);
+}
+
+// La e-CF de una iguala: registrarla con su e-NCF es la revisión, así que queda verificada. En las demás facturas no hace nada.
+export async function verificarSiEsIguala(tx: Tx, d: { empresaId: string; usuarioId: string; facturaId: string }): Promise<boolean> {
+  const [f] = await tx<{ iguala: boolean }[]>`
+    SELECT (acuerdo_id IS NOT NULL OR mensualidad_id IS NOT NULL) AS iguala FROM facturas WHERE id = ${d.facturaId}`;
+  if (!f?.iguala) return false;
+  await verificarIguala(tx, d);
+  return true;
 }
 
 // ¿Se puede enviar? Una factura que no es de iguala siempre; la de iguala o mensualidad, solo si está verificada con el total que tiene hoy.

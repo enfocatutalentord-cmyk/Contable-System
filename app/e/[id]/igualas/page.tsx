@@ -15,11 +15,13 @@ import { EnviarWhatsApp } from "@/app/whatsapp";
 import { enviarIgualasPorCorreo } from "../correo-acciones";
 import { estadoCorreos } from "@/lib/correo-facturas";
 import { TIPOS_CLIENTE } from "@/lib/ficha";
+import { dondeEmiteEcf, emisorEcf, tocaEcf } from "@/lib/ventas";
 
 export const metadata = { title: "Igualas · Empire Tax & Legal" };
 
 // Igualas: el acuerdo de cada cliente, la mensualidad del sistema y las facturas del mes. Desde el día de facturación de cada cliente su
-// factura se prepara sola como borrador (cada madrugada, y también al abrir esta pantalla); con un clic se revisa y se emite.
+// factura se prepara sola como borrador (cada madrugada, y también al abrir esta pantalla); con un clic se revisa y se emite. Si la empresa se
+// marca como emisora de factura electrónica, desde esa fecha el borrador se emite fuera y se registra con su e-NCF.
 
 export default async function Igualas({ params, searchParams }: {
   params: Promise<{ id: string }>; searchParams: Promise<{ periodo?: string; editar?: string; nuevo?: string; sistema?: string }>;
@@ -44,6 +46,7 @@ export default async function Igualas({ params, searchParams }: {
         SELECT to_char(fecha, 'YYYY-MM-DD') AS fecha, creadas, errores FROM generaciones_igualas ORDER BY fecha DESC LIMIT 1`)[0],
       precioSistema: (await tx<{ precio: string }[]>`SELECT precio::text FROM servicios WHERE pago_sistema`)[0]?.precio,
       mes: await igualasDelPeriodo(tx, periodo),
+      ecf: await emisorEcf(tx, id),
       clientes: await tx<{ id: string; nombre: string; tipo_cliente: string | null }[]>`SELECT id, nombre, tipo_cliente FROM clientes WHERE activo ORDER BY (tipo_cliente = 'iguala') DESC NULLS LAST, nombre`,
       servicios: await tx<{ id: string; nombre: string; precio: string }[]>`SELECT id, nombre, precio::text FROM servicios WHERE activo AND NOT pago_sistema ORDER BY nombre`,
     };
@@ -58,6 +61,10 @@ export default async function Igualas({ params, searchParams }: {
   const mostrarFormulario = pone && (enEdicion || sp.nuevo || datos.acuerdos.length === 0);
   const porAcuerdo = new Map(datos.acuerdos.map((a) => [a.id, a]));
   const borradores = datos.mes.filter((f) => f.estado === "borrador");
+  // Factura electrónica: los borradores que ya le tocan como e-CF no se emiten aquí; se registran con su e-NCF.
+  const esElectronico = (f: (typeof datos.mes)[number]) => f.estado === "borrador" && !!f.fecha && !!f.tipo_ncf && tocaEcf(datos.ecf, f.fecha, f.tipo_ncf);
+  const electronicos = borradores.filter(esElectronico).length;
+  const conComprobanteB = borradores.length - electronicos;
   const emitidas = datos.mes.filter((f) => f.estado === "emitida");
   const verificadas = emitidas.filter((f) => f.verificada_por).length;
   const cobrosEnviados = emitidas.filter((f) => f.cobro_enviado).length;
@@ -121,14 +128,21 @@ export default async function Igualas({ params, searchParams }: {
 
       <div className="ui-fila" style={{ marginBottom: 14 }}>
         {registra && <Formulario accion={prepararMes.bind(null, id, periodo)} boton="Preparar todas las del mes" className="fila"><span /></Formulario>}
-        {puede(permisos, "contabilizar") && borradores.length > 0 && (
-          <Formulario accion={revisarYEmitirMes.bind(null, id, periodo, null)} boton={`Revisar y emitir ${borradores.length === 1 ? "el borrador" : `los ${borradores.length} borradores`}`} className="fila"><span /></Formulario>
+        {puede(permisos, "contabilizar") && conComprobanteB > 0 && (
+          <Formulario accion={revisarYEmitirMes.bind(null, id, periodo, null)} boton={`Revisar y emitir ${conComprobanteB === 1 ? "el borrador" : `los ${conComprobanteB} borradores`}`} className="fila"><span /></Formulario>
         )}
         {envia && emitidas.length > 0 && (
           <Formulario accion={enviarIgualasPorCorreo.bind(null, id, periodo)}
             boton={porEnviar ? `Enviar por correo ${porEnviar === 1 ? "la emitida" : `las ${porEnviar} emitidas`}` : "Enviar por correo las emitidas"} className="fila"><span /></Formulario>
         )}
       </div>
+
+      {electronicos > 0 && (
+        <p className="ui-nota aviso">
+          Ya se emite factura electrónica{datos.ecf.ecf_desde ? ` desde el ${verFecha(datos.ecf.ecf_desde)}` : ""}: {electronicos === 1 ? "emite el borrador" : `emite cada uno de los ${electronicos} borradores`} en {dondeEmiteEcf(datos.ecf)} y
+          después usa «Registrar e-CF» para anotar su e-NCF. Al registrarla queda verificada y lista para enviar.
+        </p>
+      )}
 
       {datos.ultima && (
         <p className="sub" style={{ marginTop: 0 }}>
@@ -168,7 +182,9 @@ export default async function Igualas({ params, searchParams }: {
                         ? <><Link href={`/e/${id}/facturas/${f.factura_id}`}>{f.estado === "emitida" ? <Chip tono="ok">Emitida · {f.ncf}</Chip> : <Chip tono="aviso">Borrador</Chip>}</Link>
                           {f.estado === "borrador" && f.detalle && <div className="sub" style={{ margin: 0 }}>{f.detalle}</div>}
                           {a?.cliente_inactivo && f.estado === "borrador" && <div><Chip tono="peligro">Cliente inactivo</Chip></div>}
-                          {f.estado === "borrador" && puede(permisos, "contabilizar") && <Formulario accion={revisarYEmitirMes.bind(null, id, periodo, f.factura_id)} boton="Revisar y emitir" className="fila boton-chico"><span /></Formulario>}</>
+                          {f.estado === "borrador" && puede(permisos, "contabilizar") && (esElectronico(f)
+                            ? puedeVer(pestanas, "/facturas") && <div><Link className="ui-boton chico" href={`/e/${id}/facturas/${f.factura_id}`}>Registrar e-CF</Link></div>
+                            : <Formulario accion={revisarYEmitirMes.bind(null, id, periodo, f.factura_id)} boton="Revisar y emitir" className="fila boton-chico"><span /></Formulario>)}</>
                         : a?.cliente_inactivo || a?.cliente_no_fijo ? "—" : calculo && calculo.total === 0n ? <Chip tono="info">Mes gratis</Chip> : <Chip>Sin preparar</Chip>}
                     </td>
                     <td>

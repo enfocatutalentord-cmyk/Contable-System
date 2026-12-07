@@ -12,8 +12,9 @@ import { generarDeFirma, generarDelDia } from "../lib/generar-igualas.ts";
 import { aumentoQueToca, conAumento, ultimoCierre } from "../lib/igualas.ts";
 import {
   guardarMensualidad, igualasDelPeriodo, ir2PorCobrar, listarAcuerdos, listarMensualidades, marcarIr2Cobrado, prepararIgualas, puedeEnviarse,
-  revisarYEmitir, servicioDeSistema,
+  revisarYEmitir, servicioDeSistema, verificarSiEsIguala,
 } from "../lib/igualas-db.ts";
+import { emisorEcf, registrarEcfEmitida, tocaEcf } from "../lib/ventas.ts";
 
 const fd = (o) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) for (const x of [v].flat()) f.append(k, x); return f; };
 const acuerdo = (extra = {}) => ({
@@ -39,6 +40,15 @@ test("el aumento toca desde el mes siguiente al aniversario, solo el último y s
 test("la mensualidad del sistema se escribe junto a las condiciones, con o sin iguala", () => {
   assert.deepEqual(leerCondiciones(fd({ cond_sistema_monto: "1,500" }), "2026-12-01"), { iguala: null, usaAplicacion: false, sistema: "1500.00" });
   assert.match(leerCondiciones(fd({ cond_sistema_monto: "0" }), "2026-12-01"), /no es un monto válido/);
+});
+
+test("a una factura le toca ser electrónica solo si la empresa es emisora, desde su fecha y con un comprobante B que tenga equivalente", () => {
+  const e = { emisor_ecf: true, ecf_desde: "2027-02-01", ecf_via: null, ecf_proveedor: null };
+  assert.equal(tocaEcf(e, "2027-02-01", "B01"), true);
+  assert.equal(tocaEcf(e, "2027-01-31", "B01"), false, "antes de la fecha sigue con serie B");
+  assert.equal(tocaEcf(e, "2027-02-01", "E31"), false, "ya es electrónica");
+  assert.equal(tocaEcf({ ...e, ecf_desde: null }, "2026-12-01", "B02"), true, "sin fecha, desde ya");
+  assert.equal(tocaEcf({ ...e, emisor_ecf: false }, "2027-03-01", "B02"), false, "sin la marca nada cambia");
 });
 
 // ───── Con la base ─────
@@ -178,6 +188,26 @@ test("IR-2 aparte: se recuerda desde que cierra el ejercicio y se apaga al marca
   await sql`UPDATE empresas SET tipo_persona = 'fisica' WHERE firma_id = ${firma} AND id <> ${propia}`;
   assert.deepEqual(await pendientes("2027-01-02"), []);
   assert.ok(conIguala);
+});
+
+test("cuando se emita factura electrónica, el clic no gasta un comprobante B y registrar la e-CF deja la iguala verificada", conBase, async () => {
+  await sql`UPDATE empresas SET emisor_ecf = true, ecf_desde = '2027-02-01' WHERE id = ${propia}`;
+  const d = (facturaId) => ({ empresaId: propia, usuarioId: ana, facturaId });
+  const [enero] = await facturas("202701");
+  await conEmpresa(propia, (tx) => revisarYEmitir(tx, d(enero.id)));
+  const [febrero] = await facturas("202702");
+  await assert.rejects(conEmpresa(propia, (tx) => revisarYEmitir(tx, d(febrero.id))), /factura electrónica.*e-NCF/);
+  const [antes] = await conEmpresa(propia, (tx) => tx`SELECT estado, ncf, tipo_ncf FROM facturas WHERE id = ${febrero.id}`);
+  assert.deepEqual([antes.estado, antes.ncf, antes.tipo_ncf], ["borrador", null, "B02"]);
+  assert.equal(await conEmpresa(propia, (tx) => emisorEcf(tx, propia)).then((e) => e.ecf_desde), "2027-02-01");
+  await conEmpresa(propia, async (tx) => {
+    await registrarEcfEmitida(tx, { ...d(febrero.id), encf: "E320000000001", codigo: "ABC123", firmada: null });
+    assert.equal(await verificarSiEsIguala(tx, d(febrero.id)), true);
+  });
+  const [f] = await conEmpresa(propia, (tx) => tx`SELECT estado, ncf, tipo_ncf FROM facturas WHERE id = ${febrero.id}`);
+  assert.deepEqual([f.estado, f.ncf, f.tipo_ncf], ["emitida", "E320000000001", "E32"]);
+  assert.equal(await conEmpresa(propia, (tx) => puedeEnviarse(tx, febrero.id)), true);
+  await sql`UPDATE empresas SET emisor_ecf = false, ecf_desde = NULL WHERE id = ${propia}`;
 });
 
 test("aislamiento: otra empresa no ve las mensualidades", conBase, async () => {

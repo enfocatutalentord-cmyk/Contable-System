@@ -1421,6 +1421,14 @@ No se pasa a la siguiente sin su autorización expresa.
   vienen vacíos y la entrada y la tarea de Vendario responden 401. Revisada después con la cuenta real el mismo 7-dic: «se ve bien». **Falta:** confirmar `CRON_SECRET` en Vercel (sin ella se preparan cuando
   alguien entra) y, antes del 25-dic, que Empire esté elegida como la empresa que factura, con su rango de NCF, y cada cliente fijo con su
   iguala. Siguen 3b, 3c y 3d, cada una con su «sí».
+  **Igualas listas para la factura electrónica** (7-dic; Empire **todavía no emite e-CF** y se pidió dejarlo preparado; sin migración;
+  rama `reconstruccion`, **sin publicar**). Nada cambia mientras no se marque en el Perfil fiscal de Empire «Emisor de facturación
+  electrónica» (con «Emite e-CF desde»). Desde esa fecha: en Igualas los borradores no se emiten con serie B (ni uno ni en lote;
+  `revisarYEmitir` lo rechaza) y ofrecen «Registrar e-CF»; registrarla con su e-NCF deja la iguala verificada
+  (`verificarSiEsIguala`); «Guardar y emitir» de una factura nueva la deja en borrador. El botón «Emitir con NCF de serie B» de cada
+  factura se conserva. Helpers `emisorEcf`, `tocaEcf`, `dondeEmiteEcf` en `lib/ventas.ts`. 652 pruebas; probado en pantalla local.
+  **Pendiente para implementar e-CF:** el PDF que se envía al cliente es el del sistema y no lleva el código QR de la DGII; emitir
+  desde el sistema sigue dependiendo de la conexión con la DGII (E2).
 
 - **Nueva navegación** (aprobada por Joannie el 28-oct-2026, en 3 partes; dijo que la firma se llama **Empire Tax’N Legal**:
   lo cambia ella en Clientes de la firma › Datos de la firma, no se toca la base a mano). Parte 1 (marco único, Inicio de la
