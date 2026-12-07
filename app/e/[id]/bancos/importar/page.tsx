@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Formulario } from "@/app/formulario";
+import { Pagina, Panel } from "@/app/ui/componentes";
 import { accesoEmpresa, esUuid } from "@/lib/acceso";
 import { listarCuentasBancarias } from "@/lib/bancos";
 import { conEmpresa } from "@/lib/db";
@@ -26,13 +27,14 @@ export default async function ImportarRecibido({ params, searchParams }: {
   if (!doc) notFound();
 
   return (
-    <>
-      <p className="sub" style={{ marginBottom: 4 }}><Link href={`/e/${id}/recepcion`}>← Documentos del cliente</Link></p>
-      <h1>Importar estado de cuenta</h1>
-      <p className="sub">{doc.nombre}{doc.nota && ` · «${doc.nota}»`}</p>
-      <div className="tarjeta">
+    <Pagina
+      migas={[{ texto: "Documentos del cliente", href: `/e/${id}/recepcion` }, { texto: "Importar estado de cuenta" }]}
+      titulo="Importar estado de cuenta"
+      descripcion={`${doc.nombre}${doc.nota ? ` · «${doc.nota}»` : ""}`}
+    >
+      <Panel titulo="Cuenta bancaria">
         {cuentas.length === 0 ? (
-          <p className="aviso">Este cliente no tiene cuentas bancarias. Agrégala primero en <Link href={`/e/${id}/bancos`}>Bancos</Link>.</p>
+          <p className="ui-nota aviso">Este cliente no tiene cuentas bancarias. Agrégala primero en <Link href={`/e/${id}/bancos`}>Bancos</Link>.</p>
         ) : (
           <Formulario accion={importarDesdeRecepcion.bind(null, id, recepcion)} boton="Ver la vista previa" className="fila">
             <label style={{ flex: "1 1 300px" }}>¿De qué cuenta es?
@@ -43,7 +45,7 @@ export default async function ImportarRecibido({ params, searchParams }: {
             </label>
           </Formulario>
         )}
-      </div>
-    </>
+      </Panel>
+    </Pagina>
   );
 }

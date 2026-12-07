@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Descargar } from "@/app/descargar";
 import { Formulario } from "@/app/formulario";
+import { Cifra, Cifras, Pagina, Panel } from "@/app/ui/componentes";
 import { accesoEmpresa, esUuid } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
 import { hoyISO, verFecha, verMonto } from "@/lib/montos";
@@ -18,9 +19,8 @@ const total = (xs: { monto: bigint }[]) => xs.reduce((s, x) => s + x.monto, 0n);
 function Libros({ titulo, partidas }: { titulo: string; partidas: PartidaLibros[] }) {
   if (!partidas.length) return null;
   return (
-    <>
-      <h3>{titulo}</h3>
-      <div className="tabla-envoltura" style={{ marginBottom: 12 }}>
+    <Panel titulo={titulo}>
+      <div className="ui-tabla">
         <table>
           <thead><tr><th>Fecha</th><th>Registro</th><th>Referencia</th><th className="num">Monto</th></tr></thead>
           <tbody>
@@ -30,16 +30,15 @@ function Libros({ titulo, partidas }: { titulo: string; partidas: PartidaLibros[
           </tbody>
         </table>
       </div>
-    </>
+    </Panel>
   );
 }
 
 function Banco({ partidas }: { partidas: PartidaBanco[] }) {
   if (!partidas.length) return null;
   return (
-    <>
-      <h3>En el banco y no en libros al cierre</h3>
-      <div className="tabla-envoltura" style={{ marginBottom: 12 }}>
+    <Panel titulo="En el banco y no en libros al cierre">
+      <div className="ui-tabla">
         <table>
           <thead><tr><th>Fecha</th><th>Descripción</th><th>Situación</th><th className="num">Monto</th></tr></thead>
           <tbody>
@@ -49,7 +48,7 @@ function Banco({ partidas }: { partidas: PartidaBanco[] }) {
           </tbody>
         </table>
       </div>
-    </>
+    </Panel>
   );
 }
 
@@ -78,34 +77,39 @@ export default async function Conciliacion({ params, searchParams }: {
   const usd = c.moneda === "USD" ? "US$ " : "";
 
   return (
-    <>
-      <p className="sub" style={{ marginBottom: 4 }}><Link href={`/e/${id}/bancos/${cid}`}>← {c.nombre}</Link></p>
-      <div className="entre">
-        <div>
-          <h1>Conciliación de {nombreMes}</h1>
-          <p className="sub">{c.nombre} · {c.banco}{c.numero && ` ****${c.numero}`} · cuenta {c.codigo} · al {verFecha(r.fin)}</p>
-        </div>
-        {puede(permisos, "exportar") && <Descargar href={`/e/${id}/exportar/conciliacion-banco?cuenta=${cid}&mes=${r.periodo}`} />}
-      </div>
-      <form className="fila" style={{ marginBottom: 12 }}>
-        <label>Mes<input type="month" name="mes" defaultValue={`${r.periodo.slice(0, 4)}-${r.periodo.slice(4)}`} /></label>
-        <button>Ver</button>
+    <Pagina
+      migas={[{ texto: "Contabilidad" }, { texto: "Bancos", href: `/e/${id}/bancos` }, { texto: c.nombre, href: `/e/${id}/bancos/${cid}` }, { texto: "Conciliación" }]}
+      titulo={`Conciliación de ${nombreMes}`}
+      descripcion={`${c.nombre} · ${c.banco}${c.numero ? ` ****${c.numero}` : ""} · cuenta ${c.codigo} · al ${verFecha(r.fin)}`}
+      acciones={puede(permisos, "exportar") ? <Descargar href={`/e/${id}/exportar/conciliacion-banco?cuenta=${cid}&mes=${r.periodo}`} /> : undefined}
+    >
+      <form className="ui-filtros" aria-label="Mes">
+        <label style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>Mes<input type="month" name="mes" defaultValue={`${r.periodo.slice(0, 4)}-${r.periodo.slice(4)}`} /></label>
+        <button className="ui-boton">Ver</button>
       </form>
-      {sp.cerrado && <p className="exito" role="status">Conciliación de {nombreMes} cerrada.</p>}
-      {sp.reabierto && <p className="exito" role="status">Se quitó el cierre de {nombreMes}.</p>}
+      {sp.cerrado && <p className="ui-nota ok" role="status">Conciliación de {nombreMes} cerrada.</p>}
+      {sp.reabierto && <p className="ui-nota ok" role="status">Se quitó el cierre de {nombreMes}.</p>}
       {r.cierre && (
-        <p className={cambio ? "aviso" : "exito"}>
+        <p className={cambio ? "ui-nota aviso" : "ui-nota ok"}>
           {cambio ? "Cambió después del cierre: " : "Cerrada "}
           por {r.cierre.quien} el {fechaHora(r.cierre.cerrado_en)} con saldo del banco {usd}{verMonto(r.cierre.saldo_banco)} y en libros {verMonto(r.cierre.saldo_libros)}.
           {cambio && " Algo de este mes se concilió, desconcilió o registró después. Revísalo y, si está bien, quita el cierre y vuelve a cerrarla."}
         </p>
       )}
       {!r.comparable && (
-        <p className="aviso">Esta cuenta es en dólares y los libros están en pesos: revisa las partidas; la diferencia no se calcula y el mes no se cierra aquí.</p>
+        <p className="ui-nota aviso">Esta cuenta es en dólares y los libros están en pesos: revisa las partidas; la diferencia no se calcula y el mes no se cierra aquí.</p>
       )}
 
-      <div className="tarjeta" style={{ marginBottom: 20 }}>
-        <div className="tabla-envoltura">
+      <Cifras>
+        <Cifra etiqueta="Banco ajustado" valor={verMonto(r.bancoAjustado)} />
+        <Cifra etiqueta="Libros ajustado" valor={verMonto(r.librosAjustado)} />
+        {r.comparable && <Cifra etiqueta="Diferencia" valor={verMonto(r.diferencia)} tono={r.diferencia === 0n ? "ok" : "peligro"} />}
+        <Cifra etiqueta="Por conciliar" valor={r.pendientesMes} tono={r.pendientesMes ? "aviso" : "ok"} />
+      </Cifras>
+
+      <div style={{ display: "grid", gap: 14 }}>
+      <Panel titulo="Resumen de la conciliación">
+        <div className="ui-tabla">
           <table className="resumen-conciliacion">
             <tbody>
               <tr><td>Saldo según el banco al {verFecha(r.fin)}</td><td className="num">{usd}{verMonto(r.saldoBanco)}</td></tr>
@@ -125,7 +129,7 @@ export default async function Conciliacion({ params, searchParams }: {
           </table>
         </div>
         {r.pendientesMes > 0 && (
-          <p className="aviso" style={{ marginTop: 12 }}>
+          <p className="ui-nota aviso" style={{ marginTop: 12 }}>
             Hay {r.pendientesMes} movimiento{r.pendientesMes > 1 ? "s" : ""} del banco por conciliar hasta el {verFecha(r.fin)}. <Link href={`/e/${id}/bancos/${cid}`}>Concílialos</Link> para cerrar el mes.
           </p>
         )}
@@ -135,11 +139,12 @@ export default async function Conciliacion({ params, searchParams }: {
         {r.cierre && puede(permisos, "reabrir") && (
           <div style={{ marginTop: 12 }}><Formulario accion={reabrirMesBanco.bind(null, id, cid, r.periodo)} boton="Quitar el cierre" className="fila"><span /></Formulario></div>
         )}
-      </div>
+      </Panel>
 
       <Libros titulo="Depósitos en tránsito" partidas={r.depositosTransito} />
       <Libros titulo="Cheques y pagos en tránsito" partidas={r.pagosTransito} />
       <Banco partidas={r.bancoNoLibros} />
-    </>
+      </div>
+    </Pagina>
   );
 }

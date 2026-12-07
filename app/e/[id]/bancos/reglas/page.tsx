@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Formulario } from "@/app/formulario";
+import { Chip, Pagina, Panel, Vacio } from "@/app/ui/componentes";
+import { Icono } from "@/app/ui/icono";
 import { accesoEmpresa } from "@/lib/acceso";
 import { listarCuentasBancarias } from "@/lib/bancos";
 import { listarReglas, type Regla } from "@/lib/conciliacion";
@@ -58,44 +60,46 @@ export default async function Reglas({ params, searchParams }: { params: Promise
   }));
 
   return (
-    <>
-      <p className="sub" style={{ marginBottom: 4 }}><Link href={`/e/${id}/bancos`}>← Bancos</Link></p>
-      <h1>Reglas del banco</h1>
-      <p className="sub">
-        Si la descripción del movimiento contiene alguno de los textos, se sugiere registrarlo en la cuenta de la regla. La
-        regla nunca registra sola: en la conciliación aparece «Registrar y conciliar» para confirmarlo.
-      </p>
-
+    <Pagina
+      migas={[{ texto: "Contabilidad" }, { texto: "Bancos", href: `/e/${id}/bancos` }, { texto: "Reglas" }]}
+      titulo="Reglas del banco"
+      descripcion="Si la descripción del movimiento contiene alguno de los textos, se sugiere registrarlo en la cuenta de la regla. La regla nunca registra sola: en la conciliación aparece «Registrar y conciliar» para confirmarlo."
+      acciones={<a className="ui-boton primario" href="#nueva"><Icono nombre="mas" />Nueva regla</a>}
+    >
       {sp.agregadas && (
-        <p className="exito" role="status">
+        <p className="ui-nota ok" role="status">
           Se agregaron {sp.agregadas} regla{sp.agregadas === "1" ? "" : "s"}.{sp.faltan && /^[\d,]+$/.test(sp.faltan) && ` Falta en el catálogo la cuenta ${sp.faltan.split(",").join(" y ")}.`}
         </p>
       )}
-      {reglas.map((r) => (
-        <details key={r.id} className="tarjeta" style={{ marginBottom: 12 }}>
-          <summary>
-            <strong>{r.nombre}</strong>{!r.activa && " (inactiva)"} · {DIRECCION[r.direccion].toLowerCase()} · «{r.textos}» → {r.cuenta}
-          </summary>
-          <Formulario accion={guardarRegla.bind(null, id, r.id)} boton="Guardar" className="fila">
-            <Campos r={r} cuentas={cuentas} bancos={bancos} />
-            <label className="casilla" style={{ flex: "0 1 120px" }}><input type="checkbox" name="activa" defaultChecked={r.activa} /> Activa</label>
-          </Formulario>
-          <Formulario accion={borrarRegla.bind(null, id, r.id)} boton="Borrar regla" className="fila"><span /></Formulario>
-        </details>
-      ))}
-      {reglas.length === 0 && (
-        <div className="tarjeta" style={{ marginBottom: 12 }}>
-          <p style={{ marginTop: 0 }}>Todavía no hay reglas. Puedes empezar con las sugeridas: comisiones y cargos del banco (620101) e impuesto a cheques y transferencias (620104; 0.20 % desde el 3 de julio de 2026, Ley 30-26).</p>
-          <Formulario accion={agregarReglasSugeridas.bind(null, id)} boton="Agregar reglas sugeridas" className="fila"><span /></Formulario>
-        </div>
-      )}
+      <div style={{ display: "grid", gap: 12 }}>
+        {reglas.map((r) => (
+          <details key={r.id} className="ui-panel">
+            <summary>
+              <strong>{r.nombre}</strong> {!r.activa && <Chip>Inactiva</Chip>} <span className="sub">· {DIRECCION[r.direccion].toLowerCase()} · «{r.textos}» → {r.cuenta}</span>
+            </summary>
+            <div className="cuerpo">
+              <Formulario accion={guardarRegla.bind(null, id, r.id)} boton="Guardar" className="fila">
+                <Campos r={r} cuentas={cuentas} bancos={bancos} />
+                <label className="casilla" style={{ flex: "0 1 120px" }}><input type="checkbox" name="activa" defaultChecked={r.activa} /> Activa</label>
+              </Formulario>
+              <Formulario accion={borrarRegla.bind(null, id, r.id)} boton="Borrar regla" className="fila"><span /></Formulario>
+            </div>
+          </details>
+        ))}
+        {reglas.length === 0 && (
+          <div className="ui-panel">
+            <Vacio icono="documento" titulo="Todavía no hay reglas"
+              texto="Puedes empezar con las sugeridas: comisiones y cargos del banco (620101) e impuesto a cheques y transferencias (620104; 0.20 % desde el 3 de julio de 2026, Ley 30-26)."
+              accion={<Formulario accion={agregarReglasSugeridas.bind(null, id)} boton="Agregar reglas sugeridas" className="fila"><span /></Formulario>} />
+          </div>
+        )}
 
-      <div className="tarjeta" style={{ marginTop: 20 }}>
-        <h2 style={{ marginTop: 0 }}>Nueva regla</h2>
-        <Formulario accion={guardarRegla.bind(null, id, null)} boton="Agregar regla" className="fila">
-          <Campos cuentas={cuentas} bancos={bancos} />
-        </Formulario>
+        <Panel titulo="Nueva regla" id="nueva">
+          <Formulario accion={guardarRegla.bind(null, id, null)} boton="Agregar regla" className="fila">
+            <Campos cuentas={cuentas} bancos={bancos} />
+          </Formulario>
+        </Panel>
       </div>
-    </>
+    </Pagina>
   );
 }

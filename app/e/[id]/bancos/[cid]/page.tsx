@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Formulario } from "@/app/formulario";
+import { Chip, Cifra, Cifras, Pagina, Panel, Vacio } from "@/app/ui/componentes";
 import { accesoEmpresa, esUuid } from "@/lib/acceso";
 import { NOMBRE_TIPO } from "@/lib/archivos-banco";
 import { cuentaBancaria, listarImportaciones, listarMovimientos } from "@/lib/bancos";
@@ -50,28 +51,28 @@ export default async function CuentaBanco({ params, searchParams }: {
   const usd = c.moneda === "USD" ? "US$ " : "";
 
   return (
-    <>
-      <p className="sub" style={{ marginBottom: 4 }}><Link href={`/e/${id}/bancos`}>← Bancos</Link></p>
-      <h1>{c.nombre}</h1>
-      <p className="sub">{c.banco}{c.numero && ` · ****${c.numero}`} · {c.moneda} · cuenta contable {c.codigo} {c.cuenta} · se concilia desde el {verFecha(c.fecha_inicial)}</p>
+    <Pagina
+      migas={[{ texto: "Contabilidad" }, { texto: "Bancos", href: `/e/${id}/bancos` }, { texto: c.nombre }]}
+      titulo={c.nombre}
+      descripcion={`${c.banco}${c.numero ? ` · ****${c.numero}` : ""} · ${c.moneda} · cuenta contable ${c.codigo} ${c.cuenta} · se concilia desde el ${verFecha(c.fecha_inicial)}`}
+      acciones={<Link className="ui-boton primario" href={`/e/${id}/bancos/${cid}/conciliacion`}>Reporte y cierre del mes</Link>}
+    >
       {sp.importados && (
-        <p className="exito" role="status">
+        <p className="ui-nota ok" role="status">
           Se importaron {sp.importados} movimiento{sp.importados === "1" ? "" : "s"}{sp.repetidos && sp.repetidos !== "0" ? ` (${sp.repetidos} ya estaban y no se repitieron)` : ""}.
         </p>
       )}
+      {sp.deshecha && <p className="ui-nota ok" role="status">Importación deshecha: se quitaron sus movimientos.</p>}
+      {sp.aviso && AVISOS[sp.aviso] && <p className="ui-nota ok" role="status">{AVISOS[sp.aviso]}</p>}
+      <Cifras>
+        <Cifra etiqueta="Saldo según banco" valor={`${usd}${verMonto(c.saldo_banco)}`} />
+        <Cifra etiqueta={`Saldo en libros${c.moneda === "USD" ? " (RD$)" : ""}`} valor={verMonto(c.saldo_libros)} />
+        <Cifra etiqueta="Por conciliar" valor={c.pendientes} tono={c.pendientes ? "aviso" : "ok"} />
+      </Cifras>
 
-      {sp.deshecha && <p className="exito" role="status">Importación deshecha: se quitaron sus movimientos.</p>}
-      {sp.aviso && AVISOS[sp.aviso] && <p className="exito" role="status">{AVISOS[sp.aviso]}</p>}
-      <p><Link className="boton" href={`/e/${id}/bancos/${cid}/conciliacion`}>Reporte y cierre de la conciliación del mes</Link></p>
-      <div className="cifras">
-        <div className="tarjeta cifra"><div className="etiqueta">Saldo según banco</div><div className="valor">{usd}{verMonto(c.saldo_banco)}</div></div>
-        <div className="tarjeta cifra"><div className="etiqueta">Saldo en libros{c.moneda === "USD" && " (RD$)"}</div><div className="valor">{verMonto(c.saldo_libros)}</div></div>
-        <div className="tarjeta cifra"><div className="etiqueta">Por conciliar</div><div className="valor">{c.pendientes}</div></div>
-      </div>
-
+      <div style={{ display: "grid", gap: 14 }}>
       {registra && c.activa && (
-        <div className="tarjeta" style={{ marginBottom: 20 }}>
-          <h2 style={{ marginTop: 0 }}>Importar estado de cuenta</h2>
+        <Panel titulo="Importar estado de cuenta">
           <Formulario accion={subirEstadoCuenta.bind(null, id, cid)} boton="Subir y ver la vista previa" className="fila">
             <label style={{ flex: "2 1 320px" }}>Archivo del banco (Excel .xlsx, CSV u OFX, hasta 4 MB)
               <input type="file" name="archivo" required accept=".xlsx,.csv,.txt,.ofx,.qfx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
@@ -80,23 +81,22 @@ export default async function CuentaBanco({ params, searchParams }: {
           <p className="sub" style={{ marginBottom: 0 }}>
             {c.formato ? "Se usará el mismo formato de la última vez; puedes cambiarlo en la vista previa." : "La primera vez se indica qué columna es cada dato; queda guardado para esta cuenta."}
           </p>
-        </div>
+        </Panel>
       )}
 
-      <div className="entre">
-        <h2>Movimientos del banco</h2>
-        <nav className="fila" aria-label="Filtro">
-          {Object.entries(FILTROS).map(([k, v]) => (
-            <Link key={k} className={`boton${k === filtro ? " primario" : ""}`} href={`/e/${id}/bancos/${cid}?estado=${k}`}>{v}</Link>
-          ))}
-        </nav>
-      </div>
-      <p className="sub">
+      <Panel titulo="Movimientos del banco">
+      <nav className="ui-pastillas" aria-label="Filtro" style={{ marginBottom: 10 }}>
+        {Object.entries(FILTROS).map(([k, v]) => (
+          <Link key={k} className="ui-pastilla" aria-current={k === filtro ? "true" : undefined} href={`/e/${id}/bancos/${cid}?estado=${k}`}>{v}</Link>
+        ))}
+      </nav>
+      <p className="sub" style={{ marginTop: 0 }}>
         Para cada movimiento se sugiere el cobro, pago o asiento que lo explica (mismo monto, fecha cercana o misma referencia)
         o, si no hay nada registrado, la regla que le aplica. Nada se concilia solo: revisa y confirma.
         {puede(permisos, "catalogo") && <> <Link href={`/e/${id}/bancos/reglas`}>Reglas</Link>.</>}
       </p>
-      <div className="tabla-envoltura">
+      {movimientos.length === 0 ? <Vacio icono="check" titulo={filtro === "pendiente" ? "No hay movimientos por conciliar" : "No hay movimientos"} /> : (
+      <div className="ui-tabla">
         <table>
           <thead><tr><th>Fecha</th><th>Descripción</th><th className="num">Entra</th><th className="num">Sale</th><th>Conciliación</th></tr></thead>
           <tbody>
@@ -113,7 +113,7 @@ export default async function CuentaBanco({ params, searchParams }: {
                       <div className="conciliar">
                         {s?.tipo === "lineas" && (
                           <>
-                            <div><span className={`estado ${s.confianza === "alta" ? "estado-contabilizado" : "estado-borrador"}`}>{s.confianza === "alta" ? "Coincide" : "Posible"}</span> {s.motivo}</div>
+                            <div><Chip tono={s.confianza === "alta" ? "ok" : "aviso"}>{s.confianza === "alta" ? "Coincide" : "Posible"}</Chip> {s.motivo}</div>
                             <ul className="conciliar-lineas">
                               {s.lineas.map((l) => <li key={l.id}>{l.documento ?? l.concepto} · asiento {l.numero} del {verFecha(l.fecha)}{s.lineas.length > 1 && <> · {verMonto(l.monto)}</>}</li>)}
                             </ul>
@@ -126,7 +126,7 @@ export default async function CuentaBanco({ params, searchParams }: {
                         )}
                         {s?.tipo === "regla" && (
                           <>
-                            <div><span className="estado estado-borrador">Regla</span> {s.regla.nombre} → {s.regla.cuenta}</div>
+                            <div><Chip tono="info">Regla</Chip> {s.regla.nombre} → {s.regla.cuenta}</div>
                             {contabiliza && (
                               <Formulario accion={registrarDesdeBanco.bind(null, id, m.id)} boton="Registrar y conciliar" className="fila">
                                 <input type="hidden" name="cuenta_id" value={s.regla.cuenta_id} />
@@ -160,13 +160,15 @@ export default async function CuentaBanco({ params, searchParams }: {
                 </tr>
               );
             })}
-            {movimientos.length === 0 && <tr><td colSpan={5}>{filtro === "pendiente" ? "No hay movimientos por conciliar." : "No hay movimientos."}</td></tr>}
           </tbody>
         </table>
       </div>
+      )}
+      </Panel>
 
-      <h2>Archivos importados</h2>
-      <div className="tabla-envoltura">
+      <Panel titulo="Archivos importados">
+      {importaciones.length === 0 ? <p className="sub" style={{ margin: 0 }}>Todavía no se ha importado ningún archivo.</p> : (
+      <div className="ui-tabla">
         <table>
           <thead><tr><th>Archivo</th><th>Período</th><th className="num">Nuevos</th><th className="num">Ya estaban</th><th>Quién</th><th>Estado</th>{registra && <th />}</tr></thead>
           <tbody>
@@ -177,10 +179,10 @@ export default async function CuentaBanco({ params, searchParams }: {
                 <td className="num">{i.nuevos ?? ""}</td>
                 <td className="num">{i.repetidos ?? ""}</td>
                 <td>{i.quien}<div className="sub" style={{ margin: 0 }}>{fechaHora(i.importado_en ?? i.creado)}</div></td>
-                <td>{i.estado === "borrador" ? "Sin terminar" : i.estado === "importada" ? "Importado" : "Deshecho"}</td>
+                <td><Chip tono={i.estado === "borrador" ? "aviso" : i.estado === "importada" ? "ok" : "neutro"}>{i.estado === "borrador" ? "Sin terminar" : i.estado === "importada" ? "Importado" : "Deshecho"}</Chip></td>
                 {registra && (
                   <td>
-                    {i.estado === "borrador" && <Link className="boton" href={`/e/${id}/bancos/${cid}/importar/${i.id}`}>Seguir</Link>}
+                    {i.estado === "borrador" && <Link className="ui-boton chico" href={`/e/${id}/bancos/${cid}/importar/${i.id}`}>Seguir</Link>}
                     {i.estado === "importada" && i.conciliados === 0 && (
                       <Formulario accion={deshacer.bind(null, id, i.id)} boton="Deshacer importación" className="fila"><span /></Formulario>
                     )}
@@ -188,14 +190,16 @@ export default async function CuentaBanco({ params, searchParams }: {
                 )}
               </tr>
             ))}
-            {importaciones.length === 0 && <tr><td colSpan={registra ? 7 : 6}>Todavía no se ha importado ningún archivo.</td></tr>}
           </tbody>
         </table>
       </div>
+      )}
+      </Panel>
 
       {configura && (
-        <details className="tarjeta" style={{ marginTop: 20 }}>
+        <details className="ui-panel">
           <summary><strong>Datos de la cuenta</strong></summary>
+          <div className="cuerpo">
           <Formulario accion={guardarCuentaBancaria.bind(null, id, cid)} boton="Guardar" className="fila">
             <label style={{ flex: "1 1 180px" }}>Banco<input name="banco" required maxLength={80} defaultValue={c.banco} /></label>
             <label style={{ flex: "1 1 180px" }}>Nombre<input name="nombre" required maxLength={80} defaultValue={c.nombre} /></label>
@@ -205,8 +209,10 @@ export default async function CuentaBanco({ params, searchParams }: {
             <label style={{ flex: "0 1 170px" }}>Saldo del banco ese día<input name="saldo_inicial" inputMode="decimal" required defaultValue={c.saldo_inicial} /></label>
             <label className="casilla" style={{ flex: "0 1 140px" }}><input type="checkbox" name="activa" defaultChecked={c.activa} /> Activa</label>
           </Formulario>
+          </div>
         </details>
       )}
-    </>
+      </div>
+    </Pagina>
   );
 }

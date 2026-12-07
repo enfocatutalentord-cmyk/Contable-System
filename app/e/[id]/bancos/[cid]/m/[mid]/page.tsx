@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Formulario } from "@/app/formulario";
+import { Pagina, Panel } from "@/app/ui/componentes";
 import { accesoEmpresa, esUuid } from "@/lib/acceso";
 import { cuentaBancaria } from "@/lib/bancos";
 import { lineasPendientes } from "@/lib/conciliacion";
@@ -41,14 +42,14 @@ export default async function Movimiento({ params }: { params: Promise<{ id: str
   const documento = entra ? puedeVer(pestanas, "/cobros") && "cobros" : puedeVer(pestanas, "/pagos") && "pagos";
 
   return (
-    <>
-      <p className="sub" style={{ marginBottom: 4 }}><Link href={`/e/${id}/bancos/${cid}`}>← {c.nombre}</Link></p>
-      <h1>{entra ? "Entrada" : "Salida"} de {usd}{verMonto(m.monto.replace("-", ""))}</h1>
-      <p className="sub">{verFecha(m.fecha)} · {m.descripcion}{m.referencia && ` · ref. ${m.referencia}`} · {c.nombre}</p>
-
-      <div className="tarjeta" style={{ marginBottom: 20 }}>
-        <h2 style={{ marginTop: 0 }}>Buscar y combinar</h2>
-        <p className="sub">Lo registrado en la cuenta {c.codigo} que aún no está conciliado. Marca uno o varios (por ejemplo, un depósito con tres cobros).</p>
+    <Pagina
+      migas={[{ texto: "Contabilidad" }, { texto: "Bancos", href: `/e/${id}/bancos` }, { texto: c.nombre, href: `/e/${id}/bancos/${cid}` }, { texto: "Movimiento" }]}
+      titulo={`${entra ? "Entrada" : "Salida"} de ${usd}${verMonto(m.monto.replace("-", ""))}`}
+      descripcion={`${verFecha(m.fecha)} · ${m.descripcion}${m.referencia ? ` · ref. ${m.referencia}` : ""} · ${c.nombre}`}
+    >
+      <div style={{ display: "grid", gap: 14 }}>
+      <Panel titulo="Buscar y combinar">
+        <p className="sub" style={{ marginTop: 0 }}>Lo registrado en la cuenta {c.codigo} que aún no está conciliado. Marca uno o varios (por ejemplo, un depósito con tres cobros).</p>
         <ElegirLineas
           accion={conciliarMovimiento.bind(null, id, mid)}
           objetivo={m.monto}
@@ -57,22 +58,20 @@ export default async function Movimiento({ params }: { params: Promise<{ id: str
             texto: `${l.documento ?? l.concepto} · asiento ${l.numero}${l.ref_doc || l.referencia ? ` · ref. ${l.ref_doc ?? l.referencia}` : ""}`,
           }))}
         />
-      </div>
+      </Panel>
 
       {documento && (
-        <div className="tarjeta" style={{ marginBottom: 20 }}>
-          <h2 style={{ marginTop: 0 }}>{entra ? "Registrar el cobro" : "Registrar el pago"}</h2>
-          <p className="sub">
+        <Panel titulo={entra ? "Registrar el cobro" : "Registrar el pago"}>
+          <p className="sub" style={{ marginTop: 0 }}>
             Si es {entra ? "el cobro de una factura" : "el pago de una compra"} que todavía no se registró, regístralo con la fecha, la
             cuenta y la referencia de este movimiento; si el monto coincide, queda conciliado al guardarlo.
           </p>
-          <Link className="boton primario" href={`/e/${id}/${documento}/nuevo?movimiento=${mid}`}>{entra ? "Registrar cobro" : "Registrar pago"}</Link>
-        </div>
+          <Link className="ui-boton primario" href={`/e/${id}/${documento}/nuevo?movimiento=${mid}`}>{entra ? "Registrar cobro" : "Registrar pago"}</Link>
+        </Panel>
       )}
 
-      <div className="tarjeta" style={{ marginBottom: 20 }}>
-        <h2 style={{ marginTop: 0 }}>Registrar contra otra cuenta</h2>
-        <p className="sub">
+      <Panel titulo="Registrar contra otra cuenta">
+        <p className="sub" style={{ marginTop: 0 }}>
           Para lo que no tiene documento: comisiones, impuesto a cheques y transferencias, intereses, o una transferencia entre
           cuentas propias (elige la cuenta del otro banco; cuando importes su estado de cuenta, se sugerirá solo). Se contabiliza
           un asiento con la fecha del movimiento.
@@ -87,15 +86,15 @@ export default async function Movimiento({ params }: { params: Promise<{ id: str
           <label style={{ flex: "2 1 260px" }}>Concepto<input name="concepto" required maxLength={200} defaultValue={m.descripcion.slice(0, 200)} /></label>
           {c.moneda === "USD" && <label style={{ flex: "0 1 140px" }}>Tasa del dólar<input name="tasa" inputMode="decimal" required /></label>}
         </Formulario>
-      </div>
+      </Panel>
 
-      <div className="tarjeta">
-        <h2 style={{ marginTop: 0 }}>Excluir</h2>
-        <p className="sub">Solo si el movimiento no debe conciliarse (por ejemplo, una línea repetida o informativa del banco). Queda a la vista con el motivo.</p>
+      <Panel titulo="Excluir">
+        <p className="sub" style={{ marginTop: 0 }}>Solo si el movimiento no debe conciliarse (por ejemplo, una línea repetida o informativa del banco). Queda a la vista con el motivo.</p>
         <Formulario accion={excluirMovimiento.bind(null, id, mid)} boton="Excluir" className="fila">
           <label style={{ flex: "2 1 300px" }}>Motivo<input name="motivo" required maxLength={300} /></label>
         </Formulario>
+      </Panel>
       </div>
-    </>
+    </Pagina>
   );
 }

@@ -30,7 +30,7 @@ export function ElegirLineas({ accion, lineas, objetivo }: { accion: (e: Estado,
   });
   return (
     <form onSubmit={alEnviar(enviar)}>
-      <div className="tabla-envoltura" style={{ marginBottom: 12 }}>
+      <div className="ui-tabla" style={{ marginBottom: 12 }}>
         <table>
           <thead><tr><th /><th>Fecha</th><th>Registro</th><th className="num">Monto</th></tr></thead>
           <tbody>
@@ -42,7 +42,7 @@ export function ElegirLineas({ accion, lineas, objetivo }: { accion: (e: Estado,
                 <td className="num">{ver(cent(l.monto))}</td>
               </tr>
             ))}
-            {lineas.length === 0 && <tr><td colSpan={4}>No hay registros sin conciliar en esta cuenta que vayan en esa dirección.</td></tr>}
+            {lineas.length === 0 && <tr><td colSpan={4} className="sub">No hay registros sin conciliar en esta cuenta que vayan en esa dirección.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -50,8 +50,8 @@ export function ElegirLineas({ accion, lineas, objetivo }: { accion: (e: Estado,
         Marcado: <strong>{ver(suma)}</strong> de {ver(meta)}
         {marcadas.size > 0 && suma !== meta && <span className="aviso-texto"> · falta {ver(meta - suma)}</span>}
       </p>
-      {estado.error && <p className="error" role="alert">{estado.error}</p>}
-      <button className="primario" disabled={enviando || suma !== meta || marcadas.size === 0}>{enviando ? "Guardando…" : "Conciliar con lo marcado"}</button>
+      {estado.error && <p className="ui-nota error" role="alert">{estado.error}</p>}
+      <button className="ui-boton primario" disabled={enviando || suma !== meta || marcadas.size === 0}>{enviando ? "Guardando…" : "Conciliar con lo marcado"}</button>
     </form>
   );
 }

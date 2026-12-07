@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Formulario } from "@/app/formulario";
+import { Chip, Cifra, Cifras, Pagina, Panel } from "@/app/ui/componentes";
 import { accesoEmpresa, esUuid } from "@/lib/acceso";
 import { armarMovimientos, CAMPOS, columnas, NOMBRE_TIPO, revisarFormato, type Celda } from "@/lib/archivos-banco";
 import { leerImportacion, vistaPrevia } from "@/lib/bancos";
@@ -37,15 +38,15 @@ export default async function Importar({ params }: { params: Promise<{ id: strin
   const muestra = filas.slice(0, Math.max(formato.encabezado + 6, 8));
 
   return (
-    <>
-      <p className="sub" style={{ marginBottom: 4 }}><Link href={`/e/${id}/bancos/${cid}`}>← {cuenta.nombre}</Link></p>
-      <h1>Importar estado de cuenta</h1>
-      <p className="sub">{i.nombre} · {NOMBRE_TIPO[i.tipo]} · {filas.length} filas · a la cuenta {cuenta.nombre} ({cuenta.banco})</p>
-
-      <div className="tarjeta" style={{ marginBottom: 20 }}>
-        <h2 style={{ marginTop: 0 }}>1. Qué columna es cada dato</h2>
-        <p className="sub">Lo primero que se ve del archivo, tal como viene. Si el banco pone títulos arriba, indica en qué fila está el encabezado.</p>
-        <div className="tabla-envoltura" style={{ marginBottom: 12 }}>
+    <Pagina
+      migas={[{ texto: "Contabilidad" }, { texto: "Bancos", href: `/e/${id}/bancos` }, { texto: cuenta.nombre, href: `/e/${id}/bancos/${cid}` }, { texto: "Importar" }]}
+      titulo="Importar estado de cuenta"
+      descripcion={`${i.nombre} · ${NOMBRE_TIPO[i.tipo]} · ${filas.length} filas · a la cuenta ${cuenta.nombre} (${cuenta.banco})`}
+    >
+      <div style={{ display: "grid", gap: 14 }}>
+      <Panel titulo="1. Qué columna es cada dato">
+        <p className="sub" style={{ marginTop: 0 }}>Lo primero que se ve del archivo, tal como viene. Si el banco pone títulos arriba, indica en qué fila está el encabezado.</p>
+        <div className="ui-tabla" style={{ marginBottom: 12 }}>
           <table>
             <tbody>
               {muestra.map((r, n) => (
@@ -81,30 +82,28 @@ export default async function Importar({ params }: { params: Promise<{ id: strin
           </label>
         </Formulario>
         <p className="sub" style={{ marginBottom: 0 }}>Usa débito y crédito si el banco los separa en dos columnas, o «monto con signo» si es una sola.</p>
-      </div>
+      </Panel>
 
-      <div className="tarjeta">
-        <h2 style={{ marginTop: 0 }}>2. Vista previa</h2>
-        {problema && <p className="aviso">{problema}</p>}
+      <Panel titulo="2. Vista previa">
+        {problema && <p className="ui-nota aviso" style={{ marginTop: 0 }}>{problema}</p>}
         {vista && (
           <>
-            <dl className="cifras-dgii">
-              <div><dt>Nuevos</dt><dd>{vista.nuevos}</dd></div>
-              <div><dt>Ya estaban</dt><dd>{vista.repetidos}</dd></div>
-              {vista.anteriores > 0 && <div><dt>Antes del {verFecha(cuenta.fecha_inicial)}</dt><dd>{vista.anteriores}</dd></div>}
-              <div><dt>Entradas</dt><dd>{usd}{verMonto(vista.entradas)}</dd></div>
-              <div><dt>Salidas</dt><dd>{usd}{verMonto(vista.salidas)}</dd></div>
-              <div><dt>Período</dt><dd>{vista.desde ? `${verFecha(vista.desde)} al ${verFecha(vista.hasta)}` : "—"}</dd></div>
-            </dl>
+            <Cifras>
+              <Cifra etiqueta="Nuevos" valor={vista.nuevos} tono={vista.nuevos ? "ok" : "neutro"} />
+              <Cifra etiqueta="Ya estaban" valor={vista.repetidos} />
+              {vista.anteriores > 0 && <Cifra etiqueta={`Antes del ${verFecha(cuenta.fecha_inicial)}`} valor={vista.anteriores} />}
+              <Cifra etiqueta="Entradas" valor={`${usd}${verMonto(vista.entradas)}`} />
+              <Cifra etiqueta="Salidas" valor={`${usd}${verMonto(vista.salidas)}`} nota={vista.desde ? `${verFecha(vista.desde)} al ${verFecha(vista.hasta)}` : undefined} />
+            </Cifras>
             {vista.errores.length > 0 && (
-              <div className="aviso" role="alert">
+              <div className="ui-nota error" role="alert">
                 <strong>Hay {vista.errores.length} fila{vista.errores.length > 1 ? "s" : ""} con errores</strong>; corrige el formato:
                 <ul style={{ margin: "6px 0 0" }}>{vista.errores.slice(0, 10).map((e) => <li key={e.fila}>Fila {e.fila}: {e.texto}</li>)}</ul>
               </div>
             )}
-            {vista.avisos.map((a) => <p key={a} className="aviso">{a}</p>)}
+            {vista.avisos.map((a) => <p key={a} className="ui-nota aviso">{a}</p>)}
             {vista.anteriores > 0 && <p className="sub">Los movimientos anteriores al {verFecha(cuenta.fecha_inicial)} (la fecha desde la que se concilia esta cuenta) no se importan.</p>}
-            <div className="tabla-envoltura" style={{ margin: "12px 0" }}>
+            <div className="ui-tabla" style={{ margin: "12px 0" }}>
               <table>
                 <thead><tr><th>Fila</th><th>Fecha</th><th>Descripción</th><th>Referencia</th><th className="num">Entra</th><th className="num">Sale</th><th className="num">Saldo</th><th /></tr></thead>
                 <tbody>
@@ -120,7 +119,7 @@ export default async function Importar({ params }: { params: Promise<{ id: strin
                         <td className="num">{m.monto > 0n ? verMonto(m.monto) : ""}</td>
                         <td className="num">{m.monto < 0n ? verMonto(-m.monto) : ""}</td>
                         <td className="num">{m.saldo === null ? "" : verMonto(m.saldo)}</td>
-                        <td>{ya ? "Ya estaba" : antes ? "Anterior" : "Nuevo"}</td>
+                        <td><Chip tono={ya || antes ? "neutro" : "ok"}>{ya ? "Ya estaba" : antes ? "Anterior" : "Nuevo"}</Chip></td>
                       </tr>
                     );
                   })}
@@ -137,7 +136,8 @@ export default async function Importar({ params }: { params: Promise<{ id: strin
           )}
           <Formulario accion={descartarImportacion.bind(null, id, iid)} boton="Descartar este archivo" className="fila"><span /></Formulario>
         </div>
+      </Panel>
       </div>
-    </>
+    </Pagina>
   );
 }

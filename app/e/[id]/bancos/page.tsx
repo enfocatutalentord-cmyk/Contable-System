@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { Formulario } from "@/app/formulario";
+import { Chip, Cifra, Cifras, Pagina, Vacio } from "@/app/ui/componentes";
+import { Icono } from "@/app/ui/icono";
 import { accesoEmpresa } from "@/lib/acceso";
 import { listarCuentasBancarias } from "@/lib/bancos";
 import { listarCuentas } from "@/lib/cuentas";
@@ -23,40 +25,56 @@ export default async function Bancos({ params }: { params: Promise<{ id: string 
   });
   const configura = puede(permisos, "catalogo");
 
+  const pendientes = bancos.reduce((n, b) => n + b.pendientes, 0);
+
   return (
-    <>
-      <h1>Bancos</h1>
-      <p className="sub">
-        Sube el estado de cuenta que da el banco (Excel, CSV u OFX) y concilia cada movimiento con lo registrado. Los
-        movimientos repetidos no entran dos veces aunque el archivo se monte sobre otro.
-      </p>
-      <div className="tabla-envoltura">
-        <table>
-          <thead><tr><th>Cuenta</th><th>Cuenta contable</th><th>Último movimiento</th><th className="num">Saldo según banco</th><th className="num">Saldo en libros</th><th className="num">Por conciliar</th></tr></thead>
-          <tbody>
-            {bancos.map((b) => (
-              <tr key={b.id} className={b.activa ? undefined : "anulado"}>
-                <td>
-                  <Link href={`/e/${id}/bancos/${b.id}`}><strong>{b.nombre}</strong></Link>
-                  <div className="sub" style={{ margin: 0 }}>{b.banco}{b.numero && ` · ****${b.numero}`} · {b.moneda}{!b.activa && " · inactiva"}</div>
-                </td>
-                <td>{b.codigo} · {b.cuenta}</td>
-                <td>{b.ultimo ? verFecha(b.ultimo) : "Sin importar"}</td>
-                <td className="num">{b.moneda === "USD" && "US$ "}{verMonto(b.saldo_banco)}</td>
-                <td className="num">{b.moneda === "USD" ? <span title="En pesos, como se contabiliza">RD$ {verMonto(b.saldo_libros)}</span> : verMonto(b.saldo_libros)}</td>
-                <td className="num">{b.pendientes > 0 ? <strong>{b.pendientes}</strong> : "0"}</td>
-              </tr>
-            ))}
-            {bancos.length === 0 && <tr><td colSpan={6}>Todavía no hay cuentas bancarias.{configura ? " Agrega la primera abajo." : ""}</td></tr>}
-          </tbody>
-        </table>
-      </div>
+    <Pagina
+      migas={[{ texto: "Contabilidad" }, { texto: "Bancos" }]}
+      titulo="Bancos"
+      descripcion="Sube el estado de cuenta que da el banco (Excel, CSV u OFX) y concilia cada movimiento con lo registrado. Los movimientos repetidos no entran dos veces aunque el archivo se monte sobre otro."
+      acciones={configura ? <>
+        <Link className="ui-boton" href={`/e/${id}/bancos/reglas`}>Reglas del banco</Link>
+        <a className="ui-boton primario" href="#nueva"><Icono nombre="mas" />Agregar cuenta</a>
+      </> : undefined}
+    >
+      <Cifras>
+        <Cifra etiqueta="Cuentas bancarias" valor={bancos.filter((b) => b.activa).length} />
+        <Cifra etiqueta="Movimientos por conciliar" valor={pendientes} tono={pendientes ? "aviso" : "ok"} />
+      </Cifras>
+
+      {bancos.length === 0 ? (
+        <div className="ui-panel">
+          <Vacio icono="carpeta" titulo="Todavía no hay cuentas bancarias" texto={configura ? "Agrega la primera abajo para subir su estado de cuenta." : undefined} />
+        </div>
+      ) : (
+        <div className="ui-tabla">
+          <table>
+            <thead><tr><th>Cuenta</th><th>Cuenta contable</th><th>Último movimiento</th><th className="num">Saldo según banco</th><th className="num">Saldo en libros</th><th className="num">Por conciliar</th></tr></thead>
+            <tbody>
+              {bancos.map((b) => (
+                <tr key={b.id} className={b.activa ? undefined : "anulado"}>
+                  <td>
+                    <Link href={`/e/${id}/bancos/${b.id}`}><strong>{b.nombre}</strong></Link>
+                    <div className="sub" style={{ margin: 0 }}>{b.banco}{b.numero && ` · ****${b.numero}`} · {b.moneda}{!b.activa && " · inactiva"}</div>
+                  </td>
+                  <td>{b.codigo} · {b.cuenta}</td>
+                  <td>{b.ultimo ? verFecha(b.ultimo) : <span className="sub">Sin importar</span>}</td>
+                  <td className="num">{b.moneda === "USD" && "US$ "}{verMonto(b.saldo_banco)}</td>
+                  <td className="num">{b.moneda === "USD" ? <span title="En pesos, como se contabiliza">RD$ {verMonto(b.saldo_libros)}</span> : verMonto(b.saldo_libros)}</td>
+                  <td className="num">{b.pendientes > 0 ? <Chip tono="aviso">{b.pendientes}</Chip> : "0"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       {configura && (
-        <div className="tarjeta" style={{ marginTop: 20 }}>
-          <h2 style={{ marginTop: 0 }}>Agregar cuenta bancaria</h2>
+        <section className="ui-panel" id="nueva" style={{ marginTop: 14 }}>
+          <header><h2>Agregar cuenta bancaria</h2></header>
+          <div className="cuerpo">
           {cuentas.length === 0 ? (
-            <p className="aviso">No quedan cuentas de efectivo libres en el catálogo. Agrega una en <Link href={`/e/${id}/catalogo`}>Catálogo de cuentas</Link> (por ejemplo, 110105 Banco BHD).</p>
+            <p className="ui-nota aviso">No quedan cuentas de efectivo libres en el catálogo. Agrega una en <Link href={`/e/${id}/catalogo`}>Catálogo de cuentas</Link> (por ejemplo, 110105 Banco BHD).</p>
           ) : (
             <Formulario accion={guardarCuentaBancaria.bind(null, id, null)} boton="Agregar cuenta" className="fila">
               <label style={{ flex: "1 1 180px" }}>Banco<input name="banco" required maxLength={80} placeholder="Banco Popular" list="bancos-rd" /></label>
@@ -81,8 +99,9 @@ export default async function Bancos({ params }: { params: Promise<{ id: string 
           <p className="sub" style={{ marginBottom: 0 }}>
             El saldo es el que muestra el estado de cuenta al empezar ese día (el saldo anterior). Lo anterior a esa fecha no se importa.
           </p>
-        </div>
+          </div>
+        </section>
       )}
-    </>
+    </Pagina>
   );
 }
