@@ -1,9 +1,13 @@
 import Link from "next/link";
 import { Formulario } from "@/app/formulario";
+import { Pagina, Panel } from "@/app/ui/componentes";
+import { Icono } from "@/app/ui/icono";
 import { accesoEmpresa } from "@/lib/acceso";
 import { db } from "@/lib/db";
 import { PERMISOS, puede } from "@/lib/permisos";
 import { asignarAcceso } from "../acciones";
+
+export const metadata = { title: "Usuarios y permisos · Empire Tax & Legal" };
 
 export default async function Usuarios({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -32,13 +36,16 @@ export default async function Usuarios({ params }: { params: Promise<{ id: strin
   );
 
   return (
-    <>
-      <h1>Usuarios y permisos</h1>
-      <p className="sub">
+    <Pagina
+      migas={[{ texto: "Administración" }, { texto: "Usuarios y permisos" }]}
+      titulo="Usuarios y permisos"
+      descripcion={<>
         Quién trabaja en este cliente y con qué perfil.
-        {adminFirma && <> Los perfiles se ajustan en <Link href={`/firma/${empresa.firma_id}/perfiles`}>Perfiles y permisos</Link> de la firma.</>}
-      </p>
-      <div className="tabla-envoltura" style={{ marginBottom: 16 }}>
+        {adminFirma && <> Los perfiles se ajustan en <Link href={`/firma/${empresa.firma_id}/perfiles`}>Roles y permisos</Link> de la firma.</>}
+      </>}
+    >
+      <div className="ui-pila">
+      <div className="ui-tabla">
         <table>
           <thead><tr><th>Persona</th><th>Correo</th><th>Acceso</th></tr></thead>
           <tbody>
@@ -63,8 +70,7 @@ export default async function Usuarios({ params }: { params: Promise<{ id: strin
         </table>
       </div>
       {administra && (
-        <div className="tarjeta" style={{ marginBottom: 16 }}>
-          <h2 style={{ marginTop: 0 }}>Dar acceso a este cliente</h2>
+        <Panel titulo="Dar acceso a este cliente">
           {equipo.length > 0 && (
             <Formulario accion={asignarAcceso.bind(null, id)} boton="Dar acceso" className="fila">
               <label style={{ flex: "1 1 220px" }}>Persona del equipo
@@ -82,22 +88,24 @@ export default async function Usuarios({ params }: { params: Promise<{ id: strin
             <label style={{ flex: "1 1 200px" }}>Nombre (si es nueva)<input name="nombre" /></label>
             <label>Perfil{selectorPerfil()}</label>
           </Formulario>
-        </div>
+        </Panel>
       )}
-      <h2>Qué permite cada perfil</h2>
-      <div className="tabla-envoltura">
+      <Panel titulo="Qué permite cada perfil">
+      <div className="ui-tabla">
         <table>
           <thead><tr><th>Permiso</th>{perfiles.map((p) => <th key={p.id} className="num">{p.nombre}</th>)}</tr></thead>
           <tbody>
             {PERMISOS.map((pm) => (
               <tr key={pm.clave}>
                 <td>{pm.nombre}</td>
-                {perfiles.map((p) => <td key={p.id} className="num">{p.permisos.includes(pm.clave) ? "✓" : ""}</td>)}
+                {perfiles.map((p) => <td key={p.id} className="num">{p.permisos.includes(pm.clave) ? <span role="img" aria-label="Sí"><Icono nombre="check" /></span> : ""}</td>)}
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-    </>
+      </Panel>
+      </div>
+    </Pagina>
   );
 }

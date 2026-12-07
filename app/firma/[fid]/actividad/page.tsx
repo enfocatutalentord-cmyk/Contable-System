@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Pagina, Vacio } from "@/app/ui/componentes";
 import { accesoFirma } from "@/lib/acceso";
 import { actividad, clientesDeFirma } from "@/lib/firma";
 import { fechaValida } from "@/lib/reportes";
@@ -19,35 +20,40 @@ export default async function Actividad({ params, searchParams }: {
   const eventos = await actividad(elegidos, 200, desde);
   const fmt = (d: Date) => d.toLocaleString("es-DO", { timeZone: "America/Santo_Domingo", dateStyle: "medium", timeStyle: "short" });
   return (
-    <>
-      <h1>Actividad</h1>
-      <p className="sub">Lo que hacen tu equipo y tus clientes, lo más nuevo primero. El detalle de cada cambio está en el «Historial de cambios» de cada cliente.</p>
-      <form className="fila" style={{ marginBottom: 12 }}>
-        <label style={{ flex: "1 1 240px" }}>Cliente
+    <Pagina
+      migas={[{ texto: "Administración" }, { texto: "Actividad" }]}
+      titulo="Actividad"
+      descripcion="Lo que hacen tu equipo y tus clientes, lo más nuevo primero. El detalle de cada cambio está en el «Historial de cambios» de cada cliente."
+    >
+      <form className="ui-filtros" aria-label="Filtros">
+        <label>Cliente
           <select name="cliente" defaultValue={sp.cliente ?? ""}>
             <option value="">Todos</option>
             {clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
           </select>
         </label>
         <label>Desde<input type="date" name="desde" defaultValue={desde} /></label>
-        <button>Ver</button>
+        <button className="ui-boton">Ver</button>
       </form>
-      <div className="tabla-envoltura">
-        <table>
-          <thead><tr><th>Cuándo</th><th>Quién</th><th>Qué hizo</th><th>Cliente</th></tr></thead>
-          <tbody>
-            {eventos.map((e, i) => (
-              <tr key={i}>
-                <td style={{ whiteSpace: "nowrap" }}>{fmt(e.fecha)}</td>
-                <td>{e.quien}</td>
-                <td>{e.enlace ? <Link href={e.enlace}>{e.texto}</Link> : e.texto}</td>
-                <td><Link href={`/e/${e.clienteId}`}>{e.cliente}</Link></td>
-              </tr>
-            ))}
-            {eventos.length === 0 && <tr><td colSpan={4}>No hay movimientos con esos filtros.</td></tr>}
-          </tbody>
-        </table>
-      </div>
-    </>
+      {eventos.length === 0 ? (
+        <div className="ui-panel"><Vacio titulo="No hay movimientos" texto="Prueba con otro cliente u otra fecha." /></div>
+      ) : (
+        <div className="ui-tabla">
+          <table>
+            <thead><tr><th>Cuándo</th><th>Quién</th><th>Qué hizo</th><th>Cliente</th></tr></thead>
+            <tbody>
+              {eventos.map((e, i) => (
+                <tr key={i}>
+                  <td style={{ whiteSpace: "nowrap" }}>{fmt(e.fecha)}</td>
+                  <td>{e.quien}</td>
+                  <td>{e.enlace ? <Link href={e.enlace}>{e.texto}</Link> : e.texto}</td>
+                  <td><Link href={`/e/${e.clienteId}`}>{e.cliente}</Link></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Pagina>
   );
 }

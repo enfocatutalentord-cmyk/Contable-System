@@ -1,5 +1,7 @@
 import { Fragment } from "react";
 import { Formulario } from "@/app/formulario";
+import { Chip, Pagina, Panel } from "@/app/ui/componentes";
+import { Icono } from "@/app/ui/icono";
 import { accesoFirma } from "@/lib/acceso";
 import { db } from "@/lib/db";
 import { PERMISOS } from "@/lib/permisos";
@@ -51,13 +53,15 @@ export default async function Perfiles({ params }: { params: Promise<{ fid: stri
   );
 
   return (
-    <>
-      <h1>Roles y permisos</h1>
-      <p className="sub">
+    <Pagina
+      migas={[{ texto: "Administración" }, { texto: "Roles y permisos" }]}
+      titulo="Roles y permisos"
+      descripcion={<>
         Cada rol dice <b>qué pestañas ve</b> la persona y <b>qué puede hacer</b>. Los roles del equipo son para la gente de la firma;
         los roles para clientes, para los usuarios de cada empresa cliente, que solo ven su empresa. Los administradores de la firma lo ven todo.
         Asigna los roles en «Personas y accesos».
-      </p>
+      </>}
+    >
 
       {[
         { titulo: "Resumen: qué ve cada rol en los clientes", nota: "A los clientes no se les lleva contabilidad: aquí está el trabajo que se les hace.", secciones: seccionesDe(false), roles: perfiles },
@@ -67,7 +71,7 @@ export default async function Perfiles({ params }: { params: Promise<{ fid: stri
         <Fragment key={m.titulo}>
           <h2>{m.titulo}</h2>
           <p className="sub">{m.nota}</p>
-          <div className="tabla-envoltura" style={{ marginBottom: 24 }}>
+          <div className="ui-tabla" style={{ marginBottom: 24 }}>
             <table className="matriz-roles">
               <thead>
                 <tr><th>Pestaña</th>{m.roles.map((p) => <th key={p.id} className="num">{p.nombre}{p.para_clientes && <div className="sub" style={{ margin: 0 }}>cliente</div>}</th>)}</tr>
@@ -79,7 +83,7 @@ export default async function Perfiles({ params }: { params: Promise<{ fid: stri
                     {s.enlaces.map(([r, nombre]) => (
                       <tr key={s.grupo + r}>
                         <td>{nombre}</td>
-                        {m.roles.map((p) => <td key={p.id} className="num">{ve(p, r) ? "✓" : <span className="sub">—</span>}</td>)}
+                        {m.roles.map((p) => <td key={p.id} className="num">{ve(p, r) ? <span role="img" aria-label="Sí"><Icono nombre="check" /></span> : <span className="sub">—</span>}</td>)}
                       </tr>
                     ))}
                   </Fragment>
@@ -96,7 +100,11 @@ export default async function Perfiles({ params }: { params: Promise<{ fid: stri
           <div key={p.id} className="tarjeta" style={{ marginBottom: 14 }}>
             <div className="entre">
               <h2 style={{ margin: 0 }}>{p.nombre}</h2>
-              <span className="sub">{p.para_clientes ? "Rol para clientes" : "Rol del equipo"} · {p.sistema ? "base" : "propio"} · asignado {p.usos} {p.usos === 1 ? "vez" : "veces"}</span>
+              <span className="ui-fila">
+                <Chip tono={p.para_clientes ? "info" : "neutro"}>{p.para_clientes ? "Rol para clientes" : "Rol del equipo"}</Chip>
+                <Chip>{p.sistema ? "Base" : "Propio"}</Chip>
+                <span className="sub" style={{ margin: 0 }}>asignado {p.usos} {p.usos === 1 ? "vez" : "veces"}</span>
+              </span>
             </div>
             <Formulario accion={guardarPerfil.bind(null, fid)} boton="Guardar rol" className="">
               <input type="hidden" name="id" value={p.id} />
@@ -116,8 +124,7 @@ export default async function Perfiles({ params }: { params: Promise<{ fid: stri
           </div>
         );
       })}
-      <div className="tarjeta">
-        <h2 style={{ marginTop: 0 }}>Nuevo rol</h2>
+      <Panel titulo="Nuevo rol">
         <Formulario accion={guardarPerfil.bind(null, fid)} boton="Crear rol" className="">
           <label style={{ maxWidth: 360 }}>Nombre<input name="nombre" required placeholder="Ej.: Supervisora de cuentas" /></label>
           <label className="casilla"><input type="checkbox" name="para_clientes" /> Rol para usuarios de las empresas cliente (solo ven su empresa)</label>
@@ -126,8 +133,8 @@ export default async function Perfiles({ params }: { params: Promise<{ fid: stri
             {casillasPermisos(["ver"])}
           </div>
         </Formulario>
-      </div>
+      </Panel>
       <p className="sub" style={{ marginTop: 12 }}>Hay {TODAS_LAS_PESTANAS.length} pestañas por cliente.</p>
-    </>
+    </Pagina>
   );
 }

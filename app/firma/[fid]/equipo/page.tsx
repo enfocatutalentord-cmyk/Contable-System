@@ -1,4 +1,5 @@
 import { Formulario } from "@/app/formulario";
+import { Chip, Pagina, Panel } from "@/app/ui/componentes";
 import { accesoFirma } from "@/lib/acceso";
 import { db } from "@/lib/db";
 import Link from "next/link";
@@ -54,16 +55,17 @@ export default async function Equipo({ params }: { params: Promise<{ fid: string
   );
 
   return (
-    <>
-      <h1>Personas y accesos</h1>
-      <p className="sub">
+    <Pagina
+      migas={[{ texto: "Administración" }, { texto: "Personas y accesos" }]}
+      titulo="Personas y accesos"
+      descripcion={<>
         Los administradores de la firma ven todo. A las demás personas se les da, cliente por cliente, un rol: los <b>roles del equipo</b>
         son para la gente de la firma y los <b>roles para clientes</b>, para los usuarios de cada empresa, que solo ven su empresa.
         Qué pestañas ve cada rol se define en «Roles y permisos». En «Responsable de» se elige qué trabajo le cae a cada persona.
-      </p>
-
+      </>}
+    >
       {!firma.exigir_dos_pasos && sinDosPasos.length > 0 && (
-        <p className="aviso">
+        <p className="ui-nota aviso" style={{ marginBottom: 14 }}>
           {sinDosPasos.length === 1 ? "1 persona del equipo no tiene" : `${sinDosPasos.length} personas del equipo no tienen`} la verificación en dos pasos
           ({sinDosPasos.map((p) => p.nombre).join(", ")}). <Link href={`/firma/${fid}/clientes#datos-firma`}>Exigirla a todo el equipo en Datos de la firma</Link>:
           quien no la tenga la activa al entrar.
@@ -75,9 +77,9 @@ export default async function Equipo({ params }: { params: Promise<{ fid: string
         rol cliente por cliente.
       </p>
 
-      <div className="tarjeta" style={{ marginBottom: 20 }}>
-        <h2 style={{ marginTop: 0 }}>Agregar a una persona</h2>
-        <p className="sub">Le llega un correo con un enlace para verificar su correo y crear su propia contraseña (vale 72 horas).</p>
+      <div style={{ marginBottom: 20 }}>
+      <Panel titulo="Agregar a una persona">
+        <p className="sub" style={{ marginTop: 0 }}>Le llega un correo con un enlace para verificar su correo y crear su propia contraseña (vale 72 horas).</p>
         <Formulario accion={agregarPersona.bind(null, fid)} boton="Agregar" className="fila">
           <label style={{ flex: "1 1 220px" }}>Correo<input name="email" type="email" required /></label>
           <label style={{ flex: "1 1 200px" }}>Nombre (si es nueva)<input name="nombre" /></label>
@@ -97,6 +99,7 @@ export default async function Equipo({ params }: { params: Promise<{ fid: string
             <input type="checkbox" name="administrador" style={{ minHeight: 0 }} /> Administrador de la firma (ve todo)
           </label>
         </Formulario>
+      </Panel>
       </div>
 
       {[["Equipo de la firma", personas.filter((p) => !esDeCliente(p))], ["Usuarios de clientes", personas.filter(esDeCliente)]].map(([titulo, lista]) => (
@@ -104,10 +107,10 @@ export default async function Equipo({ params }: { params: Promise<{ fid: string
           <h2>{titulo as string}</h2>
           {(lista as typeof personas).length === 0 && <p className="sub">Nadie todavía.</p>}
       {(lista as typeof personas).map((p) => (
-        <div key={p.id} className="tarjeta" style={{ marginBottom: 14 }}>
+        <div key={p.id} className="tarjeta" style={{ marginBottom: 14, minWidth: 0 }}>
           <div className="entre">
             <div>
-              <strong>{p.nombre}</strong>{p.id === usuario.id && " (tú)"}
+              <strong>{p.nombre}</strong>{p.id === usuario.id && " (tú)"}{p.administrador && <> <Chip tono="dorado">Administradora</Chip></>}{p.sin_negocio && <> <Chip>Sin negocio</Chip></>}
               <div className="sub" style={{ margin: 0 }}>
                 {p.email} · {p.verificado ? "correo verificado" : <span className="error">correo sin verificar</span>}
                 {" · "}{p.dos_pasos ? "verificación en dos pasos activa" : firma.exigir_dos_pasos ? <span className="error">sin verificación en dos pasos</span> : "sin verificación en dos pasos"}
@@ -149,7 +152,7 @@ export default async function Equipo({ params }: { params: Promise<{ fid: string
               <input type="checkbox" name="sin_negocio" defaultChecked={p.sin_negocio} style={{ minHeight: 0 }} /> Sin Contabilidad Empire, presupuesto ni reportes del negocio (no los ve ni los abre)
             </label>
             {empresas.length > 0 && (
-              <div className="tabla-envoltura" style={{ marginBottom: 12 }}>
+              <div className="ui-tabla" style={{ marginBottom: 12 }}>
                 <table>
                   <thead><tr><th>Cliente</th><th>Rol {p.administrador ? "(no aplica a administradores)" : p.permisos_clientes ? "(solo cuenta fuera del alcance de sus permisos propios)" : ""}</th></tr></thead>
                   <tbody>
@@ -174,6 +177,6 @@ export default async function Equipo({ params }: { params: Promise<{ fid: string
         </section>
       ))}
       <SupervisionFirma fid={fid} />
-    </>
+    </Pagina>
   );
 }

@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { Cifra, Cifras, Pagina, Vacio } from "@/app/ui/componentes";
+import { Icono } from "@/app/ui/icono";
 import { accesoEmpresa, accesoFirma, soloCliente } from "@/lib/acceso";
 import { listarAprobaciones } from "@/lib/aprobaciones";
 import { conEmpresa, conUsuario, db } from "@/lib/db";
@@ -43,65 +45,57 @@ export default async function InicioFirma({ params, searchParams }: {
   // Padrón de la DGII (P2c.3): solo la dueña de la plataforma lo carga, y es a ella a quien se le recuerda cada mes.
   const padron = await esDuenaPlataforma(usuario.email) ? await estadoPadron() : null;
   const suma = (f: (r: (typeof filas)[number]) => bigint | number) => filas.reduce((s, r) => s + BigInt(f(r)), 0n);
+  const porRevisar = suma((r) => r.facturasPorRevisar + r.pendientesDeRegistrar);
+  const porProcesar = suma((r) => r.documentosPorProcesar);
+  const porVencer = suma((r) => r.tramitesPorVencer);
+  const abiertas = suma((r) => r.solicitudesAbiertas);
   return (
-    <>
-      {sp.bienvenida && <p className="exito">Listo, tu contraseña quedó guardada. Desde ahora entras con tu correo y esa contraseña.</p>}
-      {sp.sin_permiso && <p className="aviso">Esa sección es solo para administradores de la firma.</p>}
-      {firma.administrador && !firma.rnc && (
-        <p className="aviso">
-          Faltan el nombre y el RNC de la firma (salen en los correos, los reportes y las facturas de Empire).{" "}
-          <Link href={`/firma/${fid}/clientes#datos-firma`}>Completarlos en Empresas Empire › Datos de la firma</Link>.
-        </p>
-      )}
-      {vendario.n > 0 && (
-        <p className="aviso">
-          {vendario.n === 1 ? "Hay 1 solicitud nueva" : `Hay ${vendario.n} solicitudes nuevas`} desde Vendario.{" "}
-          <Link href={`/firma/${fid}/vendario`}>Verlas</Link>
-        </p>
-      )}
-      {padron && (padron.dias === null || padron.dias > 40) && (
-        <p className="aviso">
-          {padron.dias === null ? "El padrón de la DGII todavía no está cargado: al escribir un RNC, el sistema no puede completar el nombre." : `El padrón de la DGII se cargó hace ${padron.dias} días.`}{" "}
-          <Link href="/plataforma/padron">Cargar el archivo de este mes</Link>
-        </p>
-      )}
-      <div className="entre">
-        <div>
-          <h1>Inicio de la firma</h1>
-          <p className="sub">Hola, {usuario.nombre}. Para trabajar en un cliente, entra por el menú Clientes.</p>
-        </div>
-        {firma.crear_clientes && <Link className="boton primario" href={`/firma/${fid}/clientes/nuevo`}>+ Nuevo cliente</Link>}
+    <Pagina
+      migas={[{ texto: "Firma" }, { texto: "Inicio de la firma" }]}
+      titulo="Inicio de la firma"
+      descripcion={`Hola, ${usuario.nombre}. Para trabajar en un cliente, entra por el menú Clientes.`}
+      acciones={firma.crear_clientes && <Link className="ui-boton primario" href={`/firma/${fid}/clientes/nuevo`}><Icono nombre="mas" />Nuevo cliente</Link>}
+    >
+      <div className="ui-avisos">
+        {sp.bienvenida && <p className="ui-nota ok">Listo, tu contraseña quedó guardada. Desde ahora entras con tu correo y esa contraseña.</p>}
+        {sp.sin_permiso && <p className="ui-nota aviso">Esa sección es solo para administradores de la firma.</p>}
+        {firma.administrador && !firma.rnc && (
+          <p className="ui-nota aviso">
+            Faltan el nombre y el RNC de la firma (salen en los correos, los reportes y las facturas de Empire).{" "}
+            <Link href={`/firma/${fid}/clientes#datos-firma`}>Completarlos en Empresas Empire › Datos de la firma</Link>.
+          </p>
+        )}
+        {vendario.n > 0 && (
+          <p className="ui-nota aviso">
+            {vendario.n === 1 ? "Hay 1 solicitud nueva" : `Hay ${vendario.n} solicitudes nuevas`} desde Vendario.{" "}
+            <Link href={`/firma/${fid}/vendario`}>Verlas</Link>
+          </p>
+        )}
+        {padron && (padron.dias === null || padron.dias > 40) && (
+          <p className="ui-nota aviso">
+            {padron.dias === null ? "El padrón de la DGII todavía no está cargado: al escribir un RNC, el sistema no puede completar el nombre." : `El padrón de la DGII se cargó hace ${padron.dias} días.`}{" "}
+            <Link href="/plataforma/padron">Cargar el archivo de este mes</Link>
+          </p>
+        )}
       </div>
 
-      <div className="cifras">
-        <a className="tarjeta cifra" href={`/firma/${fid}/tareas?mias=1`} style={{ color: "inherit", textDecoration: "none" }}>
-          <div className="etiqueta">Mis tareas para hoy</div><div className="valor" style={misTareas ? { color: "var(--dorado)" } : undefined}>{misTareas}</div>
-        </a>
-        <div className="tarjeta cifra"><div className="etiqueta">Clientes activos</div><div className="valor">{activos}</div></div>
-        <a className="tarjeta cifra" href={`/firma/${fid}/aprobaciones`} style={{ color: "inherit", textDecoration: "none" }}>
-          <div className="etiqueta">Por aprobar</div><div className="valor" style={porAprobar ? { color: "var(--dorado)" } : undefined}>{porAprobar}</div>
-        </a>
-        <a className="tarjeta cifra" href={`/firma/${fid}/facturas-subidas`} style={{ color: "inherit", textDecoration: "none" }}>
-          <div className="etiqueta">Facturas por revisar</div><div className="valor">{suma((r) => r.facturasPorRevisar + r.pendientesDeRegistrar).toString()}</div>
-        </a>
-        <a className="tarjeta cifra" href={`/firma/${fid}/facturas-subidas`} style={{ color: "inherit", textDecoration: "none" }}>
-          <div className="etiqueta">Documentos por procesar</div><div className="valor">{suma((r) => r.documentosPorProcesar).toString()}</div>
-        </a>
-        <a className="tarjeta cifra" href={`/firma/${fid}/tramites`} style={{ color: "inherit", textDecoration: "none" }}>
-          <div className="etiqueta">Trámites por vencer</div><div className="valor">{suma((r) => r.tramitesPorVencer).toString()}</div>
-        </a>
-        <a className="tarjeta cifra" href={`/firma/${fid}/solicitudes`} style={{ color: "inherit", textDecoration: "none" }}>
-          <div className="etiqueta">Solicitudes abiertas</div><div className="valor">{suma((r) => r.solicitudesAbiertas).toString()}</div>
-        </a>
-      </div>
+      <Cifras>
+        <Cifra etiqueta="Mis tareas para hoy" valor={misTareas} href={`/firma/${fid}/tareas?mias=1`} tono={misTareas ? "aviso" : "neutro"} />
+        <Cifra etiqueta="Clientes activos" valor={activos} />
+        <Cifra etiqueta="Por aprobar" valor={porAprobar} href={`/firma/${fid}/aprobaciones`} tono={porAprobar ? "aviso" : "neutro"} />
+        <Cifra etiqueta="Facturas por revisar" valor={porRevisar.toString()} href={`/firma/${fid}/facturas-subidas`} />
+        <Cifra etiqueta="Documentos por procesar" valor={porProcesar.toString()} href={`/firma/${fid}/facturas-subidas`} />
+        <Cifra etiqueta="Trámites por vencer" valor={porVencer.toString()} href={`/firma/${fid}/tramites`} tono={porVencer ? "peligro" : "neutro"} />
+        <Cifra etiqueta="Solicitudes abiertas" valor={abiertas.toString()} href={`/firma/${fid}/solicitudes`} />
+      </Cifras>
 
       {clientes.length === 0 && (
-        <p className="sub">
+        <div className="ui-panel">
           {firma.administrador
-            ? <>Todavía no hay clientes. Crea el primero con <Link href={`/firma/${fid}/clientes/nuevo`}>+ Nuevo cliente</Link>.</>
-            : "Todavía no tienes clientes asignados. Pídele a un administrador de la firma que te asigne en «Personas y accesos»."}
-        </p>
+            ? <Vacio icono="usuarios" titulo="Todavía no hay clientes" texto="Crea el primero para empezar a trabajar." accion={<Link className="ui-boton primario" href={`/firma/${fid}/clientes/nuevo`}><Icono nombre="mas" />Nuevo cliente</Link>} />
+            : <Vacio icono="usuarios" titulo="Todavía no tienes clientes asignados" texto="Pídele a un administrador de la firma que te asigne en «Personas y accesos»." />}
+        </div>
       )}
-    </>
+    </Pagina>
   );
 }

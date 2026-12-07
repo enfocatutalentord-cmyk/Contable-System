@@ -130,7 +130,7 @@ export default async function Auditoria({ params, searchParams }: {
           {a.pasos.map((p) => (
             <li key={p.id} style={{ borderLeft: `3px solid ${p.estado === "hecho" ? "var(--ok)" : p.estado === "no_aplica" ? "var(--borde)" : "var(--dorado)"}`, paddingLeft: 10 }}>
               <div style={p.estado === "pendiente" ? undefined : { color: "var(--suave)" }}>
-                <strong>{p.estado === "hecho" ? "✓ " : p.estado === "no_aplica" ? "— " : ""}{p.descripcion}</strong>
+                <strong>{p.estado === "hecho" && <><Icono nombre="check" />{" "}</>}{p.estado === "no_aplica" ? "— " : ""}{p.descripcion}</strong>
                 <span className="sub"> · {ESTADOS_PASO[p.estado]}{p.responsable && ` · ${p.responsable}`}{p.quien && p.hecho_en && ` · ${p.quien}, ${fechaHora(p.hecho_en)}`}</span>
               </div>
               {p.nota && <div className="sub" style={{ margin: 0, whiteSpace: "pre-wrap" }}>{p.nota}</div>}

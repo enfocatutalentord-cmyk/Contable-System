@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Formulario } from "@/app/formulario";
 import { EnviarWhatsApp } from "@/app/whatsapp";
+import { Chip, Cifra, Cifras, Pagina, Panel, Vacio, type Tono } from "@/app/ui/componentes";
 import { accesoFirma, esUuid, soloCliente } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
 import { eventosDe, ESTADOS_FIRMA, estadoVisible, listarSolicitudes, TIPOS_EVENTO, verIdentificacion } from "@/lib/firma-digital";
@@ -12,7 +13,7 @@ import { cancelarSolicitudFirma, enlaceParaCopiarFirma } from "../../firma-digit
 export const metadata = { title: "Firma digital · Empire Tax & Legal" };
 
 const fecha = (d: Date | string | null) => (d ? new Date(d).toLocaleString("es-DO", { timeZone: "America/Santo_Domingo", dateStyle: "medium", timeStyle: "short" }) : "—");
-const CLASE: Record<string, string> = { firmada: "cita-realizada", rechazada: "cita-cancelada", cancelada: "cita-cancelada", vencida: "cita-cancelada" };
+const TONO: Record<string, Tono> = { firmada: "ok", rechazada: "peligro", cancelada: "neutro", vencida: "peligro" };
 
 // Firma digital (Prioridad 3, P3e): los documentos que se mandaron a firmar a los clientes, en qué van y su copia firmada. Es una firma electrónica simple con
 // constancia (fecha, hora, dirección de internet y huella del documento), no una firma con certificado.
@@ -29,36 +30,48 @@ export default async function FirmaDigital({ params, searchParams }: { params: P
   const filas = datos.flat().sort((a, b) => +new Date(b.s.creado) - +new Date(a.s.creado));
   const recien = esUuid(sp.nueva ?? "") ? sp.nueva! : null;
 
+  const esperando = filas.filter((x) => x.s.estado === "pendiente" || x.s.estado === "vista").length;
+  const firmadas = filas.filter((x) => x.s.estado === "firmada").length;
+
   return (
-    <>
-      <h1>Firma digital</h1>
-      <p className="sub">
+    <Pagina
+      migas={[{ texto: "Clientes" }, { texto: "Firma digital" }]}
+      titulo="Firma digital"
+      descripcion={<>
         Manda un documento en PDF para que el cliente lo firme desde su celular: abre un enlace seguro, lo lee y firma con el dedo. Queda el PDF firmado con una página de constancia
         (hora, dirección de internet y huella del documento) en su expediente. <strong>Es una firma electrónica simple, no una firma digital con certificado</strong> (Ley 126-02):
         tú decides para qué documentos alcanza.
-      </p>
-      {recien && <p className="exito" role="status" style={{ marginBottom: 16 }}>Solicitud creada. Mándasela al cliente por WhatsApp o copia el enlace (abajo, en su fila).</p>}
+      </>}
+    >
+      {recien && <p className="ui-nota ok" role="status" style={{ marginBottom: 14 }}>Solicitud creada. Mándasela al cliente por WhatsApp o copia el enlace (abajo, en su fila).</p>}
+      <Cifras>
+        <Cifra etiqueta="Esperando firma" valor={esperando} tono={esperando ? "aviso" : "neutro"} />
+        <Cifra etiqueta="Firmadas" valor={firmadas} />
+        <Cifra etiqueta="Pedidas en total" valor={filas.length} />
+      </Cifras>
+      <div className="ui-pila">
+        <Panel titulo="Pedir una firma">
+          <form method="get" action={`/firma/${fid}/firmas/nueva`} className="fila">
+            <label style={{ flex: "2 1 260px" }}>Cliente
+              <select name="empresa" required defaultValue="">
+                <option value="" disabled>Elige el cliente</option>
+                {clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+              </select>
+            </label>
+            <button className="ui-boton primario" type="submit">Continuar</button>
+          </form>
+          <p className="sub" style={{ marginBottom: 0 }}>
+            El documento tiene que ser un PDF: uno de su expediente, una propuesta de Empire o uno que subas. Un Word (por ejemplo una carta hecha con una plantilla) se guarda como PDF desde Word primero.
+          </p>
+        </Panel>
 
-      <section className="tarjeta" style={{ marginBottom: 16 }}>
-        <h2 style={{ marginTop: 0 }}>Pedir una firma</h2>
-        <form method="get" action={`/firma/${fid}/firmas/nueva`} className="fila">
-          <label style={{ flex: "2 1 260px" }}>Cliente
-            <select name="empresa" required defaultValue="">
-              <option value="" disabled>Elige el cliente</option>
-              {clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
-            </select>
-          </label>
-          <button className="primario" type="submit">Continuar</button>
-        </form>
-        <p className="sub" style={{ marginBottom: 0 }}>
-          El documento tiene que ser un PDF: uno de su expediente, una propuesta de Empire o uno que subas. Un Word (por ejemplo una carta hecha con una plantilla) se guarda como PDF desde Word primero.
-        </p>
-      </section>
-
-      <div className="tabla-envoltura">
-        <table>
-          <thead><tr><th>Documento</th><th>Estado</th><th>Acciones</th></tr></thead>
-          <tbody>
+        {filas.length === 0 ? (
+          <div className="ui-panel"><Vacio icono="documento" titulo="Todavía no se ha pedido ninguna firma" /></div>
+        ) : (
+          <div className="ui-tabla">
+            <table>
+              <thead><tr><th>Documento</th><th>Estado</th><th>Acciones</th></tr></thead>
+              <tbody>
             {filas.map(({ c, s, eventos }) => {
               const est = estadoVisible(s);
               const abierta = s.estado === "pendiente" || s.estado === "vista";
@@ -70,7 +83,7 @@ export default async function FirmaDigital({ params, searchParams }: { params: P
                     <div className="sub" style={{ margin: 0 }}>Pedida el {fecha(s.creado)}{s.creado_por && ` por ${s.creado_por}`} · se guarda en {CARPETAS[s.carpeta]?.nombre}</div>
                   </td>
                   <td>
-                    <span className={`etiqueta-cita ${CLASE[est] ?? "cita-programada"}`}>{ESTADOS_FIRMA[est]}</span>
+                    <Chip tono={TONO[est] ?? "aviso"}>{ESTADOS_FIRMA[est]}</Chip>
                     {s.estado === "firmada" && <div className="sub" style={{ margin: "4px 0 0" }}>{s.firmante_nombre} · {verIdentificacion(s.firmante_doc?.length === 11 ? "cedula" : "pasaporte", s.firmante_doc ?? "")}<br />{fecha(s.firmado_en)}{s.firmado_ip && ` · ${s.firmado_ip}`}</div>}
                     {s.estado === "rechazada" && <div className="sub" style={{ margin: "4px 0 0" }}>«{s.rechazo_motivo}»</div>}
                     {abierta && s.vence && <div className="sub" style={{ margin: "4px 0 0" }}>Vence {fecha(s.vence)}</div>}
@@ -97,10 +110,11 @@ export default async function FirmaDigital({ params, searchParams }: { params: P
                 </tr>
               );
             })}
-            {filas.length === 0 && <tr><td colSpan={3}>Todavía no se ha pedido ninguna firma.</td></tr>}
-          </tbody>
-        </table>
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
-    </>
+    </Pagina>
   );
 }

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Formulario } from "@/app/formulario";
+import { Chip, Pagina, Panel, Vacio, type Tono } from "@/app/ui/componentes";
 import { SelectorClienteRapido } from "@/app/selector-cliente-rapido";
 import { EnviarWhatsApp } from "@/app/whatsapp";
 import { accesoFirma, soloCliente } from "@/lib/acceso";
@@ -22,6 +23,7 @@ const finDeMes = (mes: string) => new Date(Date.UTC(Number(mes.slice(0, 4)), Num
 const sumar = (f: string, n: number) => { const d = new Date(`${f}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 
 type Fila = Cita & { cliente: string };
+const TONO_CITA: Record<string, Tono> = { programada: "aviso", realizada: "ok", cancelada: "peligro" };
 
 // Agenda de citas (Prioridad 3, P3c): las reuniones con clientes y prospectos. Cada cita queda en la ficha de su cliente; el recordatorio sale por
 // WhatsApp con un clic. Sin conexión con Google Calendar.
@@ -75,7 +77,7 @@ export default async function Agenda({ params, searchParams }: { params: Promise
             {/* Lo que salga de la cita se carga como trámite, para que no quede pendiente fuera del sistema. */}
             <div><Link href={`/firma/${fid}/tramites?${new URLSearchParams({ nuevo: "1", cliente: c.empresa_id, nombre: c.titulo.slice(0, 120) })}`}>Crear un trámite de esta cita</Link></div>
           </div>
-          <span className={`etiqueta-cita cita-${c.estado}`}>{ESTADOS_CITA[c.estado]}</span>
+          <Chip tono={TONO_CITA[c.estado]}>{ESTADOS_CITA[c.estado]}</Chip>
         </div>
         {programada && (
           <div className="fila" style={{ marginTop: 8, alignItems: "center" }}>
@@ -110,16 +112,18 @@ export default async function Agenda({ params, searchParams }: { params: Promise
     );
   };
 
-  return (
-    <>
-      <h1>Agenda de citas</h1>
-      <p className="sub">
-        Las reuniones con clientes y prospectos. Cada cita queda en la ficha de su cliente (sección «Citas»). Al crear una cita con alguien que todavía no es cliente, se
-        crea su ficha como prospecto. El recordatorio sale por WhatsApp con un clic; las alertas avisan de las citas de hoy y de mañana.
-      </p>
+  const diaTitulo = `${fechaLarga(diaElegido).replace(/^./, (c) => c.toUpperCase())}${diaElegido === hoy ? " · hoy" : ""}`;
 
-      <details className="tarjeta" style={{ marginBottom: 16 }} open={sp.nueva === "1"}>
-        <summary><strong>+ Nueva cita</strong></summary>
+  return (
+    <Pagina
+      migas={[{ texto: "Firma", href: `/firma/${fid}` }, { texto: "Agenda de citas" }]}
+      titulo="Agenda de citas"
+      descripcion="Las reuniones con clientes y prospectos. Cada cita queda en la ficha de su cliente (sección «Citas»). Al crear una cita con alguien que todavía no es cliente, se crea su ficha como prospecto. El recordatorio sale por WhatsApp con un clic; las alertas avisan de las citas de hoy y de mañana."
+    >
+      <div className="ui-pila">
+        <details className="ui-panel" open={sp.nueva === "1"}>
+          <summary><strong>Nueva cita</strong></summary>
+          <div className="cuerpo">
         <Formulario accion={crearCitaAccion.bind(null, fid)} boton="Guardar la cita" className="fila">
           <SelectorClienteRapido clientes={todos.map((c) => ({ id: c.id, nombre: c.nombre }))} crearClientes={firma.crear_clientes} etiqueta="Cliente o prospecto" inicial={elegido?.id ?? ""} />
           <label style={{ flex: "2 1 240px" }}>Asunto<input name="titulo" maxLength={200} placeholder="Reunión" /></label>
@@ -140,10 +144,11 @@ export default async function Agenda({ params, searchParams }: { params: Promise
           </fieldset>
           <label style={{ flex: "1 1 100%" }}>Notas<input name="notas" maxLength={2000} placeholder="Qué se va a tratar" /></label>
         </Formulario>
-      </details>
-
-      <details className="tarjeta" style={{ marginBottom: 16 }}>
-        <summary><strong>+ Nuevo recordatorio</strong></summary>
+          </div>
+        </details>
+        <details className="ui-panel">
+          <summary><strong>Nuevo recordatorio</strong></summary>
+          <div className="cuerpo">
         <Formulario accion={crearRecordatorioAccion.bind(null, fid)} boton="Guardar el recordatorio" className="fila">
           <label style={{ flex: "3 1 260px" }}>Qué recordar<input name="que" required maxLength={200} placeholder="Ej.: llamar al cliente por los documentos" /></label>
           <label>Fecha<input type="date" name="fecha" defaultValue={diaElegido < hoy ? hoy : diaElegido} min={hoy} required /></label>
@@ -158,30 +163,33 @@ export default async function Agenda({ params, searchParams }: { params: Promise
             </select>
           </label>
         </Formulario>
-      </details>
+          </div>
+        </details>
 
-      <nav className="fila" style={{ marginBottom: 12, alignItems: "center" }} aria-label="Mes">
-        <Link className="boton" href={enlace({ mes: moverMes(mes, -1) })}>← {nombreMes(moverMes(mes, -1))}</Link>
-        <strong style={{ textTransform: "capitalize" }}>{nombreMes(mes)}</strong>
-        <Link className="boton" href={enlace({ mes: moverMes(mes, 1) })}>{nombreMes(moverMes(mes, 1))} →</Link>
-        {mes !== hoy.slice(0, 7) && <Link className="boton" href={enlace({ mes: hoy.slice(0, 7), dia: hoy })}>Hoy</Link>}
-      </nav>
-      <form method="get" action={`/firma/${fid}/agenda`} className="fila" style={{ marginBottom: 16 }}>
-        <input type="hidden" name="mes" value={mes} />
-        <label>Cliente
-          <select name="cliente" defaultValue={elegido?.id ?? ""}>
-            <option value="">Todos los clientes</option>
-            {todos.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
-          </select>
-        </label>
-        <button className="boton" type="submit">Ver</button>
-      </form>
+        <div>
+          <nav className="ui-filtros" aria-label="Mes">
+            <Link className="ui-boton chico" href={enlace({ mes: moverMes(mes, -1) })}>← {nombreMes(moverMes(mes, -1))}</Link>
+            <strong style={{ textTransform: "capitalize" }}>{nombreMes(mes)}</strong>
+            <Link className="ui-boton chico" href={enlace({ mes: moverMes(mes, 1) })}>{nombreMes(moverMes(mes, 1))} →</Link>
+            {mes !== hoy.slice(0, 7) && <Link className="ui-boton chico" href={enlace({ mes: hoy.slice(0, 7), dia: hoy })}>Hoy</Link>}
+          </nav>
+          <form method="get" action={`/firma/${fid}/agenda`} className="ui-filtros" style={{ marginBottom: 0 }}>
+            <input type="hidden" name="mes" value={mes} />
+            <label>Cliente
+              <select name="cliente" defaultValue={elegido?.id ?? ""}>
+                <option value="">Todos los clientes</option>
+                {todos.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+              </select>
+            </label>
+            <button className="ui-boton" type="submit">Ver</button>
+          </form>
+        </div>
 
-      <h2>{fechaLarga(diaElegido).replace(/^./, (c) => c.toUpperCase())}{diaElegido === hoy && " · hoy"}</h2>
-      {delDia.length === 0 ? <p className="sub">No hay citas este día.</p> : delDia.map(tarjeta)}
-      {recordatoriosDelDia.length > 0 && (
-        <section className="tarjeta" style={{ marginBottom: 10 }}>
-          <h3 style={{ marginTop: 0 }}>Recordatorios del día</h3>
+        <Panel titulo={diaTitulo}>
+          {delDia.length === 0 ? <p className="sub" style={{ margin: 0 }}>No hay citas este día.</p> : delDia.map(tarjeta)}
+        </Panel>
+        {recordatoriosDelDia.length > 0 && (
+          <Panel titulo="Recordatorios del día">
           {recordatoriosDelDia.map((r) => (
             <div key={r.id} className="fila" style={{ alignItems: "center", gap: 8 }}>
               <span style={r.estado === "hecha" ? { textDecoration: "line-through", color: "var(--suave)" } : undefined}>
@@ -190,10 +198,11 @@ export default async function Agenda({ params, searchParams }: { params: Promise
               <Formulario accion={marcarTareaAccion.bind(null, fid, r.id, r.estado !== "hecha")} boton={r.estado === "hecha" ? "Reabrir" : "Hecho"} className="fila boton-chico"><span /></Formulario>
             </div>
           ))}
-        </section>
-      )}
+          </Panel>
+        )}
 
-      <div className="cal-rejilla" style={{ marginTop: 20 }}>
+        <div>
+      <div className="cal-rejilla">
         {SEMANA.map((d) => <div key={d} className="cal-semana">{d}</div>)}
         {celdas.map((f, i) => {
           if (!f) return <div key={i} className="cal-dia fuera vacio" />;
@@ -207,17 +216,17 @@ export default async function Agenda({ params, searchParams }: { params: Promise
                   {verHora(c.hora)}{!elegido && <small>{nombreCorto(c.cliente)}</small>}
                 </Link>
               ))}
-              {notas.map((r) => <Link key={r.id} href={enlace({ dia: f })} className="cal-chip cal-recordatorio" title={r.titulo}>{r.estado === "hecha" ? "✓ " : ""}{r.titulo}</Link>)}
+              {notas.map((r) => <Link key={r.id} href={enlace({ dia: f })} className="cal-chip cal-recordatorio" title={r.estado === "hecha" ? `${r.titulo} (hecho)` : r.titulo} style={r.estado === "hecha" ? { textDecoration: "line-through" } : undefined}>{r.titulo}</Link>)}
             </div>
           );
         })}
       </div>
-      {delMes.length === 0 && <p className="sub" style={{ marginTop: 12 }}>No hay citas en {nombreMes(mes)}.</p>}
+          {delMes.length === 0 && <p className="sub" style={{ marginBottom: 0 }}>No hay citas en {nombreMes(mes)}.</p>}
+        </div>
 
-      {proximas.length > 0 && (
-        <section style={{ marginTop: 24 }}>
-          <h2>Próximas citas</h2>
-          <div className="tabla-envoltura">
+        {proximas.length > 0 ? (
+          <Panel titulo="Próximas citas">
+          <div className="ui-tabla">
             <table>
               <thead><tr><th>Cuándo</th><th>Cliente</th><th>Asunto</th><th>Recordatorio</th></tr></thead>
               <tbody>
@@ -230,8 +239,11 @@ export default async function Agenda({ params, searchParams }: { params: Promise
               </tbody>
             </table>
           </div>
-        </section>
-      )}
-    </>
+          </Panel>
+        ) : (
+          <div className="ui-panel"><Vacio icono="calendario" titulo="No hay más citas programadas" texto="Se muestran las de los próximos 30 días." /></div>
+        )}
+      </div>
+    </Pagina>
   );
 }

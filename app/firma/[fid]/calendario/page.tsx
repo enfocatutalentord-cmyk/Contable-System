@@ -65,7 +65,7 @@ export default async function CalendarioFiscal({ params, searchParams }: { param
   const enlace = (extra: Record<string, string>) => `/firma/${fid}/calendario?${new URLSearchParams({ mes, ver, ...(elegido ? { cliente: elegido.id } : {}), ...extra })}`;
   const chip = (e: Evento, i: number) => (
     <Link key={i} href={e.enlace} className={`cal-chip cal-${e.tipo} cal-${e.estado}`} title={`${e.titulo} · ${e.empresa} · ${textoEstado(e)}${e.detalle ? ` · ${e.detalle}` : ""}`}>
-      {e.estado === "hecho" ? "✓ " : ""}{elegido ? e.titulo : e.corto}{!elegido && <small>{nombreCorto(e.empresa)}</small>}
+      {e.estado === "hecho" && <Icono nombre="check" />}{elegido ? e.titulo : e.corto}{!elegido && <small>{nombreCorto(e.empresa)}</small>}
     </Link>
   );
   const porCliente = clientes.map((c) => ({ c, ev: eventos.filter((e) => e.empresaId === c.id) })).filter((x) => x.ev.length > 0);
@@ -114,7 +114,7 @@ export default async function CalendarioFiscal({ params, searchParams }: { param
         <span className="cal-chip cal-declaracion">Declaración</span><span className="cal-chip cal-pago">Anticipo o TSS</span>
         <span className="cal-chip cal-renovacion">Renovación</span><span className="cal-chip cal-comprobantes">Comprobantes o certificado</span>
         <span className="cal-chip cal-tramite">Trámite</span>
-        <span className="cal-chip cal-hecho">✓ Hecha</span><span className="cal-chip cal-por_vencer">Por vencer</span>
+        <span className="cal-chip cal-hecho"><Icono nombre="check" />Hecha</span><span className="cal-chip cal-por_vencer">Por vencer</span>
         <span className="cal-chip cal-vencido">Vencida</span><span className="cal-chip cal-recordatorio">Recordatorio</span>
       </div>
 

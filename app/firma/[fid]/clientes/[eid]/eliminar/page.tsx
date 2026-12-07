@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Formulario } from "@/app/formulario";
+import { Pagina } from "@/app/ui/componentes";
 import { accesoFirma, esUuid } from "@/lib/acceso";
 import { db } from "@/lib/db";
 import { revisarEliminacion } from "@/lib/eliminar-cliente";
@@ -20,9 +20,11 @@ export default async function EliminarCliente({ params }: { params: Promise<{ fi
   const activo = c.activa && c.estado_cliente !== "retirado";
 
   return (
-    <div style={{ maxWidth: 640 }}>
-      <p><Link href={`/firma/${fid}/clientes`}>← Empresas Empire</Link></p>
-      <h1>Eliminar a {nombre}</h1>
+    <Pagina
+      migas={[{ texto: "Administración" }, { texto: "Empresas Empire", href: `/firma/${fid}/clientes` }, { texto: "Eliminar" }]}
+      titulo={`Eliminar a ${nombre}`}
+    >
+      <div style={{ maxWidth: 640 }}>
       {motivos.length > 0 ? (
         <div className="tarjeta">
           <p style={{ marginTop: 0 }}><strong>No se puede eliminar.</strong> Tiene:</p>
@@ -36,7 +38,7 @@ export default async function EliminarCliente({ params }: { params: Promise<{ fi
         </div>
       ) : (
         <div className="tarjeta">
-          <p className="aviso" style={{ marginTop: 0 }}>
+          <p className="ui-nota aviso" style={{ marginBottom: 14 }}>
             Se borra para siempre: su ficha (socios, contactos, empleados y logo), su configuración, su historial de cambios y, si la tiene, la iguala
             sin facturar. No se puede deshacer. Queda anotado quién lo eliminó.
           </p>
@@ -47,6 +49,7 @@ export default async function EliminarCliente({ params }: { params: Promise<{ fi
           </Formulario>
         </div>
       )}
-    </div>
+      </div>
+    </Pagina>
   );
 }

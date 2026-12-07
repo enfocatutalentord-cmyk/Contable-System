@@ -4,6 +4,7 @@ import { accesoFirma, soloCliente } from "@/lib/acceso";
 import { mensajesDelEquipo, sinLeer } from "@/lib/chat";
 import { clientesDeFirma, equipoDe } from "@/lib/firma";
 import { Formulario } from "@/app/formulario";
+import { Pagina, Vacio } from "@/app/ui/componentes";
 import { hoyISO } from "@/lib/montos";
 import { asignarEnElChat } from "../../chat-acciones";
 import { Actualizar, Escribir } from "./piezas";
@@ -25,16 +26,16 @@ export default async function Chat({ params, searchParams }: { params: Promise<{
   const [mensajes, nuevos, equipo] = await Promise.all([mensajesDelEquipo(fid, ids), sinLeer(fid, usuario.id, ids), equipoDe(fid)]);
 
   return (
-    <>
-      <h1>Chat del equipo</h1>
-      <p className="sub">
-        Un solo chat para todo el equipo: escribe cualquier cosa y responde quien pueda primero. Si es de un cliente, nómbralo en el mensaje.
-        No salen correos ni mensajes de WhatsApp, y los mensajes no se borran.
-      </p>
+    <Pagina
+      migas={[{ texto: "Firma", href: `/firma/${fid}` }, { texto: "Chat del equipo" }]}
+      titulo="Chat del equipo"
+      descripcion="Un solo chat para todo el equipo: escribe cualquier cosa y responde quien pueda primero. Si es de un cliente, nómbralo en el mensaje. No salen correos ni mensajes de WhatsApp, y los mensajes no se borran."
+    >
       {firma.administrador && (
-        <details className="tarjeta" style={{ marginBottom: 16, maxWidth: 820 }} open={sp.asignar === "1" || undefined}>
+        <details className="ui-panel" style={{ marginBottom: 14, maxWidth: 820 }} open={sp.asignar === "1" || undefined}>
           <summary><strong>Asignar algo a alguien</strong></summary>
-          <p className="sub">Queda en las tareas de esa persona y se avisa aquí en el chat.</p>
+          <div className="cuerpo">
+          <p className="sub" style={{ marginTop: 0 }}>Queda en las tareas de esa persona y se avisa aquí en el chat.</p>
           <Formulario accion={asignarEnElChat.bind(null, fid)} boton="Asignar" className="fila">
             <label>Para quién
               <select name="persona" required defaultValue="">
@@ -52,11 +53,12 @@ export default async function Chat({ params, searchParams }: { params: Promise<{
               </select>
             </label>
           </Formulario>
+          </div>
         </details>
       )}
       <section className="chat-hilo-abierto" aria-label="Chat del equipo">
         <div className="chat-mensajes" role="log" aria-live="polite">
-          {mensajes.length === 0 && <p className="sub">Todavía no hay mensajes. Escribe el primero.</p>}
+          {mensajes.length === 0 && <Vacio icono="chat" titulo="Todavía no hay mensajes" texto="Escribe el primero." />}
           {mensajes.map((m) => (
             <div key={m.id} className={`chat-burbuja${m.autor_id === usuario.id ? " mia" : ""}`}>
               <div className="chat-quien">
@@ -72,6 +74,6 @@ export default async function Chat({ params, searchParams }: { params: Promise<{
         <Escribir firmaId={fid} />
         <Actualizar firmaId={fid} sinLeer={nuevos} cantidad={mensajes.length} />
       </section>
-    </>
+    </Pagina>
   );
 }

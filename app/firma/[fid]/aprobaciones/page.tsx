@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Formulario } from "@/app/formulario";
+import { Chip, Cifra, Cifras, Pagina, Panel, Vacio } from "@/app/ui/componentes";
 import { accesoEmpresa, accesoFirma, soloCliente } from "@/lib/acceso";
 import { listarAprobaciones, TIPOS_APROBACION, type Aprobacion } from "@/lib/aprobaciones";
 import { conEmpresa } from "@/lib/db";
@@ -31,7 +32,7 @@ export default async function PorAprobar({ params }: { params: Promise<{ fid: st
   const devueltas = filas.filter((f) => f.a.estado === "devuelta" && (f.a.solicitadoPorId === usuario.id || f.aprueba));
 
   const tabla = (lista: typeof filas, acciones: boolean) => (
-    <div className="tabla-envoltura" style={{ marginBottom: 16 }}>
+    <div className="ui-tabla">
       <table>
         <thead><tr><th>Qué</th><th>Empresa</th><th>Lo preparó</th><th>Desde</th>{acciones ? <th /> : <th>Estado</th>}</tr></thead>
         <tbody>
@@ -54,7 +55,7 @@ export default async function PorAprobar({ params }: { params: Promise<{ fid: st
                   </div>
                 ) : (
                   <>
-                    {a.estado === "devuelta" ? "A corregir" : "Esperando"}
+                    <Chip tono={a.estado === "devuelta" ? "peligro" : "aviso"}>{a.estado === "devuelta" ? "A corregir" : "Esperando"}</Chip>
                     {a.tipo === "accion" && a.solicitadoPorId === usuario.id && (
                       <Formulario accion={descartarSolicitudAccion.bind(null, e.id, a.id)} boton="Descartar" className="fila boton-chico"><></></Formulario>
                     )}
@@ -69,18 +70,27 @@ export default async function PorAprobar({ params }: { params: Promise<{ fid: st
   );
 
   return (
-    <>
-      <h1>Por aprobar</h1>
-      <p className="sub">
-        Lo que se prepara con un permiso «con aprobación» espera aquí. Mientras no se apruebe no se emite, no se registra y no sale al cliente.
-        Quien lo preparó nunca lo aprueba. Al devolver, se escribe qué corregir y queda en el historial de ese trabajo.
-      </p>
-      <h2>Esperan tu aprobación ({espera.length})</h2>
-      {espera.length ? tabla(espera, true) : <p className="sub">No hay nada esperando tu aprobación.</p>}
-      <h2>Devueltos para corregir ({devueltas.length})</h2>
-      {devueltas.length ? tabla(devueltas, false) : <p className="sub">Nada devuelto.</p>}
-      <h2>Lo que pediste y espera ({mias.length})</h2>
-      {mias.length ? tabla(mias, false) : <p className="sub">No tienes nada esperando.</p>}
-    </>
+    <Pagina
+      migas={[{ texto: "Firma", href: `/firma/${fid}` }, { texto: "Por aprobar" }]}
+      titulo="Por aprobar"
+      descripcion="Lo que se prepara con un permiso «con aprobación» espera aquí. Mientras no se apruebe no se emite, no se registra y no sale al cliente. Quien lo preparó nunca lo aprueba. Al devolver, se escribe qué corregir y queda en el historial de ese trabajo."
+    >
+      <Cifras>
+        <Cifra etiqueta="Esperan tu aprobación" valor={espera.length} tono={espera.length ? "aviso" : "neutro"} />
+        <Cifra etiqueta="Devueltos para corregir" valor={devueltas.length} tono={devueltas.length ? "peligro" : "neutro"} />
+        <Cifra etiqueta="Lo que pediste y espera" valor={mias.length} />
+      </Cifras>
+      <div className="ui-pila">
+        <Panel titulo="Esperan tu aprobación">
+          {espera.length ? tabla(espera, true) : <Vacio icono="check" titulo="No hay nada esperando tu aprobación" />}
+        </Panel>
+        <Panel titulo="Devueltos para corregir">
+          {devueltas.length ? tabla(devueltas, false) : <p className="sub" style={{ margin: 0 }}>Nada devuelto.</p>}
+        </Panel>
+        <Panel titulo="Lo que pediste y espera">
+          {mias.length ? tabla(mias, false) : <p className="sub" style={{ margin: 0 }}>No tienes nada esperando.</p>}
+        </Panel>
+      </div>
+    </Pagina>
   );
 }

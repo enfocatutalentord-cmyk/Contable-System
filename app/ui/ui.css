@@ -166,3 +166,10 @@ details.ui-panel > summary .ui-icono { width: 16px; height: 16px; vertical-align
 
 /* Ícono dentro de una línea de texto. */
 .sub .ui-icono { width: 14px; height: 14px; vertical-align: -2px; }
+.cal-chip .ui-icono, li strong > .ui-icono { width: 13px; height: 13px; vertical-align: -2px; margin-right: 3px; }
+
+/* Avisos al principio de una pantalla: sin hueco cuando no hay ninguno. */
+.ui-avisos { display: grid; gap: 8px; margin-bottom: 14px; }
+.ui-avisos:empty { display: none; }
+/* Filtros con etiqueta: los controles quedan alineados abajo. */
+.ui-filtros:has(> label) { align-items: flex-end; }

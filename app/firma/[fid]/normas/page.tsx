@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Formulario } from "@/app/formulario";
+import { Chip, Pagina, Panel, type Tono } from "@/app/ui/componentes";
 import { accesoFirma } from "@/lib/acceso";
 import { conEmpresa, db } from "@/lib/db";
 import { COMPROBANTES } from "@/lib/fiscal";
@@ -14,6 +15,7 @@ import { CamposTasaNueva } from "./tasa-nueva";
 export const metadata = { title: "Normas y tasas · Empire Tax & Legal" };
 
 const ESTADO: Record<string, string> = { vigente: "Vigente", proxima: "Próxima", cerrada: "Cerrada", inactiva: "Inactiva" };
+const TONO: Record<string, Tono> = { vigente: "ok", proxima: "aviso", cerrada: "neutro", inactiva: "neutro" };
 const credito = (t: string) =>
   SIN_CREDITO.includes(t) ? "No" : ["B01", "E31"].includes(t) ? "Sí" : ["B03", "B04", "E33", "E34"].includes(t) ? "Según el comprobante que modifica" : "Según el caso";
 
@@ -52,24 +54,24 @@ export default async function Normas({ params, searchParams }: { params: Promise
   const dia = (f: string) => normas.calendario.find((c) => c.formato === f);
 
   return (
-    <>
-      <h1>Normas y tasas</h1>
-      <p className="sub">
+    <Pagina
+      migas={[{ texto: "Administración" }, { texto: "Normas y tasas" }]}
+      titulo="Normas y tasas"
+      descripcion={<>
         Cuando una ley o norma de la DGII cambia una tasa, una retención o una fecha, se carga aquí una vez y vale para todos los clientes desde
         su fecha de vigencia. Lo ya registrado no cambia: cada factura y compra guarda la tasa que se le aplicó.
-      </p>
+      </>}
+    >
       {avisos.length > 0 && (
-        <ul className="aviso" style={{ paddingLeft: 28 }}>
+        <ul className="ui-nota aviso" style={{ paddingLeft: 28, marginBottom: 14 }}>
           {avisos.map((a, i) => <li key={i} style={a.nivel === "urgente" ? { color: "var(--peligro)", fontWeight: 600 } : undefined}>{a.texto}</li>)}
         </ul>
       )}
 
-      <section className="tarjeta" style={{ marginBottom: 20 }} id="tasas">
-        <div className="entre">
-          <h2 style={{ marginTop: 0 }}>Tasas y retenciones de los clientes</h2>
-          <Link href={ver === "todas" ? `/firma/${fid}/normas` : `/firma/${fid}/normas?ver=todas#tasas`}>{ver === "todas" ? "Ver solo vigentes y próximas" : "Ver también las cerradas"}</Link>
-        </div>
-        <div className="tabla-envoltura">
+      <div className="ui-pila">
+      <Panel id="tasas" titulo="Tasas y retenciones de los clientes"
+        acciones={<Link className="ui-boton chico" href={ver === "todas" ? `/firma/${fid}/normas` : `/firma/${fid}/normas?ver=todas#tasas`}>{ver === "todas" ? "Ver solo vigentes y próximas" : "Ver también las cerradas"}</Link>}>
+        <div className="ui-tabla">
           <table>
             <thead><tr><th>Concepto</th><th>Clase</th><th className="num">Tasa</th><th>Vigencia</th><th>Estado</th><th>Empresas</th></tr></thead>
             <tbody>
@@ -81,7 +83,7 @@ export default async function Normas({ params, searchParams }: { params: Promise
                     <td>{c.clase === "impuesto" ? "Impuesto" : `Retención de ${c.tipo === "isr" ? "ISR" : "ITBIS"}`}</td>
                     <td className="num">{c.tasa} %</td>
                     <td>{c.desde <= "2000-01-01" ? "Siempre" : `Desde el ${verFecha(c.desde)}`}{c.hasta && ` hasta el ${verFecha(c.hasta)}`}</td>
-                    <td style={est === "proxima" ? { color: "var(--dorado, #B88A40)", fontWeight: 600 } : undefined}>{ESTADO[est]}</td>
+                    <td><Chip tono={TONO[est]}>{ESTADO[est]}</Chip></td>
                     <td>
                       {c.empresas.length === empresas.length ? `Todas (${c.empresas.length})` : (
                         <details><summary>{c.empresas.length} de {empresas.length}</summary>{c.empresas.map((e) => nombreEmpresa(e)).join(", ")}</details>
@@ -100,17 +102,16 @@ export default async function Normas({ params, searchParams }: { params: Promise
         <Formulario accion={cargarTasa.bind(null, fid)} boton="Aplicar a las empresas marcadas">
           <CamposTasaNueva opciones={lista} hoy={hoy} />
         </Formulario>
-      </section>
+      </Panel>
 
-      <section className="tarjeta" style={{ marginBottom: 20 }} id="calendario">
-        <h2 style={{ marginTop: 0 }}>Calendario fiscal</h2>
-        <p className="sub">
+      <Panel id="calendario" titulo="Calendario fiscal">
+        <p className="sub" style={{ marginTop: 0 }}>
           Día del mes siguiente en que vence cada declaración (y, para el IR-2, los días después del cierre del ejercicio). Lo usan las alertas,
           Impuestos del mes, el reporte mensual y el Calendario fiscal. Si el día no existe en un mes, vence el último día. El anticipo del ISR y la
           TSS se agregaron en el Calendario fiscal: confirma su día; la TSS no sale en el calendario mientras no tenga día.
         </p>
         <Formulario accion={guardarCalendario.bind(null, fid)} boton="Guardar el calendario">
-          <div className="tabla-envoltura">
+          <div className="ui-tabla">
             <table>
               <thead><tr><th>Declaración</th><th>Vence</th><th>De dónde sale</th><th>Último cambio</th></tr></thead>
               <tbody>
@@ -138,7 +139,7 @@ export default async function Normas({ params, searchParams }: { params: Promise
         <h3>Prórrogas de un mes</h3>
         <p className="sub">Cuando un feriado o un aviso de la DGII corre la fecha de un mes, la prórroga manda sobre el día del calendario.</p>
         {normas.prorrogas.length > 0 && (
-          <div className="tabla-envoltura">
+          <div className="ui-tabla">
             <table>
               <thead><tr><th>Declaración</th><th>Mes declarado</th><th>Vence</th><th>Motivo</th><th></th></tr></thead>
               <tbody>
@@ -163,11 +164,10 @@ export default async function Normas({ params, searchParams }: { params: Promise
             <label style={{ flex: "2 1 220px" }}>Motivo<input name="motivo" placeholder="Feriado · Aviso DGII 12-26" maxLength={300} required /></label>
           </div>
         </Formulario>
-      </section>
+      </Panel>
 
-      <section className="tarjeta" style={{ marginBottom: 20 }} id="revisiones">
-        <h2 style={{ marginTop: 0 }}>Responsable y revisiones</h2>
-        <p className="sub">
+      <Panel id="revisiones" titulo="Responsable y revisiones">
+        <p className="sub" style={{ marginTop: 0 }}>
           Una vez al mes la responsable revisa los avisos y normas nuevas de la DGII y lo anota aquí. Si pasan {DIAS_SIN_REVISAR} días sin una revisión, sale
           un recordatorio en las alertas de la firma.
         </p>
@@ -195,7 +195,7 @@ export default async function Normas({ params, searchParams }: { params: Promise
             <label style={{ flex: "1 1 260px" }}>Documento de la DGII (PDF, JPG o PNG, opcional)<input type="file" name="archivo" accept=".pdf,.jpg,.jpeg,.png" /></label>
           </div>
         </Formulario>
-        <div className="tabla-envoltura">
+        <div className="ui-tabla">
           <table>
             <thead><tr><th>Fecha</th><th>Qué se revisó</th><th>Cambios</th><th>Documento</th><th>Por</th></tr></thead>
             <tbody>
@@ -210,15 +210,14 @@ export default async function Normas({ params, searchParams }: { params: Promise
             </tbody>
           </table>
         </div>
-      </section>
+      </Panel>
 
-      <section className="tarjeta" style={{ marginBottom: 20 }}>
-        <h2 style={{ marginTop: 0 }}>Tipos de comprobante</h2>
-        <p className="sub">
+      <Panel titulo="Tipos de comprobante">
+        <p className="sub" style={{ marginTop: 0 }}>
           Para consultar (Norma General 06-2018 y sus equivalentes electrónicos). «En uso» cuenta las empresas con un rango activo cargado en
           «Comprobantes NCF». «Crédito del ITBIS»: si el comprobante sirve para sustentar el crédito fiscal.
         </p>
-        <div className="tabla-envoltura">
+        <div className="ui-tabla">
           <table>
             <thead><tr><th>Tipo</th><th>Nombre</th><th>Se usa para</th><th>Crédito del ITBIS</th><th className="num">En uso</th></tr></thead>
             <tbody>
@@ -235,16 +234,16 @@ export default async function Normas({ params, searchParams }: { params: Promise
             </tbody>
           </table>
         </div>
-      </section>
+      </Panel>
 
-      <section className="tarjeta">
-        <h2 style={{ marginTop: 0 }}>Historial de cambios</h2>
-        <p className="sub">Cada tasa cargada queda además en el historial de cambios de cada empresa.</p>
+      <Panel titulo="Historial de cambios">
+        <p className="sub" style={{ marginTop: 0 }}>Cada tasa cargada queda además en el historial de cambios de cada empresa.</p>
         <ul style={{ paddingLeft: 18 }}>
           {normas.historial.map((h, i) => <li key={i}><span className="sub">{verFecha(h.fecha)} · {h.por ?? "—"}:</span> {h.que}</li>)}
           {normas.historial.length === 0 && <li className="sub">Sin cambios todavía.</li>}
         </ul>
-      </section>
-    </>
+      </Panel>
+      </div>
+    </Pagina>
   );
 }

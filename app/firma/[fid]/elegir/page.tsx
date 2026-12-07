@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Pagina, Vacio } from "@/app/ui/componentes";
 import { accesoFirma } from "@/lib/acceso";
 import { clientesDeFirma } from "@/lib/firma";
 import { PESTANAS_CLIENTE } from "@/lib/pestanas";
@@ -15,19 +16,21 @@ export default async function Elegir({ params, searchParams }: { params: Promise
   const pestanas = PESTANAS_CLIENTE.flatMap((s) => s.enlaces).map(([r, n]) => [r || "/", n] as const);
   const pestana = pestanas.find(([r]) => r === a);
   const ruta = pestana && pestana[0] !== "/" ? pestana[0] : "";
+  const titulo = pestana ? pestana[1] : "Elige un cliente";
   return (
-    <>
-      <h1>{pestana ? pestana[1] : "Elige un cliente"}</h1>
-      <p className="sub">¿De qué cliente?</p>
-      <div className="elegir-cliente">
-        {clientes.map((c) => (
-          <Link key={c.id} className="tarjeta" href={`/e/${c.id}${ruta}`}>
-            <strong>{c.nombre}</strong>
-            <span className="sub">{c.rnc ?? "Sin RNC"}{c.responsable && ` · ${c.responsable}`}</span>
-          </Link>
-        ))}
-        {clientes.length === 0 && <p>No tienes clientes todavía.</p>}
-      </div>
-    </>
+    <Pagina migas={[{ texto: "Clientes" }, { texto: titulo }]} titulo={titulo} descripcion="¿De qué cliente?">
+      {clientes.length === 0 ? (
+        <div className="ui-panel"><Vacio icono="usuarios" titulo="No tienes clientes todavía" /></div>
+      ) : (
+        <div className="elegir-cliente">
+          {clientes.map((c) => (
+            <Link key={c.id} className="tarjeta" href={`/e/${c.id}${ruta}`}>
+              <strong>{c.nombre}</strong>
+              <span className="sub">{c.rnc ?? "Sin RNC"}{c.responsable && ` · ${c.responsable}`}</span>
+            </Link>
+          ))}
+        </div>
+      )}
+    </Pagina>
   );
 }

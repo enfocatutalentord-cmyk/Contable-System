@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Formulario } from "@/app/formulario";
+import { Pagina } from "@/app/ui/componentes";
 import { accesoFirma, esUuid, soloCliente } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
 import { CARPETAS } from "@/lib/expediente";
@@ -27,12 +27,13 @@ export default async function NuevaFirma({ params, searchParams }: { params: Pro
      WHERE c.empresa_vinculada_id = ${cliente.id} ORDER BY p.numero DESC LIMIT 50`) : [];
 
   return (
-    <>
-      <p><Link href={`/firma/${fid}/firmas`}>← Firma digital</Link></p>
-      <h1>Pedir una firma</h1>
-      <p className="sub">Para <strong>{cliente.nombre}</strong>. Elige el documento que va a firmar. El documento que se manda no se cambia: lo que se firma es exactamente este PDF.</p>
+    <Pagina
+      migas={[{ texto: "Clientes" }, { texto: "Firma digital", href: `/firma/${fid}/firmas` }, { texto: "Pedir una firma" }]}
+      titulo="Pedir una firma"
+      descripcion={<>Para <strong>{cliente.nombre}</strong>. Elige el documento que va a firmar. El documento que se manda no se cambia: lo que se firma es exactamente este PDF.</>}
+    >
       <Formulario accion={crearSolicitudFirma.bind(null, fid, cliente.id)} boton="Crear la solicitud" className="">
-        <fieldset className="tarjeta" style={{ marginBottom: 12 }}>
+        <fieldset className="ui-panel" style={{ marginBottom: 14, padding: "12px 16px" }}>
           <legend><strong>Documento</strong></legend>
           {pdfs.length > 0 && (
             <>
@@ -70,6 +71,6 @@ export default async function NuevaFirma({ params, searchParams }: { params: Pro
           </label>
         </div>
       </Formulario>
-    </>
+    </Pagina>
   );
 }

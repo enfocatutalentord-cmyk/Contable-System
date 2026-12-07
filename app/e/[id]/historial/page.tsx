@@ -1,8 +1,11 @@
 import Link from "next/link";
+import { Pagina, Vacio } from "@/app/ui/componentes";
 import { exigirPermiso } from "@/lib/acceso";
 import { ACCIONES, describir, historial, nombresHistorial, TABLAS } from "@/lib/auditoria";
 import { conEmpresa } from "@/lib/db";
 import { fechaValida } from "@/lib/reportes";
+
+export const metadata = { title: "Historial de cambios · Empire Tax & Legal" };
 
 export default async function Historial({ params, searchParams }: {
   params: Promise<{ id: string }>;
@@ -33,13 +36,16 @@ export default async function Historial({ params, searchParams }: {
   };
 
   return (
-    <>
-      <h1>Historial de cambios</h1>
-      <p className="sub">
-        Todo lo que se crea, modifica o elimina en esta empresa: quién, cuándo, qué había antes y qué quedó después.
-        Nadie puede editar ni borrar este historial.
-      </p>
-      <form className="fila" style={{ marginBottom: 16 }}>
+    <Pagina
+      migas={[{ texto: "Administración" }, { texto: "Historial de cambios" }]}
+      titulo="Historial de cambios"
+      descripcion="Todo lo que se crea, modifica o elimina en esta empresa: quién, cuándo, qué había antes y qué quedó después. Nadie puede editar ni borrar este historial."
+      acciones={<>
+        <a className="ui-boton" href={`/e/${id}/exportar/historial?formato=xlsx&${qs}`}>Excel</a>
+        <a className="ui-boton" href={`/e/${id}/exportar/historial?formato=pdf&${qs}`}>PDF</a>
+      </>}
+    >
+      <form className="ui-filtros" aria-label="Filtros">
         <label>Desde<input type="date" name="desde" defaultValue={filtros.desde} /></label>
         <label>Hasta<input type="date" name="hasta" defaultValue={filtros.hasta} /></label>
         <label>Usuario
@@ -60,14 +66,15 @@ export default async function Historial({ params, searchParams }: {
             {Object.entries(ACCIONES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
         </label>
-        <button>Filtrar</button>
-        <a className="boton" href={`/e/${id}/exportar/historial?formato=xlsx&${qs}`}>Excel</a>
-        <a className="boton" href={`/e/${id}/exportar/historial?formato=pdf&${qs}`}>PDF</a>
+        <button className="ui-boton">Filtrar</button>
       </form>
-      <div className="tabla-envoltura">
-        <table>
-          <thead><tr><th>Cuándo</th><th>Quién</th><th>Qué</th><th>Detalle</th></tr></thead>
-          <tbody>
+      {cambios.length === 0 ? (
+        <div className="ui-panel"><Vacio titulo="Sin cambios con esos filtros" /></div>
+      ) : (
+        <div className="ui-tabla">
+          <table>
+            <thead><tr><th>Cuándo</th><th>Quién</th><th>Qué</th><th>Detalle</th></tr></thead>
+            <tbody>
             {cambios.map((c) => {
               const href = enlace(c);
               const que = `${ACCIONES[c.accion]} ${(TABLAS[c.tabla] ?? c.tabla).toLowerCase()}`;
@@ -80,11 +87,11 @@ export default async function Historial({ params, searchParams }: {
                 </tr>
               );
             })}
-            {cambios.length === 0 && <tr><td colSpan={4}>Sin cambios con esos filtros.</td></tr>}
-          </tbody>
-        </table>
-      </div>
+            </tbody>
+          </table>
+        </div>
+      )}
       {cambios.length === 300 && <p className="sub">Se muestran los 300 más recientes; usa los filtros para acotar.</p>}
-    </>
+    </Pagina>
   );
 }

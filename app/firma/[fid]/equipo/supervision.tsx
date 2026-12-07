@@ -1,4 +1,5 @@
 import { Formulario } from "@/app/formulario";
+import { Panel } from "@/app/ui/componentes";
 import { ACCIONES, permisoSupervision, registroPlataforma } from "@/lib/plataforma";
 import { darPermisoSupervision, quitarPermisoSupervision } from "../../acciones";
 
@@ -9,9 +10,9 @@ const fechaHora = (d: Date) => d.toLocaleString("es-DO", { timeZone: "America/Sa
 export async function SupervisionFirma({ fid }: { fid: string }) {
   const [permiso, registro] = await Promise.all([permisoSupervision(fid), registroPlataforma(fid)]);
   return (
-    <section className="tarjeta" style={{ marginTop: 20 }} id="supervision">
-      <h2 style={{ marginTop: 0 }}>Supervisión de la plataforma</h2>
-      <p className="sub">
+    <div style={{ marginTop: 20 }}>
+    <Panel id="supervision" titulo="Supervisión de la plataforma">
+      <p className="sub" style={{ marginTop: 0 }}>
         Si necesitan ayuda, pueden permitir que la dueña de la plataforma vea los datos de la firma en <b>solo lectura</b>: no puede
         guardar, emitir, anular, descargar ni cambiar accesos. Cada entrada pide un motivo, dura una hora y queda abajo en el registro.
       </p>
@@ -35,7 +36,7 @@ export async function SupervisionFirma({ fid }: { fid: string }) {
       )}
       <h3>Registro</h3>
       {registro.length ? (
-        <div className="tabla-envoltura">
+        <div className="ui-tabla">
           <table>
             <thead><tr><th>Cuándo</th><th>Quién</th><th>Qué</th><th>Motivo o detalle</th></tr></thead>
             <tbody>
@@ -44,6 +45,7 @@ export async function SupervisionFirma({ fid }: { fid: string }) {
           </table>
         </div>
       ) : <p className="sub">La plataforma no ha hecho nada con esta firma.</p>}
-    </section>
+    </Panel>
+    </div>
   );
 }

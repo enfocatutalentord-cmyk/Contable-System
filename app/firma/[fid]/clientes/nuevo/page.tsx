@@ -2,6 +2,7 @@ import { nuevaEmpresa } from "@/app/acciones-cuenta";
 import { CamposCondiciones } from "@/app/campos-condiciones";
 import { CamposFicha } from "@/app/campos-ficha";
 import { Formulario } from "@/app/formulario";
+import { Pagina } from "@/app/ui/componentes";
 import { redirect } from "next/navigation";
 import { accesoFirma } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
@@ -19,15 +20,17 @@ export default async function NuevoCliente({ params }: { params: Promise<{ fid: 
   const servicios = propia ? await conEmpresa(propia, (tx) => tx<{ id: string; nombre: string; precio: string }[]>`
     SELECT id, nombre, precio::text FROM servicios WHERE activo ORDER BY nombre`) : [];
   return (
-    <div style={{ maxWidth: 900 }}>
-      <h1>Nuevo cliente</h1>
-      <p className="sub">La empresa se crea con el catálogo de cuentas dominicano y la configuración de impuestos sugerida. Lo puedes ajustar después.</p>
-      <div className="tarjeta">
+    <Pagina
+      migas={[{ texto: "Clientes" }, { texto: "Nuevo cliente" }]}
+      titulo="Nuevo cliente"
+      descripcion="La empresa se crea con el catálogo de cuentas dominicano y la configuración de impuestos sugerida. Lo puedes ajustar después."
+    >
+      <div className="tarjeta" style={{ maxWidth: 900 }}>
         <Formulario accion={nuevaEmpresa.bind(null, fid)} boton="Crear cliente" className="">
           <CamposFicha />
           {firma.administrador && <CamposCondiciones hayPropia={!!propia} servicios={servicios} hoy={hoyISO()} />}
         </Formulario>
       </div>
-    </div>
+    </Pagina>
   );
 }
