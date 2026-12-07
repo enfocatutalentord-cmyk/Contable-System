@@ -3,9 +3,15 @@ import type { Estado } from "../../acciones-cuenta";
 import { FORMAS_PAGO } from "@/lib/compras";
 import { hoyISO, verMonto } from "@/lib/montos";
 
-const FORMAS_COBRO: Record<string, string> = {
+export const FORMAS_COBRO: Record<string, string> = {
   transferencia: "Transferencia o depósito", efectivo: "Efectivo", cheque: "Cheque", tarjeta: "Tarjeta", permuta: "Permuta (trueque)", otro: "Otra forma",
 };
+
+// El detalle de un cobro o pago empieza con el código de la forma: aquí se muestra con su nombre.
+export function conNombreDeForma(detalle: string, formas: Record<string, string>): string {
+  const [forma, ...resto] = detalle.split(" · ");
+  return [formas[forma] ?? forma, ...resto].join(" · ");
+}
 
 // Rediseño, n.º 9: el cobro de una factura o el pago de una compra de un cliente sin contabilidad se anota dentro del documento.
 // Es lo que piden el 606, el 607, el IT-1 y el IR-17: la fecha, la forma y las retenciones. No hace asiento.

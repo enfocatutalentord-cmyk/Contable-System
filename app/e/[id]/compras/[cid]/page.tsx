@@ -5,7 +5,7 @@ import { Formulario } from "@/app/formulario";
 import { Chip, Pagina, Panel } from "@/app/ui/componentes";
 import { Icono } from "@/app/ui/icono";
 import { accesoEmpresa, esUuid } from "@/lib/acceso";
-import { esNotaProveedor, esPropio, nombreComprobante, TIPOS_GASTO } from "@/lib/compras";
+import { esNotaProveedor, esPropio, FORMAS_PAGO, nombreComprobante, TIPOS_GASTO } from "@/lib/compras";
 import { aprobacionDe, historialDe } from "@/lib/aprobaciones";
 import { conEmpresa } from "@/lib/db";
 import { EstadoAprobacion } from "../../estado-aprobacion";
@@ -17,7 +17,7 @@ import { DocumentosSoporte } from "../../documentos/soporte";
 import { HistorialRegistro } from "../../historial/registro";
 import { revisarCompraAccion } from "../../impuestos-acciones";
 import { anularPagoDeCompra, pagarCompra } from "../../registro-pagos-acciones";
-import { PagoEnDocumento } from "../../pago-en-documento";
+import { conNombreDeForma, PagoEnDocumento } from "../../pago-en-documento";
 import { listarRetenciones } from "@/lib/fiscal";
 import { hoyISO } from "@/lib/montos";
 
@@ -66,7 +66,7 @@ export default async function VerCompra({ params, searchParams }: {
         FROM lineas_compra l JOIN cuentas cu ON cu.id = l.cuenta_id WHERE l.compra_id = ${cid} ORDER BY l.orden`;
     const movimientos = await tx<{ tipo: string; documento: string; enlace: string; fecha: string; monto: string; numero: number | null; detalle: string | null }[]>`
       SELECT 'Pago' AS tipo, 'n.º ' || p.numero AS documento, '/pagos/' || p.numero AS enlace, to_char(p.fecha, 'YYYY-MM-DD') AS fecha, a.monto::text AS monto,
-             p.numero, concat_ws(' · ', 'forma ' || p.forma_pago, CASE WHEN p.retencion_itbis > 0 THEN 'ITBIS retenido ' || p.retencion_itbis END,
+             p.numero, concat_ws(' · ', p.forma_pago, CASE WHEN p.retencion_itbis > 0 THEN 'ITBIS retenido ' || p.retencion_itbis END,
                                  CASE WHEN p.retencion_isr > 0 THEN 'ISR retenido ' || p.retencion_isr END, p.referencia) AS detalle
         FROM aplicaciones_pago a JOIN pagos p ON p.id = a.pago_id WHERE a.compra_id = ${cid} AND NOT p.anulado
       UNION ALL
@@ -205,7 +205,7 @@ export default async function VerCompra({ params, searchParams }: {
                         <td>{verFecha(m.fecha)}</td>
                         <td>
                           {m.tipo} {conPagos || m.numero === null ? <Link href={`/e/${id}${m.enlace}`}>{m.documento}</Link> : m.documento}
-                          {!conPagos && m.detalle && <div className="sub" style={{ margin: 0 }}>{m.detalle}</div>}
+                          {!conPagos && m.detalle && <div className="sub" style={{ margin: 0 }}>{conNombreDeForma(m.detalle, FORMAS_PAGO)}</div>}
                           {!conPagos && m.numero !== null && puede(permisos, "revertir") && (
                             <details><summary className="sub">Anular este pago</summary>
                               <Formulario accion={anularPagoDeCompra.bind(null, id, c.id, m.numero)} boton="Anular el pago" className="fila">
@@ -236,7 +236,7 @@ export default async function VerCompra({ params, searchParams }: {
               <Panel titulo="Anular compra">
                 {fueraDeCierre ? (
                   <>
-                    <p className="sub" style={{ marginTop: 0 }}>Para una compra mal registrada. Su asiento también queda anulado. {esNota ? "" : "Solo si no tiene pagos ni notas de crédito vigentes."}</p>
+                    <p className="sub" style={{ marginTop: 0 }}>Para una compra mal registrada. {c.asiento ? "Su asiento también queda anulado. " : ""}{esNota ? "" : "Solo si no tiene pagos ni notas de crédito vigentes."}</p>
                     <Formulario accion={anularLaCompra.bind(null, id, c.id)} boton="Anular compra" className="fila">
                       {esPropio(c.tipo_comprobante) && (
                         <label style={{ flex: "1 1 240px" }}>Tipo de anulación (formato 608)

@@ -250,7 +250,11 @@ tr.anulado td { color: var(--suave); text-decoration: line-through; }
 .documento dt { color: var(--suave); }
 .documento dd { margin: 0; }
 @media print {
-  :root { --fondo: #fff; --superficie: #fff; --texto: #000; --suave: #444; --borde: #bbb; --fila-alterna: #fff; --titulo: #000; --acento: #999; color-scheme: light; }
+  /* En papel siempre va en claro: los selectores del tema oscuro pesan más que «:root», por eso se nombran aquí. */
+  :root, :root[data-theme="dark"], :root:not([data-theme="light"]) {
+    --fondo: #fff; --superficie: #fff; --texto: #000; --suave: #444; --borde: #bbb; --fila-alterna: #fff; --titulo: #000; --acento: #999;
+    --primario: var(--verde); --primario-texto: #fff; --peligro: #b3261e; --ok: #1b6b3a; --aviso-fondo: #f8eedb; --aviso-texto: #5e4310; color-scheme: light;
+  }
   .menu, .barra-marca, .barra-superior, .no-imprimir { display: none !important; }
   .app { display: block; }
   .contenido { padding: 0; max-width: none; }

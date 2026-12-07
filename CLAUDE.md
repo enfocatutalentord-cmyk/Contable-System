@@ -1333,17 +1333,24 @@ No se pasa a la siguiente sin su autorización expresa.
   mensaje del chat, datos del análisis; 22 pantallas en tamaño celular sin desborde). Ese mismo 7-dic, las pantallas del cliente que faltaban:
   bitácora y su reporte, certificado, documentos recibidos, IT-1/IR-17/IR-2/proyección, factura electrónica, editar tasa y retención, ficha, expediente,
   propuestas, levantamiento y diagnóstico, y las piezas de pago, aprobación e inicio de la aplicación del cliente (35 direcciones sin desborde en
-  celular; probado guardar propuesta, documento que vence, gestión y secciones del reporte; **el inicio de la aplicación no se vio con una cuenta de
-  cliente**). Después, el mismo 7-dic, **las de fuera del menú**:
+  celular; probado guardar propuesta, documento que vence, gestión y secciones del reporte; el inicio de la aplicación se vio después con una cuenta de cliente). Después, el mismo 7-dic, **las de fuera del menú**:
   entrar y código, registro, recuperar, enlace del correo, firma suspendida, crear cuenta del cliente, Mi cuenta, panel de firmas, los
   formularios y la firma que abre el cliente y la consola de la plataforma (usan `app/ui/portada.tsx` y `.ui-hoja`; sin desborde en celular;
   probado agregar filas en el levantamiento y firmar un documento desde el enlace; el logo ahora sigue el tema elegido, no solo el del equipo).
-  La consola y el panel de firmas se vieron dando por un momento ese acceso al usuario de prueba local (ya quitado). No se probó entrar,
-  registrarse ni activar los dos pasos (cerraría o cambiaría la sesión local). **Con esto ya no queda ninguna pantalla por pasar al diseño
-  nuevo** (la ventana de «Enviar por WhatsApp» y la factura imprimible se dejaron como estaban). Talleres y Laboratorio solo tienen el aviso
-  «Próximamente». Visto sin cambiar (viene de antes): en Historial de cambios, los datos del análisis salen como «[object Object]» y con el nombre
-  interno de la tabla. Cada bloque se compila, se abre en local y pasa las 620 pruebas (al correr todas juntas a veces falla alguna por tiempo de
-  conexión o por la limpieza de otra, y sola pasa).
+  La consola y el panel de firmas se vieron dando por un momento ese acceso al usuario de prueba local (ya quitado). **Con esto ya no queda
+  ninguna pantalla por pasar al diseño nuevo** (la ventana de «Enviar por WhatsApp» y la factura imprimible se dejaron como estaban). Talleres y
+  Laboratorio solo tienen el aviso «Próximamente». Cada bloque se compiló, se abrió en local y pasó las pruebas (al correr todas juntas a
+  veces falla alguna por tiempo de conexión o por la limpieza de otra, y sola pasa).
+  **Pruebas antes de publicar el diseño nuevo (7-dic, «sí, prueba primero»; en local, sin publicar).** Recorrido de 201 páginas y 37 descargas
+  como administradora y 59 de un cliente, sin errores ni desborde en celular. Probado de punta a punta: crear cuenta de cliente desde
+  `/unirse`, su aplicación (ya vista con una cuenta de cliente) y las pantallas que no debe ver; recuperar contraseña, dos pasos y registro de una
+  firma; pedir, devolver y aprobar una factura; aprobar, rechazar y descartar lo que sube un cliente; salidas y liquidación de la socia;
+  anticipo aplicado; compra en dólares con nota de crédito, pago y pérdida cambiaria; WhatsApp (sin abrirlo) y su «Deshacer»; impresión de
+  factura y comprobante de pago. **Arreglado:** Historial de cambios mostraba «[object Object]» y tablas con nombre interno; en el registro
+  de un cliente salía «forma 02» y se hablaba de un asiento que no tiene; **con tema oscuro se imprimía texto claro sobre blanco (este fallo
+  está en producción desde la entrega 1 y se corrige al publicar)**. 623 pruebas. **No probado:** WhatsApp real, impresora y celular físicos,
+  una factura de venta en dólares y el botón «Llenarlo» desde la cuenta del cliente.
+
 - **Nueva navegación** (aprobada por Joannie el 28-oct-2026, en 3 partes; dijo que la firma se llama **Empire Tax’N Legal**:
   lo cambia ella en Clientes de la firma › Datos de la firma, no se toca la base a mano). Parte 1 (marco único, Inicio de la
   firma, Actividad, Clientes) en `main` (`b328ea3`, 29-oct). Parte 2 (roles con pestañas, roles definidos, Facturación y menú

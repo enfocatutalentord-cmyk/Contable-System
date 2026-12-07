@@ -24,7 +24,7 @@ import { listarAnticipos } from "@/lib/anticipos";
 import { FRECUENCIAS } from "@/lib/igualas";
 import { correosDe, plantillaCorreo, prepararCorreo } from "@/lib/correo-facturas";
 import { anularCobroDeFactura, cobrarFactura } from "../../registro-pagos-acciones";
-import { PagoEnDocumento } from "../../pago-en-documento";
+import { conNombreDeForma, FORMAS_COBRO, PagoEnDocumento } from "../../pago-en-documento";
 import { listarRetenciones } from "@/lib/fiscal";
 import { enviarFacturaPorCorreo } from "../../correo-acciones";
 import { generarXmlPrueba } from "../../ecf-acciones";
@@ -297,7 +297,7 @@ export default async function VerFactura({ params, searchParams }: {
                           <td>{verFecha(m.fecha)}</td>
                           <td>
                             {m.tipo} {conCobros || m.numero === null ? <Link href={`/e/${id}${m.enlace}`}>{m.documento}</Link> : m.documento}
-                            {!conCobros && m.detalle && <div className="sub" style={{ margin: 0 }}>{m.detalle}</div>}
+                            {!conCobros && m.detalle && <div className="sub" style={{ margin: 0 }}>{conNombreDeForma(m.detalle, FORMAS_COBRO)}</div>}
                             {!conCobros && m.numero !== null && puede(permisos, "revertir") && (
                               <details><summary className="sub">Anular este cobro</summary>
                                 <Formulario accion={anularCobroDeFactura.bind(null, id, f.id, m.numero)} boton="Anular el cobro" className="fila">
@@ -352,7 +352,7 @@ export default async function VerFactura({ params, searchParams }: {
                     <p className="sub">
                       {electronica
                         ? `Una e-CF no se anula con el 608${esNota ? "" : ": ante la DGII se corrige con una nota de crédito E34 (o con la anulación del Facturador o del proveedor)"}. Anúlala aquí solo si se registró por error. `
-                        : "El NCF queda anulado (va en el 608) y su asiento también. "}
+                        : `El NCF queda anulado (va en el 608)${f.asiento ? " y su asiento también" : ""}. `}
                       {esNota ? "" : "Solo se puede si no tiene cobros ni notas de crédito vigentes."}
                     </p>
                     <Formulario accion={anularComprobante.bind(null, id, f.id)} boton="Anular comprobante" className="fila">

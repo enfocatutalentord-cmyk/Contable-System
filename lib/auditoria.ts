@@ -1,5 +1,5 @@
 import type { Tx } from "./db";
-import { verMonto } from "./montos";
+import { verMonto } from "./montos.ts";
 
 export type Cambio = {
   id: number; tabla: string; registro_id: string | null; padre_id: string | null; accion: "insert" | "update" | "delete";
@@ -14,6 +14,20 @@ export const TABLAS: Record<string, string> = {
   impuestos_linea_factura: "Impuesto de línea", retenciones_cobro: "Retención del cobro", proveedores: "Proveedor", compras: "Compra",
   lineas_compra: "Línea de compra", impuestos_linea_compra: "Impuesto de línea de compra", pagos: "Pago", aplicaciones_pago: "Aplicación de pago",
   retenciones_pago: "Retención del pago", recepciones: "Documento recibido", envios_dgii: "Envío a la DGII",
+  acuerdos_cliente: "Acuerdo de iguala", analisis_datos: "Datos del análisis financiero", analisis_observaciones: "Observaciones del análisis",
+  anticipos: "Anticipo", aprobaciones: "Solicitud de aprobación", auditoria_hallazgos: "Hallazgo de auditoría", auditoria_pasos: "Paso de auditoría",
+  auditorias: "Auditoría", cargos_cliente: "Cargo al cliente", contactos_empresa: "Contacto", conteos_inventario: "Conteo de inventario",
+  correos_enviados: "Correo enviado", cuentas_bancarias: "Cuenta bancaria", declaraciones: "Declaración", deudas_presupuesto: "Deuda del presupuesto",
+  documentos_generados: "Documento generado", empleados_empresa: "Empleado", enlaces_documento: "Enlace compartido", facturas_recurrentes: "Factura recurrente",
+  facturas_subidas: "Factura subida", formularios: "Formulario en línea", gastos_pendientes: "Gasto pendiente", gestiones: "Gestión de la bitácora",
+  importaciones_banco: "Importación del banco", lineas_propuesta: "Línea de propuesta", liquidaciones_socia: "Liquidación de la socia",
+  mensajes_enviados: "Mensaje enviado", metas_ahorro: "Meta de ahorro", notas_tramite: "Nota de trámite", notificaciones_pago: "Notificación de pago",
+  pasos_constitucion: "Paso de constitución", pendientes_tramite: "Paso de trámite", plantillas_asiento: "Asiento frecuente", precios_servicio: "Precio del servicio",
+  presupuesto_categorias: "Categoría del presupuesto", presupuesto_montos: "Monto del presupuesto", propuestas: "Propuesta", proyecciones_fiscales: "Proyección fiscal",
+  reportes_mensuales: "Reporte mensual", requisitos_servicio: "Requisito del servicio", requisitos_solicitud: "Requisito del trabajo",
+  revisiones_compra: "Revisión de compra", saldos_registro: "Saldos del balance", salidas: "Salida de dinero", sociedad_ir2: "Datos de la sociedad (IR-2)",
+  socios_empresa: "Socio", solicitudes: "Solicitud", tramites: "Trámite", unidades_negocio: "Unidad de negocio", vencimientos_empresa: "Documento que vence",
+  vendario_mapeo: "Cuentas de Vendario", verificaciones_iguala: "Verificación de iguala",
 };
 
 export const ACCIONES = { insert: "Creó", update: "Modificó", delete: "Eliminó" } as const;
@@ -54,7 +68,17 @@ function valor(v: unknown, nombres: Nombres = {}, campo = ""): string {
   if (typeof v === "string" && nombres[v]) return nombres[v];
   if (typeof v === "boolean") return v ? "sí" : "no";
   if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v)) return new Date(v).toLocaleString("es-DO", { timeZone: "America/Santo_Domingo" });
+  if (typeof v === "object") return resumir(v, nombres);
   return String(v);
+}
+
+// Un dato guardado como lista o como grupo de campos: «campo: valor; campo: valor», sin los vacíos y sin alargarse.
+function resumir(v: object, nombres: Nombres): string {
+  const partes = Array.isArray(v)
+    ? v.map((x) => valor(x, nombres)).filter((x) => x !== "—")
+    : Object.entries(v).map(([k, x]) => [CAMPOS[k] ?? k.replace(/_/g, " "), valor(x, nombres, k)]).filter(([, x]) => x !== "—").map(([k, x]) => `${k}: ${x}`);
+  const t = partes.join(Array.isArray(v) ? ", " : "; ");
+  return !t ? "—" : t.length > 200 ? `${t.slice(0, 200)}…` : t;
 }
 
 // Lista legible de lo que cambió: «Concepto: antes → después».
