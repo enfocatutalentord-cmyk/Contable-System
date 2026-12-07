@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Formulario } from "@/app/formulario";
+import { Icono } from "@/app/ui/icono";
+import { Chip, Cifra, Cifras, Pagina, Panel, Vacio, type Tono } from "@/app/ui/componentes";
 import { accesoEmpresa, accesoFirma, esUuid, soloCliente } from "@/lib/acceso";
 import {
   camposFaltantes, CAMPOS_HALLAZGO, detalleAuditoria, ESTADOS, ESTADOS_HALLAZGO, ESTADOS_PASO, informesGuardados, RIESGOS, TRANSICIONES, type Evidencia,
@@ -58,35 +60,33 @@ export default async function Auditoria({ params, searchParams }: {
     </ul>
   );
 
+  const tonoRiesgo = (r: string): Tono => (r === "alto" ? "peligro" : r === "medio" ? "aviso" : "ok");
+  const tonoEstado: Tono = cerrada ? "ok" : a.estado === "planificada" ? "neutro" : a.estado === "en_informe" ? "dorado" : "info";
+
   return (
-    <>
-      <p><Link href={`/firma/${fid}/auditoria`}>← Auditoría</Link></p>
-      {sp.creada && <p className="exito">Auditoría creada. Agrega los pasos del plan y, al encontrar algo, un hallazgo con su foto o archivo de prueba.</p>}
-      <div className="entre">
-        <div>
-          <h1>{a.nombre}</h1>
-          <p className="sub">
-            {empresa.nombre} · auditoría n.º {a.numero} · {a.responsable ? `responsable: ${a.responsable}` : "sin responsable"}
-            {a.equipo_nombres.length > 0 && ` · equipo: ${a.equipo_nombres.join(", ")}`}
-          </p>
-        </div>
-        {puede(permisos, "exportar") && <a className="boton" href={`/firma/${fid}/auditoria/${eid}/${aid}/pdf`} target="_blank" rel="noreferrer">Informe en PDF{cerrada ? "" : " (borrador)"}</a>}
-      </div>
+    <Pagina
+      migas={[{ texto: "Auditoría" }, { texto: "Auditorías", href: `/firma/${fid}/auditoria` }, { texto: a.nombre }]}
+      titulo={a.nombre}
+      descripcion={<>
+        {empresa.nombre} · auditoría n.º {a.numero} · {a.responsable ? `responsable: ${a.responsable}` : "sin responsable"}
+        {a.equipo_nombres.length > 0 && ` · equipo: ${a.equipo_nombres.join(", ")}`}
+      </>}
+      acciones={puede(permisos, "exportar") ? <a className="ui-boton" href={`/firma/${fid}/auditoria/${eid}/${aid}/pdf`} target="_blank" rel="noreferrer"><Icono nombre="documento" />Informe en PDF{cerrada ? "" : " (borrador)"}</a> : undefined}
+    >
+      {sp.creada && <p className="ui-nota ok" role="status">Auditoría creada. Agrega los pasos del plan y, al encontrar algo, un hallazgo con su foto o archivo de prueba.</p>}
 
-      <div className="cifras">
-        <div className="tarjeta cifra"><div className="etiqueta">Estado</div><div className="valor" style={{ fontSize: "1.2rem" }}>{ESTADOS[a.estado]}</div>
-          {cerrada && a.cerrada_en && <div className="sub">{a.cerrada_por ? `por ${a.cerrada_por} · ` : ""}{fechaHora(a.cerrada_en)}</div>}</div>
-        <div className="tarjeta cifra"><div className="etiqueta">Pasos</div><div className="valor" style={{ fontSize: "1.2rem" }}>{hechos} de {a.pasos.length}</div></div>
-        <div className="tarjeta cifra"><div className="etiqueta">Hallazgos abiertos</div><div className="valor" style={{ fontSize: "1.2rem" }}>{abiertos.length} de {a.hallazgos.length}</div>
-          {altos > 0 && <div className="sub peligro">{altos} de riesgo alto</div>}</div>
-        <div className="tarjeta cifra"><div className="etiqueta">Trabajo</div><div className="valor" style={{ fontSize: "1rem" }}>
-          {a.fecha_inicio || a.fecha_fin ? `${a.fecha_inicio ? verFecha(a.fecha_inicio) : "…"} a ${a.fecha_fin ? verFecha(a.fecha_fin) : "…"}` : "Sin fechas"}</div>
-          {(a.periodo_desde || a.periodo_hasta) && <div className="sub">Período auditado: {a.periodo_desde ? verFecha(a.periodo_desde) : "…"} a {a.periodo_hasta ? verFecha(a.periodo_hasta) : "…"}</div>}</div>
-      </div>
+      <Cifras>
+        <Cifra etiqueta="Estado" valor={ESTADOS[a.estado]} tono={tonoEstado === "ok" ? "ok" : "neutro"}
+          nota={cerrada && a.cerrada_en ? `${a.cerrada_por ? `por ${a.cerrada_por} · ` : ""}${fechaHora(a.cerrada_en)}` : undefined} />
+        <Cifra etiqueta="Pasos" valor={`${hechos} de ${a.pasos.length}`} />
+        <Cifra etiqueta="Hallazgos abiertos" valor={`${abiertos.length} de ${a.hallazgos.length}`} tono={altos ? "peligro" : "neutro"} nota={altos > 0 ? `${altos} de riesgo alto` : undefined} />
+        <Cifra etiqueta="Trabajo" valor={a.fecha_inicio || a.fecha_fin ? `${a.fecha_inicio ? verFecha(a.fecha_inicio) : "…"} a ${a.fecha_fin ? verFecha(a.fecha_fin) : "…"}` : "Sin fechas"}
+          nota={a.periodo_desde || a.periodo_hasta ? `Período auditado: ${a.periodo_desde ? verFecha(a.periodo_desde) : "…"} a ${a.periodo_hasta ? verFecha(a.periodo_hasta) : "…"}` : undefined} />
+      </Cifras>
 
-      <div className="tarjeta" style={{ marginBottom: 16 }}>
+      <Panel titulo="Estado de la auditoría">
         <div className="fila" style={{ alignItems: "center", gap: 8 }}>
-          <strong>Estado de la auditoría:</strong>
+          <Chip tono={tonoEstado}>{ESTADOS[a.estado]}</Chip>
           {TRANSICIONES[a.estado].map((s) => {
             const puedeEsto = s === "cerrada" ? puede(permisos, "cerrar") : cerrada ? puede(permisos, "reabrir") : puede(permisos, "registrar");
             if (!puedeEsto) return null;
@@ -95,12 +95,11 @@ export default async function Auditoria({ params, searchParams }: {
           })}
         </div>
         <p className="sub" style={{ marginBottom: 0 }}>Para cerrarla no pueden quedar pasos pendientes ni hallazgos con campos vacíos. Cerrada, no se cambia nada hasta reabrirla.</p>
-      </div>
+      </Panel>
 
       {(cerrada || informes.length > 0) && (
-        <section className="tarjeta" style={{ marginBottom: 16 }}>
-          <h2 style={{ marginTop: 0 }}>Informe en el expediente</h2>
-          <p className="sub">
+        <Panel titulo="Informe en el expediente">
+          <p className="sub" style={{ marginTop: 0 }}>
             El informe final en PDF (con el logo del cliente y las fotos) se guarda en la carpeta <strong>05 · Reportes</strong> del expediente de {empresa.nombre}.
             Cada vez que se guarda queda una copia nueva; si reabres la auditoría y la vuelves a cerrar, guarda el informe otra vez.
           </p>
@@ -110,12 +109,11 @@ export default async function Auditoria({ params, searchParams }: {
           </ul>
           {cerrada && puede(permisos, "adjuntar") && <Formulario accion={guardarInformeAccion.bind(null, fid, eid, aid)} boton={informes.length ? "Guardar una copia nueva en el expediente" : "Guardar el informe en el expediente"} className="fila"><></></Formulario>}
           <p style={{ margin: "8px 0 0" }}><Link href={`/e/${eid}/expediente`}>Abrir el expediente del cliente</Link></p>
-        </section>
+        </Panel>
       )}
 
-      <section className="tarjeta" style={{ marginBottom: 16 }}>
-        <h2 style={{ marginTop: 0 }}>Plan</h2>
-        <p style={{ whiteSpace: "pre-wrap" }}><strong>Objetivo.</strong> {a.objetivo || <span className="sub">Sin escribir.</span>}</p>
+      <Panel titulo="Plan">
+        <p style={{ whiteSpace: "pre-wrap", marginTop: 0 }}><strong>Objetivo.</strong> {a.objetivo || <span className="sub">Sin escribir.</span>}</p>
         <p style={{ whiteSpace: "pre-wrap", marginBottom: 0 }}><strong>Alcance.</strong> {a.alcance || <span className="sub">Sin escribir.</span>}</p>
         {edita && (
           <details style={{ marginTop: 12 }}>
@@ -125,10 +123,9 @@ export default async function Auditoria({ params, searchParams }: {
             </div>
           </details>
         )}
-      </section>
+      </Panel>
 
-      <section className="tarjeta" style={{ marginBottom: 16 }}>
-        <h2 style={{ marginTop: 0 }}>Pasos del plan</h2>
+      <Panel titulo="Pasos del plan">
         <ul style={{ listStyle: "none", padding: 0, margin: "0 0 12px", display: "grid", gap: 10 }}>
           {a.pasos.map((p) => (
             <li key={p.id} style={{ borderLeft: `3px solid ${p.estado === "hecho" ? "var(--ok)" : p.estado === "no_aplica" ? "var(--borde)" : "var(--dorado)"}`, paddingLeft: 10 }}>
@@ -158,20 +155,20 @@ export default async function Auditoria({ params, searchParams }: {
             </label>
           </Formulario>
         )}
-      </section>
+      </Panel>
 
       <section style={{ marginBottom: 16 }}>
-        <h2>Hallazgos</h2>
+        <h2 style={{ fontSize: "1.05rem", margin: "16px 0 10px" }}>Hallazgos</h2>
         {a.hallazgos.map((h) => {
           const faltan = camposFaltantes(h);
           return (
-            <article key={h.id} id={`h-${h.id}`} className="tarjeta" style={{ marginBottom: 12, borderLeft: `4px solid ${color(h.riesgo)}` }}>
+            <article key={h.id} id={`h-${h.id}`} className="ui-panel" style={{ marginBottom: 12, padding: 14, borderLeft: `4px solid ${color(h.riesgo)}` }}>
               <div className="entre">
                 <h3 style={{ margin: 0 }}>n.º {h.numero} · {h.titulo}</h3>
-                <span><strong style={{ color: color(h.riesgo) }}>Riesgo {RIESGOS[h.riesgo].toLowerCase()}</strong> · {ESTADOS_HALLAZGO[h.estado]}</span>
+                <span><Chip tono={tonoRiesgo(h.riesgo)}>Riesgo {RIESGOS[h.riesgo].toLowerCase()}</Chip> <Chip>{ESTADOS_HALLAZGO[h.estado]}</Chip></span>
               </div>
               {h.paso && <div className="sub" style={{ margin: 0 }}>Paso del plan: {h.paso}</div>}
-              {faltan.length > 0 && <p className="aviso" style={{ margin: "8px 0" }}>Falta escribir: {faltan.join(", ")}.</p>}
+              {faltan.length > 0 && <p className="ui-nota aviso" style={{ margin: "8px 0" }}>Falta escribir: {faltan.join(", ")}.</p>}
               <dl style={{ margin: "8px 0", display: "grid", gap: 8 }}>
                 {CAMPOS_HALLAZGO.map((c) => h[c.clave].trim() && (
                   <div key={c.clave}><dt style={{ fontWeight: 600 }}>{c.nombre}</dt><dd style={{ margin: 0, whiteSpace: "pre-wrap" }}>{h[c.clave]}</dd></div>
@@ -214,20 +211,19 @@ export default async function Auditoria({ params, searchParams }: {
             </article>
           );
         })}
-        {a.hallazgos.length === 0 && <p className="sub">Todavía no hay hallazgos.</p>}
+        {a.hallazgos.length === 0 && !edita && <div className="ui-panel"><Vacio icono="alerta" titulo="Todavía no hay hallazgos" /></div>}
         {edita && (
-          <details className="tarjeta" open={a.hallazgos.length === 0 || undefined}>
-            <summary><strong>+ Nuevo hallazgo</strong></summary>
-            <div style={{ marginTop: 10 }}>
+          <details className="ui-panel" open={a.hallazgos.length === 0 || undefined}>
+            <summary><strong><Icono nombre="mas" /> Nuevo hallazgo</strong></summary>
+            <div className="cuerpo">
               <Formulario accion={guardarHallazgoAccion.bind(null, fid, eid, aid, null)} boton="Guardar el hallazgo"><CamposHallazgo pasos={a.pasos} /></Formulario>
             </div>
           </details>
         )}
       </section>
 
-      <section className="tarjeta">
-        <h2 style={{ marginTop: 0 }}>Pruebas de la auditoría</h2>
-        <p className="sub">Archivos y fotos que sirven a toda la auditoría (el listado que dio el cliente, una carta de confirmación…). Los de cada hallazgo van en el hallazgo.</p>
+      <Panel titulo="Pruebas de la auditoría">
+        <p className="sub" style={{ marginTop: 0 }}>Archivos y fotos que sirven a toda la auditoría (el listado que dio el cliente, una carta de confirmación…). Los de cada hallazgo van en el hallazgo.</p>
         {lista(a.evidencias)}
         {a.evidencias.length === 0 && <p className="sub">Sin archivos.</p>}
         {adjunta && (
@@ -236,7 +232,7 @@ export default async function Auditoria({ params, searchParams }: {
             <label>Qué son (opcional)<input name="descripcion" maxLength={120} /></label>
           </Formulario>
         )}
-      </section>
-    </>
+      </Panel>
+    </Pagina>
   );
 }
