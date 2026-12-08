@@ -1533,7 +1533,7 @@ No se pasa a la siguiente sin su autorización expresa.
   **Falta de la 4c:** la conciliación con un estado de cuenta real de cada banco (Excel, CSV u OFX). **Por confirmar:** contra qué cuenta
   van las deudas que ya se debían antes del sistema (lo dice la contadora). Comprobado sin sesión al publicar: Vercel terminó bien, la
   dirección nueva de Reportes de Empire existe y pide entrar (una inventada da 404), entrar abre, alertas viene vacío y la tarea diaria y
-  la entrada de Vendario responden 401. **Falta:** revisarla con la cuenta real.
+  la entrada de Vendario responden 401. Revisada después con la cuenta real el 8-dic: «se ve bien».
 - **Nueva navegación** (aprobada por Joannie el 28-oct-2026, en 3 partes; dijo que la firma se llama **Empire Tax’N Legal**:
   lo cambia ella en Clientes de la firma › Datos de la firma, no se toca la base a mano). Parte 1 (marco único, Inicio de la
   firma, Actividad, Clientes) en `main` (`b328ea3`, 29-oct). Parte 2 (roles con pestañas, roles definidos, Facturación y menú
