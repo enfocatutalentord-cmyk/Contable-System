@@ -1516,7 +1516,7 @@ No se pasa a la siguiente sin su autorización expresa.
   TSS, 375 px) y la 092–100 sobre una copia del respaldo del 6-dic (44 empresas y 174 documentos antes y después). **No probado en
   pantalla:** quien no autoriza, ni un pago de impuesto desde el banco. **Por confirmar:** la regla del dinero que sale con las
   retenciones; que cada pago cierre una cuota completa; el aviso 5 días antes. Comprobado sin sesión al publicar: Vercel terminó bien, entrar abre, las pantallas piden entrar, alertas viene vacío y la tarea
-  diaria y la entrada de Vendario responden 401. **Falta:** revisarla con la cuenta real. **No hace:** el asiento de la deuda al cargarla (lo
+  diaria y la entrada de Vendario responden 401. Revisada después con la cuenta real el mismo 7-dic: «se ve bien». **No hace:** el asiento de la deuda al cargarla (lo
   registra la contadora; revisar en la 4c).
 - **Nueva navegación** (aprobada por Joannie el 28-oct-2026, en 3 partes; dijo que la firma se llama **Empire Tax’N Legal**:
   lo cambia ella en Clientes de la firma › Datos de la firma, no se toca la base a mano). Parte 1 (marco único, Inicio de la
