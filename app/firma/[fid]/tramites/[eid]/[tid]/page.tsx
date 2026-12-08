@@ -9,6 +9,7 @@ import { conEmpresa, db } from "@/lib/db";
 import { laborablesEntre } from "@/lib/dias-laborables";
 import { ESTADOS_FORMULARIO, serviciosDeLaFirma } from "@/lib/formularios";
 import { hoyISO, verFecha } from "@/lib/montos";
+import { empresasSuspendidas } from "@/lib/suspensiones";
 import { puede } from "@/lib/permisos";
 import { puedeVer } from "@/lib/pestanas";
 import { detalleTramite, ESTADOS_PENDIENTE, ETAPAS, feriadosDe, INSTITUCIONES, porEntregar } from "@/lib/tramites";
@@ -46,6 +47,7 @@ export default async function Tramite({ params, searchParams }: {
   const sinCobro = !t.solicitud_id && equipo && puede(permisos, "registrar") && puedeVer(pestanas, "/solicitudes") && !!propia && propia !== eid;
   const servicios = sinCobro ? await serviciosDeLaFirma(propia) : [];
   const hoy = hoyISO();
+  const suspendido = equipo ? (await empresasSuspendidas(fid)).get(eid) : undefined;
   const edita = puede(permisos, "registrar");
   const veSolicitudes = puedeVer(pestanas, "/solicitudes");
   const envia = equipo && puede(permisos, "exportar");
@@ -74,6 +76,7 @@ export default async function Tramite({ params, searchParams }: {
       </>}
       acciones={edita ? <Formulario accion={guardarComoPlantillaAccion.bind(null, fid, eid, tid)} boton="Guardar como plantilla" className="fila"><></></Formulario> : undefined}
     >
+      {suspendido && <p className="ui-nota aviso">Cliente suspendido por falta de pago desde el {verFecha(suspendido)}: se suspenden sus trabajos.</p>}
       {sp.cobro === "pendiente" && <p className="ui-nota aviso" role="status">El trámite se creó, pero no se pudo dejar dicho cómo se cobra. Dilo aquí, en «Cobro».</p>}
       {sp.creado && (
         <p className="ui-nota ok" role="status">

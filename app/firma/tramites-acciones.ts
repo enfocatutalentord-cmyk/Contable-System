@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { accesoFirma, esUuid, exigirPermiso, pestanasDePropia } from "@/lib/acceso";
-import { conEmpresa, conEmpresas, db, mensajeError } from "@/lib/db";
+import { conEmpresa, conEmpresas, db, mensajeError, permitirSuspendido } from "@/lib/db";
+import { empresasSuspendidas, esQuienAutoriza } from "@/lib/suspensiones";
 import { marcarCobro, solicitudDeTramite, type Cobro } from "@/lib/facturar-trabajo";
 import { serviciosDeLaFirma } from "@/lib/formularios";
 import { puede } from "@/lib/permisos";
@@ -63,6 +64,11 @@ export async function crearTramiteAccion(firmaId: string, _: Estado, fd: FormDat
     const acceso = await exigirPermiso(empresaId, "registrar", "/expediente");
     const { usuario, empresa } = acceso;
     if (empresa.firma_id !== firmaId) throw new ErrorTramite("Ese cliente no es de la firma.");
+    // 3b: a un cliente suspendido solo le abre un trámite quien autoriza. Se mira antes de guardar nada.
+    const autoriza = await esQuienAutoriza(firmaId, usuario.id);
+    if (!autoriza && (await empresasSuspendidas(firmaId)).has(empresaId)) {
+      throw new ErrorTramite("Este cliente está suspendido por falta de pago: no se le abren trabajos nuevos. Solo quien autoriza puede hacerlo.");
+    }
     // La solicitud de la que nace tiene que ser del cliente elegido (si se cambió de cliente, no se liga).
     const solicitudId = esUuid(solicitud) ? await conEmpresa(empresaId, async (tx) => ((await tx`SELECT 1 FROM solicitudes WHERE id = ${solicitud}`).length ? solicitud : null)) : null;
     const responsable = await delEquipo(firmaId, texto(fd, "responsable") || null);
@@ -70,10 +76,13 @@ export async function crearTramiteAccion(firmaId: string, _: Estado, fd: FormDat
     // La primera vez que se usa un nombre, el trámite se guarda como plantilla con sus pasos y tiempos.
     const nuevaPlantilla = !plantilla && !(await plantillasDe(firmaId)).some((p) => p.nombre.toLowerCase() === nombre.toLowerCase());
     const idPlantilla = plantilla?.id ?? (nuevaPlantilla ? await guardarPlantilla(firmaId, usuario.id, { nombre, institucion, dias, pasos }) : null);
-    const id = await conEmpresa(empresaId, (tx) => crearTramiteNuevo(tx, {
-      empresaId, usuarioId: usuario.id, nombre, institucion, fecha, dias, etapa, esperaMotivo: texto(fd, "espera_motivo") || null,
-      esperaDias: entero(texto(fd, "espera_dias")), responsable, pasos, plantillaId: idPlantilla, feriados, solicitudId,
-    }));
+    const id = await conEmpresa(empresaId, async (tx) => {
+      if (autoriza) await permitirSuspendido(tx);
+      return crearTramiteNuevo(tx, {
+        empresaId, usuarioId: usuario.id, nombre, institucion, fecha, dias, etapa, esperaMotivo: texto(fd, "espera_motivo") || null,
+        esperaDias: entero(texto(fd, "espera_dias")), responsable, pasos, plantillaId: idPlantilla, feriados, solicitudId,
+      });
+    });
     if (etapa === "completado") await avisarEntregaLista({ firmaId, empresaId, tramiteId: id, titulo: nombre, cliente: empresa.nombre, usuarioId: usuario.id, hoy: hoyISO() });
     destino = `${ruta(firmaId, empresaId, id)}?creado=${nuevaPlantilla ? "plantilla" : "1"}`;
     // Quien llega por un trámite y se le cobra aparte queda en Empresas Empire como cliente por trabajo.

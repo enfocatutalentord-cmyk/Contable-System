@@ -1,6 +1,6 @@
 import { solicitarAprobacion, tituloDe } from "./aprobaciones.ts";
 import { cargoDelCliente, conCargo } from "./cargo-aplicacion.ts";
-import type { Tx } from "./db.ts";
+import { permitirSuspendido, type Tx } from "./db.ts";
 import { leerDescuento, precioDeCatalogo } from "./descuentos.ts";
 import { aCentavos, deCentavos, leerMonto, verMonto } from "./montos.ts";
 import { registrarPagoConVoucher, revisarVoucher, type Voucher } from "./pago-voucher.ts";
@@ -95,6 +95,7 @@ export async function solicitudDeTramite(tx: Tx, d: { empresaId: string; tramite
   const [t] = await tx<{ tipo: string; solicitud_id: string | null }[]>`SELECT tipo, solicitud_id FROM tramites WHERE id = ${d.tramiteId} FOR UPDATE`;
   if (!t) throw new ErrorTrabajo("Ese trámite no existe.");
   if (t.solicitud_id) return t.solicitud_id;
+  await permitirSuspendido(tx); // el trámite ya estaba abierto: esto solo le pone cómo cobrarlo
   const [{ id }] = await tx<{ id: string }[]>`
     INSERT INTO solicitudes (empresa_id, origen, servicio_id, servicio, descripcion, estado, creado_por)
     VALUES (${d.empresaId}, 'tramite', ${d.servicio?.id ?? null}, ${d.servicio?.nombre.slice(0, 200) ?? null}, ${t.tipo}, 'en_proceso', ${d.usuarioId})

@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { esUuid, exigirPermiso } from "@/lib/acceso";
-import { conEmpresa, conEmpresas, db, mensajeError } from "@/lib/db";
+import { conEmpresa, conEmpresas, db, mensajeError, permitirSuspendido } from "@/lib/db";
+import { esQuienAutoriza } from "@/lib/suspensiones";
 import { urlApp } from "@/lib/enlaces";
 import { facturarAlEntregar, type AlEntregar } from "@/lib/facturar-trabajo";
 import {
@@ -92,9 +93,13 @@ export async function registrarSolicitud(empresaId: string, _: Estado, fd: FormD
     if (!m) return { error: "Elige el responsable de la lista." };
   }
   try {
-    await conEmpresa(empresaId, (tx) => tx`
-      INSERT INTO solicitudes (empresa_id, origen, tipo, servicio, descripcion, para_que, fecha_requerida, prioridad, responsable_id, creado_por)
-      VALUES (${empresaId}, ${origen}, ${tipo}, ${servicio}, ${descripcion}, ${paraQue}, ${fecha}, ${prioridad}, ${responsable}, ${usuario.id})`);
+    const autoriza = await esQuienAutoriza(empresa.firma_id, usuario.id);
+    await conEmpresa(empresaId, async (tx) => {
+      if (autoriza) await permitirSuspendido(tx);
+      await tx`
+        INSERT INTO solicitudes (empresa_id, origen, tipo, servicio, descripcion, para_que, fecha_requerida, prioridad, responsable_id, creado_por)
+        VALUES (${empresaId}, ${origen}, ${tipo}, ${servicio}, ${descripcion}, ${paraQue}, ${fecha}, ${prioridad}, ${responsable}, ${usuario.id})`;
+    });
   } catch (e) {
     return { error: mensaje(e) };
   }

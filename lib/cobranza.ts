@@ -10,7 +10,7 @@ export class ErrorCobranza extends Error {
   code = "P0001"; // mensajeError lo muestra tal cual
 }
 
-export const SITUACIONES = { pendiente: "Pendiente", promesa: "Con promesa de pago", al_dia: "Al día" } as const;
+export const SITUACIONES = { suspendido: "Suspendido", pendiente: "Pendiente", promesa: "Con promesa de pago", al_dia: "Al día" } as const;
 export type Situacion = keyof typeof SITUACIONES;
 export const ESTADOS_PROMESA = { vigente: "Por cumplir", cumplida: "Cumplida", incumplida: "Incumplida", cambiada: "Se cambió antes" } as const;
 export type EstadoPromesa = keyof typeof ESTADOS_PROMESA;
@@ -124,8 +124,9 @@ const porCliente = <T extends { cliente_id: string }>(filas: T[]) => {
 // llamar hoy, después quien debe desde hace más tiempo.
 export async function listaDeCobros(tx: Tx, hoy: string, clienteId?: string): Promise<FilaCobro[]> {
   const solo = clienteId ?? null;
-  const clientes = await tx<{ id: string; nombre: string; vinculada: string | null; inactivo: boolean; facturado: boolean }[]>`
+  const clientes = await tx<{ id: string; nombre: string; vinculada: string | null; inactivo: boolean; facturado: boolean; suspendido: boolean }[]>`
     SELECT c.id, c.nombre, c.empresa_vinculada_id AS vinculada, (NOT c.activo OR cliente_inactivo_en_firma(c.id)) AS inactivo,
+           EXISTS (SELECT 1 FROM suspensiones z WHERE z.cliente_id = c.id AND z.levantada IS NULL) AS suspendido,
            EXISTS (SELECT 1 FROM facturas f WHERE f.cliente_id = c.id AND f.estado = 'emitida' AND NOT f.anulada) AS facturado
       FROM clientes c WHERE c.empresa_id = empresa_actual() AND (${solo}::uuid IS NULL OR c.id = ${solo}::uuid)`;
   const debe = await deudas(tx, hoy, clienteId);
@@ -136,17 +137,17 @@ export async function listaDeCobros(tx: Tx, hoy: string, clienteId?: string): Pr
     const d = debe.get(c.id) ?? SIN_DEUDA;
     const suyas = notas.get(c.id) ?? [];
     const suyos = pagos.get(c.id) ?? [];
-    if (!solo && d.saldo === 0n && !suyas.length && !c.facturado && !(c.vinculada && !c.inactivo)) continue;
+    if (!solo && d.saldo === 0n && !c.suspendido && !suyas.length && !c.facturado && !(c.vinculada && !c.inactivo)) continue;
     const seguimiento = [...suyas].reverse().find((n) => sigueAbierto(n, d.saldo, suyos)) ?? null;
     const prometido = !!seguimiento?.promesa && seguimiento.seguimiento! >= hoy;
     filas.push({
       ...d, clienteId: c.id, cliente: c.nombre, empresaVinculada: c.vinculada, inactivo: c.inactivo,
-      situacion: d.saldo === 0n ? "al_dia" : prometido ? "promesa" : "pendiente",
+      situacion: c.suspendido ? "suspendido" : d.saldo === 0n ? "al_dia" : prometido ? "promesa" : "pendiente",
       pagado: suyos.reduce((s, p) => s + p.monto, 0n), ultimoPago: suyos.at(-1)?.fecha ?? null,
       ultimaNota: suyas.at(-1) ?? null, seguimiento, paraHoy: !!seguimiento && seguimiento.seguimiento! <= hoy,
     });
   }
-  const orden = { pendiente: 0, promesa: 1, al_dia: 2 };
+  const orden = { suspendido: 0, pendiente: 1, promesa: 2, al_dia: 3 };
   return filas.sort((a, b) => Number(b.paraHoy) - Number(a.paraHoy) || orden[a.situacion] - orden[b.situacion]
     || b.diasAtraso - a.diasAtraso || a.cliente.localeCompare(b.cliente));
 }

@@ -56,6 +56,9 @@ export async function conUsuario<T>(usuarioId: string, fn: (tx: Tx) => Promise<T
 }
 
 // Mensaje legible para errores que vienen de las reglas de la base.
+// Reconstrucción 3b: deja pasar, solo en esta transacción, una solicitud o un trámite de un cliente suspendido (la base no deja los demás).
+export const permitirSuspendido = (tx: Tx) => tx`SELECT set_config('app.suspendido_autorizado', '1', true)`;
+
 export function mensajeError(e: unknown): string {
   if (e && typeof e === "object" && "code" in e) {
     const err = e as { code?: string; message?: string; constraint_name?: string };

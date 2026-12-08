@@ -5,6 +5,7 @@ import { seguimientos, type Seguimiento } from "./cobranza.ts";
 import { conEmpresa, db } from "./db.ts";
 import { avisosDeDescuentos } from "./descuentos.ts";
 import { verFecha } from "./montos.ts";
+import { avisosDeSuspension } from "./suspensiones.ts";
 import { puedeVer } from "./pestanas.ts";
 
 // Quién ve los cobros desde las pantallas de la firma o de un cliente: quien puede abrir «Cuentas por cobrar» de la empresa que factura.
@@ -15,7 +16,7 @@ export async function propiaConCobros(firmaId: string, usuarioId: string, admini
   return pestanas !== false && puedeVer(pestanas, "/cxc") ? f.propia : null;
 }
 
-export type AvisoCobro = { tipo: "cobro"; nivel: "urgente" | "aviso"; texto: string; enlace: string; orden: string; clienteId: string; cliente: string };
+export type AvisoCobro = { tipo: "cobro" | "suspension"; nivel: "urgente" | "aviso"; texto: string; enlace: string; orden: string; clienteId: string; cliente: string };
 
 // El día del seguimiento (y mientras siga sin hacerse) sale entre las alertas de quien cobra.
 export const avisoDeSeguimiento = (propiaId: string, hoy: string, s: Seguimiento): AvisoCobro => ({
@@ -27,8 +28,17 @@ export const avisoDeSeguimiento = (propiaId: string, hoy: string, s: Seguimiento
 export async function avisosDeCobro(firmaId: string, usuarioId: string, administrador: boolean, hoy: string): Promise<AvisoCobro[]> {
   const propia = await propiaConCobros(firmaId, usuarioId, administrador);
   if (!propia) return [];
-  const pendientes = await conEmpresa(propia, (tx) => seguimientos(tx, hoy, hoy, hoy));
-  return pendientes.filter((s) => s.abierto).map((s) => avisoDeSeguimiento(propia, hoy, s));
+  const { pendientes, suspendidos } = await conEmpresa(propia, async (tx) => ({
+    pendientes: await seguimientos(tx, hoy, hoy, hoy), suspendidos: await avisosDeSuspension(tx),
+  }));
+  return [
+    // 3b: quien cobra ve cada cliente suspendido hasta que pague o se le quite.
+    ...suspendidos.map((s): AvisoCobro => ({
+      tipo: "suspension", nivel: "urgente", orden: s.desde, clienteId: s.clienteId, cliente: s.cliente, texto: s.texto,
+      enlace: `/e/${propia}/cxc/lista?cliente=${s.clienteId}`,
+    })),
+    ...pendientes.filter((s) => s.abierto).map((s) => avisoDeSeguimiento(propia, hoy, s)),
+  ];
 }
 
 // Las alertas de la facturación mensual (igualas por revisar, aumentos, IR-2) viven en la empresa que factura: las ve quien puede abrir

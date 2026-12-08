@@ -60,9 +60,10 @@ export async function datosDe(tx: Tx, empresaId: string, ref: Ref | null): Promi
     return { datos: {}, destinatario, enlace: null };
   }
   if (ref.tipo === "factura") {
-    const [f] = await tx<{ cliente_id: string; ncf: string | null; total: string; saldo: string | null; periodo: string | null; fecha: string; estado: string; anulada: boolean; moneda: string; iguala: boolean }[]>`
+    const [f] = await tx<{ cliente_id: string; ncf: string | null; total: string; saldo: string | null; periodo: string | null; fecha: string; estado: string; anulada: boolean; moneda: string; iguala: boolean; activacion: boolean }[]>`
       SELECT f.cliente_id, f.ncf, f.total::text, s.saldo::text, f.periodo, to_char(f.fecha, 'YYYYMM') AS fecha, f.estado, f.anulada, f.moneda,
-             (f.acuerdo_id IS NOT NULL OR f.mensualidad_id IS NOT NULL) AS iguala
+             (f.acuerdo_id IS NOT NULL OR f.mensualidad_id IS NOT NULL) AS iguala,
+             EXISTS (SELECT 1 FROM suspensiones z WHERE z.factura_cargo_id = f.id) AS activacion
         FROM facturas f LEFT JOIN saldos_factura s ON s.factura_id = f.id WHERE f.id = ${ref.id}`;
     if (!f || f.estado !== "emitida" || f.anulada) throw new ErrorMensaje("Solo se envían facturas emitidas y vigentes.");
     if (f.iguala && !(await puedeEnviarse(tx, ref.id))) throw new ErrorMensaje(SIN_VERIFICAR);
@@ -72,7 +73,7 @@ export async function datosDe(tx: Tx, empresaId: string, ref: Ref | null): Promi
     return {
       destinatario,
       datos: { mes: nombrePeriodo(f.periodo && esPeriodo(f.periodo) ? f.periodo : f.fecha), monto: verMonto(pendiente ? f.saldo : f.total), número: f.ncf ?? "" },
-      enlace: f.iguala ? { tipo: "iguala", refId: ref.id, titulo: `Factura ${f.ncf} y estado de cuenta` } : { tipo: "factura", refId: ref.id, titulo: `Factura ${f.ncf}` },
+      enlace: f.iguala || f.activacion ? { tipo: "iguala", refId: ref.id, titulo: `Factura ${f.ncf} y estado de cuenta` } : { tipo: "factura", refId: ref.id, titulo: `Factura ${f.ncf}` },
     };
   }
   if (ref.tipo === "cobro") {

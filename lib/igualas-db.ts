@@ -18,6 +18,7 @@ export type Acuerdo = AcuerdoCalculo & {
   dia_pago: number; cambios: CambioMonto[]; creado: string;
   cliente_no_fijo: boolean; // su ficha dice «esporádico» o «por trabajo»: solo los fijos generan iguala
   cliente_inactivo: boolean; // la empresa del cliente está inactiva o retirada en la firma: no se le factura la iguala
+  cliente_suspendido: boolean; // suspendido por falta de pago (3b): tampoco
 };
 
 export const listarAcuerdos = (tx: Tx, soloActivos = false) => tx<Acuerdo[]>`
@@ -26,6 +27,7 @@ export const listarAcuerdos = (tx: Tx, soloActivos = false) => tx<Acuerdo[]>`
          to_char(a.inicio, 'YYYY-MM-DD') AS inicio, a.dia_facturacion, a.servicios_incluidos, a.notas, a.activo, a.dia_pago, a.cambios,
          to_char(a.creado AT TIME ZONE 'America/Santo_Domingo', 'YYYY-MM-DD') AS creado,
          cliente_inactivo_en_firma(a.cliente_id) AS cliente_inactivo,
+         EXISTS (SELECT 1 FROM suspensiones z WHERE z.cliente_id = a.cliente_id AND z.levantada IS NULL) AS cliente_suspendido,
          (c.empresa_vinculada_id IS NOT NULL AND COALESCE(c.tipo_cliente IN ('esporadico', 'por_trabajo'), false)) AS cliente_no_fijo,
          COALESCE((SELECT array_agg(to_char(x.aniversario, 'YYYY-MM-DD')) FROM aumentos_iguala x WHERE x.acuerdo_id = a.id), '{}') AS confirmados
     FROM acuerdos_cliente a JOIN clientes c ON c.id = a.cliente_id JOIN servicios s ON s.id = a.servicio_id
@@ -61,12 +63,13 @@ export async function servicioDeSistema(tx: Tx, empresaId: string, hoy: string):
 
 export type Mensualidad = {
   id: string; cliente_id: string; cliente: string; monto: string; desde: string; dia_facturacion: number; dia_pago: number; activa: boolean;
-  creado: string; cliente_inactivo: boolean;
+  creado: string; cliente_inactivo: boolean; cliente_suspendido: boolean;
 };
 
 export const listarMensualidades = (tx: Tx, soloActivas = false) => tx<Mensualidad[]>`
   SELECT m.id, m.cliente_id, c.nombre AS cliente, m.monto::text, to_char(m.desde, 'YYYY-MM-DD') AS desde, m.dia_facturacion, m.dia_pago, m.activa,
-         to_char(m.creado AT TIME ZONE 'America/Santo_Domingo', 'YYYY-MM-DD') AS creado, cliente_inactivo_en_firma(m.cliente_id) AS cliente_inactivo
+         to_char(m.creado AT TIME ZONE 'America/Santo_Domingo', 'YYYY-MM-DD') AS creado, cliente_inactivo_en_firma(m.cliente_id) AS cliente_inactivo,
+         EXISTS (SELECT 1 FROM suspensiones z WHERE z.cliente_id = m.cliente_id AND z.levantada IS NULL) AS cliente_suspendido
     FROM mensualidades_sistema m JOIN clientes c ON c.id = m.cliente_id
    WHERE (NOT ${soloActivas} OR m.activa)
    ORDER BY m.activa DESC, c.nombre`;
@@ -105,11 +108,11 @@ async function aplicarAumento(tx: Tx, empresaId: string, a: Acuerdo, aniversario
 
 // ───── Preparar el mes ─────
 
-type ClienteFactura = { activo: boolean; rnc: string | null; ncf_predeterminado: TipoFactura | null; dias_credito: number; tipo_ingreso: string };
-const tipoHabitual = (c: ClienteFactura): TipoFactura => c.ncf_predeterminado ?? (c.rnc ? "B01" : "B02");
+export type ClienteFactura = { activo: boolean; rnc: string | null; ncf_predeterminado: TipoFactura | null; dias_credito: number; tipo_ingreso: string };
+export const tipoHabitual = (c: ClienteFactura): TipoFactura => c.ncf_predeterminado ?? (c.rnc ? "B01" : "B02");
 const vence = (fecha: string, dias: number) => sumarDias(fecha, dias);
 
-export type Preparacion = { creadas: number; yaEstaban: number; gratis: string[]; errores: string[]; inactivos: string[]; noFijos?: string[] };
+export type Preparacion = { creadas: number; yaEstaban: number; gratis: string[]; errores: string[]; inactivos: string[]; noFijos?: string[]; suspendidos?: string[] };
 
 type Pendiente = {
   clienteId: string; cliente: string; fecha: string; diaPago: number; nota: string | null;
@@ -175,7 +178,7 @@ export async function prepararIgualas(tx: Tx, d: {
   };
 
   for (const a of await listarAcuerdos(tx, true)) {
-    const parado = a.cliente_inactivo || a.cliente_no_fijo;
+    const parado = a.cliente_inactivo || a.cliente_no_fijo || a.cliente_suspendido;
     if (!parado) {
       const aniversario = aumentoQueToca(a, { hoy: d.hoy, periodo: d.periodo, aplicados: a.confirmados, arranque });
       if (aniversario) await aplicarAumento(tx, d.empresaId, a, aniversario);
@@ -192,6 +195,7 @@ export async function prepararIgualas(tx: Tx, d: {
     }
     if (a.cliente_inactivo) { r.inactivos.push(a.cliente); continue; }
     if (a.cliente_no_fijo) { r.noFijos!.push(a.cliente); continue; }
+    if (a.cliente_suspendido) { (r.suspendidos ??= []).push(a.cliente); continue; }
     if (mes.total === 0n) { r.gratis.push(a.cliente); continue; }
     const m = mensualidades.get(a.cliente_id);
     conIguala.add(a.cliente_id);
@@ -208,6 +212,7 @@ export async function prepararIgualas(tx: Tx, d: {
     const fecha = fechaFacturacion(d.periodo, diaDeIguala.get(m.cliente_id) ?? m.dia_facturacion);
     if (!toca(fecha, m.creado)) continue;
     if (m.cliente_inactivo) { if (!r.inactivos.includes(m.cliente)) r.inactivos.push(m.cliente); continue; }
+    if (m.cliente_suspendido) { if (!r.suspendidos?.includes(m.cliente)) (r.suspendidos ??= []).push(m.cliente); continue; }
     await crear({ clienteId: m.cliente_id, cliente: m.cliente, fecha, diaPago: m.dia_pago, nota: null, iguala: null, mensualidad: m });
   }
   return r;

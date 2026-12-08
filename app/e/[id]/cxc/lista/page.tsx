@@ -9,14 +9,15 @@ import { nombrePeriodo } from "@/lib/igualas";
 import { hoyISO, verFecha, verMonto } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
 import { puedeVer } from "@/lib/pestanas";
-import { anotarCobroAccion } from "../../cobranza-acciones";
+import { listarSuspensiones, queFalta, resumenSuspension } from "@/lib/suspensiones";
+import { anotarCobroAccion, hacerCargoAccion, levantarSuspensionAccion } from "../../cobranza-acciones";
 
 export const metadata = { title: "Lista de cobros · Empire Tax & Legal" };
 
-const TONO: Record<Situacion, Tono> = { pendiente: "aviso", promesa: "info", al_dia: "ok" };
+const TONO: Record<Situacion, Tono> = { suspendido: "peligro", pendiente: "aviso", promesa: "info", al_dia: "ok" };
 const TONO_PROMESA: Record<string, Tono> = { vigente: "info", cumplida: "ok", incumplida: "peligro", cambiada: "neutro" };
 const TIPO_MOVIMIENTO: Record<Movimiento["tipo"], string> = { nota: "Nota", mensaje: "Mensaje de cobro", pago: "Pago" };
-const FILTROS = { todos: "Todos", hoy: "Para hoy", pendiente: "Pendientes", promesa: "Con promesa", al_dia: "Al día" } as const;
+const FILTROS = { todos: "Todos", hoy: "Para hoy", suspendido: "Suspendidos", pendiente: "Pendientes", promesa: "Con promesa", al_dia: "Al día" } as const;
 type Filtro = keyof typeof FILTROS;
 const meses = (f: FilaCobro) => f.meses.map((m) => nombrePeriodo(m.periodo)).join(", ");
 
@@ -26,7 +27,7 @@ export default async function ListaDeCobros({ params, searchParams }: {
 }) {
   const { id } = await params;
   const sp = await searchParams;
-  const { permisos, pestanas } = await accesoEmpresa(id);
+  const { permisos, pestanas, autorizaDescuentos } = await accesoEmpresa(id);
   const hoy = hoyISO();
   const base = `/e/${id}/cxc/lista`;
 
@@ -40,10 +41,12 @@ export default async function ListaDeCobros({ params, searchParams }: {
     if (!esUuid(sp.cliente)) notFound();
     const d = await conEmpresa(id, async (tx) => {
       const [fila] = await listaDeCobros(tx, hoy, sp.cliente);
-      return fila ? { fila, h: await historialDePago(tx, sp.cliente!, hoy) } : null;
+      return fila ? { fila, h: await historialDePago(tx, sp.cliente!, hoy), suspensiones: await listarSuspensiones(tx, { clienteId: sp.cliente }) } : null;
     });
     if (!d) notFound();
-    const { fila, h } = d;
+    const { fila, h, suspensiones } = d;
+    const abierta = suspensiones.find((s) => !s.levantada);
+    const anteriores = suspensiones.filter((s) => s.levantada);
     return (
       <Pagina
         migas={[{ texto: "Clientes" }, { texto: "Lista de cobros", href: base }, { texto: fila.cliente }]}
@@ -67,6 +70,36 @@ export default async function ListaDeCobros({ params, searchParams }: {
         </Cifras>
 
         <div className="ui-pila">
+          {abierta && (
+            <Panel titulo="Suspendido por falta de pago">
+              <p style={{ marginTop: 0 }}>Desde el {verFecha(abierta.desde)}. {abierta.detalle}.</p>
+              <p className="ui-nota aviso">
+                No se le prepara iguala ni se le abren trabajos nuevos. {queFalta(abierta).replace(/^./, (c) => c.toUpperCase())}.
+              </p>
+              <div className="ui-fila" style={{ marginTop: 10 }}>
+                {abierta.cargo_id && puedeVer(pestanas, "/facturas") && (
+                  <Link className="ui-boton" href={`/e/${id}/facturas/${abierta.cargo_id}`}>Cargo de activación{abierta.cargo_ncf ? ` ${abierta.cargo_ncf}` : " (borrador)"} · RD${verMonto(abierta.cargo_total!)}</Link>
+                )}
+                {!abierta.cargo_id && puede(permisos, "registrar") && <Formulario accion={hacerCargoAccion.bind(null, id, abierta.id)} boton="Hacer el cargo de activación" className="fila"><span /></Formulario>}
+              </div>
+              {autorizaDescuentos && puede(permisos, "registrar") && (
+                <details style={{ marginTop: 12 }}>
+                  <summary>Quitar la suspensión sin esperar el pago</summary>
+                  <Formulario accion={levantarSuspensionAccion.bind(null, id, abierta.id)} boton="Quitar la suspensión" className="">
+                    <label>Por qué<input name="motivo" required minLength={5} maxLength={500} /></label>
+                  </Formulario>
+                  <p className="sub" style={{ marginBottom: 0 }}>La deuda y el cargo de activación se quedan como están. Se vuelve a suspender cuando venza otra factura de iguala sin pagar.</p>
+                </details>
+              )}
+            </Panel>
+          )}
+
+          {anteriores.length > 0 && (
+            <Panel titulo="Suspensiones anteriores">
+              <ul style={{ margin: 0, paddingLeft: 18 }}>{anteriores.map((s) => <li key={s.id}>{resumenSuspension(s)}.</li>)}</ul>
+            </Panel>
+          )}
+
           {puede(permisos, "registrar") && (
             <Panel titulo="Anotar lo que dijo">
               <Formulario accion={anotarCobroAccion.bind(null, id, fila.clienteId)} boton="Guardar la nota" className="">
@@ -155,6 +188,7 @@ export default async function ListaDeCobros({ params, searchParams }: {
     >
       <Cifras>
         <Cifra etiqueta="Por cobrar" valor={`RD$${verMonto(todas.reduce((s, f) => s + f.saldo, 0n))}`} nota={`${todas.filter((f) => f.saldo > 0n).length} cliente(s)`} />
+        <Cifra etiqueta="Suspendidos" valor={cuantos("suspendido")} href={`${base}?ver=suspendido`} activa={ver === "suspendido"} tono={cuantos("suspendido") ? "peligro" : "neutro"} />
         <Cifra etiqueta="Para hoy" valor={cuantos("hoy")} href={`${base}?ver=hoy`} activa={ver === "hoy"} tono={cuantos("hoy") ? "peligro" : "neutro"} nota="Seguimientos de hoy o atrasados" />
         <Cifra etiqueta="Pendientes" valor={cuantos("pendiente")} href={`${base}?ver=pendiente`} activa={ver === "pendiente"} />
         <Cifra etiqueta="Con promesa de pago" valor={cuantos("promesa")} href={`${base}?ver=promesa`} activa={ver === "promesa"} />

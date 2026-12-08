@@ -8,6 +8,7 @@ import { conEmpresa } from "@/lib/db";
 import { clientesDeFirma, equipoDe } from "@/lib/firma";
 import { ESTADOS_SOLICITUD, listarSolicitudes, ORIGENES_SOLICITUD, PRIORIDADES, TIPOS_FORMULARIO } from "@/lib/formularios";
 import { hoyISO, verFecha } from "@/lib/montos";
+import { empresasSuspendidas } from "@/lib/suspensiones";
 import { crearSolicitudAccion, iniciarLevantamientoAccion } from "../../cliente-rapido-acciones";
 
 export const metadata = { title: "Solicitudes · Empire Tax & Legal" };
@@ -25,6 +26,7 @@ export default async function SolicitudesDeLaFirma({ params }: { params: Promise
     formularios: await tx<{ id: string; tipo: string; recibido_en: Date }[]>`SELECT id, tipo, recibido_en FROM formularios WHERE estado = 'recibido' ORDER BY recibido_en`,
   }))));
   const equipo = await equipoDe(fid);
+  const suspendidos = await empresasSuspendidas(fid);
   const listaClientes = clientes.map((c) => ({ id: c.id, nombre: c.nombre }));
   const solicitudes = datos.flatMap((d) => d.solicitudes.map((s) => ({ c: d.c, s })));
   const formularios = datos.flatMap((d) => d.formularios.map((f) => ({ c: d.c, f })));
@@ -86,7 +88,7 @@ export default async function SolicitudesDeLaFirma({ params }: { params: Promise
               <tbody>
                 {solicitudes.map(({ c, s }) => (
                   <tr key={s.id}>
-                    <td><Link href={`/e/${c.id}/solicitudes`}>{c.nombre}</Link></td>
+                    <td><Link href={`/e/${c.id}/solicitudes`}>{c.nombre}</Link>{suspendidos.has(c.id) && <div><Chip tono="peligro">Suspendido</Chip></div>}</td>
                     <td><Link href={`/e/${c.id}/solicitudes/${s.id}`}>{s.servicio && <strong>{s.servicio}: </strong>}{s.descripcion}</Link><div className="sub" style={{ margin: 0 }}>{ORIGENES_SOLICITUD[s.origen]}</div></td>
                     <td>{s.fecha_requerida ? verFecha(s.fecha_requerida) : "—"}{s.fecha_requerida && s.fecha_requerida < hoy && <> <Chip tono="peligro">Pasada</Chip></>}</td>
                     <td>{PRIORIDADES[s.prioridad]}</td>

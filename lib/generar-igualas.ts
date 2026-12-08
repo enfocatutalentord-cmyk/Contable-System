@@ -2,6 +2,7 @@ import { arranqueDeEmpresa } from "./arranque.ts";
 import { conEmpresa, db } from "./db.ts";
 import { periodoDe, sumarMeses } from "./igualas.ts";
 import { prepararIgualas, type Preparacion } from "./igualas-db.ts";
+import { revisarSuspensiones } from "./suspensiones.ts";
 
 // Reconstrucción 3a: las igualas se preparan solas, sin que nadie abra una pantalla. Corre cada madrugada (tarea programada de Vercel) y,
 // por si esa tarea no corre, la primera vez del día que alguien del equipo usa el sistema. Prepararlas dos veces no repite facturas.
@@ -17,13 +18,15 @@ export async function generarDelDia(propiaId: string, usuarioId: string, hoy: st
       SELECT to_char(max(fecha), 'YYYY-MM-DD') AS ultima FROM generaciones_igualas WHERE fecha < ${hoy}`;
     const datos = { empresaId: propiaId, usuarioId, hoy, soloHastaHoy: true };
     const periodo = periodoDe(hoy);
+    // 3b: antes de preparar, quién queda suspendido hoy (no se le factura) y quién ya pagó.
+    const suspensiones = await revisarSuspensiones(tx, { empresaId: propiaId, usuarioId, hoy });
     // El mes pasado solo recupera lo que ya existía entonces y que ninguna preparación alcanzó a cubrir.
     const atrasadas = await prepararIgualas(tx, {
       ...datos, periodo: sumarMeses(periodo, -1),
       soloSi: (fecha, creado) => creado <= fecha && (!arranque || fecha >= arranque) && (!ultima || ultima < fecha),
     });
     const delMes = await prepararIgualas(tx, { ...datos, periodo });
-    const r: Preparacion = { ...delMes, creadas: atrasadas.creadas + delMes.creadas, errores: [...atrasadas.errores, ...delMes.errores] };
+    const r: Preparacion = { ...delMes, creadas: atrasadas.creadas + delMes.creadas, errores: [...suspensiones.errores, ...atrasadas.errores, ...delMes.errores] };
     await tx`
       INSERT INTO generaciones_igualas (empresa_id, fecha, creadas, errores) VALUES (${propiaId}, ${hoy}, ${r.creadas}, ${tx.json(r.errores)})
       ON CONFLICT (empresa_id, fecha) DO UPDATE

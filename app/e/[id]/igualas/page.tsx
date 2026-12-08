@@ -16,6 +16,7 @@ import { enviarIgualasPorCorreo } from "../correo-acciones";
 import { estadoCorreos } from "@/lib/correo-facturas";
 import { TIPOS_CLIENTE } from "@/lib/ficha";
 import { dondeEmiteEcf, emisorEcf, tocaEcf } from "@/lib/ventas";
+import { listarSuspensiones, queFalta } from "@/lib/suspensiones";
 
 export const metadata = { title: "Igualas · Empire Tax & Legal" };
 
@@ -46,6 +47,7 @@ export default async function Igualas({ params, searchParams }: {
         SELECT to_char(fecha, 'YYYY-MM-DD') AS fecha, creadas, errores FROM generaciones_igualas ORDER BY fecha DESC LIMIT 1`)[0],
       precioSistema: (await tx<{ precio: string }[]>`SELECT precio::text FROM servicios WHERE pago_sistema`)[0]?.precio,
       mes: await igualasDelPeriodo(tx, periodo),
+      suspendidos: await listarSuspensiones(tx, { abiertas: true }),
       ecf: await emisorEcf(tx, id),
       clientes: await tx<{ id: string; nombre: string; tipo_cliente: string | null }[]>`SELECT id, nombre, tipo_cliente FROM clientes WHERE activo ORDER BY (tipo_cliente = 'iguala') DESC NULLS LAST, nombre`,
       servicios: await tx<{ id: string; nombre: string; precio: string }[]>`SELECT id, nombre, precio::text FROM servicios WHERE activo AND NOT pago_sistema ORDER BY nombre`,
@@ -104,6 +106,20 @@ export default async function Igualas({ params, searchParams }: {
                   {puedeVer(pestanas, "/facturas") && <Link className="ui-boton chico" href={`/e/${id}/facturas/nueva`}>Facturar</Link>}
                   {registra && <Formulario accion={marcarIr2Accion.bind(null, id, x.clienteId, x.ejercicio)} boton="Ya se cobró" className="fila boton-chico"><span /></Formulario>}
                 </div>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+
+      {datos.suspendidos.length > 0 && (
+        <Panel titulo={`Suspendidos por falta de pago · ${datos.suspendidos.length}`}>
+          <p className="sub" style={{ marginTop: 0 }}>Mientras sigan así no se les prepara iguala ni se les abren trabajos nuevos.</p>
+          <ul style={{ margin: 0, paddingLeft: 18 }}>
+            {datos.suspendidos.map((s) => (
+              <li key={s.id} style={{ marginBottom: 8 }}>
+                <strong>{s.cliente}:</strong> desde el {verFecha(s.desde)}; {queFalta(s)}.
+                {puedeVer(pestanas, "/cxc") && <> <Link href={`/e/${id}/cxc/lista?cliente=${s.cliente_id}`}>Abrir</Link></>}
               </li>
             ))}
           </ul>
@@ -172,6 +188,7 @@ export default async function Igualas({ params, searchParams }: {
                       {!f.acuerdo_id ? (sistema ? <>{SERVICIO_SISTEMA} · RD${verMonto(sistema.monto)}</> : "—")
                         : a?.cliente_inactivo && !f.factura_id ? <Chip tono="peligro">Cliente inactivo: no se factura</Chip>
                         : a?.cliente_no_fijo && !f.factura_id ? <Chip tono="aviso">No está como cliente fijo: no se factura</Chip>
+                        : a?.cliente_suspendido && !f.factura_id ? <Chip tono="peligro">Suspendido: no se factura</Chip>
                         : calculo ? <>{verFecha(calculo.fecha)} · RD${verMonto(calculo.total, false)}{calculo.nota && <div className="sub" style={{ margin: 0 }}>{calculo.nota}</div>}
                         {subio && <div className="sub" style={{ margin: 0 }}>Desde este mes con el aumento anual de 10 %</div>}
                         {sistema && <div className="sub" style={{ margin: 0 }}>Más el sistema: RD${verMonto(sistema.monto)}</div>}
@@ -182,10 +199,11 @@ export default async function Igualas({ params, searchParams }: {
                         ? <><Link href={`/e/${id}/facturas/${f.factura_id}`}>{f.estado === "emitida" ? <Chip tono="ok">Emitida · {f.ncf}</Chip> : <Chip tono="aviso">Borrador</Chip>}</Link>
                           {f.estado === "borrador" && f.detalle && <div className="sub" style={{ margin: 0 }}>{f.detalle}</div>}
                           {a?.cliente_inactivo && f.estado === "borrador" && <div><Chip tono="peligro">Cliente inactivo</Chip></div>}
+                          {a?.cliente_suspendido && f.estado === "borrador" && <div><Chip tono="peligro">Cliente suspendido</Chip></div>}
                           {f.estado === "borrador" && puede(permisos, "contabilizar") && (esElectronico(f)
                             ? puedeVer(pestanas, "/facturas") && <div><Link className="ui-boton chico" href={`/e/${id}/facturas/${f.factura_id}`}>Registrar e-CF</Link></div>
                             : <Formulario accion={revisarYEmitirMes.bind(null, id, periodo, f.factura_id)} boton="Revisar y emitir" className="fila boton-chico"><span /></Formulario>)}</>
-                        : a?.cliente_inactivo || a?.cliente_no_fijo ? "—" : calculo && calculo.total === 0n ? <Chip tono="info">Mes gratis</Chip> : <Chip>Sin preparar</Chip>}
+                        : a?.cliente_inactivo || a?.cliente_no_fijo || a?.cliente_suspendido ? "—" : calculo && calculo.total === 0n ? <Chip tono="info">Mes gratis</Chip> : <Chip>Sin preparar</Chip>}
                     </td>
                     <td>
                       {!f.factura_id || f.estado !== "emitida" ? "—" : f.verificada_por ? <Chip tono="ok" titulo={`Verificada por ${f.verificada_por}`}>Verificada · {f.verificada_por}</Chip>
@@ -256,7 +274,7 @@ export default async function Igualas({ params, searchParams }: {
                   <td><strong>{m.cliente}</strong></td>
                   <td className="num">{verMonto(m.monto)}</td>
                   <td>{verFecha(m.desde)}</td>
-                  <td>{!m.activa ? <Chip>Inactiva</Chip> : m.cliente_inactivo ? <Chip tono="peligro">Cliente inactivo: no se factura</Chip> : <Chip tono="ok">Activa</Chip>}</td>
+                  <td>{!m.activa ? <Chip>Inactiva</Chip> : m.cliente_inactivo ? <Chip tono="peligro">Cliente inactivo: no se factura</Chip> : m.cliente_suspendido ? <Chip tono="peligro">Suspendido: no se factura</Chip> : <Chip tono="ok">Activa</Chip>}</td>
                   {pone && <td className="num"><Link className="ui-boton chico" href={`${base}?sistema=${m.id}&periodo=${periodo}`}><Icono nombre="editar" />Editar</Link></td>}
                 </tr>
               ))}
@@ -351,7 +369,7 @@ export default async function Igualas({ params, searchParams }: {
             {datos.acuerdos.map((a) => (
               <tr key={a.id} style={a.activo ? undefined : { opacity: 0.55 }}>
                 <td><strong>{a.cliente}</strong>{!a.activo ? <> <Chip>Inactivo</Chip></> : a.cliente_inactivo ? <> <Chip tono="peligro">Cliente inactivo: no se factura</Chip></>
-                  : a.cliente_no_fijo ? <> <Chip tono="aviso">No está como fijo: no se factura</Chip></> : ""}</td>
+                  : a.cliente_no_fijo ? <> <Chip tono="aviso">No está como fijo: no se factura</Chip></> : a.cliente_suspendido ? <> <Chip tono="peligro">Suspendido: no se factura</Chip></> : ""}</td>
                 <td>{TIPOS_ACUERDO[a.tipo]}</td>
                 <td>{a.servicio}</td>
                 <td className="num">

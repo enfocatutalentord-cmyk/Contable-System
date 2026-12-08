@@ -9,6 +9,7 @@ import { laborablesEntre } from "@/lib/dias-laborables";
 import { clientesDeFirma, equipoDe } from "@/lib/firma";
 import { serviciosDeLaFirma } from "@/lib/formularios";
 import { hoyISO, verFecha } from "@/lib/montos";
+import { empresasSuspendidas } from "@/lib/suspensiones";
 import { ETAPAS, feriadosDe, INSTITUCIONES, plantillasDe, porEntregar, resumenTramites } from "@/lib/tramites";
 import { agregarFeriadoAccion, crearTramiteAccion, quitarFeriadoAccion } from "../../tramites-acciones";
 import { NuevoTramite } from "./nuevo-tramite";
@@ -32,6 +33,7 @@ export default async function TramitesAbiertos({ params, searchParams }: {
     plantillasDe(fid), equipoDe(fid), feriadosDe(fid),
     db()<{ fecha: string; nombre: string }[]>`SELECT to_char(fecha, 'YYYY-MM-DD') AS fecha, nombre FROM feriados WHERE firma_id = ${fid} AND fecha >= ${hoy}::date - 31 ORDER BY fecha`,
   ]);
+  const suspendidos = await empresasSuspendidas(fid);
   filas.sort((a, b) => (a.t.estado === b.t.estado ? a.t.plazo.localeCompare(b.t.plazo) : a.t.estado === "abierto" ? -1 : 1));
   const listos = filas.filter((f) => porEntregar(f.t));
   const enTabla = todos ? filas : filas.filter((f) => f.t.estado === "abierto");
@@ -98,7 +100,7 @@ export default async function TramitesAbiertos({ params, searchParams }: {
                       <Link href={`/firma/${fid}/tramites/${c.id}/${t.id}`}><strong>{t.tipo}</strong></Link>
                       <div className="sub" style={{ margin: 0 }}>{t.institucion !== "otra" && `${INSTITUCIONES[t.institucion]} · `}desde el {verFecha(t.fecha)}{t.numero && ` · n.º ${t.numero}`}</div>
                     </td>
-                    <td>{c.nombre}</td>
+                    <td>{c.nombre}{suspendidos.has(c.id) && <div><Chip tono="peligro">Suspendido</Chip></div>}</td>
                     <td>
                       <Chip tono={t.estado !== "abierto" ? "ok" : t.etapa === "en_espera" ? "aviso" : "info"}>{ETAPAS[t.etapa]}</Chip>
                       {t.etapa_avisada !== t.etapa && <div style={{ margin: "4px 0 0" }}><Chip tono="peligro">Sin avisar al cliente</Chip></div>}

@@ -20,6 +20,7 @@ export const TIPOS_ALERTA: Record<string, string> = {
   tramite: "Trámites", solicitud: "Solicitudes y formularios", ecf: "Factura electrónica",
   vencimiento: "Documentos que vencen", cita: "Citas",
   reporte: "Reporte mensual", cobro: "Seguimiento de cobro", descuento: "Descuentos por autorizar",
+  suspension: "Clientes suspendidos",
 };
 // Las dos campanas de la barra de arriba (reconstrucción, entrega 1): «Impuestos del mes» (las declaraciones por presentar) y «Pendientes» (todo lo demás).
 export type GrupoAlerta = "impuestos" | "pendientes";
@@ -271,10 +272,10 @@ export async function alertasDeIgualas(tx: Tx, d: { hoy: string; base: string; a
        WHERE (f.acuerdo_id IS NOT NULL OR f.mensualidad_id IS NOT NULL) AND f.periodo = ${periodo} AND NOT f.anulada`;
     const emitidas = facturas.filter((f) => f.estado === "emitida");
     const hechas = new Set(emitidas.flatMap((f) => [f.acuerdo_id, f.mensualidad_id]));
-    const sinIguala = acuerdos.filter((a) => a.activo && !a.cliente_inactivo && !a.cliente_no_fijo && !hechas.has(a.id) && (igualaDelMes(a, periodo)?.total ?? 0n) > 0n);
+    const sinIguala = acuerdos.filter((a) => a.activo && !a.cliente_inactivo && !a.cliente_no_fijo && !a.cliente_suspendido && !hechas.has(a.id) && (igualaDelMes(a, periodo)?.total ?? 0n) > 0n);
     const conIguala = new Set(sinIguala.map((a) => a.cliente_id));
     const sinSistema = (await listarMensualidades(tx, true))
-      .filter((m) => !m.cliente_inactivo && periodoDe(m.desde) <= periodo && !hechas.has(m.id) && !conIguala.has(m.cliente_id));
+      .filter((m) => !m.cliente_inactivo && !m.cliente_suspendido && periodoDe(m.desde) <= periodo && !hechas.has(m.id) && !conIguala.has(m.cliente_id));
     const faltan = sinIguala.length + sinSistema.length;
     if (faltan) poner(hoy >= cobro ? "urgente" : "aviso", `Igualas de ${mes}: ${faltan === 1 ? "falta 1 por facturar" : `faltan ${faltan} por facturar`} (del ${DIA_MINIMO} al ${DIA_MAXIMO})`, enlace, cobro);
     const sinVerificar = emitidas.filter((f) => !f.verificada && Number(f.saldo) > 0).length;

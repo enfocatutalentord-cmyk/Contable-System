@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { aCentavos, deCentavos, leerMonto } from "./montos.ts";
-import { db, type Tx } from "./db.ts";
+import { db, permitirSuspendido, type Tx } from "./db.ts";
 import { type Archivo, guardarArchivos } from "./expediente.ts";
 import { categoriaSugerida, ErrorFicha, guardarEmpleados, guardarSocios, leerContactos, leerOperaciones, leerSociedad, leerSocios, ROLES_CONTACTO } from "./ficha.ts";
 import { camposLevantamiento, ErrorLevantamiento, filasDe, ANEXOS, leerLevantamiento, type ModoLevantamiento } from "./levantamiento.ts";
@@ -131,6 +131,7 @@ export async function recibirFormulario(tx: Tx, f: FormularioPublico, respuestas
   await guardarArchivos(tx, { empresaId: f.empresa_id, usuarioId: f.creado_por, archivos, entidad: "formulario", entidadId: f.id,
     carpeta: TIPOS_FORMULARIO[f.tipo].carpeta, anio: null, descripcion: `Adjunto de la ${TIPOS_FORMULARIO[f.tipo].nombre}` });
   if (f.tipo === "solicitud") {
+    await permitirSuspendido(tx); // lo que envía el cliente siempre llega, aunque esté suspendido
     await tx`INSERT INTO solicitudes (empresa_id, origen, servicio_id, servicio, descripcion, para_que, fecha_requerida, prioridad, formulario_id)
              VALUES (${f.empresa_id}, 'formulario', ${respuestas.servicio_id ?? null}, ${respuestas.servicio ?? null}, ${respuestas.descripcion},
                      ${respuestas.para_que ?? null}, ${respuestas.fecha_requerida ?? null}, ${respuestas.prioridad ?? "media"}, ${f.id})`;

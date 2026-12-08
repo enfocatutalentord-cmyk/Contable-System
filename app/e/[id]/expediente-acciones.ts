@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { esUuid, exigirPermiso } from "@/lib/acceso";
-import { conEmpresa, db, mensajeError } from "@/lib/db";
+import { conEmpresa, db, mensajeError, permitirSuspendido } from "@/lib/db";
+import { esQuienAutoriza } from "@/lib/suspensiones";
 import { ErrorExpediente, esCarpeta, guardarArchivos, leerArchivos, retirarDelExpediente } from "@/lib/expediente";
 import { abrirConstitucion, cerrarTramite, ErrorTramite, ESTADOS_PASO, leerTramite, PASOS } from "@/lib/tramites";
 import type { Estado } from "../../acciones-cuenta";
@@ -58,7 +59,9 @@ export async function registrarTramite(empresaId: string, _: Estado, fd: FormDat
     const t = leerTramite(fd);
     const responsable = await delEquipo(empresa.firma_id, t.responsable);
     const archivos = await leerArchivos(fd, "volante", 3);
+    const autoriza = await esQuienAutoriza(empresa.firma_id, usuario.id);
     await conEmpresa(empresaId, async (tx) => {
+      if (autoriza) await permitirSuspendido(tx);
       const [{ id }] = await tx<{ id: string }[]>`
         INSERT INTO tramites (empresa_id, institucion, tipo, numero, descripcion, fecha, plazo, responsable_id, creado_por)
         VALUES (${empresaId}, ${t.institucion}, ${t.tipo}, ${t.numero}, ${t.descripcion}, ${t.fecha}, ${t.plazo}, ${responsable}, ${usuario.id}) RETURNING id`;

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { accesoEmpresa, esUuid, exigirPermiso } from "@/lib/acceso";
 import { enviarCorreo } from "@/lib/correo";
-import { db, conEmpresa, mensajeError } from "@/lib/db";
+import { db, conEmpresa, mensajeError, permitirSuspendido } from "@/lib/db";
 import { urlApp } from "@/lib/enlaces";
 import { nuevoToken, ponerEnlace, PRIORIDADES, serviciosDeLaFirma } from "@/lib/formularios";
 import { hoyISO } from "@/lib/montos";
@@ -40,9 +40,12 @@ export async function pedirServicio(empresaId: string, _: Estado, fd: FormData):
     servicio = s.nombre;
   }
   try {
-    await conEmpresa(empresaId, (tx) => tx`
-      INSERT INTO solicitudes (empresa_id, origen, tipo, servicio_id, servicio, descripcion, para_que, fecha_requerida, prioridad, creado_por)
-      VALUES (${empresaId}, 'app', ${tipo}, ${servicioId}, ${servicio}, ${descripcion}, ${paraQue}, ${fecha}, ${prioridad}, ${usuario.id})`);
+    await conEmpresa(empresaId, async (tx) => {
+      await permitirSuspendido(tx); // lo que pide el cliente siempre llega; el equipo lo ve marcado si está suspendido
+      await tx`
+        INSERT INTO solicitudes (empresa_id, origen, tipo, servicio_id, servicio, descripcion, para_que, fecha_requerida, prioridad, creado_por)
+        VALUES (${empresaId}, 'app', ${tipo}, ${servicioId}, ${servicio}, ${descripcion}, ${paraQue}, ${fecha}, ${prioridad}, ${usuario.id})`;
+    });
   } catch (e) {
     return { error: mensajeError(e) };
   }

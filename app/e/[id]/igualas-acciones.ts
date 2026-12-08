@@ -38,6 +38,7 @@ function resumen(r: Preparacion, que: string): Estado {
     r.gratis.length ? `sin factura por mes gratis: ${r.gratis.join(", ")}` : "",
     r.inactivos.length ? `sin factura por cliente inactivo: ${r.inactivos.join(", ")}` : "",
     r.noFijos?.length ? `sin factura porque no está como cliente fijo: ${r.noFijos.join(", ")}` : "",
+    r.suspendidos?.length ? `sin factura por suspensión: ${r.suspendidos.join(", ")}` : "",
   ].filter(Boolean).join(" · ");
   return r.errores.length ? { error: `${partes}. No se pudieron preparar: ${r.errores.map(sinPunto).join("; ")}.` } : { ok: `${partes}.` };
 }
@@ -122,8 +123,9 @@ export async function prepararMes(empresaId: string, periodo: string): Promise<E
 export async function revisarYEmitirMes(empresaId: string, periodo: string, facturaId: string | null): Promise<Estado> {
   const { usuario } = await exigirPermiso(empresaId, "contabilizar", "/igualas");
   if (!esPeriodo(periodo) || (facturaId !== null && !esUuid(facturaId))) return { error: "Período no válido." };
-  const borradores = await conEmpresa(empresaId, (tx) => tx<{ id: string; cliente: string; inactivo: boolean; no_fijo: boolean }[]>`
+  const borradores = await conEmpresa(empresaId, (tx) => tx<{ id: string; cliente: string; inactivo: boolean; no_fijo: boolean; suspendido: boolean }[]>`
     SELECT f.id, c.nombre AS cliente, cliente_inactivo_en_firma(c.id) AS inactivo,
+           EXISTS (SELECT 1 FROM suspensiones z WHERE z.cliente_id = c.id AND z.levantada IS NULL) AS suspendido,
            (f.acuerdo_id IS NOT NULL AND c.empresa_vinculada_id IS NOT NULL AND COALESCE(c.tipo_cliente IN ('esporadico', 'por_trabajo'), false)) AS no_fijo
       FROM facturas f JOIN clientes c ON c.id = f.cliente_id
      WHERE (f.acuerdo_id IS NOT NULL OR f.mensualidad_id IS NOT NULL) AND f.periodo = ${periodo} AND f.estado = 'borrador'
@@ -135,6 +137,7 @@ export async function revisarYEmitirMes(empresaId: string, periodo: string, fact
   for (const b of borradores) {
     // Un borrador preparado antes de inactivar al cliente no sale con los demás; si de verdad toca cobrarlo, se emite desde la factura.
     if (b.inactivo) { errores.push(`${b.cliente}: el cliente está inactivo en la firma (descarta el borrador o emítelo desde la factura)`); continue; }
+    if (b.suspendido && !facturaId) { errores.push(`${b.cliente}: está suspendido (si de verdad toca cobrarlo, emítelo desde la factura)`); continue; }
     if (b.no_fijo) { errores.push(`${b.cliente}: ya no está como cliente fijo (descarta el borrador o emítelo desde la factura)`); continue; }
     try {
       await conEmpresa(empresaId, async (tx) => {

@@ -12,6 +12,7 @@ import { tieneIgualaActiva } from "@/lib/condiciones";
 import { clientesEliminados } from "@/lib/eliminar-cliente";
 import { filtrarClientes, leerFiltrosLista, resumenLista } from "@/lib/lista-maestra";
 import { hoyISO } from "@/lib/montos";
+import { empresasSuspendidas } from "@/lib/suspensiones";
 import { asignarResponsable, cambiarActivoCliente, guardarFirma } from "../../acciones";
 
 export const metadata = { title: "Clientes · Empire Tax & Legal" };
@@ -37,6 +38,7 @@ export default async function Clientes({ params, searchParams }: {
     db()<{ arranque: string | null }[]>`SELECT to_char(fecha_arranque, 'YYYY-MM-DD') AS arranque FROM firmas WHERE id = ${fid}`,
     clientesEliminados(fid),
   ]);
+  const suspendidos = await empresasSuspendidas(fid);
   const f = leerFiltrosLista(sp);
   const filtrando = Object.values(f).some(Boolean);
   // Las empresas de la dueña no son clientes: se trabajan en Contabilidad.
@@ -66,6 +68,7 @@ export default async function Clientes({ params, searchParams }: {
     >
       <div className="ui-fila" style={{ marginBottom: 14 }}>
         <Chip tono={TONO_ESTADO[estadoDe(elegido)] ?? "neutro"}>{etiquetaEstado(elegido)}</Chip>
+        {suspendidos.has(elegido.id) && <Chip tono="peligro">Suspendido</Chip>}
         <Chip tono={elegido.formalizado ? "ok" : "aviso"}>{elegido.formalizado ? "Formalizado" : "Sin formalizar"}</Chip>
         <Chip titulo="De dónde llegan los datos de este cliente">{ORIGENES[elegido.origen]}</Chip>
       </div>
@@ -193,6 +196,7 @@ export default async function Clientes({ params, searchParams }: {
                   <span className="sub-item">{c.nombre_provisional ? "Nombre provisional · en constitución" : (c.rnc ?? "Sin RNC")}{c.responsable ? ` · ${c.responsable}` : ""}</span>
                   <span className="chips">
                     <Chip tono={TONO_ESTADO[estadoDe(c)] ?? "neutro"}>{etiquetaEstado(c)}</Chip>
+                    {suspendidos.has(c.id) && <Chip tono="peligro">Suspendido</Chip>}
                     {c.categoria && <Chip>{CATEGORIAS[c.categoria]}</Chip>}
                     <Chip>{ORIGENES[c.origen]}</Chip>
                   </span>
