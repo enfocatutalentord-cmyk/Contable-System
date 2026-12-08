@@ -1534,6 +1534,13 @@ No se pasa a la siguiente sin su autorización expresa.
   van las deudas que ya se debían antes del sistema (lo dice la contadora). Comprobado sin sesión al publicar: Vercel terminó bien, la
   dirección nueva de Reportes de Empire existe y pide entrar (una inventada da 404), entrar abre, alertas viene vacío y la tarea diaria y
   la entrada de Vendario responden 401. Revisada después con la cuenta real el 8-dic: «se ve bien».
+  **Entrega 5 · Firma, presentada el 8-dic** (esperando el «sí»; sin desarrollar). 5a agenda de la auxiliar (pendientes que carga Patricia,
+  pendiente / en espera / realizado con comentario, pasar a otra fecha, lo no hecho rueda, reporte del día, notas con fecha de cualquier
+  parte, mensaje del chat a pendiente, lo realizado a la bitácora); 5b tipos de solicitud (a quién le toca, requisitos, mensaje, documento
+  obligatorio para completar, envío con un clic, plantillas de Word con los datos del cliente); 5c reportes del mes completos, tareas «en
+  proceso», contadores del Inicio y reglas de las alertas de impuestos. Preguntas con recomendada: de quién es la agenda, rodar al siguiente
+  día laborable, «en espera» no rueda, tipos aparte del catálogo, alerta de impuesto hasta cargar el acuse, solo impuestos confirmados y
+  reporte del mes junto al cobro.
 - **Nueva navegación** (aprobada por Joannie el 28-oct-2026, en 3 partes; dijo que la firma se llama **Empire Tax’N Legal**:
   lo cambia ella en Clientes de la firma › Datos de la firma, no se toca la base a mano). Parte 1 (marco único, Inicio de la
   firma, Actividad, Clientes) en `main` (`b328ea3`, 29-oct). Parte 2 (roles con pestañas, roles definidos, Facturación y menú
