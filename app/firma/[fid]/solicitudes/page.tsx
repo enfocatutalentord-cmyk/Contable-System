@@ -48,7 +48,7 @@ export default async function SolicitudesDeLaFirma({ params }: { params: Promise
           <div className="cuerpo">
         <Formulario accion={crearSolicitudAccion.bind(null, fid)} boton="Anotar la solicitud" className="fila">
           <SelectorClienteRapido clientes={listaClientes} crearClientes={firma.crear_clientes} />
-          <label>Llegó por<select name="origen" defaultValue="whatsapp">{Object.entries(ORIGENES_SOLICITUD).filter(([k]) => k !== "formulario" && k !== "app").map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+          <label>Llegó por<select name="origen" defaultValue="whatsapp">{Object.entries(ORIGENES_SOLICITUD).filter(([k]) => !["formulario", "app", "tramite"].includes(k)).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
           <label>Tipo<select name="tipo" defaultValue="servicio"><option value="servicio">Servicio para cotizar</option><option value="requerimiento">Requerimiento (carta, certificación…)</option></select></label>
           <label style={{ flex: "1 1 220px" }}>Servicio<input name="servicio" maxLength={200} placeholder="Ej.: Carta de ingresos" /></label>
           <label style={{ flex: "1 1 100%" }}>Qué pide<input name="descripcion" required maxLength={2000} /></label>

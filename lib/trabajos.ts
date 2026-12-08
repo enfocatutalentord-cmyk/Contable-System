@@ -1,5 +1,4 @@
 import type { Tx } from "./db";
-import { aCentavos, leerMonto } from "./montos.ts";
 
 // Prioridad 2.2 (P2d): el trabajo es la solicitud de servicio con sus requisitos, su precio y su factura. Los requisitos de cada servicio se
 // escriben en la lista de precios de la empresa propia, se copian al trabajo y ahí se les marca lo que llegó; con uno obligatorio pendiente
@@ -34,13 +33,4 @@ export function leerRequisito(fd: FormData): { texto: string; obligatorio: boole
   const texto = String(fd.get("texto") ?? "").trim().replace(/\s+/g, " ").slice(0, 300);
   if (!texto) throw new ErrorTrabajo("Escribe el requisito.");
   return { texto, obligatorio: fd.get("opcional") !== "on" };
-}
-
-// Precio del trabajo: monto mayor que cero con dos decimales; vacío = se usa el de la lista según la categoría del cliente.
-export function leerPrecioTrabajo(fd: FormData): string | null {
-  const v = String(fd.get("precio") ?? "").trim();
-  if (!v) return null;
-  const m = leerMonto(v);
-  if (m === null || aCentavos(m) < 0n) throw new ErrorTrabajo("El precio no es válido.");
-  return m;
 }

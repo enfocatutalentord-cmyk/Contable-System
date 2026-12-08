@@ -7,6 +7,7 @@ import { accesoFirma, esUuid, soloCliente } from "@/lib/acceso";
 import { conEmpresa, db } from "@/lib/db";
 import { laborablesEntre } from "@/lib/dias-laborables";
 import { clientesDeFirma, equipoDe } from "@/lib/firma";
+import { serviciosDeLaFirma } from "@/lib/formularios";
 import { hoyISO, verFecha } from "@/lib/montos";
 import { ETAPAS, feriadosDe, INSTITUCIONES, plantillasDe, porEntregar, resumenTramites } from "@/lib/tramites";
 import { agregarFeriadoAccion, crearTramiteAccion, quitarFeriadoAccion } from "../../tramites-acciones";
@@ -40,6 +41,7 @@ export default async function TramitesAbiertos({ params, searchParams }: {
   const servicios = propiaId ? await conEmpresa(propiaId, (tx) => tx<{ id: string; nombre: string; precio: string }[]>`
     SELECT id, nombre, precio::text FROM servicios WHERE activo AND NOT pago_sistema ORDER BY nombre`) : [];
   const condiciones = firma.administrador ? { hayPropia: !!propiaId, servicios: servicios.map((s) => ({ ...s })) } : null;
+  const catalogo = firma.empresa_propia_id ? (await serviciosDeLaFirma(firma.empresa_propia_id)).map((s) => ({ id: s.id, nombre: s.nombre })) : null;
   // Se llega con el cliente y el nombre ya puestos desde la agenda o desde una solicitud.
   const inicial = {
     cliente: clientes.some((c) => c.id === sp.cliente) ? sp.cliente! : "", nombre: (sp.nombre ?? "").slice(0, 120),
@@ -124,7 +126,7 @@ export default async function TramitesAbiertos({ params, searchParams }: {
         <summary><strong><Icono nombre="mas" /> Nuevo trámite</strong></summary>
         <div className="cuerpo">
           <NuevoTramite accion={crearTramiteAccion.bind(null, fid)} plantillas={plantillas} clientes={clientes.map((c) => ({ id: c.id, nombre: c.nombre }))}
-            equipo={equipo} instituciones={INSTITUCIONES} etapas={ETAPAS} crearClientes={firma.crear_clientes} hoy={hoy} inicial={inicial} condiciones={condiciones} />
+            equipo={equipo} instituciones={INSTITUCIONES} etapas={ETAPAS} crearClientes={firma.crear_clientes} hoy={hoy} inicial={inicial} condiciones={condiciones} servicios={catalogo} />
         </div>
       </details>
 

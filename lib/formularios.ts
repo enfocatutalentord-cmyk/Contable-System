@@ -22,7 +22,7 @@ export const SECCIONES_FICHA: Record<string, string> = {
 };
 export const PRIORIDADES: Record<string, string> = { alta: "Alta", media: "Media", baja: "Baja" };
 export const ESTADOS_SOLICITUD: Record<string, string> = { recibida: "Recibida", cotizada: "Cotizada", en_proceso: "En proceso", entregada: "Entregada", descartada: "Descartada" };
-export const ORIGENES_SOLICITUD: Record<string, string> = { formulario: "Formulario en línea", whatsapp: "WhatsApp", escrito: "Por escrito", llamada: "Llamada o reunión", app: "Aplicación" };
+export const ORIGENES_SOLICITUD: Record<string, string> = { formulario: "Formulario en línea", whatsapp: "WhatsApp", escrito: "Por escrito", llamada: "Llamada o reunión", app: "Aplicación", tramite: "Desde un trámite" };
 export const CAPITAL_MINIMO = 10_000_000n; // RD$100,000 en centavos (Documento maestro, sección 6)
 export const MAX_SOCIOS_FORMULARIO = 10;
 export const DIAS_ENLACE = 30;

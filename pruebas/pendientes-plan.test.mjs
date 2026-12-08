@@ -6,7 +6,7 @@ import postgres from "postgres";
 import { crearClienteCompleto, leerClienteCompleto } from "../lib/cliente-nuevo.ts";
 import { conEmpresas, db } from "../lib/db.ts";
 import { crearEmpresa, crearFirma, leerFicha } from "../lib/empresas.ts";
-import { AL_ENTREGAR, facturarAlEntregar, facturarSolicitud } from "../lib/facturar-trabajo.ts";
+import { AL_ENTREGAR, facturarAlEntregar, generarFactura } from "../lib/facturar-trabajo.ts";
 import { cambiarSolicitud } from "../lib/formularios.ts";
 import { descartarBorradorFactura } from "../lib/ventas.ts";
 
@@ -43,6 +43,11 @@ const entregar = async (empresaId, solicitudId) => {
   await en(empresaId, (tx) => cambiarSolicitud(tx, solicitudId, "entregada"));
   return conEmpresas((tx, cambia) => facturarAlEntregar(tx, cambia, { empresaId, propiaId: propia, solicitudId, usuarioId: ana, hoy: "2026-12-01" }));
 };
+// El botón «Generar la factura», con el servicio del catálogo.
+const generar = (empresaId, solicitudId) => conEmpresas((tx, cambia) => generarFactura(tx, cambia, {
+  empresaId, propiaId: propia, solicitudId, usuarioId: ana, hoy: "2026-12-01", autoriza: false,
+  venta: { servicioId: servicio, precio: "", descuento: "", motivo: "", sinItbis: false },
+}));
 const facturasDe = (empresaId) => en(propia, (tx) => tx`
   SELECT f.id, f.estado, f.total::text FROM facturas f JOIN clientes c ON c.id = f.cliente_id WHERE c.empresa_vinculada_id = ${empresaId}`);
 const clienteDeFacturacion = async (empresaId) => (await en(propia, (tx) => tx`SELECT id FROM clientes WHERE empresa_vinculada_id = ${empresaId}`))[0].id;
@@ -99,7 +104,7 @@ test("al entregar sale el borrador al precio de la lista, una sola vez; si se de
   await en(id, (tx) => cambiarSolicitud(tx, s, "en_proceso"));
   assert.equal(await entregar(id, s), "ya");
   assert.equal((await facturasDe(id)).length, 1);
-  const manual = () => conEmpresas((tx, cambia) => facturarSolicitud(tx, cambia, { empresaId: id, propiaId: propia, solicitudId: s, usuarioId: ana, hoy: "2026-12-01" }));
+  const manual = () => generar(id, s);
   await assert.rejects(manual(), /ya tiene factura/);
   await en(propia, (tx) => descartarBorradorFactura(tx, f.id));
   await manual();
@@ -123,7 +128,7 @@ test("con iguala, sin precio o desde una propuesta no se crea sola y lo dice", c
   assert.equal(await entregar(conIguala, s1), "iguala");
   assert.equal((await facturasDe(conIguala)).length, 0);
   // Si se cobra aparte, el botón sí la crea.
-  await conEmpresas((tx, cambia) => facturarSolicitud(tx, cambia, { empresaId: conIguala, propiaId: propia, solicitudId: s1, usuarioId: ana, hoy: "2026-12-01" }));
+  await generar(conIguala, s1);
   assert.equal((await facturasDe(conIguala)).length, 1);
 
   const id = await cliente("Cliente Sin Precio SRL");

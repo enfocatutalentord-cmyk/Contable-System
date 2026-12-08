@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { CobroDelTrabajo } from "@/app/cobro-del-trabajo";
 import { Formulario } from "@/app/formulario";
 import { Chip, Cifra, Cifras, Pagina, Panel } from "@/app/ui/componentes";
 import { EnviarWhatsApp } from "@/app/whatsapp";
 import { accesoEmpresa, accesoFirma, esUuid, soloCliente } from "@/lib/acceso";
-import { conEmpresa } from "@/lib/db";
+import { conEmpresa, db } from "@/lib/db";
 import { laborablesEntre } from "@/lib/dias-laborables";
-import { ESTADOS_FORMULARIO } from "@/lib/formularios";
+import { ESTADOS_FORMULARIO, serviciosDeLaFirma } from "@/lib/formularios";
 import { hoyISO, verFecha } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
 import { puedeVer } from "@/lib/pestanas";
@@ -15,6 +16,7 @@ import { cambiarEstadoSolicitud, crearFormulario } from "../../../../../e/[id]/s
 import {
   agregarNotaAccion, agregarPendienteAccion, cambiarEtapaAccion, cambiarPendienteAccion, elegirEntregaAccion, guardarComoPlantillaAccion, marcarEntregadaAccion,
 } from "../../../../tramites-acciones";
+import { cobrarTramite } from "@/app/e/[id]/trabajo-acciones";
 
 export const metadata = { title: "Trámite · Empire Tax & Legal" };
 
@@ -23,7 +25,7 @@ const fechaHora = (d: Date) => d.toLocaleString("es-DO", { timeZone: "America/Sa
 // Un trámite (Prioridad 1.5 del prompt de Patricia; rediseño por menú, entrega D): estado, plazo en días laborables, cada paso con su estado
 // y sus días de espera, la entrega al cliente, la cronología de notas con fecha y los documentos. Todo el equipo con acceso al cliente lo ve.
 export default async function Tramite({ params, searchParams }: {
-  params: Promise<{ fid: string; eid: string; tid: string }>; searchParams: Promise<{ creado?: string }>;
+  params: Promise<{ fid: string; eid: string; tid: string }>; searchParams: Promise<{ creado?: string; cobro?: string }>;
 }) {
   const { fid, eid, tid } = await params;
   const sp = await searchParams;
@@ -39,6 +41,10 @@ export default async function Tramite({ params, searchParams }: {
   })), feriadosDe(fid)]);
   const t = d.t;
   if (!t) notFound();
+  // El cobro del trámite va por su solicitud; si no tiene, se le crea al decir cómo se cobra (reconstrucción 3d).
+  const [{ propia }] = await db()<{ propia: string | null }[]>`SELECT empresa_propia_id AS propia FROM firmas WHERE id = ${fid}`;
+  const sinCobro = !t.solicitud_id && equipo && puede(permisos, "registrar") && puedeVer(pestanas, "/solicitudes") && !!propia && propia !== eid;
+  const servicios = sinCobro ? await serviciosDeLaFirma(propia) : [];
   const hoy = hoyISO();
   const edita = puede(permisos, "registrar");
   const veSolicitudes = puedeVer(pestanas, "/solicitudes");
@@ -64,10 +70,11 @@ export default async function Tramite({ params, searchParams }: {
       descripcion={<>
         {empresa.nombre}{t.institucion !== "otra" && ` · ${INSTITUCIONES[t.institucion]}`} · desde el {verFecha(t.fecha)}
         {t.dias_estimados && ` · ${t.dias_estimados} días laborables`} · {t.responsable ? `responsable: ${t.responsable}` : "sin responsable"}
-        {t.solicitud_id && veSolicitudes && <> · nació de la solicitud <Link href={`/e/${eid}/solicitudes/${t.solicitud_id}`}>{t.solicitud}</Link></>}
+        {t.solicitud_id && veSolicitudes && <> · su solicitud: <Link href={`/e/${eid}/solicitudes/${t.solicitud_id}`}>{t.solicitud}</Link></>}
       </>}
       acciones={edita ? <Formulario accion={guardarComoPlantillaAccion.bind(null, fid, eid, tid)} boton="Guardar como plantilla" className="fila"><></></Formulario> : undefined}
     >
+      {sp.cobro === "pendiente" && <p className="ui-nota aviso" role="status">El trámite se creó, pero no se pudo dejar dicho cómo se cobra. Dilo aquí, en «Cobro».</p>}
       {sp.creado && (
         <p className="ui-nota ok" role="status">
           Trámite creado.{sp.creado === "plantilla" && " Como es la primera vez con este nombre, quedó en la lista con sus pasos y tiempos: la próxima vez solo elígelo."}
@@ -140,6 +147,27 @@ export default async function Tramite({ params, searchParams }: {
         </div>
 
         <aside className="ui-lateral">
+          {t.solicitud_id && veSolicitudes && equipo && <CobroDelTrabajo empresaId={eid} solicitudId={t.solicitud_id} />}
+          {sinCobro && (
+            <Panel titulo="Cobro">
+              <p className="sub" style={{ marginTop: 0 }}>Todavía no se ha dicho cómo se cobra este trámite.</p>
+              <Formulario accion={cobrarTramite.bind(null, eid, tid)} boton="Guardar cómo se cobra">
+                <label>Servicio del catálogo
+                  <select name="servicio" defaultValue="">
+                    <option value="">Sin elegir</option>
+                    {servicios.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
+                  </select>
+                </label>
+                <label>Cómo se cobra
+                  <select name="cobro" defaultValue="aparte">
+                    <option value="aparte">Se cobra aparte</option>
+                    <option value="iguala">Va incluido en la iguala</option>
+                  </select>
+                </label>
+              </Formulario>
+            </Panel>
+          )}
+
           {/* La entrega: al terminar, la secretaria solo tiene que darle a enviar. */}
           <Panel titulo="Entrega al cliente">
             {t.entrega_enviada ? (
@@ -148,7 +176,7 @@ export default async function Tramite({ params, searchParams }: {
                 {/* El trámite nació de una solicitud: al cerrar ese trabajo sale su factura. */}
                 {t.solicitud_id && d.trabajo && !["entregada", "descartada"].includes(d.trabajo) && edita && veSolicitudes && (
                   <div style={{ marginTop: 12 }}>
-                    <p className="sub" style={{ marginTop: 0 }}>El trabajo del que nació sigue abierto. Al marcarlo entregado se prepara su factura.</p>
+                    <p className="sub" style={{ marginTop: 0 }}>El trabajo del que nació sigue abierto. Al marcarlo entregado, si se cobra aparte y no tiene factura, queda en borrador.</p>
                     <Formulario accion={cambiarEstadoSolicitud.bind(null, eid, t.solicitud_id, "entregada")} boton="Marcar el trabajo como entregado" className="fila boton-chico"><></></Formulario>
                   </div>
                 )}

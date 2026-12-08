@@ -223,6 +223,7 @@ export async function registrarEnvio(tx: Tx, d: {
     await tx`UPDATE tramites SET entrega_enviada = now(), etapa_avisada = etapa WHERE id = ${d.ref.id}`;
   }
   if (d.ref?.tipo === "cita") await tx`UPDATE citas SET recordatorio_enviado = now() WHERE id = ${d.ref.id}`;
+  if (d.ref?.tipo === "propuesta" && enlaceId) await tx`UPDATE propuestas SET estado = 'enviada' WHERE id = ${d.ref.id} AND estado = 'borrador'`;
   if (d.ref?.tipo === "reporte") await tx`UPDATE reportes_mensuales SET estado = 'enviado', enviado_en = now() WHERE id = ${d.ref.id} AND estado = 'aprobado'`;
   if (d.ref?.tipo === "notificacion") {
     const [n] = await tx<{ estado: string }[]>`SELECT estado FROM notificaciones_pago WHERE id = ${d.ref.id}`;
@@ -253,6 +254,10 @@ export async function deshacerEnvio(tx: Tx, d: { mensajeId: string; usuarioId: s
   if (m.ref_tipo === "cita" && m.ref_id) {
     const [otro] = await tx`SELECT 1 FROM mensajes_enviados WHERE ref_tipo = 'cita' AND ref_id = ${m.ref_id}`;
     if (!otro) await tx`UPDATE citas SET recordatorio_enviado = NULL WHERE id = ${m.ref_id}`;
+  }
+  if (m.ref_tipo === "propuesta" && m.ref_id && m.enlace_id) {
+    const [otro] = await tx`SELECT 1 FROM mensajes_enviados WHERE ref_tipo = 'propuesta' AND ref_id = ${m.ref_id}`;
+    if (!otro) await tx`UPDATE propuestas SET estado = 'borrador' WHERE id = ${m.ref_id} AND estado = 'enviada'`;
   }
   if (m.ref_tipo === "reporte" && m.ref_id) {
     const [otro] = await tx`SELECT 1 FROM mensajes_enviados WHERE ref_tipo = 'reporte' AND ref_id = ${m.ref_id}`;

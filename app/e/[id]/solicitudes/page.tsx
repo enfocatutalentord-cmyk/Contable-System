@@ -190,7 +190,7 @@ export default async function Solicitudes({ params, searchParams }: { params: Pr
         <details className="ui-panel" style={{ marginBottom: 12 }}>
           <summary><strong><Icono nombre="mas" /> Anotar una solicitud</strong> (llegó por WhatsApp, por escrito o en una llamada)</summary>
           <div className="cuerpo"><Formulario accion={registrarSolicitud.bind(null, id)} boton="Anotar" className="fila">
-            <label>Llegó por<select name="origen" defaultValue="whatsapp">{Object.entries(ORIGENES_SOLICITUD).filter(([k]) => k !== "formulario" && k !== "app").map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+            <label>Llegó por<select name="origen" defaultValue="whatsapp">{Object.entries(ORIGENES_SOLICITUD).filter(([k]) => !["formulario", "app", "tramite"].includes(k)).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
             <label>Tipo<select name="tipo" defaultValue="servicio"><option value="servicio">Servicio para cotizar</option><option value="requerimiento">Requerimiento (carta, certificación…)</option></select></label>
             <label style={{ flex: "1 1 220px" }}>Servicio<input name="servicio" maxLength={200} placeholder="Ej.: Carta de ingresos" /></label>
             <label style={{ flex: "1 1 100%" }}>Qué pide<input name="descripcion" required maxLength={2000} /></label>

@@ -1,15 +1,20 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { esUuid, exigirPermiso } from "@/lib/acceso";
+import { redirect } from "next/navigation";
+import { esUuid, exigirPermiso, pideAprobacion } from "@/lib/acceso";
+import { bitacora } from "@/lib/asientos";
 import { conEmpresa, conEmpresas, db, mensajeError } from "@/lib/db";
-import { facturarSolicitud } from "@/lib/facturar-trabajo";
-import { hoyISO } from "@/lib/montos";
-import { ErrorTrabajo, leerPrecioTrabajo, leerRequisito, requisitosDeServicio } from "@/lib/trabajos";
+import { generarYCobrar, leerVenta, marcarCobro, solicitudDeTramite, type Abono, type Cobro } from "@/lib/facturar-trabajo";
+import { serviciosDeLaFirma } from "@/lib/formularios";
+import { aCentavos, hoyISO, leerMonto } from "@/lib/montos";
+import { puede } from "@/lib/permisos";
+import { ErrorTrabajo, leerRequisito, requisitosDeServicio } from "@/lib/trabajos";
 import type { Estado } from "../../acciones-cuenta";
 
 // Prioridad 2.2 (P2d): el trabajo (la solicitud) con sus requisitos, su precio y su factura.
 
+const FORMAS_ABONO = ["transferencia", "efectivo", "cheque", "tarjeta", "otro"];
 const error = (e: unknown): Estado => ({ error: e instanceof ErrorTrabajo ? e.message : mensajeError(e) });
 const volver = (id: string, sid?: string) => { revalidatePath(`/e/${id}/solicitudes`, "layout"); if (sid) revalidatePath(`/e/${id}/solicitudes/${sid}`); };
 const propiaDe = async (firmaId: string) => (await db()<{ propia: string | null }[]>`SELECT empresa_propia_id AS propia FROM firmas WHERE id = ${firmaId}`)[0]?.propia ?? null;
@@ -78,41 +83,93 @@ export async function marcarRequisito(empresaId: string, rid: string, estado: st
   return { ok: "Listo." };
 }
 
-export async function guardarPrecioTrabajo(empresaId: string, sid: string, _: Estado, fd: FormData): Promise<Estado> {
-  await exigirPermiso(empresaId, "registrar", "/solicitudes");
-  if (!esUuid(sid)) return { error: "Ese trabajo no existe." };
+export async function elegirCobro(empresaId: string, sid: string, cobro: Cobro, _: Estado): Promise<Estado> {
+  const { usuario, empresa } = await exigirPermiso(empresaId, "registrar", "/solicitudes");
+  if (!esUuid(sid) || !["iguala", "aparte"].includes(cobro)) return { error: "Datos no válidos." };
+  const propia = await propiaDe(empresa.firma_id);
+  if (!propia) return { error: "Primero marca la empresa propia de la firma (Empresas Empire)." };
   try {
-    const precio = leerPrecioTrabajo(fd);
-    await conEmpresa(empresaId, async (tx) => {
-      const [s] = await tx<{ factura_id: string | null }[]>`SELECT factura_id FROM solicitudes WHERE id = ${sid} FOR UPDATE`;
-      if (!s) throw new ErrorTrabajo("Ese trabajo no existe.");
-      if (s.factura_id) throw new ErrorTrabajo("Ya tiene factura: el precio se cambia en la factura.");
-      await tx`UPDATE solicitudes SET precio = ${precio} WHERE id = ${sid}`;
+    await conEmpresas((tx, en) => marcarCobro(tx, en, { empresaId, propiaId: propia, solicitudId: sid, usuarioId: usuario.id, hoy: hoyISO() }, cobro));
+  } catch (e) {
+    return error(e);
+  }
+  volver(empresaId, sid);
+  revalidatePath(`/firma/${empresa.firma_id}/tramites`, "layout");
+  return { ok: cobro === "iguala" ? "Va incluido en la iguala: no se factura aparte." : "Se cobra aparte." };
+}
+
+// «Generar la factura», después de verla: queda ligada al trabajo; se emite si la persona puede y, si hay abono, entra con su comprobante.
+export async function generarFacturaTrabajo(empresaId: string, sid: string, _: Estado, fd: FormData): Promise<Estado> {
+  const { usuario, empresa } = await exigirPermiso(empresaId, "registrar", "/solicitudes");
+  if (!esUuid(sid)) return { error: "Ese trabajo no existe." };
+  const propia = await propiaDe(empresa.firma_id);
+  if (!propia) return { error: "Primero marca la empresa propia de la firma (Empresas Empire)." };
+  const enPropia = await exigirPermiso(propia, "registrar", "/facturas");
+  const v = (k: string) => String(fd.get(k) ?? "").trim();
+
+  let abono: Abono | null = null;
+  if (v("abono")) {
+    const monto = leerMonto(v("abono"));
+    if (monto === null) return { error: "El abono no es un número válido." };
+    if (aCentavos(monto) > 0n) {
+      await exigirPermiso(propia, "contabilizar", "/cobros");
+      const archivo = fd.get("voucher");
+      const cuenta = v("abono_cuenta");
+      if (cuenta && !esUuid(cuenta)) return { error: "Elige la cuenta donde entró el abono." };
+      abono = {
+        monto: aCentavos(monto), forma: FORMAS_ABONO.includes(v("abono_forma")) ? v("abono_forma") : "transferencia", cuentaId: cuenta || null,
+        referencia: v("abono_referencia").slice(0, 60) || null,
+        voucher: archivo instanceof File && archivo.size ? { nombre: archivo.name, bytes: new Uint8Array(await archivo.arrayBuffer()) } : null,
+      };
+    }
+  }
+
+  let r: Awaited<ReturnType<typeof generarYCobrar>>;
+  try {
+    r = await conEmpresas(async (tx, en) => {
+      const hecho = await generarYCobrar(tx, en, {
+        empresaId, propiaId: propia, solicitudId: sid, usuarioId: usuario.id, hoy: hoyISO(), venta: leerVenta(Object.fromEntries(fd) as Record<string, string>),
+        autoriza: !!enPropia.autorizaDescuentos, puedeEmitir: puede(enPropia.permisos, "contabilizar"), pideAprobacion: pideAprobacion(enPropia, "contabilizar"), abono,
+      });
+      await en(propia);
+      await bitacora(tx, propia, usuario.id, "factura_de_trabajo", { id: hecho.facturaId, solicitud: sid, enBorrador: hecho.enBorrador });
+      return hecho;
     });
   } catch (e) {
     return error(e);
   }
   volver(empresaId, sid);
-  return { ok: precio_ok(fd) };
+  revalidatePath(`/e/${propia}`, "layout");
+  revalidatePath(`/firma/${empresa.firma_id}/tramites`, "layout");
+  redirect(`/e/${empresaId}/solicitudes/${sid}?generada=${r.enBorrador ?? "emitida"}${r.recibo ? `&recibo=${r.recibo}` : ""}`);
 }
-const precio_ok = (fd: FormData) => (String(fd.get("precio") ?? "").trim() ? "Precio guardado." : "Sin precio acordado: se usará el de la lista.");
 
-// «Facturar»: un borrador de factura en la empresa propia, con el servicio del trabajo al precio acordado o al de la lista según la categoría
-// del cliente. El trabajo queda ligado a la factura (que se emite y se cobra en Contabilidad Empire).
-export async function facturarTrabajo(empresaId: string, sid: string, _: Estado): Promise<Estado> {
+// Un trámite que no nació de una solicitud: se escoge el servicio y cómo se cobra.
+export async function cobrarTramite(empresaId: string, tramiteId: string, _: Estado, fd: FormData): Promise<Estado> {
   const { usuario, empresa } = await exigirPermiso(empresaId, "registrar", "/solicitudes");
-  if (!esUuid(sid)) return { error: "Ese trabajo no existe." };
+  await exigirPermiso(empresaId, "registrar", "/expediente");
+  if (!esUuid(tramiteId)) return { error: "Ese trámite no existe." };
   const propia = await propiaDe(empresa.firma_id);
   if (!propia) return { error: "Primero marca la empresa propia de la firma (Empresas Empire)." };
-  await exigirPermiso(propia, "registrar", "/facturas");
+  const cobro = String(fd.get("cobro") ?? "") as Cobro;
+  if (!["iguala", "aparte"].includes(cobro)) return { error: "Di si va incluido en la iguala o se cobra aparte." };
+  const servicioId = String(fd.get("servicio") ?? "");
+  let sid: string;
   try {
-    await conEmpresas((tx, en) => facturarSolicitud(tx, en, { empresaId, propiaId: propia, solicitudId: sid, usuarioId: usuario.id, hoy: hoyISO() }));
+    const servicio = esUuid(servicioId) ? (await serviciosDeLaFirma(propia)).find((x) => x.id === servicioId) ?? null : null;
+    if (cobro === "aparte" && !servicio) return { error: "Elige el servicio del catálogo." };
+    sid = await conEmpresas(async (tx, en) => {
+      await en(empresaId);
+      const id = await solicitudDeTramite(tx, { empresaId, tramiteId, usuarioId: usuario.id, servicio });
+      await marcarCobro(tx, en, { empresaId, propiaId: propia, solicitudId: id, usuarioId: usuario.id, hoy: hoyISO() }, cobro);
+      return id;
+    });
   } catch (e) {
     return error(e);
   }
-  revalidatePath(`/e/${propia}/facturas`);
   volver(empresaId, sid);
-  return { ok: "Borrador de factura creado en Contabilidad Empire: revísalo y emítelo." };
+  revalidatePath(`/firma/${empresa.firma_id}/tramites`, "layout");
+  return { ok: cobro === "iguala" ? "Va incluido en la iguala." : "Listo: ya puedes cotizarlo o generar su factura." };
 }
 
 // ───── Requisitos de cada servicio (en la lista de precios de la empresa propia) ─────

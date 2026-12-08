@@ -130,7 +130,7 @@ export async function cambiarEstadoSolicitud(empresaId: string, solicitudId: str
 
 // «Cotizar»: un borrador de propuesta en la empresa propia de la firma, con el servicio pedido y el precio de la categoría del
 // cliente (bloque 2). La solicitud queda «cotizada» con el número de la propuesta.
-export async function cotizarSolicitud(empresaId: string, solicitudId: string): Promise<Estado> {
+export async function cotizarSolicitud(empresaId: string, solicitudId: string, _?: Estado): Promise<Estado> {
   const { usuario, empresa } = await exigirPermiso(empresaId, "registrar", "/solicitudes");
   if (!esUuid(solicitudId)) return { error: "Esa solicitud no existe." };
   const [f] = await db()<{ propia: string | null }[]>`SELECT empresa_propia_id AS propia FROM firmas WHERE id = ${empresa.firma_id}`;
@@ -138,10 +138,14 @@ export async function cotizarSolicitud(empresaId: string, solicitudId: string): 
   const propia = f.propia;
   await exigirPermiso(propia, "registrar", "/propuestas");
   try {
-    const [s] = await conEmpresa(empresaId, (tx) => tx<{ estado: string; servicio_id: string | null; servicio: string | null; descripcion: string; fecha_requerida: string | null }[]>`
-      SELECT estado, servicio_id, servicio, descripcion, to_char(fecha_requerida, 'YYYY-MM-DD') AS fecha_requerida FROM solicitudes WHERE id = ${solicitudId}`);
+    const [s] = await conEmpresa(empresaId, (tx) => tx<{ estado: string; servicio_id: string | null; servicio: string | null; descripcion: string; fecha_requerida: string | null; propuesta_id: string | null }[]>`
+      SELECT estado, servicio_id, servicio, descripcion, to_char(fecha_requerida, 'YYYY-MM-DD') AS fecha_requerida, propuesta_id FROM solicitudes WHERE id = ${solicitudId}`);
     if (!s) return { error: "Esa solicitud no existe." };
-    if (s.estado !== "recibida") return { error: "Esa solicitud ya se cotizó o se cerró." };
+    if (["entregada", "descartada"].includes(s.estado)) return { error: "Ese trabajo ya se cerró." };
+    // Una sola cotización viva por trabajo: otra solo si la anterior se rechazó o ya no existe.
+    if (s.propuesta_id && (await conEmpresa(propia, (tx) => tx`SELECT 1 FROM propuestas WHERE id = ${s.propuesta_id} AND estado <> 'rechazada'`)).length) {
+      return { error: "Este trabajo ya tiene su cotización." };
+    }
     const hoy = hoyISO();
     const propuesta = await conEmpresa(propia, async (tx) => {
       const [c] = await tx<{ id: string; categoria: string | null }[]>`SELECT id, categoria FROM clientes WHERE empresa_vinculada_id = ${empresaId}`;
@@ -163,9 +167,10 @@ export async function cotizarSolicitud(empresaId: string, solicitudId: string): 
       return { id, numero };
     });
     await conEmpresa(empresaId, (tx) => tx`
-      UPDATE solicitudes SET estado = 'cotizada', propuesta_id = ${propuesta.id}, propuesta_numero = ${propuesta.numero} WHERE id = ${solicitudId}`);
-    volver(empresaId);
-    return { ok: `Borrador de la propuesta n.º ${propuesta.numero} creado en la empresa propia: revísalo y envíalo.` };
+      UPDATE solicitudes SET estado = CASE WHEN estado = 'recibida' THEN 'cotizada' ELSE estado END, propuesta_id = ${propuesta.id}, propuesta_numero = ${propuesta.numero} WHERE id = ${solicitudId}`);
+    revalidatePath(`/e/${empresaId}/solicitudes`, "layout");
+    revalidatePath(`/firma/${empresa.firma_id}/tramites`, "layout");
+    return { ok: `Borrador de la propuesta n.º ${propuesta.numero} creado: revísalo y envíalo.` };
   } catch (e) {
     return { error: mensaje(e) };
   }

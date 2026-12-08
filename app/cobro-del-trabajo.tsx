@@ -1,0 +1,113 @@
+import Link from "next/link";
+import { Formulario } from "@/app/formulario";
+import { Chip, Panel, type Tono } from "@/app/ui/componentes";
+import { EnviarWhatsApp } from "@/app/whatsapp";
+import { accesoEmpresa, pestanasDePropia, type Acceso } from "@/lib/acceso";
+import { conEmpresas, db } from "@/lib/db";
+import { datosDeCobro } from "@/lib/facturar-trabajo";
+import { verFecha, verMonto } from "@/lib/montos";
+import { puede } from "@/lib/permisos";
+import { puedeVer } from "@/lib/pestanas";
+import { ESTADOS_PROPUESTA } from "@/lib/propuestas";
+import { cotizarSolicitud } from "./e/[id]/solicitudes-acciones";
+import { elegirCobro } from "./e/[id]/trabajo-acciones";
+
+// El cobro de un trabajo, igual en la pantalla de la solicitud y en la del trámite (reconstrucción 3d): si va incluido en la iguala o se
+// cobra aparte, la cotización, la factura (viéndola antes) y los abonos con su comprobante.
+export async function CobroDelTrabajo({ empresaId, solicitudId }: { empresaId: string; solicitudId: string }) {
+  const acceso = await accesoEmpresa(empresaId);
+  if (acceso.paraClientes) return null;
+  const [f] = await db()<{ propia: string | null }[]>`SELECT empresa_propia_id AS propia FROM firmas WHERE id = ${acceso.empresa.firma_id}`;
+  const propia = f?.propia;
+  if (!propia) return <Panel titulo="Cobro"><p className="ui-nota aviso">Sin empresa propia elegida no se puede cobrar: elígela en Contabilidad.</p></Panel>;
+  if (propia === empresaId) return null;
+  const d = await conEmpresas((tx, en) => datosDeCobro(tx, en, { empresaId, propiaId: propia, solicitudId }));
+  if (!d) return null;
+
+  // Lo que la persona puede hacer en la empresa que factura.
+  const suya: Acceso | null = (await pestanasDePropia(propia, acceso.usuario.id, acceso.adminFirma)) === false ? null : await accesoEmpresa(propia);
+  const enPropia = (permiso: "registrar" | "contabilizar" | "exportar", pestana: string) => !!suya && puede(suya.permisos, permiso) && puedeVer(suya.pestanas, pestana);
+  const registra = puede(acceso.permisos, "registrar") && puedeVer(acceso.pestanas, "/solicitudes");
+
+  const { trabajo: t, factura, pagos, propuesta, iguala } = d;
+  const cerrado = t.estado === "descartada";
+  const saldo = factura ? Number(factura.saldo ?? factura.total) : 0;
+  const pagada = !!factura && factura.estado !== "borrador" && !factura.anulada && saldo <= 0;
+  const estadoFactura: [Tono, string] = !factura ? ["neutro", ""]
+    : factura.anulada ? ["peligro", "Anulada"] : factura.estado === "borrador" ? ["aviso", "En borrador"]
+    : pagada ? ["ok", "Pagada"] : pagos.length ? ["info", "Abonada"] : ["aviso", "Por cobrar"];
+  const generar = `/e/${empresaId}/solicitudes/${solicitudId}/facturar`;
+  const puedeGenerar = registra && !cerrado && enPropia("registrar", "/facturas");
+  const viva = propuesta && propuesta.estado !== "rechazada";
+
+  return (
+    <Panel titulo="Cobro">
+      {factura ? (
+        <>
+          <p style={{ marginTop: 0 }}>
+            Factura <strong>{factura.ncf ?? "sin NCF todavía"}</strong> · RD${verMonto(factura.total)} <Chip tono={estadoFactura[0]}>{estadoFactura[1]}</Chip>
+            {factura.estado !== "borrador" && !factura.anulada && !pagada && <> · falta RD${verMonto(factura.saldo ?? factura.total)}</>}
+          </p>
+          {factura.estado === "borrador" && factura.descuento_estado === "pedido" && <p className="ui-nota aviso">Espera que autoricen el descuento.</p>}
+          {pagos.length > 0 && (
+            <div className="ui-tabla" style={{ marginBottom: 12 }}>
+              <table>
+                <thead><tr><th>Pago</th><th>Fecha</th><th className="num">RD$</th></tr></thead>
+                <tbody>
+                  {pagos.map((p) => (
+                    <tr key={p.numero}>
+                      <td>{enPropia("exportar", "/cobros") || enPropia("registrar", "/cobros") ? <Link href={`/e/${propia}/cobros/${p.numero}`}>Recibo n.º {p.numero}</Link> : `Recibo n.º ${p.numero}`}</td>
+                      <td>{verFecha(p.fecha)}</td>
+                      <td className="num">{verMonto(p.monto)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {pagada && t.estado === "entregada" && <p className="ui-nota ok">Entregado y pagado: este trabajo está completo.</p>}
+          <div className="fila">
+            {suya && puedeVer(suya.pestanas, "/facturas") && <Link className="ui-boton" href={`/e/${propia}/facturas/${t.factura_id}`}>Abrir la factura</Link>}
+            {factura.estado !== "borrador" && !factura.anulada && !pagada && enPropia("contabilizar", "/cobros") && (
+              <Link className="ui-boton primario" href={`/e/${propia}/cxc/pagar?cliente=${d.clienteId}&factura=${t.factura_id}`}>Registrar un pago con su comprobante</Link>
+            )}
+            {factura.anulada && puedeGenerar && <Link className="ui-boton primario" href={generar}>Generar otra factura</Link>}
+          </div>
+        </>
+      ) : (
+        <>
+          <p style={{ marginTop: 0 }}>
+            {t.cobro === "iguala" ? <Chip tono="ok">Incluido en la iguala</Chip> : t.cobro === "aparte" ? <Chip tono="info">Se cobra aparte</Chip>
+              : iguala ? <Chip tono="aviso">Falta decir si va incluido en la iguala</Chip> : <Chip tono="info">Se cobra aparte</Chip>}
+            {!iguala && t.cobro !== "iguala" && <span className="sub"> Este cliente no tiene iguala.</span>}
+          </p>
+          {registra && !cerrado && (iguala || t.cobro === "iguala") && (
+            <div className="fila" style={{ marginBottom: 12 }}>
+              {t.cobro !== "iguala" && <Formulario accion={elegirCobro.bind(null, empresaId, solicitudId, "iguala")} boton="Va incluido en la iguala" className="fila boton-chico"><span /></Formulario>}
+              {t.cobro !== "aparte" && <Formulario accion={elegirCobro.bind(null, empresaId, solicitudId, "aparte")} boton="Se cobra aparte" className="fila boton-chico"><span /></Formulario>}
+            </div>
+          )}
+          {t.cobro !== "iguala" && !cerrado && (
+            <>
+              {viva ? (
+                <div style={{ marginBottom: 12 }}>
+                  <p style={{ margin: "0 0 8px" }}>
+                    Cotización n.º {t.propuesta_numero} · {ESTADOS_PROPUESTA[propuesta.estado]}
+                    {suya && puedeVer(suya.pestanas, "/propuestas") && <> · <Link href={`/e/${propia}/propuestas/${t.propuesta_id}`}>Abrir</Link></>}
+                  </p>
+                  {enPropia("exportar", "/propuestas") && (
+                    <EnviarWhatsApp empresaId={propia} clave="propuesta" docRef={{ tipo: "propuesta", id: t.propuesta_id! }} etiqueta="Enviar la cotización por WhatsApp" />
+                  )}
+                </div>
+              ) : registra && enPropia("registrar", "/propuestas") && t.estado !== "entregada" && (
+                <Formulario accion={cotizarSolicitud.bind(null, empresaId, solicitudId)} boton="Crear la cotización" className="fila"><span /></Formulario>
+              )}
+              {puedeGenerar && <p style={{ margin: "12px 0 8px" }}><Link className="ui-boton primario" href={generar}>Generar la factura</Link></p>}
+              {t.estado !== "entregada" && <p className="sub" style={{ margin: 0 }}>Si al entregar el trabajo todavía no tiene factura, queda sola en borrador (salvo que el cliente tenga iguala y no se haya dicho, o que venga de una cotización).</p>}
+            </>
+          )}
+        </>
+      )}
+    </Panel>
+  );
+}

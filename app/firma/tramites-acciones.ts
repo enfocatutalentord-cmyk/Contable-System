@@ -2,8 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { accesoFirma, esUuid, exigirPermiso } from "@/lib/acceso";
-import { conEmpresa, db, mensajeError } from "@/lib/db";
+import { accesoFirma, esUuid, exigirPermiso, pestanasDePropia } from "@/lib/acceso";
+import { conEmpresa, conEmpresas, db, mensajeError } from "@/lib/db";
+import { marcarCobro, solicitudDeTramite, type Cobro } from "@/lib/facturar-trabajo";
+import { serviciosDeLaFirma } from "@/lib/formularios";
+import { puede } from "@/lib/permisos";
+import { puedeVer } from "@/lib/pestanas";
 import { clienteDeFormulario } from "@/lib/cliente-rapido";
 import { ErrorExpediente, guardarArchivos, leerArchivos } from "@/lib/expediente";
 import { hoyISO } from "@/lib/montos";
@@ -30,9 +34,6 @@ async function delEquipo(firmaId: string, usuarioId: string | null) {
   return usuarioId;
 }
 
-// El cliente elegido o, si es nuevo, un alta rápida con su nombre (y el RNC o cédula si lo tiene): `clienteDeFormulario`, compartido (P2c.2).
-const clienteDelTramite = async (firmaId: string, fd: FormData) => (await clienteDeFormulario(firmaId, fd)).id;
-
 export async function crearTramiteAccion(firmaId: string, _: Estado, fd: FormData): Promise<Estado> {
   let destino = "";
   try {
@@ -53,8 +54,14 @@ export async function crearTramiteAccion(firmaId: string, _: Estado, fd: FormDat
     const solicitud = texto(fd, "solicitud");
     // Lo del trámite se revisa antes de crear un cliente nuevo: si falta algo, no queda creado a medias.
     if (etapa === "en_espera" && (!texto(fd, "espera_motivo") || !entero(texto(fd, "espera_dias")))) throw new ErrorTramite("Escribe el motivo de la espera y los días.");
-    const empresaId = await clienteDelTramite(firmaId, fd);
-    const { usuario, empresa } = await exigirPermiso(empresaId, "registrar", "/expediente");
+    // Cómo se cobra (reconstrucción 3d), si se dijo aquí y no viene de una solicitud (que ya lo tiene).
+    const cobro = !solicitud && ["aparte", "iguala"].includes(texto(fd, "cobro")) ? (texto(fd, "cobro") as Cobro) : null;
+    const servicioId = texto(fd, "cobro_servicio");
+    if (cobro === "aparte" && !esUuid(servicioId)) throw new ErrorTramite("Elige el servicio del catálogo que se va a cobrar.");
+    // El cliente elegido o, si es nuevo, un alta rápida con su nombre (y el RNC o cédula si lo tiene): `clienteDeFormulario`, compartido (P2c.2).
+    const { id: empresaId, nuevo } = await clienteDeFormulario(firmaId, fd);
+    const acceso = await exigirPermiso(empresaId, "registrar", "/expediente");
+    const { usuario, empresa } = acceso;
     if (empresa.firma_id !== firmaId) throw new ErrorTramite("Ese cliente no es de la firma.");
     // La solicitud de la que nace tiene que ser del cliente elegido (si se cambió de cliente, no se liga).
     const solicitudId = esUuid(solicitud) ? await conEmpresa(empresaId, async (tx) => ((await tx`SELECT 1 FROM solicitudes WHERE id = ${solicitud}`).length ? solicitud : null)) : null;
@@ -69,6 +76,28 @@ export async function crearTramiteAccion(firmaId: string, _: Estado, fd: FormDat
     }));
     if (etapa === "completado") await avisarEntregaLista({ firmaId, empresaId, tramiteId: id, titulo: nombre, cliente: empresa.nombre, usuarioId: usuario.id, hoy: hoyISO() });
     destino = `${ruta(firmaId, empresaId, id)}?creado=${nuevaPlantilla ? "plantilla" : "1"}`;
+    // Quien llega por un trámite y se le cobra aparte queda en Empresas Empire como cliente por trabajo.
+    if (nuevo && cobro !== "iguala") await conEmpresa(empresaId, (tx) => tx`UPDATE empresas SET tipo_cliente = 'por_trabajo' WHERE id = ${empresaId} AND tipo_cliente IS NULL`);
+    if (cobro) {
+      const [{ propia }] = await db()<{ propia: string | null }[]>`SELECT empresa_propia_id AS propia FROM firmas WHERE id = ${firmaId}`;
+      try {
+        if (!propia || !puede(acceso.permisos, "registrar") || !puedeVer(acceso.pestanas, "/solicitudes")) throw new ErrorTramite("Sin permiso para el cobro.");
+        const servicio = (await serviciosDeLaFirma(propia)).find((x) => x.id === servicioId) ?? null;
+        const sid = await conEmpresas(async (tx, en) => {
+          await en(empresaId);
+          const nueva = await solicitudDeTramite(tx, { empresaId, tramiteId: id, usuarioId: usuario.id, servicio });
+          await marcarCobro(tx, en, { empresaId, propiaId: propia, solicitudId: nueva, usuarioId: usuario.id, hoy: hoyISO() }, cobro);
+          return nueva;
+        });
+        const pestanas = await pestanasDePropia(propia, usuario.id, acceso.adminFirma);
+        if (cobro === "aparte" && fd.get("generar") === "on" && pestanas !== false && puedeVer(pestanas, "/facturas")) {
+          destino = `/e/${empresaId}/solicitudes/${sid}/facturar?${new URLSearchParams({ servicio: servicioId, ver: "1" })}`;
+        }
+      } catch (e) {
+        console.error(e);
+        destino += "&cobro=pendiente";
+      }
+    }
   } catch (e) {
     return { error: mensaje(e) };
   }

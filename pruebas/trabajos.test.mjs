@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import postgres from "postgres";
 import { cambiarSolicitud } from "../lib/formularios.ts";
-import { faltan, leerPrecioTrabajo, leerRequisito, textoRequisitos } from "../lib/trabajos.ts";
+import { faltan, leerRequisito, textoRequisitos } from "../lib/trabajos.ts";
 
 const fd = (campos) => {
   const f = new FormData();
@@ -17,13 +17,6 @@ test("un requisito pide texto y es obligatorio salvo que se marque opcional", ()
   assert.throws(() => leerRequisito(fd({ texto: "   " })), /Escribe el requisito/);
 });
 
-test("el precio del trabajo: vacío usa la lista, y no admite negativos ni letras", () => {
-  assert.equal(leerPrecioTrabajo(fd({ precio: "" })), null);
-  assert.equal(leerPrecioTrabajo(fd({ precio: "RD$ 12,500.5" })), "12500.50");
-  assert.equal(leerPrecioTrabajo(fd({ precio: "0" })), "0.00");
-  assert.throws(() => leerPrecioTrabajo(fd({ precio: "abc" })), /no es válido/);
-  assert.throws(() => leerPrecioTrabajo(fd({ precio: "-5" })), /no es válido/);
-});
 
 test("faltan cuenta solo los obligatorios pendientes y el mensaje lista lo que falta", () => {
   const r = [
