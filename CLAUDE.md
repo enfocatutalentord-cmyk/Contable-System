@@ -1557,7 +1557,8 @@ No se pasa a la siguiente sin su autorización expresa.
   documentos antes y después). **Por confirmar:** si algo realizado de un cliente debe quedar interno (hoy todo entra en su bitácora y
   reporte del mes); el reporte del día no se descarga; las citas siguen en Agenda de citas. Comprobado sin sesión al publicar: Vercel
   terminó bien, la dirección nueva existe y pide entrar (una inventada da 404), entrar abre, alertas viene vacío y la tarea diaria y la
-  entrada de Vendario responden 401. **Falta:** revisarla con la cuenta real, marcar a Rayza en Responsable de y probarla en un celular real.
+  entrada de Vendario responden 401. Revisada después con la cuenta real el mismo 8-dic: «se ve bien». **Falta:** confirmar que Rayza quedó
+  marcada en Responsable de y probarla en un celular real. Sigue la 5b (tipos de solicitud) con su «sí».
 - **Nueva navegación** (aprobada por Joannie el 28-oct-2026, en 3 partes; dijo que la firma se llama **Empire Tax’N Legal**:
   lo cambia ella en Clientes de la firma › Datos de la firma, no se toca la base a mano). Parte 1 (marco único, Inicio de la
   firma, Actividad, Clientes) en `main` (`b328ea3`, 29-oct). Parte 2 (roles con pestañas, roles definidos, Facturación y menú
