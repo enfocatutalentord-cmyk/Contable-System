@@ -4,9 +4,12 @@ import { Chip, Cifra, Cifras, Pagina, Panel, Vacio } from "@/app/ui/componentes"
 import { accesoEmpresa, accesoFirma, soloCliente } from "@/lib/acceso";
 import { listarAprobaciones, TIPOS_APROBACION, type Aprobacion } from "@/lib/aprobaciones";
 import { conEmpresa } from "@/lib/db";
+import { descuentosPorAutorizar } from "@/lib/descuentos";
 import { clientesDeFirma } from "@/lib/firma";
+import { verMonto } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
 import { aprobarAccion, descartarSolicitudAccion, devolverAccion } from "@/app/e/[id]/aprobaciones-acciones";
+import { resolverDescuento } from "@/app/e/[id]/ventas-acciones";
 import { notFound } from "next/navigation";
 
 export const metadata = { title: "Por aprobar · Empire Tax & Legal" };
@@ -27,6 +30,10 @@ export default async function PorAprobar({ params }: { params: Promise<{ fid: st
     const lista = await conEmpresa(e.id, (tx) => listarAprobaciones(tx, ["pendiente", "devuelta"]));
     return lista.map((a) => ({ e, a, aprueba: puede(acceso.permisos, "aprobar") }));
   }))).flat();
+  // Descuentos pedidos en la facturación de Empire (3c): solo los ve y los resuelve quien los autoriza.
+  const empire = empresas.find((e) => e.empire);
+  const autoriza = !!empire && !!(await accesoEmpresa(empire.id)).autorizaDescuentos;
+  const descuentos = empire && autoriza ? await conEmpresa(empire.id, (tx) => descuentosPorAutorizar(tx)) : [];
   const espera = filas.filter((f) => f.a.estado === "pendiente" && f.aprueba && f.a.solicitadoPorId !== usuario.id);
   const mias = filas.filter((f) => f.a.estado === "pendiente" && f.a.solicitadoPorId === usuario.id);
   const devueltas = filas.filter((f) => f.a.estado === "devuelta" && (f.a.solicitadoPorId === usuario.id || f.aprueba));
@@ -77,10 +84,37 @@ export default async function PorAprobar({ params }: { params: Promise<{ fid: st
     >
       <Cifras>
         <Cifra etiqueta="Esperan tu aprobación" valor={espera.length} tono={espera.length ? "aviso" : "neutro"} />
+        {autoriza && <Cifra etiqueta="Descuentos por autorizar" valor={descuentos.length} tono={descuentos.length ? "aviso" : "neutro"} />}
         <Cifra etiqueta="Devueltos para corregir" valor={devueltas.length} tono={devueltas.length ? "peligro" : "neutro"} />
         <Cifra etiqueta="Lo que pediste y espera" valor={mias.length} />
       </Cifras>
       <div className="ui-pila">
+        {empire && descuentos.length > 0 && (
+          <Panel titulo="Descuentos por autorizar">
+            <div className="ui-tabla">
+              <table>
+                <thead><tr><th>Cliente</th><th className="num">Descuento</th><th className="num">Total con descuento</th><th>Por qué</th><th>Lo pidió</th><th /></tr></thead>
+                <tbody>
+                  {descuentos.map((d) => (
+                    <tr key={d.id}>
+                      <td><Link href={`/e/${empire.id}/facturas/${d.id}`}><strong>{d.cliente}</strong></Link></td>
+                      <td className="num">{d.moneda === "DOP" ? "RD$" : "US$"}{verMonto(d.descuento)}</td>
+                      <td className="num">{d.moneda === "DOP" ? "RD$" : "US$"}{verMonto(d.total)}</td>
+                      <td>{d.motivo}</td>
+                      <td>{d.pedido_por}</td>
+                      <td>
+                        <div className="fila" style={{ alignItems: "flex-start" }}>
+                          <Formulario accion={resolverDescuento.bind(null, empire.id, d.id, true)} boton="Autorizar" className="fila"><></></Formulario>
+                          <Formulario accion={resolverDescuento.bind(null, empire.id, d.id, false)} boton="Rechazar" className="fila"><></></Formulario>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Panel>
+        )}
         <Panel titulo="Esperan tu aprobación">
           {espera.length ? tabla(espera, true) : <Vacio icono="check" titulo="No hay nada esperando tu aprobación" />}
         </Panel>

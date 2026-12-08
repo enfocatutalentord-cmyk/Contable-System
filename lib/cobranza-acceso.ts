@@ -3,6 +3,7 @@ import { alertasDeIgualas } from "./alertas.ts";
 import { arranqueDeEmpresa } from "./arranque.ts";
 import { seguimientos, type Seguimiento } from "./cobranza.ts";
 import { conEmpresa, db } from "./db.ts";
+import { avisosDeDescuentos } from "./descuentos.ts";
 import { verFecha } from "./montos.ts";
 import { puedeVer } from "./pestanas.ts";
 
@@ -38,6 +39,10 @@ export async function avisosDeFacturacion(firmaId: string, usuarioId: string, ad
   const propia = f.propia;
   const pestanas = await pestanasDePropia(propia, usuarioId, administrador);
   if (pestanas === false || !puedeVer(pestanas, "/igualas")) return [];
-  const avisos = await conEmpresa(propia, async (tx) => alertasDeIgualas(tx, { hoy, base: `/e/${propia}`, arranque: await arranqueDeEmpresa(tx) }));
+  const avisos = await conEmpresa(propia, async (tx) => [
+    // 3c: los descuentos que esperan, solo para quien los autoriza.
+    ...(await avisosDeDescuentos(tx, { firmaId, usuarioId, base: `/e/${propia}` })),
+    ...(await alertasDeIgualas(tx, { hoy, base: `/e/${propia}`, arranque: await arranqueDeEmpresa(tx) })),
+  ]);
   return avisos.map((a) => ({ ...a, clienteId: propia, cliente: "Facturación" }));
 }

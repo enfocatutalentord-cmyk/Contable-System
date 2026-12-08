@@ -1,7 +1,7 @@
 // Ventas y cuentas por cobrar. Toda factura o nota de crédito nace como borrador (sin NCF ni asiento) y al emitirse toma
 // el siguiente NCF y registra su asiento contabilizado. Impuestos y retenciones salen de la configuración tributaria.
 import { anularAsientoDeDocumento, bitacora, ErrorContable, insertarAsiento, type LineaAsiento } from "./asientos.ts";
-import { aPesos, cantidadTexto, redondearDiv, tasaDeTexto, tasaTexto } from "./calculos.ts";
+import { aPesos, cantidadTexto, leerCantidad, redondearDiv, tasaDeTexto, tasaTexto } from "./calculos.ts";
 import type { Tx } from "./db";
 import { aplicarTasa, COMPROBANTES, itbisDeFactura, leerPorcentaje, listarImpuestos, listarRetenciones, TIPOS_INGRESO } from "./fiscal.ts";
 import { aCentavos, deCentavos } from "./montos.ts";
@@ -87,6 +87,7 @@ export type LineaEntrada = {
   cuentaIngresoId?: string;
   unidadId?: string | null; // unidad de negocio (bloque 1b)
   itbisExacto?: bigint; // el de una factura hecha fuera del sistema, tal como viene
+  descuento?: bigint; // centavos que se rebajan del importe de la línea y se muestran aparte (3c)
 };
 
 export type ImpuestoCalculado = { impuestoId: string; tipo: string; tasa: string; monto: bigint; cuentaId: string | null };
@@ -130,7 +131,10 @@ export async function calcularLineas(tx: Tx, fecha: string, entradas: LineaEntra
       cuentaIngresoId = s.cuenta_ingreso_id ?? cuentaIngresoId;
     }
     if (l.cuentaIngresoId) cuentaIngresoId = l.cuentaIngresoId;
-    const subtotal = redondearDiv(l.cantidad * l.precio, 10000n);
+    const importe = redondearDiv(l.cantidad * l.precio, 10000n);
+    const descuento = l.descuento ?? 0n;
+    if (descuento < 0n || descuento > importe) throw new ErrorContable(`${donde}: el descuento no puede pasar del importe de la línea`);
+    const subtotal = importe - descuento;
     const impuestos = imps.map((i) => {
       const calculado = aplicarTasa(subtotal, leerPorcentaje(i.tasa)!);
       const monto = i.tipo === "itbis" ? itbisDeFactura(l.itbisExacto, calculado) : calculado;
@@ -139,7 +143,7 @@ export async function calcularLineas(tx: Tx, fecha: string, entradas: LineaEntra
     });
     resultado.push({
       servicioId: l.servicioId, descripcion: l.descripcion, cantidad: l.cantidad, precio: l.precio, cuentaIngresoId, subtotal, impuestos,
-      unidadId: l.unidadId ?? null,
+      unidadId: l.unidadId ?? null, descuento,
       itbis: impuestos.filter((i) => i.tipo === "itbis").reduce((s, i) => s + i.monto, 0n),
       otros: impuestos.filter((i) => i.tipo !== "itbis").reduce((s, i) => s + i.monto, 0n),
     });
@@ -158,10 +162,10 @@ async function escribirLineas(tx: Tx, empresaId: string, facturaId: string, line
   for (const [i, l] of lineas.entries()) {
     const [{ id }] = await tx<{ id: string }[]>`
       INSERT INTO lineas_factura (factura_id, empresa_id, orden, servicio_id, descripcion, cantidad, precio, cuenta_ingreso_id,
-                                  subtotal, itbis, otros, unidad_id)
+                                  subtotal, itbis, otros, unidad_id, descuento)
       VALUES (${facturaId}, ${empresaId}, ${i + 1}, ${l.servicioId}, ${l.descripcion}, ${cantidadTexto(l.cantidad)},
               ${deCentavos(l.precio)}, ${l.cuentaIngresoId}, ${deCentavos(l.subtotal)}, ${deCentavos(l.itbis)}, ${deCentavos(l.otros)},
-              ${l.unidadId ?? null})
+              ${l.unidadId ?? null}, ${deCentavos(l.descuento ?? 0n)})
       RETURNING id`;
     for (const imp of l.impuestos) {
       await tx`
@@ -178,6 +182,9 @@ export type DatosFactura = {
   moneda: "DOP" | "USD"; tasa: bigint; notas: string | null; lineas: LineaEntrada[]; tipoIngreso?: string;
   // P3b: el porcentaje del cargo por la aplicación con el que se armó el precio (vacío = sin cargo). Solo cuenta en pesos y con líneas de servicio.
   cargoAppPct?: string | null;
+  // 3c: con descuento, quien puede autorizarlo lo deja autorizado; los demás lo piden con su motivo y la factura espera.
+  autorizaDescuento?: boolean;
+  motivoDescuento?: string | null;
 };
 
 // Crea o reemplaza un borrador de factura. Devuelve su id.
@@ -199,18 +206,66 @@ export async function guardarBorradorFactura(tx: Tx, d: DatosFactura & { factura
     cargo_app_pct: d.moneda === "DOP" && lineas.some((l) => l.servicioId) ? (d.cargoAppPct ?? null) : null,
   };
   let id = d.facturaId ?? null;
+  const descuento = await estadoDelDescuento(tx, d, lineas);
   if (id) {
     const [f] = await tx<{ estado: string; tipo_ncf: string }[]>`SELECT estado, tipo_ncf FROM facturas WHERE id = ${id} FOR UPDATE`;
     if (!f || esNotaVenta(f.tipo_ncf)) throw new ErrorContable("La factura no existe");
     if (f.estado !== "borrador") throw new ErrorContable("Solo los borradores se pueden editar");
-    await tx`UPDATE facturas SET ${tx({ ...cabecera, modificado_por: d.usuarioId, modificado_en: new Date() })} WHERE id = ${id}`;
+    await tx`UPDATE facturas SET ${tx({ ...cabecera, ...descuento, modificado_por: d.usuarioId, modificado_en: new Date() })} WHERE id = ${id}`;
     await tx`DELETE FROM lineas_factura WHERE factura_id = ${id}`;
   } else {
     [{ id }] = await tx<{ id: string }[]>`
-      INSERT INTO facturas ${tx({ ...cabecera, empresa_id: d.empresaId, estado: "borrador", creado_por: d.usuarioId })} RETURNING id`;
+      INSERT INTO facturas ${tx({ ...cabecera, ...descuento, empresa_id: d.empresaId, estado: "borrador", creado_por: d.usuarioId })} RETURNING id`;
   }
   await escribirLineas(tx, d.empresaId, id!, lineas);
   return id!;
+}
+
+// El estado del descuento de un borrador que se guarda. Si ya estaba autorizado y no cambió nada de lo que se autorizó (cliente, líneas y
+// descuentos), sigue autorizado; si cambió, se pide otra vez.
+async function estadoDelDescuento(tx: Tx, d: DatosFactura & { facturaId?: string | null }, lineas: LineaCalculada[]) {
+  const sin = { descuento_estado: null, descuento_motivo: null, descuento_pedido_por: null, descuento_resuelto_por: null, descuento_resuelto_en: null };
+  if (!lineas.some((l) => (l.descuento ?? 0n) > 0n)) return sin;
+  const motivo = d.motivoDescuento?.trim().slice(0, 300) || null;
+  if (d.autorizaDescuento) {
+    return { ...sin, descuento_estado: "autorizado", descuento_motivo: motivo, descuento_resuelto_por: d.usuarioId, descuento_resuelto_en: new Date() };
+  }
+  if (d.facturaId) {
+    const [f] = await tx<{ descuento_estado: string | null; cliente_id: string; moneda: string }[]>`
+      SELECT descuento_estado, cliente_id, moneda FROM facturas WHERE id = ${d.facturaId}`;
+    if (f?.descuento_estado === "autorizado" && f.cliente_id === d.clienteId && f.moneda === d.moneda) {
+      const antes = await tx<{ servicio_id: string | null; cantidad: string; precio: string; descuento: string }[]>`
+        SELECT servicio_id, cantidad::text, precio::text, descuento::text FROM lineas_factura WHERE factura_id = ${d.facturaId} ORDER BY orden`;
+      const igual = antes.length === lineas.length && antes.every((a, i) => a.servicio_id === lineas[i].servicioId
+        && a.cantidad === cantidadTexto(lineas[i].cantidad) && aCentavos(a.precio) === lineas[i].precio && aCentavos(a.descuento) === (lineas[i].descuento ?? 0n));
+      if (igual) return {};
+    }
+  }
+  if (!motivo) throw new ErrorContable("Escribe por qué se pide el descuento: lo tiene que autorizar la dueña");
+  return { ...sin, descuento_estado: "pedido", descuento_motivo: motivo, descuento_pedido_por: d.usuarioId };
+}
+
+// La dueña no autoriza el descuento: la factura vuelve al precio completo y queda dicho que se rechazó.
+export async function rechazarDescuento(tx: Tx, d: { empresaId: string; usuarioId: string; facturaId: string }) {
+  const [f] = await tx<{ tipo_ncf: TipoFactura; cliente_id: string; fecha: string; vence: string; moneda: "DOP" | "USD"; tasa: string; notas: string | null; tipo_ingreso: string; cargo_app_pct: string | null }[]>`
+    SELECT tipo_ncf, cliente_id, to_char(fecha, 'YYYY-MM-DD') AS fecha, to_char(vence, 'YYYY-MM-DD') AS vence, moneda, tasa::text, notas,
+           tipo_ingreso, cargo_app_pct::text
+      FROM facturas WHERE id = ${d.facturaId} AND estado = 'borrador' AND descuento_estado = 'pedido' FOR UPDATE`;
+  if (!f) throw new ErrorContable("Esa factura no tiene un descuento esperando autorización");
+  const lineas = await tx<{ servicio_id: string | null; descripcion: string; cantidad: string; precio: string; unidad_id: string | null; cuenta_ingreso_id: string; impuestos: string[] }[]>`
+    SELECT l.servicio_id, l.descripcion, l.cantidad::text, l.precio::text, l.unidad_id, l.cuenta_ingreso_id,
+           ARRAY(SELECT il.impuesto_id::text FROM impuestos_linea_factura il WHERE il.linea_id = l.id) AS impuestos
+      FROM lineas_factura l WHERE l.factura_id = ${d.facturaId} ORDER BY l.orden`;
+  await guardarBorradorFactura(tx, {
+    facturaId: d.facturaId, empresaId: d.empresaId, usuarioId: d.usuarioId, clienteId: f.cliente_id, tipo: f.tipo_ncf, fecha: f.fecha,
+    vence: f.vence, moneda: f.moneda, tasa: tasaDeTexto(f.tasa), notas: f.notas, tipoIngreso: f.tipo_ingreso, cargoAppPct: f.cargo_app_pct,
+    lineas: lineas.map((l) => ({
+      servicioId: l.servicio_id, descripcion: l.descripcion, cantidad: leerCantidad(String(Number(l.cantidad)))!, precio: aCentavos(l.precio),
+      impuestoIds: l.impuestos, unidadId: l.unidad_id, cuentaIngresoId: l.cuenta_ingreso_id,
+    })),
+  });
+  await tx`UPDATE facturas SET descuento_estado = 'rechazado', descuento_resuelto_por = ${d.usuarioId}, descuento_resuelto_en = now()
+            WHERE id = ${d.facturaId}`;
 }
 
 export async function descartarBorradorFactura(tx: Tx, facturaId: string) {

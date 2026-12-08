@@ -13,13 +13,16 @@ import { cargoDelCliente } from "@/lib/cargo-aplicacion";
 import { conEmpresa, mensajeError } from "@/lib/db";
 import { limpiarRnc } from "@/lib/empresas";
 import { cargarListaP01 } from "@/lib/lista-p01";
+import { redondearDiv } from "@/lib/calculos";
+import { clienteDeFormulario, ErrorClienteRapido } from "@/lib/cliente-rapido";
+import { autorizarDescuento, leerDescuento, revisarPrecios } from "@/lib/descuentos";
 import { verificarSiEsIguala } from "@/lib/igualas-db";
 import { aCentavos, hoyISO, leerMonto } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
 import { fechaValida } from "@/lib/reportes";
 import {
   anularCobro, anularFactura, CLAVES_CUENTAS, descartarBorradorFactura, emitir, emitirNotaCredito, esTipoFactura, guardarBorradorFactura,
-  leerCantidad, leerCodigoEcf, leerTasa, MOTIVOS_608, registrarCobro, registrarEcfEmitida, emisorEcf, tocaEcf, type LineaEntrada,
+  leerCantidad, leerCodigoEcf, leerTasa, MOTIVOS_608, registrarCobro, registrarEcfEmitida, emisorEcf, rechazarDescuento, tocaEcf, type LineaEntrada,
 } from "@/lib/ventas";
 import { montoAbono } from "@/lib/cxc";
 import type { Tx } from "@/lib/db";
@@ -167,7 +170,7 @@ export async function cargarLista(empresaId: string): Promise<Estado> {
 
 // ───── Facturas ─────
 
-type LineaForm = { servicioId: string; descripcion: string; cantidad: string; precio: string; impuesto: string; adicional: string; unidad?: string };
+type LineaForm = { servicioId: string; descripcion: string; cantidad: string; precio: string; impuesto: string; adicional: string; unidad?: string; descuento?: string };
 
 function leerLineas(fd: FormData): LineaEntrada[] | string {
   let crudas: LineaForm[];
@@ -189,9 +192,11 @@ function leerLineas(fd: FormData): LineaEntrada[] | string {
     }
     const unidadId = leerUnidad(l.unidad);
     if (unidadId === undefined) return `Línea ${i + 1}: la unidad de negocio no es válida.`;
+    const descuento = leerDescuento(String(l.descuento ?? ""), redondearDiv(cantidad * aCentavos(precio), 10000n));
+    if (descuento === null) return `Línea ${i + 1}: el descuento es un monto o un porcentaje (10%) y no puede pasar del importe.`;
     lineas.push({
       servicioId: l.servicioId || null, descripcion: l.descripcion.trim(), cantidad, precio: aCentavos(precio),
-      impuestoIds: [l.impuesto, ...(l.adicional ? [l.adicional] : [])], unidadId,
+      impuestoIds: [l.impuesto, ...(l.adicional ? [l.adicional] : [])], unidadId, descuento,
     });
   }
   return lineas;
@@ -199,7 +204,7 @@ function leerLineas(fd: FormData): LineaEntrada[] | string {
 
 // Guarda la factura como borrador o, con accion=emitir, la guarda y la emite (toma NCF y registra el asiento).
 export async function guardarFactura(empresaId: string, facturaId: string | null, _: Estado, fd: FormData): Promise<Estado> {
-  const { usuario, permisos } = await exigirPermiso(empresaId, "registrar", "/facturas");
+  const { usuario, permisos, empire, autorizaDescuentos } = await exigirPermiso(empresaId, "registrar", "/facturas");
   const emitirAhora = texto(fd, "accion") === "emitir";
   if (emitirAhora && !puede(permisos, "contabilizar")) return { error: "Tu perfil no permite emitir; guárdala como borrador." };
   const clienteId = texto(fd, "cliente");
@@ -215,16 +220,22 @@ export async function guardarFactura(empresaId: string, facturaId: string | null
   if (tasa === null) return { error: "Escribe la tasa del dólar." };
   const lineas = leerLineas(fd);
   if (typeof lineas === "string") return { error: lineas };
+  if (!empire && lineas.some((l) => (l.descuento ?? 0n) > 0n)) return { error: "Los descuentos son de la facturación de Empire." };
   let id: string;
   let ncf: string | null = null;
   try {
     ({ id, ncf } = await conEmpresa(empresaId, async (tx) => {
+      // Empire (3c): el precio es el del catálogo; se revisa antes de reemplazar las líneas del borrador.
+      if (empire) await revisarPrecios(tx, { clienteId, moneda, hoy: hoyISO(), autoriza: !!autorizaDescuentos, facturaId, lineas });
       const id = await guardarBorradorFactura(tx, {
         facturaId, empresaId, usuarioId: usuario.id, clienteId, tipo, fecha, vence, moneda, tasa, notas: texto(fd, "notas") || null, lineas,
+        autorizaDescuento: autorizaDescuentos, motivoDescuento: texto(fd, "motivo_descuento"),
         tipoIngreso: texto(fd, "tipo_ingreso") || "01", cargoAppPct: await cargoDelCliente(tx, clienteId), // el formulario ya mostró los precios con el cargo
       });
       // Si ya se emite factura electrónica, «emitir» deja el borrador: en la factura está dónde emitirla y cómo registrarla.
-      const emite = emitirAhora && !tocaEcf(await emisorEcf(tx, empresaId), fecha, tipo);
+      // Con un descuento sin autorizar también queda en borrador, esperando.
+      const [{ descuento_estado }] = await tx<{ descuento_estado: string | null }[]>`SELECT descuento_estado FROM facturas WHERE id = ${id}`;
+      const emite = emitirAhora && descuento_estado !== "pedido" && !tocaEcf(await emisorEcf(tx, empresaId), fecha, tipo);
       return { id, ncf: emite ? (await emitir(tx, { empresaId, usuarioId: usuario.id, facturaId: id })).ncf : null };
     }));
   } catch (e) {
@@ -319,6 +330,43 @@ export async function registrarEcf(empresaId: string, facturaId: string, _: Esta
   }
   revalidatePath(`/e/${empresaId}`, "layout");
   redirect(`/e/${empresaId}/facturas/${facturaId}?emitida=1${recibo ? `&cobrado=${recibo}` : ""}`);
+}
+
+// Solo la dueña autoriza o rechaza un descuento pedido (3c).
+export async function resolverDescuento(empresaId: string, facturaId: string, autorizar: boolean): Promise<Estado> {
+  const { usuario, autorizaDescuentos } = await exigirPermiso(empresaId, "registrar", "/facturas");
+  if (!autorizaDescuentos) return { error: "Los descuentos los autoriza la dueña." };
+  if (!esUuid(facturaId)) return { error: "La factura no existe." };
+  try {
+    await conEmpresa(empresaId, async (tx) => {
+      if (autorizar) await autorizarDescuento(tx, { usuarioId: usuario.id, facturaId });
+      else await rechazarDescuento(tx, { empresaId, usuarioId: usuario.id, facturaId });
+      await bitacora(tx, empresaId, usuario.id, autorizar ? "descuento_autorizado" : "descuento_rechazado", { id: facturaId });
+    });
+  } catch (e) {
+    return { error: mensajeError(e) };
+  }
+  revalidatePath(`/e/${empresaId}`, "layout");
+  return { ok: autorizar ? "Descuento autorizado: ya se puede emitir." : "Descuento rechazado: la factura quedó al precio completo." };
+}
+
+// Un cliente que no existe todavía, desde la factura (3c): queda en Empresas Empire como cliente por trabajo y se le factura de una vez.
+export async function crearClienteParaFacturar(empresaId: string, _: Estado, fd: FormData): Promise<Estado> {
+  const { empresa, empire } = await exigirPermiso(empresaId, "registrar", "/facturas");
+  if (!empire) return { error: "Aquí los clientes se crean en Clientes." };
+  let cliente: string;
+  try {
+    fd.set("empresa", "nuevo");
+    const { id: nueva } = await clienteDeFormulario(empresa.firma_id, fd);
+    await conEmpresa(nueva, (tx) => tx`UPDATE empresas SET tipo_cliente = 'por_trabajo' WHERE id = ${nueva}`);
+    const [c] = await conEmpresa(empresaId, (tx) => tx<{ id: string }[]>`SELECT id FROM clientes WHERE empresa_vinculada_id = ${nueva}`);
+    if (!c) return { error: "El cliente se creó, pero no apareció en la facturación: búscalo en Clientes." };
+    cliente = c.id;
+  } catch (e) {
+    return { error: e instanceof ErrorClienteRapido ? e.message : mensajeError(e) };
+  }
+  revalidatePath(`/e/${empresaId}`, "layout");
+  redirect(`/e/${empresaId}/facturas/nueva?cliente=${cliente}`);
 }
 
 export async function descartarFactura(empresaId: string, facturaId: string): Promise<Estado> {

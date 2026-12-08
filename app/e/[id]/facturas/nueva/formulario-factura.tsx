@@ -25,9 +25,10 @@ const precioDe = (s: ServicioFactura, categoria: string | null | undefined, carg
   return (Math.round((centavos * (10000 + p)) / 10000) / 100).toFixed(2);
 };
 export type ImpuestoFactura = { id: string; nombre: string; tipo: string; tasa: string; vigente_desde: string; vigente_hasta: string | null };
-export type Linea = { servicioId: string; descripcion: string; cantidad: string; precio: string; impuesto: string; adicional: string; unidad?: string };
+export type Linea = { servicioId: string; descripcion: string; cantidad: string; precio: string; impuesto: string; adicional: string; unidad?: string; descuento?: string };
 export type InicialFactura = {
   cliente: string; tipo: string; fecha: string; vence: string; moneda: string; tasa: string; notas: string; lineas: Linea[]; tipoIngreso: string;
+  motivoDescuento?: string;
 };
 
 const TIPOS: [string, string][] = [
@@ -48,7 +49,15 @@ function sumarDias(fecha: string, dias: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-export function FormularioFactura({ accion, clientes, servicios, impuestos, impuestoPorDefecto, hoy, disponibles, puedeEmitir, inicial, unidades = [] }: {
+// Lo que se rebaja de una línea: «500» es un monto y «10%» un porcentaje del importe (el servidor lo revisa).
+function rebaja(texto: string | undefined, importe: number): number {
+  const t = (texto ?? "").trim();
+  if (!t) return 0;
+  const v = t.endsWith("%") ? r2((importe * num(t.slice(0, -1))) / 100) : num(t);
+  return Math.min(Math.max(v, 0), importe);
+}
+
+export function FormularioFactura({ accion, clientes, servicios, impuestos, impuestoPorDefecto, hoy, disponibles, puedeEmitir, inicial, unidades = [], empire = false, autoriza = false }: {
   accion: (estado: Estado, fd: FormData) => Promise<Estado>;
   clientes: ClienteFactura[];
   servicios: ServicioFactura[];
@@ -59,6 +68,8 @@ export function FormularioFactura({ accion, clientes, servicios, impuestos, impu
   puedeEmitir: boolean;
   inicial?: InicialFactura;
   unidades?: UnidadOpcion[];
+  empire?: boolean;   // factura de Empire: precio del catálogo, descuentos aparte y con o sin ITBIS (3c)
+  autoriza?: boolean; // quien autoriza descuentos
 }) {
   const vacia = (): Linea => ({ servicioId: "", descripcion: "", cantidad: "1", precio: "", impuesto: impuestoPorDefecto, adicional: "" });
   const [estado, enviar, enviando] = useActionState(accion, {});
@@ -75,6 +86,19 @@ export function FormularioFactura({ accion, clientes, servicios, impuestos, impu
   const principales = vigentes.filter((i) => i.tipo === "itbis" || i.tipo === "exento");
   const adicionales = vigentes.filter((i) => i.tipo !== "itbis" && i.tipo !== "exento");
   const porId = new Map(impuestos.map((i) => [i.id, i]));
+  const exento = principales.find((i) => i.tipo === "exento")?.id;
+  const sinItbis = empire && !!exento && lineas.every((l) => l.impuesto === exento);
+  const conOSin = (sin: boolean) => setLineas((ls) => ls.map((l) => {
+    const propio = servicios.find((x) => x.id === l.servicioId)?.impuesto_id ?? impuestoPorDefecto;
+    return { ...l, impuesto: sin ? exento! : propio };
+  }));
+  // En Empire el precio de un servicio con precio en el catálogo no se cambia; una línea libre o en dólares la pone quien autoriza.
+  const precioFijo = (l: Linea) => {
+    if (!empire) return false;
+    const s = servicios.find((x) => x.id === l.servicioId);
+    if (!s || moneda !== "DOP") return !autoriza;
+    return num(precioDe(s, cliente?.categoria)) > 0;
+  };
 
   const elegirCliente = (id: string) => {
     setClienteId(id);
@@ -95,22 +119,26 @@ export function FormularioFactura({ accion, clientes, servicios, impuestos, impu
   const elegirServicio = (i: number, id: string) => {
     const s = servicios.find((x) => x.id === id);
     setLineas((ls) => ls.map((l, j) => j !== i ? l : s
-      ? { ...l, servicioId: id, descripcion: s.nombre, precio: precioDe(s, cliente?.categoria, moneda === "DOP" ? cliente?.cargo_pct : null), impuesto: s.impuesto_id ?? impuestoPorDefecto,
+      ? { ...l, servicioId: id, descripcion: s.nombre, precio: precioDe(s, cliente?.categoria, moneda === "DOP" ? cliente?.cargo_pct : null), impuesto: sinItbis ? exento! : s.impuesto_id ?? impuestoPorDefecto,
           adicional: s.impuesto_adicional_id ?? "", unidad: s.unidad_id ?? l.unidad ?? "" }
       : { ...l, servicioId: "" }));
   };
 
   // Vista previa; el servidor recalcula todo con centavos exactos y las tasas vigentes.
   const calc = lineas.map((l) => {
-    const sub = r2(num(l.cantidad) * num(l.precio));
+    const importe = r2(num(l.cantidad) * num(l.precio));
+    const desc = empire ? rebaja(l.descuento, importe) : 0;
+    const sub = r2(importe - desc);
     const imp = (id: string) => (porId.get(id) ? r2((sub * Number(porId.get(id)!.tasa)) / 100) : 0);
     const esItbis = (id: string) => porId.get(id)?.tipo === "itbis";
-    return { sub, itbis: (esItbis(l.impuesto) ? imp(l.impuesto) : 0), otros: (l.adicional ? imp(l.adicional) : 0) + (esItbis(l.impuesto) ? 0 : imp(l.impuesto)) };
+    return { sub, desc, itbis: (esItbis(l.impuesto) ? imp(l.impuesto) : 0), otros: (l.adicional ? imp(l.adicional) : 0) + (esItbis(l.impuesto) ? 0 : imp(l.impuesto)) };
   });
   const subtotal = calc.reduce((s, c) => s + c.sub, 0);
   const itbis = calc.reduce((s, c) => s + c.itbis, 0);
   const otros = calc.reduce((s, c) => s + c.otros, 0);
   const total = subtotal + itbis + otros;
+  const descontado = calc.reduce((s, c) => s + c.desc, 0);
+  const pideAutorizacion = descontado > 0 && !autoriza;
   const sinRnc = cliente && !cliente.rnc && CON_RNC.includes(tipo);
   const lineaInvalida = lineas.some((l) => (l.descripcion || l.precio) && !principales.some((p) => p.id === l.impuesto));
 
@@ -165,10 +193,21 @@ export function FormularioFactura({ accion, clientes, servicios, impuestos, impu
 
         <Panel titulo="Servicios y productos" acciones={<button type="button" className="ui-boton chico" onClick={() => setLineas((ls) => [...ls, { ...vacia(), unidad: ls[ls.length - 1]?.unidad ?? "" }])}><Icono nombre="mas" />Agregar línea</button>}>
           <div style={{ display: "grid", gap: 8, marginBottom: 10 }}>
+            {empire && (
+              <p className="ui-nota">
+                El precio es el del catálogo y no se cambia aquí. Para cobrar menos, escribe un descuento (un monto, o un porcentaje como 10%)
+                {autoriza ? "." : ": la factura queda en espera hasta que la dueña lo autorice."}
+              </p>
+            )}
+            {empire && exento && (
+              <label className="casilla">
+                <input type="checkbox" checked={sinItbis} onChange={(e) => conOSin(e.target.checked)} /> Factura sin ITBIS (queda como venta exenta en el 607 y el IT-1)
+              </label>
+            )}
             {cliente && servicios.some((s) => Object.keys(s.precios).length) && (
               <p className="ui-nota">
                 {cliente.categoria
-                  ? <>Precios de la lista para la categoría <strong>{NOMBRE_CATEGORIA[cliente.categoria]}</strong>; puedes cambiarlos en cada línea.</>
+                  ? <>Precios de la lista para la categoría <strong>{NOMBRE_CATEGORIA[cliente.categoria]}</strong>{empire ? "." : "; puedes cambiarlos en cada línea."}</>
                   : <>Este cliente no tiene categoría: se usa el precio general. La categoría se pone en Clientes (o en la ficha de su empresa).</>}
               </p>
             )}
@@ -184,7 +223,7 @@ export function FormularioFactura({ accion, clientes, servicios, impuestos, impu
               <thead>
                 <tr>
                   <th style={{ minWidth: 170 }}>Producto o servicio</th><th style={{ minWidth: 200 }}>Descripción</th><th className="num">Cantidad</th>
-                  <th className="num">Precio</th><th>ITBIS</th>{adicionales.length > 0 && <th>Otro cargo</th>}{unidades.length > 0 && <th>Unidad</th>}<th className="num">Importe</th><th />
+                  <th className="num">Precio</th>{empire && <th className="num">Descuento</th>}<th>ITBIS</th>{adicionales.length > 0 && <th>Otro cargo</th>}{unidades.length > 0 && <th>Unidad</th>}<th className="num">Importe</th><th />
                 </tr>
               </thead>
               <tbody>
@@ -192,13 +231,14 @@ export function FormularioFactura({ accion, clientes, servicios, impuestos, impu
                   <tr key={i}>
                     <td>
                       <select aria-label={`Producto de la línea ${i + 1}`} value={l.servicioId} onChange={(e) => elegirServicio(i, e.target.value)} style={{ width: "100%" }}>
-                        <option value="">Libre…</option>
+                        <option value="">{empire && !autoriza ? "Elige el servicio…" : "Libre…"}</option>
                         {servicios.map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}
                       </select>
                     </td>
                     <td><input aria-label={`Descripción de la línea ${i + 1}`} value={l.descripcion} onChange={(e) => cambiar(i, "descripcion", e.target.value)} style={{ width: "100%" }} /></td>
                     <td className="num"><input aria-label={`Cantidad de la línea ${i + 1}`} inputMode="decimal" value={l.cantidad} onChange={(e) => cambiar(i, "cantidad", e.target.value)} style={{ width: 80, textAlign: "right" }} /></td>
-                    <td className="num"><input aria-label={`Precio de la línea ${i + 1}`} inputMode="decimal" value={l.precio} onChange={(e) => cambiar(i, "precio", e.target.value)} style={{ width: 120, textAlign: "right" }} /></td>
+                    <td className="num"><input aria-label={`Precio de la línea ${i + 1}`} inputMode="decimal" value={l.precio} readOnly={precioFijo(l)} title={precioFijo(l) ? "Precio del catálogo" : undefined} onChange={(e) => cambiar(i, "precio", e.target.value)} style={{ width: 120, textAlign: "right", opacity: precioFijo(l) ? 0.7 : 1 }} /></td>
+                    {empire && <td className="num"><input aria-label={`Descuento de la línea ${i + 1}`} value={l.descuento ?? ""} placeholder="0 o 10%" onChange={(e) => cambiar(i, "descuento", e.target.value)} style={{ width: 100, textAlign: "right" }} /></td>}
                     <td>
                       <select aria-label={`ITBIS de la línea ${i + 1}`} value={l.impuesto} onChange={(e) => cambiar(i, "impuesto", e.target.value)}>
                         {!principales.some((p) => p.id === l.impuesto) && <option value={l.impuesto}>Elige…</option>}
@@ -225,6 +265,12 @@ export function FormularioFactura({ accion, clientes, servicios, impuestos, impu
           </div>
         </Panel>
 
+        {pideAutorizacion && (
+          <Panel titulo="Pedir el descuento">
+            <label>Por qué se pide (lo lee la dueña)<input name="motivo_descuento" required maxLength={300} defaultValue={inicial?.motivoDescuento ?? ""} /></label>
+          </Panel>
+        )}
+
         <Panel titulo="Notas">
           <label>Notas (salen en la factura)<textarea name="notas" rows={2} defaultValue={inicial?.notas} /></label>
         </Panel>
@@ -234,18 +280,19 @@ export function FormularioFactura({ accion, clientes, servicios, impuestos, impu
         <header><h2>Resumen</h2></header>
         <div className="cuerpo">
           <dl>
+            {descontado > 0 && <><dt>Precio</dt><dd>{verMonto(r2(subtotal + descontado))}</dd><dt>Descuento</dt><dd>-{verMonto(descontado)}</dd></>}
             <dt>Subtotal</dt><dd>{verMonto(subtotal)}</dd>
             <dt>ITBIS</dt><dd>{verMonto(itbis)}</dd>
             {otros > 0 && <><dt>Otros cargos</dt><dd>{verMonto(otros)}</dd></>}
           </dl>
           <dl className="total"><dt>Total {simbolo}</dt><dd>{verMonto(total)}</dd></dl>
           <div className="botones">
-            {puedeEmitir && (
+            {puedeEmitir && !pideAutorizacion && (
               <button className="ui-boton primario lleno" name="accion" value="emitir" disabled={enviando || invalido || !!sinRnc}>
                 {enviando ? "Guardando…" : "Emitir factura"}
               </button>
             )}
-            <button className="ui-boton" name="accion" value="borrador" disabled={enviando || invalido}>Guardar borrador</button>
+            <button className={`ui-boton${pideAutorizacion ? " primario lleno" : ""}`} name="accion" value="borrador" disabled={enviando || invalido}>{pideAutorizacion ? "Guardar y pedir el descuento" : "Guardar borrador"}</button>
           </div>
           <p className="sub" style={{ marginTop: 12, fontSize: ".85rem" }}>
             El borrador no tiene NCF ni asiento y se puede cambiar. Al emitir toma el siguiente NCF y registra el asiento;

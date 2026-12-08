@@ -19,7 +19,7 @@ export const TIPOS_ALERTA: Record<string, string> = {
   prospecto: "Prospecto", facturas_subidas: "Facturas subidas", formalizacion: "Formalización", registro: "Registro mercantil y ONAPI", contrato: "Contrato e iguala", fidelidad: "Fidelidad",
   tramite: "Trámites", solicitud: "Solicitudes y formularios", ecf: "Factura electrónica",
   vencimiento: "Documentos que vencen", cita: "Citas",
-  reporte: "Reporte mensual", cobro: "Seguimiento de cobro",
+  reporte: "Reporte mensual", cobro: "Seguimiento de cobro", descuento: "Descuentos por autorizar",
 };
 // Las dos campanas de la barra de arriba (reconstrucción, entrega 1): «Impuestos del mes» (las declaraciones por presentar) y «Pendientes» (todo lo demás).
 export type GrupoAlerta = "impuestos" | "pendientes";

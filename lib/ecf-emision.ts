@@ -118,6 +118,7 @@ export async function datosDeFactura(tx: Tx, facturaId: string, encf: string, ve
   if (!tipo) throw new ErrorContable(`El ${f.tipo_ncf} llega en la entrega E2b; por ahora: crédito fiscal, consumo y nota de crédito`);
   if (f.moneda !== "DOP") throw new ErrorContable("Las facturas en dólares llegan en la entrega E2b");
   if (aCentavos(f.otros_impuestos) > 0n) throw new ErrorContable("Las facturas con propina u otros impuestos llegan en la entrega E2b");
+  if ((await tx`SELECT 1 FROM lineas_factura WHERE factura_id = ${facturaId} AND descuento > 0`).length) throw new ErrorContable("Las facturas con descuento llegan en la entrega E2b");
   const [e] = await tx<{ rnc: string | null; nombre: string; nombre_comercial: string | null; direccion: string | null; correo: string | null }[]>`
     SELECT rnc, nombre, nombre_comercial, direccion, correo FROM empresas WHERE id = empresa_actual()`;
   const lineas = await tx<{ descripcion: string; cantidad: string; precio: string; subtotal: string; tipos: string[]; tasas: string[] }[]>`

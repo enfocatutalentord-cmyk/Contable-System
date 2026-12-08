@@ -17,7 +17,7 @@ import { puedeVer } from "@/lib/pestanas";
 import { dondeEmiteEcf, ECF_DE, emisorEcf, esEcf, MOTIVOS_608, NOMBRE_NCF, type TipoNcf } from "@/lib/ventas";
 import { DocumentosSoporte } from "../../documentos/soporte";
 import { HistorialRegistro } from "../../historial/registro";
-import { anularComprobante, crearNotaCredito, descartarFactura, emitirBorrador, registrarEcf } from "../../ventas-acciones";
+import { anularComprobante, crearNotaCredito, descartarFactura, emitirBorrador, registrarEcf, resolverDescuento } from "../../ventas-acciones";
 import { crearRecurrente } from "../../igualas-acciones";
 import { aplicarAnticipoAccion } from "../../propuestas-acciones";
 import { listarAnticipos } from "@/lib/anticipos";
@@ -48,7 +48,7 @@ export default async function VerFactura({ params, searchParams }: {
   const { id, fid } = await params;
   const sp = await searchParams;
   if (!esUuid(fid)) notFound();
-  const { empresa, permisos, conAprobacion, usuario, pestanas, paraClientes, propia: deLaDuena } = await accesoEmpresa(id);
+  const { empresa, permisos, conAprobacion, usuario, pestanas, paraClientes, propia: deLaDuena, autorizaDescuentos } = await accesoEmpresa(id);
   // En un cliente esto es el registro de su factura (Prioridad 1.3): se ve y se anota el cobro; no se factura desde aquí.
   const registroDeCliente = !deLaDuena;
   const datos = await conEmpresa(id, async (tx) => {
@@ -68,8 +68,12 @@ export default async function VerFactura({ params, searchParams }: {
         LEFT JOIN saldos_factura s ON s.factura_id = f.id
        WHERE f.id = ${fid}`;
     if (!f) return null;
-    const lineas = await tx<{ descripcion: string; cantidad: string; precio: string; subtotal: string; impuestos: string | null; unidad: string | null }[]>`
-      SELECT l.descripcion, l.cantidad::text, l.precio::text, l.subtotal::text,
+    const [desc] = await tx<{ estado: string | null; motivo: string | null; pedido_por: string | null; resuelto_por: string | null }[]>`
+      SELECT f.descuento_estado AS estado, f.descuento_motivo AS motivo, up.nombre AS pedido_por, ur.nombre AS resuelto_por
+        FROM facturas f LEFT JOIN usuarios up ON up.id = f.descuento_pedido_por LEFT JOIN usuarios ur ON ur.id = f.descuento_resuelto_por
+       WHERE f.id = ${fid}`;
+    const lineas = await tx<{ descripcion: string; cantidad: string; precio: string; descuento: string; subtotal: string; impuestos: string | null; unidad: string | null }[]>`
+      SELECT l.descripcion, l.cantidad::text, l.precio::text, l.descuento::text, l.subtotal::text,
              (SELECT u.nombre FROM unidades_negocio u WHERE u.id = l.unidad_id) AS unidad,
              (SELECT string_agg(i.nombre || CASE WHEN il.monto > 0 THEN ': ' || to_char(il.monto, 'FM999,999,999,990.00') ELSE '' END, ' · '
                                 ORDER BY il.tipo <> 'itbis', i.nombre)
@@ -100,13 +104,17 @@ export default async function VerFactura({ params, searchParams }: {
     const firmaCon = mio ?? (await certificadoActivo(tx));
     const conCertificado = firmaCon !== null;
     const envios = await enviosDeFactura(tx, fid);
-    return { f, lineas, porImpuesto, movimientos, anticipos, retenciones, ecf, conCertificado, envios, firmaCon, propio: !!mio };
+    return { f, desc, lineas, porImpuesto, movimientos, anticipos, retenciones, ecf, conCertificado, envios, firmaCon, propio: !!mio };
   });
   if (!datos) notFound();
-  const { f, lineas, porImpuesto, movimientos, anticipos, retenciones, ecf, conCertificado, envios, firmaCon, propio } = datos;
+  const { f, desc, lineas, porImpuesto, movimientos, anticipos, retenciones, ecf, conCertificado, envios, firmaCon, propio } = datos;
   // Cliente sin contabilidad (n.º 9): no hay pantalla de cobros; el cobro se anota aquí.
   const conCobros = puedeVer(pestanas, "/cobros");
   const borrador = f.estado === "borrador";
+  // 3c: con un descuento sin autorizar la factura espera.
+  const esperaDescuento = borrador && desc.estado === "pedido";
+  const conDescuento = lineas.some((l) => Number(l.descuento) > 0);
+  const columnas = conDescuento ? 5 : 4;
   const esNota = f.tipo_ncf === "B04" || f.tipo_ncf === "E34";
   const electronica = esEcf(f.tipo_ncf);
   // Entrega E1: la empresa emite e-CF fuera del sistema; el borrador se registra con su e-NCF.
@@ -173,16 +181,32 @@ export default async function VerFactura({ params, searchParams }: {
       <div className="ui-factura">
         <div className="ui-factura-contenido">
           {apr.a && <div className="no-imprimir"><EstadoAprobacion empresaId={id} aprobacion={apr.a} historial={apr.h} puedeAprobar={puede(permisos, "aprobar")} usuarioId={usuario.id} /></div>}
+          {esperaDescuento && (
+            <div className="ui-panel no-imprimir">
+              <header><h2>Descuento esperando autorización</h2></header>
+              <div className="cuerpo">
+                <p style={{ marginTop: 0 }}>{desc.pedido_por ? `Lo pidió ${desc.pedido_por}` : "Pedido"}: {desc.motivo}. Mientras tanto la factura no se puede emitir.</p>
+                {autorizaDescuentos ? (
+                  <div className="fila">
+                    <Formulario accion={resolverDescuento.bind(null, id, fid, true)} boton="Autorizar el descuento" className="fila"><span /></Formulario>
+                    <Formulario accion={resolverDescuento.bind(null, id, fid, false)} boton="Rechazar (queda al precio completo)" className="fila"><span /></Formulario>
+                  </div>
+                ) : <p className="ui-nota">La dueña lo ve en «Por aprobar» y en sus pendientes.</p>}
+              </div>
+            </div>
+          )}
+          {borrador && desc.estado === "rechazado" && <p className="ui-nota aviso no-imprimir">{desc.resuelto_por ?? "La dueña"} no autorizó el descuento: la factura quedó al precio completo.</p>}
+          {desc.estado === "autorizado" && <p className="ui-nota ok no-imprimir">Descuento autorizado por {desc.resuelto_por}.{desc.motivo ? ` Motivo: ${desc.motivo}.` : ""}</p>}
           {borrador && (
             <div className="ui-panel no-imprimir">
               <header><h2>Qué sigue con este borrador</h2></header>
               <div className="cuerpo">
                 <div className="fila">
                   {puede(permisos, "registrar") && !enEspera && <Link className="ui-boton" href={`/e/${id}/facturas/${fid}/editar`}><Icono nombre="editar" />Editar</Link>}
-                  {pideApr && !enEspera && fueraDeCierre && (!electronica || f.ncf_externo) && (
+                  {pideApr && !enEspera && !esperaDescuento && fueraDeCierre && (!electronica || f.ncf_externo) && (
                     <Formulario accion={emitirBorrador.bind(null, id, fid)} boton={apr.a?.estado === "devuelta" ? "Volver a pedir la aprobación" : "Pedir aprobación para emitir"} className="fila"><span /></Formulario>
                   )}
-                  {puede(permisos, "contabilizar") && !propioConAprobacion && fueraDeCierre && (!electronica || f.ncf_externo) && (
+                  {puede(permisos, "contabilizar") && !propioConAprobacion && !esperaDescuento && fueraDeCierre && (!electronica || f.ncf_externo) && (
                     <Formulario accion={emitirBorrador.bind(null, id, fid)} boton={ecfVigente && !f.ncf_externo ? "Emitir con NCF de serie B" : "Emitir factura"} className="fila">
                       {conAbono ? <CamposAbono cuentas={cuentasEfectivo} /> : <span />}
                     </Formulario>
@@ -203,7 +227,7 @@ export default async function VerFactura({ params, searchParams }: {
               </div>
             </div>
           )}
-          {borrador && !f.ncf_externo && ECF_DE[f.tipo_ncf] && puede(permisos, "contabilizar") && !propioConAprobacion && fueraDeCierre && (
+          {borrador && !f.ncf_externo && ECF_DE[f.tipo_ncf] && puede(permisos, "contabilizar") && !propioConAprobacion && !esperaDescuento && fueraDeCierre && (
             <details className="ui-panel no-imprimir" open={ecfVigente || undefined}>
               <summary><strong>Registrar como e-CF emitida</strong> · si la emitiste en {dondeEmite}</summary>
               <div className="cuerpo">
@@ -255,24 +279,25 @@ export default async function VerFactura({ params, searchParams }: {
             </div>
             <div className="tabla-envoltura">
               <table>
-                <thead><tr><th>Descripción</th><th className="num">Cantidad</th><th className="num">Precio</th><th>Impuestos</th><th className="num">Importe</th></tr></thead>
+                <thead><tr><th>Descripción</th><th className="num">Cantidad</th><th className="num">Precio</th>{conDescuento && <th className="num">Descuento</th>}<th>Impuestos</th><th className="num">Importe</th></tr></thead>
                 <tbody>
                   {lineas.map((l, i) => (
                     <tr key={i}>
                       <td>{l.descripcion}{l.unidad && <span className="sub no-imprimir" style={{ margin: 0, display: "block" }}>Unidad: {l.unidad}</span>}</td>
                       <td className="num">{Number(l.cantidad).toLocaleString("es-DO", { maximumFractionDigits: 4 })}</td>
                       <td className="num">{verMonto(l.precio)}</td>
+                      {conDescuento && <td className="num">{Number(l.descuento) > 0 ? `-${verMonto(l.descuento)}` : ""}</td>}
                       <td>{l.impuestos}</td>
                       <td className="num">{verMonto(l.subtotal)}</td>
                     </tr>
                   ))}
                 </tbody>
                 <tfoot>
-                  <tr><td colSpan={4}>Subtotal</td><td className="num">{verMonto(f.subtotal)}</td></tr>
+                  <tr><td colSpan={columnas}>Subtotal</td><td className="num">{verMonto(f.subtotal)}</td></tr>
                   {porImpuesto.filter((p) => Number(p.monto) > 0).map((p) => (
-                    <tr key={p.id}><td colSpan={4}>{p.nombre}</td><td className="num">{verMonto(p.monto)}</td></tr>
+                    <tr key={p.id}><td colSpan={columnas}>{p.nombre}</td><td className="num">{verMonto(p.monto)}</td></tr>
                   ))}
-                  <tr><td colSpan={4}>Total {simbolo}</td><td className="num">{verMonto(f.total)}</td></tr>
+                  <tr><td colSpan={columnas}>Total {simbolo}</td><td className="num">{verMonto(f.total)}</td></tr>
                 </tfoot>
               </table>
             </div>

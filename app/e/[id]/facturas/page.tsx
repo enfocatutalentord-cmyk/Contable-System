@@ -10,31 +10,34 @@ import { puede } from "@/lib/permisos";
 
 export const metadata = { title: "Facturas emitidas · Empire Tax & Legal" };
 
-const TONO: Record<string, Tono> = { Borrador: "aviso", Pagada: "ok", Vencida: "peligro", Pendiente: "info", Anulada: "neutro" };
+const TONO: Record<string, Tono> = { Borrador: "aviso", Abonada: "info", "Abonada y vencida": "peligro", Pagada: "ok", Vencida: "peligro", Pendiente: "info", Anulada: "neutro" };
 const esNota = (f: FilaFactura) => f.tipo_ncf === "B04" || f.tipo_ncf === "E34";
 const suma = (filas: FilaFactura[], campo: "total" | "saldo") => filas.reduce((s, f) => s + Number(f[campo] ?? 0), 0);
 
 // Facturas emitidas: las cifras del mes arriba, filtros por estado y la lista. El borrador no tiene NCF; al emitirse lo toma.
 export default async function Facturas({ params, searchParams }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ mes?: string; estado?: string; q?: string; descartada?: string }>;
+  searchParams: Promise<{ mes?: string; estado?: string; q?: string; servicio?: string; descartada?: string }>;
 }) {
   const { id } = await params;
   const sp = await searchParams;
   const { permisos } = await accesoEmpresa(id);
   const filtros = leerFiltrosDocumentos(sp, ESTADOS);
-  const { mes, estado, q, hoy } = filtros;
-  const filtrando = estado !== "todas" || !!q;
+  const { mes, estado, q, hoy, servicio = "" } = filtros;
+  const filtrando = estado !== "todas" || !!q || !!servicio;
   // Las cifras son del mes completo, con cualquier filtro de estado o búsqueda que haya puesto la persona.
   const [filas, delMes] = await conEmpresa(id, async (tx) => {
-    const todas = await listarFacturas(tx, { ...filtros, estado: "todas", q: "" });
+    const todas = await listarFacturas(tx, { ...filtros, estado: "todas", q: "", servicio: "" });
     return [filtrando ? await listarFacturas(tx, filtros) : todas, todas] as const;
   });
+  // Para filtrar por servicio: los que alguna factura ha usado.
+  const servicios = await conEmpresa(id, (tx) => tx<{ id: string; nombre: string }[]>`
+    SELECT id, nombre FROM servicios s WHERE EXISTS (SELECT 1 FROM lineas_factura l WHERE l.servicio_id = s.id) ORDER BY nombre`);
   const vigentes = delMes.filter((f) => f.estado === "emitida" && !f.anulada && !esNota(f) && f.moneda === "DOP");
   const vencidas = vigentes.filter((f) => Number(f.saldo ?? 0) > 0 && f.vence < hoy);
   const borradores = delMes.filter((f) => f.estado === "borrador");
   const base = `/e/${id}/facturas`;
-  const enlace = (cambios: Record<string, string>) => `${base}?${new URLSearchParams({ mes, estado, q, ...cambios })}`;
+  const enlace = (cambios: Record<string, string>) => `${base}?${new URLSearchParams({ mes, estado, q, servicio, ...cambios })}`;
 
   return (
     <Pagina
@@ -61,6 +64,12 @@ export default async function Facturas({ params, searchParams }: {
       <form className="ui-filtros" aria-label="Filtros">
         <label style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>Mes<input type="month" name="mes" defaultValue={mes} /></label>
         <input type="search" name="q" defaultValue={q} placeholder="Buscar por NCF o cliente" aria-label="Buscar por NCF o cliente" />
+        {servicios.length > 0 && (
+          <select name="servicio" defaultValue={servicio} aria-label="Servicio">
+            <option value="">Todos los servicios</option>
+            {servicios.map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}
+          </select>
+        )}
         <input type="hidden" name="estado" value={estado} />
         <button className="ui-boton"><Icono nombre="buscar" />Ver</button>
         <nav className="ui-pastillas" aria-label="Estado">

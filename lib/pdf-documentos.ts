@@ -51,21 +51,26 @@ export async function tablaFactura(tx: Tx, id: string, base: Base): Promise<[str
       FROM facturas f JOIN clientes c ON c.id = f.cliente_id LEFT JOIN saldos_factura s ON s.factura_id = f.id
      WHERE f.id = ${id}`;
   if (!f || f.estado !== "emitida") return null;
-  const lineas = await tx<{ descripcion: string; cantidad: string; precio: string; subtotal: string }[]>`
-    SELECT descripcion, cantidad::text, precio::text, subtotal::text FROM lineas_factura WHERE factura_id = ${id} ORDER BY orden`;
+  const lineas = await tx<{ descripcion: string; cantidad: string; precio: string; descuento: string; subtotal: string }[]>`
+    SELECT descripcion, cantidad::text, precio::text, descuento::text, subtotal::text FROM lineas_factura WHERE factura_id = ${id} ORDER BY orden`;
   const simbolo = f.moneda === "USD" ? "US$" : "RD$";
-  const filas: Celda[][] = lineas.map((l) => [l.descripcion, Number(l.cantidad), l.precio, l.subtotal]);
+  // Con descuento, la factura muestra precio, descuento e importe (3c).
+  const conDescuento = lineas.some((l) => Number(l.descuento) > 0);
+  const fila = (texto: string, monto: string): Celda[] => (conDescuento ? [texto, "", "", "", monto] : [texto, "", "", monto]);
+  const filas: Celda[][] = lineas.map((l) => (conDescuento
+    ? [l.descripcion, Number(l.cantidad), l.precio, l.descuento, l.subtotal]
+    : [l.descripcion, Number(l.cantidad), l.precio, l.subtotal]));
   const desde = filas.length;
-  filas.push(["ITBIS", "", "", f.itbis]);
-  if (Number(f.otros_impuestos)) filas.push(["Otros impuestos", "", "", f.otros_impuestos]);
-  filas.push([`Total ${simbolo}`, "", "", f.total]);
-  if (!f.anulada) filas.push([`Saldo pendiente ${simbolo}`, "", "", f.saldo ?? "0.00"]);
+  filas.push(fila("ITBIS", f.itbis));
+  if (Number(f.otros_impuestos)) filas.push(fila("Otros impuestos", f.otros_impuestos));
+  filas.push(fila(`Total ${simbolo}`, f.total));
+  if (!f.anulada) filas.push(fila(`Saldo pendiente ${simbolo}`, f.saldo ?? "0.00"));
   const titulo = f.tipo_ncf === "B04" || f.tipo_ncf === "E34" ? `Nota de crédito${f.tipo_ncf === "E34" ? " electrónica" : ""}` : `Factura de ${NOMBRE_NCF[f.tipo_ncf].toLowerCase()}`;
   return [`factura-${f.ncf ?? id.slice(0, 8)}`, {
     ...base, titulo: `${titulo}${f.anulada ? " (ANULADA)" : ""}`,
     detalle: [`NCF ${f.ncf}`, `Cliente ${f.cliente}${f.rnc ? ` (RNC ${f.rnc})` : ""}`, `fecha ${verFecha(f.fecha)}`, `vence ${verFecha(f.vence)}`,
               f.notas ? enUnaLinea(f.notas) : ""].filter(Boolean).join(" · "),
-    columnas: [col("Descripción", false, 50), col("Cantidad", true), col("Precio", true), col("Importe", true)],
+    columnas: [col("Descripción", false, 50), col("Cantidad", true), col("Precio", true), ...(conDescuento ? [col("Descuento", true)] : []), col("Importe", true)],
     filas, negritas: filas.map((_, i) => i).filter((i) => i >= desde),
   }];
 }

@@ -217,7 +217,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
         filas.push([d.ncf ?? `Borrador ${d.tipo}`, verFecha(d.fecha), d.nombre, d.rnc ?? "", d.nota ? "" : verFecha(d.vence), d.moneda,
           ...montos.map(deCentavos), vigente && !d.nota ? deCentavos(saldo) : "", d.texto]);
       }
-      const detalle = [f.mes ? `Mes ${f.mes.slice(5)}/${f.mes.slice(0, 4)}` : "Todos los meses", f.estado !== "todas" && estados[f.estado], f.q && `búsqueda: «${f.q}»`]
+      const detalle = [f.mes ? `Mes ${f.mes.slice(5)}/${f.mes.slice(0, 4)}` : "Todos los meses", f.estado !== "todas" && estados[f.estado], f.q && `búsqueda: «${f.q}»`, f.servicio && "un solo servicio"]
         .filter(Boolean).join(" · ");
       return [`${reporte}-${f.mes || "todos-los-meses"}`, {
         ...base, titulo: ventas ? "Facturas y notas de crédito" : "Compras y gastos", detalle: `${detalle} · totales de lo vigente en DOP`, horizontal: true,
