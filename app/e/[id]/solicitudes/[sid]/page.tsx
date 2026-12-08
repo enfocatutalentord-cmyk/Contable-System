@@ -11,6 +11,7 @@ import { AL_ENTREGAR, EN_BORRADOR, type AlEntregar, type EnBorrador } from "@/li
 import { ESTADOS_SOLICITUD, ORIGENES_SOLICITUD, PASOS_SOLICITUD, PRIORIDADES } from "@/lib/formularios";
 import { verFecha } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
+import { DocumentoTerminado } from "./documento";
 import { ESTADOS_REQUISITO, faltan, listarRequisitos, textoRequisitos } from "@/lib/trabajos";
 import { ETAPAS } from "@/lib/tramites";
 import { cambiarEstadoSolicitud } from "../../solicitudes-acciones";
@@ -20,21 +21,21 @@ export const metadata = { title: "Trabajo · Empire Tax & Legal" };
 
 type Trabajo = {
   id: string; origen: string; tipo: string; servicio_id: string | null; servicio: string | null; descripcion: string; para_que: string | null; fecha_requerida: string | null;
-  prioridad: string; estado: string; responsable: string | null; creado: Date;
+  prioridad: string; estado: string; responsable: string | null; creado: Date; tipo_solicitud_id: string | null; documento_id: string | null;
 };
 const fechaHora = (d: Date | null) => d?.toLocaleString("es-DO", { timeZone: "America/Santo_Domingo", dateStyle: "short", timeStyle: "short" }) ?? "";
 
 // El trabajo: la solicitud de un cliente con lo que se le pide (requisitos) y su cobro (Prioridad 2.2, P2d; reconstrucción 3d).
-export default async function TrabajoPantalla({ params, searchParams }: { params: Promise<{ id: string; sid: string }>; searchParams: Promise<{ factura?: string; generada?: string; recibo?: string }> }) {
+export default async function TrabajoPantalla({ params, searchParams }: { params: Promise<{ id: string; sid: string }>; searchParams: Promise<{ factura?: string; generada?: string; recibo?: string; nueva?: string; hecho?: string }> }) {
   const { id, sid } = await params;
-  const { factura: aviso, generada, recibo } = await searchParams;
+  const { factura: aviso, generada, recibo, nueva, hecho } = await searchParams;
   if (!esUuid(sid)) notFound();
   const { permisos, empresa, usuario, paraClientes } = await accesoEmpresa(id);
   if (paraClientes) notFound();
   const datos = await conEmpresa(id, async (tx) => {
     const [t] = await tx<Trabajo[]>`
       SELECT s.id, s.origen, s.tipo, s.servicio_id, s.servicio, s.descripcion, s.para_que, to_char(s.fecha_requerida, 'YYYY-MM-DD') AS fecha_requerida, s.prioridad, s.estado,
-             u.nombre AS responsable, s.creado
+             u.nombre AS responsable, s.creado, s.tipo_solicitud_id, s.documento_id
         FROM solicitudes s LEFT JOIN usuarios u ON u.id = s.responsable_id WHERE s.id = ${sid}`;
     const tramites = await tx<{ id: string; tipo: string; etapa: string; plazo: string }[]>`
       SELECT id, tipo, etapa, to_char(plazo, 'YYYY-MM-DD') AS plazo FROM tramites WHERE solicitud_id = ${sid} ORDER BY creado`;
@@ -49,7 +50,9 @@ export default async function TrabajoPantalla({ params, searchParams }: { params
   const cerrada = ["entregada", "descartada"].includes(t.estado);
   const alEntregar = t.estado === "entregada" && aviso && Object.hasOwn(AL_ENTREGAR, aviso) ? (aviso as AlEntregar) : null;
 
-  const tonoEstado: Tono = t.estado === "entregada" ? "ok" : t.estado === "descartada" ? "neutro" : t.estado === "recibida" ? "aviso" : "info";
+  const tonoEstado: Tono = t.estado === "entregada" ? "ok" : t.estado === "descartada" ? "neutro" : t.estado === "recibida" || t.estado === "completada" ? "aviso" : "info";
+  // «Completada» se alcanza con el documento; y una con tipo se entrega desde su documento, no con el botón general.
+  const botones = (PASOS_SOLICITUD[t.estado] ?? []).filter((e) => e !== "cotizada" && e !== "completada" && !(t.tipo_solicitud_id && e === "entregada"));
 
   return (
     <Pagina
@@ -57,6 +60,11 @@ export default async function TrabajoPantalla({ params, searchParams }: { params
       titulo={t.servicio ?? (t.tipo === "requerimiento" ? "Requerimiento" : "Trabajo")}
       descripcion={<>{empresa.nombre} · <Chip tono={tonoEstado}>{ESTADOS_SOLICITUD[t.estado]}</Chip> · prioridad {PRIORIDADES[t.prioridad].toLowerCase()} · {ORIGENES_SOLICITUD[t.origen]}, {fechaHora(t.creado)}{t.responsable && ` · ${t.responsable}`}</>}
     >
+      {nueva && !cerrada && (
+        <p className="ui-nota ok" role="status">
+          Solicitud creada.{pendientes > 0 ? " Ahora pídele al cliente lo que falta: el mensaje está listo en «Requisitos»." : ""}
+        </p>
+      )}
       {generada && (generada === "emitida" || Object.hasOwn(EN_BORRADOR, generada)) && (
         <p className={generada === "emitida" ? "ui-nota ok" : "ui-nota aviso"} role="status">
           {generada === "emitida"
@@ -88,15 +96,20 @@ export default async function TrabajoPantalla({ params, searchParams }: { params
         <p style={{ marginTop: 0 }}>{t.descripcion}</p>
         {t.para_que && <p className="sub">Para: {t.para_que}</p>}
         {t.fecha_requerida && <p className="sub">Para cuándo: {verFecha(t.fecha_requerida)}</p>}
-        {registra && (PASOS_SOLICITUD[t.estado] ?? []).length > 0 && (
+        {registra && botones.length > 0 && (
           <div className="fila" style={{ marginTop: 8 }}>
-            {PASOS_SOLICITUD[t.estado].filter((e) => e !== "cotizada").map((e) => (
+            {botones.map((e) => (
               <Formulario key={e} accion={cambiarEstadoSolicitud.bind(null, id, t.id, e)} boton={ESTADOS_SOLICITUD[e]} className="fila boton-chico"><span /></Formulario>
             ))}
           </div>
         )}
-        {pendientes > 0 && !cerrada && <p className="ui-nota aviso">{pendientes === 1 ? "Falta 1 requisito obligatorio" : `Faltan ${pendientes} requisitos obligatorios`}: sin {pendientes === 1 ? "él" : "ellos"} el trabajo no se puede entregar.</p>}
+        {pendientes > 0 && !cerrada && t.estado !== "completada" && <p className="ui-nota aviso">{pendientes === 1 ? "Falta 1 requisito obligatorio" : `Faltan ${pendientes} requisitos obligatorios`}: sin {pendientes === 1 ? "él" : "ellos"} el trabajo no se puede {t.tipo_solicitud_id ? "completar" : "entregar"}.</p>}
       </Panel>
+
+      {t.tipo_solicitud_id && deLaFirma && (
+        <DocumentoTerminado empresaId={id} firmaId={empresa.firma_id} solicitudId={t.id} tipoId={t.tipo_solicitud_id} estado={t.estado} documentoId={t.documento_id}
+          hecho={hecho && esUuid(hecho) ? hecho : null} faltan={pendientes} permisos={permisos} />
+      )}
 
       <NotaConFecha firmaId={empresa.firma_id} empresaId={id} origen="solicitud" origenId={t.id} />
 
@@ -133,7 +146,7 @@ export default async function TrabajoPantalla({ params, searchParams }: { params
           </Formulario>
         )}
         {deLaFirma && puede(permisos, "exportar") && textoRequisitos(requisitos) && (
-          <p style={{ marginTop: 12 }}><EnviarWhatsApp empresaId={id} clave="requisitos_servicio" extra={{ servicio: t.servicio ?? "su solicitud", requisitos: textoRequisitos(requisitos) }} etiqueta="Pedirle lo que falta por WhatsApp" /></p>
+          <p style={{ marginTop: 12 }}><EnviarWhatsApp empresaId={id} clave="requisitos_servicio" docRef={{ tipo: "pedido", id: t.id }} etiqueta="Pedirle lo que falta por WhatsApp" /></p>
         )}
       </Panel>
 

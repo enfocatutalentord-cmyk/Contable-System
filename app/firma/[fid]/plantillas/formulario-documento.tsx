@@ -18,8 +18,8 @@ const NOMBRE = new Map(ESPACIOS.map((e) => [e.clave, e.nombre]));
 // Los datos de un documento (P3d): cada espacio de la plantilla viene lleno con lo que el sistema sabe del cliente. Se revisa, se corrige lo que
 // haga falta y se escribe a mano lo que no se sabe; al generar, sale el Word con su número de referencia y queda en el expediente. Lo usan
 // «Generar un documento» y «Cartas de trabajo», cada una en su propia pantalla (rediseño por menú, entrega C): volver dice a cuál regresar.
-export async function FormularioDocumento({ firma, usuario, empresaId, plantillaId, empleadoId, volver }: {
-  firma: Firma; usuario: Usuario; empresaId: string; plantillaId: string; empleadoId?: string; volver: "plantillas" | "cartas";
+export async function FormularioDocumento({ firma, usuario, empresaId, plantillaId, empleadoId, volver, solicitudId }: {
+  firma: Firma; usuario: Usuario; empresaId: string; plantillaId: string; empleadoId?: string; volver: "plantillas" | "cartas" | "solicitud"; solicitudId?: string;
 }) {
   if (!esUuid(empresaId) || !esUuid(plantillaId)) notFound();
   const cliente = (await clientesDeFirma(firma.id, usuario.id, firma.administrador)).find((c) => c.id === empresaId);
@@ -49,7 +49,7 @@ export async function FormularioDocumento({ firma, usuario, empresaId, plantilla
       </p>
       {conEmpleado && (
         empleados.length > 0 ? (
-          <ElegirEmpleado key={`${cliente.id}:${plantilla.id}:${elegido?.id ?? ""}`} empresa={cliente.id} plantilla={plantilla.id} elegido={elegido?.id ?? ""}
+          <ElegirEmpleado key={`${cliente.id}:${plantilla.id}:${elegido?.id ?? ""}`} empresa={cliente.id} plantilla={plantilla.id} elegido={elegido?.id ?? ""} solicitud={solicitudId}
             empleados={empleados.map((e) => ({ id: e.id, nombre: e.nombre, cedula: e.cedula }))} />
         ) : (
           <p className="sub">
@@ -64,6 +64,7 @@ export async function FormularioDocumento({ firma, usuario, empresaId, plantilla
       )}
       <Formulario key={`${cliente.id}:${plantilla.id}:${elegido?.id ?? "manual"}`} accion={generarDocumentoAccion.bind(null, firma.id, cliente.id, plantilla.id)} boton="Generar el Word" className="">
         <input type="hidden" name="volver" value={volver} />
+        {solicitudId && <input type="hidden" name="solicitud" value={solicitudId} />}
         <div className="fila">
           {campos.map((c) => {
             const largo = c === "socios" || (sabidos[c] ?? "").length > 90;

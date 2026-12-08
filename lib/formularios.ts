@@ -21,7 +21,7 @@ export const SECCIONES_FICHA: Record<string, string> = {
   empresa: "Datos de la empresa", sociedad: "Sociedad", socios: "Socios", contactos: "Contactos", operaciones: "Operaciones", adjuntos: "Documentos adjuntos", empleados: "Empleados",
 };
 export const PRIORIDADES: Record<string, string> = { alta: "Alta", media: "Media", baja: "Baja" };
-export const ESTADOS_SOLICITUD: Record<string, string> = { recibida: "Recibida", cotizada: "Cotizada", en_proceso: "En proceso", entregada: "Entregada", descartada: "Descartada" };
+export const ESTADOS_SOLICITUD: Record<string, string> = { recibida: "Recibida", cotizada: "Cotizada", en_proceso: "En proceso", completada: "Completada, por enviar", entregada: "Entregada", descartada: "Descartada" };
 export const ORIGENES_SOLICITUD: Record<string, string> = { formulario: "Formulario en línea", whatsapp: "WhatsApp", escrito: "Por escrito", llamada: "Llamada o reunión", app: "Aplicación", tramite: "Desde un trámite" };
 export const CAPITAL_MINIMO = 10_000_000n; // RD$100,000 en centavos (Documento maestro, sección 6)
 export const MAX_SOCIOS_FORMULARIO = 10;
@@ -263,25 +263,29 @@ export const listarFormularios = (tx: Tx) => tx<FilaFormulario[]>`
 // ───── Solicitudes ─────
 export type Solicitud = { id: string; empresa_id: string; origen: string; tipo: string; servicio_id: string | null; servicio: string | null; descripcion: string;
   para_que: string | null; fecha_requerida: string | null; prioridad: string; estado: string; responsable_id: string | null; responsable: string | null;
-  propuesta_id: string | null; propuesta_numero: number | null; creado: Date };
+  propuesta_id: string | null; propuesta_numero: number | null; creado: Date; tipo_solicitud_id: string | null; documento_id: string | null };
 
 export const listarSolicitudes = (tx: Tx, abiertas = false) => tx<Solicitud[]>`
   SELECT s.id, s.empresa_id, s.origen, s.tipo, s.servicio_id, s.servicio, s.descripcion, s.para_que, to_char(s.fecha_requerida, 'YYYY-MM-DD') AS fecha_requerida,
-         s.prioridad, s.estado, s.responsable_id, u.nombre AS responsable, s.propuesta_id, s.propuesta_numero, s.creado
+         s.prioridad, s.estado, s.responsable_id, u.nombre AS responsable, s.propuesta_id, s.propuesta_numero, s.creado, s.tipo_solicitud_id, s.documento_id
     FROM solicitudes s LEFT JOIN usuarios u ON u.id = s.responsable_id
    WHERE (NOT ${abiertas} OR s.estado NOT IN ('entregada', 'descartada'))
    ORDER BY s.estado IN ('entregada', 'descartada'), array_position(ARRAY['alta', 'media', 'baja'], s.prioridad), s.fecha_requerida NULLS LAST, s.creado`;
 
+// «completada» (5b) solo la usan las solicitudes con tipo y se llega cargando su documento, no con un botón.
 export const PASOS_SOLICITUD: Record<string, string[]> = {
-  recibida: ["cotizada", "en_proceso", "entregada", "descartada"], cotizada: ["en_proceso", "entregada", "descartada", "recibida"],
-  en_proceso: ["entregada", "descartada"], entregada: ["en_proceso"], descartada: ["recibida"],
+  recibida: ["cotizada", "en_proceso", "completada", "entregada", "descartada"], cotizada: ["en_proceso", "completada", "entregada", "descartada", "recibida"],
+  en_proceso: ["completada", "entregada", "descartada"], completada: ["entregada", "en_proceso", "descartada"], entregada: ["en_proceso", "completada"],
+  descartada: ["recibida"],
 };
 
 export async function cambiarSolicitud(tx: Tx, id: string, estado: string) {
   const [s] = await tx<{ estado: string }[]>`SELECT estado FROM solicitudes WHERE id = ${id} FOR UPDATE`;
   if (!s) throw new ErrorFormulario("La solicitud no existe.");
   if (!(PASOS_SOLICITUD[s.estado] ?? []).includes(estado)) throw new ErrorFormulario("Ese cambio no es posible.");
-  await tx`UPDATE solicitudes SET estado = ${estado}, entregada_en = ${estado === "entregada" ? new Date() : null} WHERE id = ${id}`;
+  await tx`UPDATE solicitudes SET estado = ${estado}, entregada_en = ${estado === "entregada" ? new Date() : null},
+             completada_en = CASE WHEN ${estado} = 'completada' THEN COALESCE(completada_en, now()) WHEN ${estado} = 'entregada' THEN completada_en END
+           WHERE id = ${id}`;
 }
 
 export const totalPorcentaje = (r: Record<string, string>) =>

@@ -169,8 +169,13 @@ export async function alertasDeEmpresa(tx: Tx, d: { empresaId: string; hoy: stri
   // Solicitudes del cliente con su fecha pasada y formularios en línea recibidos sin revisar (bloque 6a).
   for (const s of await tx<{ descripcion: string; servicio: string | null; fecha: string }[]>`
       SELECT descripcion, servicio, to_char(fecha_requerida, 'YYYY-MM-DD') AS fecha FROM solicitudes
-       WHERE estado NOT IN ('entregada', 'descartada') AND fecha_requerida < ${hoy}::date`) {
+       WHERE estado NOT IN ('completada', 'entregada', 'descartada') AND fecha_requerida < ${hoy}::date`) {
     poner("solicitud", "urgente", `Solicitud atrasada (era para el ${verFecha(s.fecha)}): ${s.servicio ?? s.descripcion.slice(0, 80)}`, `${base}/solicitudes`, s.fecha);
+  }
+  // Terminada y sin enviar (5b): se le manda al cliente desde la misma solicitud.
+  for (const s of await tx<{ id: string; descripcion: string; servicio: string | null }[]>`
+      SELECT id, descripcion, servicio FROM solicitudes WHERE estado = 'completada' ORDER BY completada_en`) {
+    poner("solicitud", "aviso", `«${s.servicio ?? s.descripcion.slice(0, 80)}» está lista: falta enviársela al cliente`, `${base}/solicitudes/${s.id}`);
   }
   const [{ recibidos }] = await tx<{ recibidos: number }[]>`SELECT count(*)::int AS recibidos FROM formularios WHERE estado = 'recibido'`;
   if (recibidos) poner("solicitud", "aviso", `${recibidos === 1 ? "Un formulario en línea recibido" : `${recibidos} formularios en línea recibidos`} por revisar`, `${base}/solicitudes`);

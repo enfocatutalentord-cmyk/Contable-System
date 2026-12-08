@@ -7,6 +7,7 @@ import { GRUPOS_SERVICIO } from "@/lib/precios";
 import { ESTADOS_REQUISITO } from "@/lib/trabajos";
 import { llenarFormulario, pedirServicio } from "../cliente-acciones";
 
+// Para el cliente, «completada» es que ya está lista y se la van a mandar.
 const tonoSolicitud = (e: string): Tono => (e === "entregada" ? "ok" : e === "descartada" ? "neutro" : e === "recibida" ? "aviso" : "info");
 
 // «Mis solicitudes» del cliente o del prospecto en la aplicación (bloque 8a): pedir un servicio o un requerimiento, llenar sus
@@ -108,7 +109,7 @@ export async function SolicitudesCliente({ id, firmaId }: { id: string; firmaId:
                   )}
                 </td>
                 <td>{s.fecha_requerida ? verFecha(s.fecha_requerida) : "—"}</td>
-                <td><Chip tono={tonoSolicitud(s.estado)}>{ESTADOS_SOLICITUD[s.estado]}</Chip></td>
+                <td><Chip tono={tonoSolicitud(s.estado)}>{s.estado === "completada" ? "Lista" : ESTADOS_SOLICITUD[s.estado]}</Chip></td>
               </tr>
             ))}
           </tbody>

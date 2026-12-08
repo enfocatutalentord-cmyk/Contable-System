@@ -103,7 +103,8 @@ export async function VistaTareas({ fid, sp, seccion }: { fid: string; sp: { mes
                           {t.estado === "en_espera" && <> <Chip tono="aviso">En espera</Chip></>}
                         </td>
                         <td>
-                          {t.tramite_id && t.empresa_id ? <Link href={`/firma/${fid}/tramites/${t.empresa_id}/${t.tramite_id}`}>{t.titulo}</Link> : t.titulo}
+                          {t.tramite_id && t.empresa_id ? <Link href={`/firma/${fid}/tramites/${t.empresa_id}/${t.tramite_id}`}>{t.titulo}</Link>
+                            : t.solicitud_id && t.empresa_id ? <Link href={`/e/${t.empresa_id}/solicitudes/${t.solicitud_id}`}>{t.titulo}</Link> : t.titulo}
                           {t.tipo !== "cronograma" && <div className="sub" style={{ margin: 0 }}>{TIPOS_TAREA[t.tipo]}</div>}
                         </td>
                         <td>{t.empresa_id ? <Link href={`/e/${t.empresa_id}/bitacora`}>{t.cliente}</Link> : seccion === "empire" ? "Empire" : "—"}</td>

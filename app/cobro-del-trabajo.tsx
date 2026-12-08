@@ -99,7 +99,7 @@ export async function CobroDelTrabajo({ empresaId, solicitudId }: { empresaId: s
                     <EnviarWhatsApp empresaId={propia} clave="propuesta" docRef={{ tipo: "propuesta", id: t.propuesta_id! }} etiqueta="Enviar la cotización por WhatsApp" />
                   )}
                 </div>
-              ) : registra && enPropia("registrar", "/propuestas") && t.estado !== "entregada" && (
+              ) : registra && enPropia("registrar", "/propuestas") && !["completada", "entregada"].includes(t.estado) && (
                 <Formulario accion={cotizarSolicitud.bind(null, empresaId, solicitudId)} boton="Crear la cotización" className="fila"><span /></Formulario>
               )}
               {puedeGenerar && <p style={{ margin: "12px 0 8px" }}><Link className="ui-boton primario" href={generar}>Generar la factura</Link></p>}

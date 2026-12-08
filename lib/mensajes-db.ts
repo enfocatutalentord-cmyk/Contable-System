@@ -7,6 +7,7 @@ import { puedeEnviarse, SIN_VERIFICAR } from "./igualas-db.ts";
 import { fechaLarga, verHora } from "./agenda.ts";
 import { ponerEnlaceFirma } from "./firma-digital.ts";
 import { detalleParaCliente, ESTADO_PARA_CLIENTE } from "./tramites.ts";
+import { listarRequisitos, textoRequisitos } from "./trabajos.ts";
 import { type Datos, HORAS_DESHACER, llenar, telefonoWa } from "./mensajes.ts";
 import { hoyISO, verFecha, verMonto } from "./montos.ts";
 
@@ -16,7 +17,7 @@ import { hoyISO, verFecha, verMonto } from "./montos.ts";
 export class ErrorMensaje extends Error {}
 
 export type Plantilla = { id: string; clave: string; orden: number; nombre: string; texto: string; editado_por: string | null; editado: string | null };
-export const TIPOS_REF = ["factura", "cobro", "propuesta", "notificacion", "reporte", "proyeccion", "expediente", "formulario", "diagnostico", "tramite", "cita", "firma", "entrega"] as const;
+export const TIPOS_REF = ["factura", "cobro", "propuesta", "notificacion", "reporte", "proyeccion", "expediente", "formulario", "diagnostico", "tramite", "cita", "firma", "entrega", "pedido", "entrega_solicitud"] as const;
 export type Ref = { tipo: (typeof TIPOS_REF)[number]; id: string };
 export type Destinatario = { nombre: string | null; empresa: string; telefono: string | null; grupo: string | null };
 
@@ -51,7 +52,7 @@ async function deCliente(tx: Tx, clienteId: string): Promise<Destinatario> {
   return { nombre: null, empresa: c?.nombre ?? "", telefono: telefonoWa(c?.telefono), grupo: null };
 }
 
-export type Preparado = { datos: Datos; destinatario: Destinatario; enlace: { tipo: "factura" | "iguala" | "propuesta" | "documento" | "reporte" | "proyeccion" | "formulario" | "diagnostico" | "firma"; refId: string; titulo: string } | null };
+export type Preparado = { texto?: string | null; datos: Datos; destinatario: Destinatario; enlace: { tipo: "factura" | "iguala" | "propuesta" | "documento" | "reporte" | "proyeccion" | "formulario" | "diagnostico" | "firma"; refId: string; titulo: string } | null };
 
 // Datos del documento para llenar el mensaje y, si lleva PDF, qué se comparte por el enlace seguro. Corre en conEmpresa.
 export async function datosDe(tx: Tx, empresaId: string, ref: Ref | null): Promise<Preparado> {
@@ -128,6 +129,30 @@ export async function datosDe(tx: Tx, empresaId: string, ref: Ref | null): Promi
     const destinatario = (await contactoDeEmpresa(empresaId)) ?? { nombre: null, empresa: "", telefono: null, grupo: null };
     return { destinatario, datos: { mes: nombrePeriodo(p.periodo) }, enlace: { tipo: "proyeccion", refId: ref.id, titulo: `Proyección de cierre a ${nombrePeriodo(p.periodo)}` } };
   }
+  if (ref.tipo === "pedido") {
+    // Pedir los requisitos de una solicitud (5b): la lista de lo que falta hoy y, si su tipo tiene mensaje propio, ese texto.
+    const [s] = await tx<{ servicio: string | null; tipo_solicitud_id: string | null }[]>`SELECT servicio, tipo_solicitud_id FROM solicitudes WHERE id = ${ref.id}`;
+    if (!s) throw new ErrorMensaje("Esa solicitud no existe.");
+    const requisitos = textoRequisitos(await listarRequisitos(tx, ref.id));
+    if (!requisitos) throw new ErrorMensaje("No falta ningún requisito por pedir.");
+    const [t] = s.tipo_solicitud_id
+      ? await db()<{ mensaje: string | null }[]>`SELECT t.mensaje FROM tipos_solicitud t JOIN empresas e ON e.firma_id = t.firma_id WHERE t.id = ${s.tipo_solicitud_id} AND e.id = ${empresaId}`
+      : [];
+    const destinatario = (await contactoDeEmpresa(empresaId)) ?? { nombre: null, empresa: "", telefono: null, grupo: null };
+    return { texto: t?.mensaje ?? null, destinatario, datos: { servicio: s.servicio ?? "su solicitud", requisitos }, enlace: null };
+  }
+  if (ref.tipo === "entrega_solicitud") {
+    // Lo terminado de una solicitud (5b): el mensaje lleva el enlace seguro a su documento.
+    const [s] = await tx<{ servicio: string | null; descripcion: string; estado: string; documento_id: string | null; documento: string | null }[]>`
+      SELECT s.servicio, s.descripcion, s.estado, d.id AS documento_id, d.nombre AS documento
+        FROM solicitudes s LEFT JOIN documentos d ON d.id = s.documento_id AND NOT d.eliminado WHERE s.id = ${ref.id}`;
+    if (!s) throw new ErrorMensaje("Esa solicitud no existe.");
+    if (!["completada", "entregada"].includes(s.estado)) throw new ErrorMensaje("Se envía cuando la solicitud está completada.");
+    if (!s.documento_id) throw new ErrorMensaje("La solicitud no tiene su documento: cárgalo primero.");
+    const destinatario = (await contactoDeEmpresa(empresaId)) ?? { nombre: null, empresa: "", telefono: null, grupo: null };
+    const servicio = s.servicio ?? s.descripcion.slice(0, 80);
+    return { destinatario, datos: { servicio }, enlace: { tipo: "documento", refId: s.documento_id, titulo: `${servicio}: ${s.documento}`.slice(0, 190) } };
+  }
   if (ref.tipo === "tramite") {
     // Estado del trámite (P2e.3): el mensaje sale armado con el estado de hoy y no lleva enlace.
     const [t] = await tx<{ tipo: string; institucion: string; etapa: string; espera_motivo: string | null; espera_hasta: string | null; respuesta: string | null; plazo: string }[]>`
@@ -190,7 +215,7 @@ export async function datosDe(tx: Tx, empresaId: string, ref: Ref | null): Promi
 
 // Texto listo: la plantilla con los datos del documento, el nombre del contacto y la empresa.
 export function armarTexto(plantilla: string, p: Preparado, url: string | null, extra: Datos = {}): string {
-  return llenar(plantilla, {
+  return llenar(p.texto || plantilla, {
     nombre: p.destinatario.nombre ?? undefined, empresa: p.destinatario.empresa, ...p.datos, ...extra, ...(url ? { enlace: url } : {}),
   });
 }
@@ -223,6 +248,11 @@ export async function registrarEnvio(tx: Tx, d: {
     if (!enlaceId) throw new ErrorMensaje("El mensaje tiene que llevar el enlace del documento.");
     await tx`UPDATE tramites SET entrega_enviada = now(), etapa_avisada = etapa WHERE id = ${d.ref.id}`;
   }
+  // La solicitud queda entregada solo si el mensaje salió con el enlace a su documento.
+  if (d.ref?.tipo === "entrega_solicitud") {
+    if (!enlaceId) throw new ErrorMensaje("El mensaje tiene que llevar el enlace del documento.");
+    await tx`UPDATE solicitudes SET estado = 'entregada', entregada_en = now() WHERE id = ${d.ref.id} AND estado = 'completada'`;
+  }
   if (d.ref?.tipo === "cita") await tx`UPDATE citas SET recordatorio_enviado = now() WHERE id = ${d.ref.id}`;
   if (d.ref?.tipo === "propuesta" && enlaceId) await tx`UPDATE propuestas SET estado = 'enviada' WHERE id = ${d.ref.id} AND estado = 'borrador'`;
   if (d.ref?.tipo === "reporte") await tx`UPDATE reportes_mensuales SET estado = 'enviado', enviado_en = now() WHERE id = ${d.ref.id} AND estado = 'aprobado'`;
@@ -251,6 +281,10 @@ export async function deshacerEnvio(tx: Tx, d: { mensajeId: string; usuarioId: s
   if (m.ref_tipo === "entrega" && m.ref_id) {
     const [otro] = await tx`SELECT 1 FROM mensajes_enviados WHERE ref_tipo = 'entrega' AND ref_id = ${m.ref_id}`;
     if (!otro) await tx`UPDATE tramites SET entrega_enviada = NULL, etapa_avisada = NULL WHERE id = ${m.ref_id}`;
+  }
+  if (m.ref_tipo === "entrega_solicitud" && m.ref_id) {
+    const [otro] = await tx`SELECT 1 FROM mensajes_enviados WHERE ref_tipo = 'entrega_solicitud' AND ref_id = ${m.ref_id}`;
+    if (!otro) await tx`UPDATE solicitudes SET estado = 'completada', entregada_en = NULL WHERE id = ${m.ref_id} AND estado = 'entregada'`;
   }
   if (m.ref_tipo === "cita" && m.ref_id) {
     const [otro] = await tx`SELECT 1 FROM mensajes_enviados WHERE ref_tipo = 'cita' AND ref_id = ${m.ref_id}`;

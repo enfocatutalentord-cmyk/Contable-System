@@ -79,7 +79,7 @@ export async function resumenCliente(empresaId: string): Promise<Resumen> {
              (SELECT count(*)::int FROM facturas_subidas WHERE estado = 'recibida') AS subidas,
              (SELECT count(*)::int FROM facturas WHERE estado = 'borrador') + (SELECT count(*)::int FROM compras WHERE estado = 'borrador') AS pendientes_registro,
              (SELECT count(*)::int FROM tramites WHERE estado = 'abierto' AND plazo <= ${hoy}::date + 5) AS tramites,
-             (SELECT count(*)::int FROM solicitudes WHERE estado IN ('recibida', 'cotizada', 'en_proceso')) AS solicitudes,
+             (SELECT count(*)::int FROM solicitudes WHERE estado IN ('recibida', 'cotizada', 'en_proceso', 'completada')) AS solicitudes,
              (SELECT count(*)::int FROM notificaciones_pago WHERE estado = 'pendiente') AS notificaciones,
              (SELECT count(*)::int FROM notificaciones_pago WHERE estado <> 'pagada' AND fecha_limite <= ${hoy}::date + 3) AS por_vencer,
              (SELECT count(*)::int FROM gestiones WHERE estado <> 'hecha' AND entrega < ${hoy}::date) AS gestiones_vencidas`;

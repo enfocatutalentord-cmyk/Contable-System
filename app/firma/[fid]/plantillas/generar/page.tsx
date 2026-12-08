@@ -1,11 +1,11 @@
 import { notFound } from "next/navigation";
 import { Pagina } from "@/app/ui/componentes";
-import { accesoFirma, soloCliente } from "@/lib/acceso";
+import { accesoFirma, esUuid, soloCliente } from "@/lib/acceso";
 import { FormularioDocumento } from "../formulario-documento";
 
 export const metadata = { title: "Generar un documento · Empire Tax & Legal" };
 
-export default async function Generar({ params, searchParams }: { params: Promise<{ fid: string }>; searchParams: Promise<{ empresa?: string; plantilla?: string; empleado?: string }> }) {
+export default async function Generar({ params, searchParams }: { params: Promise<{ fid: string }>; searchParams: Promise<{ empresa?: string; plantilla?: string; empleado?: string; solicitud?: string }> }) {
   const { fid } = await params;
   const sp = await searchParams;
   const { firma, usuario } = await accesoFirma(fid, false);
@@ -15,7 +15,8 @@ export default async function Generar({ params, searchParams }: { params: Promis
       migas={[{ texto: "Documentos y trámites" }, { texto: "Documentos y plantillas", href: `/firma/${fid}/plantillas` }, { texto: "Generar" }]}
       titulo="Generar un documento"
     >
-      <FormularioDocumento firma={firma} usuario={usuario} empresaId={sp.empresa ?? ""} plantillaId={sp.plantilla ?? ""} empleadoId={sp.empleado} volver="plantillas" />
+      <FormularioDocumento firma={firma} usuario={usuario} empresaId={sp.empresa ?? ""} plantillaId={sp.plantilla ?? ""} empleadoId={sp.empleado}
+        volver={esUuid(sp.solicitud ?? "") ? "solicitud" : "plantillas"} solicitudId={esUuid(sp.solicitud ?? "") ? sp.solicitud : undefined} />
     </Pagina>
   );
 }

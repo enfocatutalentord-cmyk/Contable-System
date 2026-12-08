@@ -5,17 +5,19 @@ import { redirect } from "next/navigation";
 import { esUuid, exigirPermiso, pideAprobacion } from "@/lib/acceso";
 import { bitacora } from "@/lib/asientos";
 import { conEmpresa, conEmpresas, db, mensajeError } from "@/lib/db";
+import { ErrorExpediente, guardarArchivos, leerArchivos } from "@/lib/expediente";
 import { generarYCobrar, leerVenta, marcarCobro, solicitudDeTramite, type Abono, type Cobro } from "@/lib/facturar-trabajo";
 import { serviciosDeLaFirma } from "@/lib/formularios";
 import { aCentavos, hoyISO, leerMonto } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
+import { avisarSolicitudLista, completarSolicitud, ErrorTipo, ponerDocumento, type ResultadoCompletar } from "@/lib/tipos-solicitud";
 import { ErrorTrabajo, leerRequisito, requisitosDeServicio } from "@/lib/trabajos";
 import type { Estado } from "../../acciones-cuenta";
 
 // Prioridad 2.2 (P2d): el trabajo (la solicitud) con sus requisitos, su precio y su factura.
 
 const FORMAS_ABONO = ["transferencia", "efectivo", "cheque", "tarjeta", "otro"];
-const error = (e: unknown): Estado => ({ error: e instanceof ErrorTrabajo ? e.message : mensajeError(e) });
+const error = (e: unknown): Estado => ({ error: e instanceof ErrorTrabajo || e instanceof ErrorTipo || e instanceof ErrorExpediente ? e.message : mensajeError(e) });
 const volver = (id: string, sid?: string) => { revalidatePath(`/e/${id}/solicitudes`, "layout"); if (sid) revalidatePath(`/e/${id}/solicitudes/${sid}`); };
 const propiaDe = async (firmaId: string) => (await db()<{ propia: string | null }[]>`SELECT empresa_propia_id AS propia FROM firmas WHERE id = ${firmaId}`)[0]?.propia ?? null;
 
@@ -170,6 +172,70 @@ export async function cobrarTramite(empresaId: string, tramiteId: string, _: Est
   volver(empresaId, sid);
   revalidatePath(`/firma/${empresa.firma_id}/tramites`, "layout");
   return { ok: cobro === "iguala" ? "Va incluido en la iguala." : "Listo: ya puedes cotizarlo o generar su factura." };
+}
+
+// ───── El documento terminado (reconstrucción 5b) ─────
+// Se carga aquí, se escoge del expediente del cliente (también lo generado con un formato) y, si no falta ningún requisito, la solicitud queda completada.
+const tituloDe = async (empresaId: string, sid: string) => (await conEmpresa(empresaId, (tx) => tx<{ titulo: string }[]>`
+  SELECT COALESCE(NULLIF(btrim(servicio), ''), left(descripcion, 80)) AS titulo FROM solicitudes WHERE id = ${sid}`))[0]?.titulo ?? null;
+
+async function alCompletar(a: Awaited<ReturnType<typeof exigirPermiso>>, empresaId: string, sid: string, titulo: string, r: ResultadoCompletar): Promise<Estado> {
+  if (r.completada) {
+    await avisarSolicitudLista({ firmaId: a.empresa.firma_id, empresaId, solicitudId: sid, titulo, cliente: a.empresa.nombre, usuarioId: a.usuario.id, hoy: hoyISO() });
+  }
+  volver(empresaId, sid);
+  revalidatePath(`/firma/${a.empresa.firma_id}/solicitudes`);
+  revalidatePath(`/e/${empresaId}/expediente`);
+  if (r.faltan) return { ok: `Documento guardado. Para completarla ${r.faltan === 1 ? "falta 1 requisito obligatorio" : `faltan ${r.faltan} requisitos obligatorios`} por recibir.` };
+  return { ok: r.completada ? "Completada: ya se le puede enviar al cliente." : "Documento cambiado." };
+}
+
+export async function cargarDocumentoSolicitud(empresaId: string, sid: string, _: Estado, fd: FormData): Promise<Estado> {
+  const a = await exigirPermiso(empresaId, "registrar", "/solicitudes");
+  await exigirPermiso(empresaId, "adjuntar", "/solicitudes");
+  if (!esUuid(sid)) return { error: "Esa solicitud no existe." };
+  try {
+    const archivos = await leerArchivos(fd, "archivo", 1);
+    if (!archivos.length) return { error: "Elige el archivo del documento terminado." };
+    const titulo = await tituloDe(empresaId, sid);
+    if (!titulo) return { error: "Esa solicitud no existe." };
+    const r = await conEmpresa(empresaId, async (tx) => {
+      const [documento] = await guardarArchivos(tx, { empresaId, usuarioId: a.usuario.id, archivos, carpeta: "06", anio: Number(hoyISO().slice(0, 4)), descripcion: `Solicitud: ${titulo}`.slice(0, 200) });
+      return ponerDocumento(tx, sid, documento);
+    });
+    return alCompletar(a, empresaId, sid, titulo, r);
+  } catch (e) {
+    return error(e);
+  }
+}
+
+export async function usarDocumentoSolicitud(empresaId: string, sid: string, _: Estado, fd: FormData): Promise<Estado> {
+  const a = await exigirPermiso(empresaId, "registrar", "/solicitudes");
+  const documento = String(fd.get("documento") ?? "");
+  if (!esUuid(sid) || !esUuid(documento)) return { error: "Elige el documento." };
+  try {
+    const titulo = await tituloDe(empresaId, sid);
+    if (!titulo) return { error: "Esa solicitud no existe." };
+    const r = await conEmpresa(empresaId, (tx) => ponerDocumento(tx, sid, documento));
+    return alCompletar(a, empresaId, sid, titulo, r);
+  } catch (e) {
+    return error(e);
+  }
+}
+
+// Cuando el documento ya estaba y faltaba un requisito por marcar.
+export async function completarSolicitudAccion(empresaId: string, sid: string, _: Estado): Promise<Estado> {
+  const a = await exigirPermiso(empresaId, "registrar", "/solicitudes");
+  if (!esUuid(sid)) return { error: "Esa solicitud no existe." };
+  try {
+    const titulo = await tituloDe(empresaId, sid);
+    if (!titulo) return { error: "Esa solicitud no existe." };
+    const r = await conEmpresa(empresaId, (tx) => completarSolicitud(tx, sid));
+    if (r.faltan) return { error: r.faltan === 1 ? "Falta 1 requisito obligatorio por recibir." : `Faltan ${r.faltan} requisitos obligatorios por recibir.` };
+    return alCompletar(a, empresaId, sid, titulo, r);
+  } catch (e) {
+    return error(e);
+  }
 }
 
 // ───── Requisitos de cada servicio (en la lista de precios de la empresa propia) ─────

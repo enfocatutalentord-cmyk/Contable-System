@@ -56,6 +56,9 @@ export async function generarDocumentoAccion(firmaId: string, empresaId: string,
   }
   revalidatePath(`/e/${empresaId}/expediente`);
   // Cada pantalla se queda en la suya: las cartas vuelven a Cartas de trabajo.
+  // Desde una solicitud se vuelve a ella, para dar el documento por terminado (5b).
+  const solicitud = String(fd.get("solicitud") ?? "");
+  if (fd.get("volver") === "solicitud" && esUuid(solicitud)) redirect(`/e/${empresaId}/solicitudes/${solicitud}?hecho=${resultado.documentoId}`);
   const destino = fd.get("volver") === "cartas" ? "cartas" : "plantillas";
   redirect(`/firma/${firmaId}/${destino}?hecho=${resultado.documentoId}&e=${empresaId}&ref=${encodeURIComponent(resultado.referencia)}`);
 }

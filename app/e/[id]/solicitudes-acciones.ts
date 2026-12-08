@@ -15,6 +15,7 @@ import { aCentavos, hoyISO } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
 import { precioPara, preciosVigentes } from "@/lib/precios";
 import { guardarPropuesta } from "@/lib/propuestas";
+import { copiarRequisitos, encargarSolicitud, tipoDe } from "@/lib/tipos-solicitud";
 import type { Estado } from "../../acciones-cuenta";
 
 // Bloque 6, entrega 6a: formularios en línea (enviar, aceptar, descartar) y solicitudes del cliente (anotar, mover y cotizar).
@@ -82,9 +83,14 @@ export async function descartarFormularioAccion(empresaId: string, formularioId:
 export async function registrarSolicitud(empresaId: string, _: Estado, fd: FormData): Promise<Estado> {
   const { usuario, empresa } = await exigirPermiso(empresaId, "registrar", "/solicitudes");
   const v = (k: string) => String(fd.get(k) ?? "").trim();
-  const origen = v("origen"), tipo = v("tipo") || "servicio", prioridad = v("prioridad") || "media";
-  const descripcion = v("descripcion").slice(0, 2000), paraQue = v("para_que").slice(0, 1000) || null;
-  const fecha = v("fecha_requerida") || null, responsable = v("responsable") || null, servicio = v("servicio").slice(0, 200) || null;
+  // Con tipo (5b), el tipo dice qué es, a quién le toca y qué se le pide al cliente.
+  const elegido = v("tipo_solicitud");
+  const conTipo = elegido && elegido !== "otro" ? await tipoDe(empresa.firma_id, elegido) : null;
+  if (elegido && elegido !== "otro" && !conTipo?.activo) return { error: "Ese tipo de solicitud ya no está: elige otro." };
+  const origen = v("origen"), tipo = conTipo ? (conTipo.servicio_id ? "servicio" : "requerimiento") : v("tipo") || "servicio", prioridad = v("prioridad") || "media";
+  const descripcion = v("descripcion").slice(0, 2000) || conTipo?.nombre || "", paraQue = v("para_que").slice(0, 1000) || null;
+  const fecha = v("fecha_requerida") || null, servicio = conTipo?.nombre ?? (v("servicio").slice(0, 200) || null);
+  const responsable = v("responsable") === "auto" ? conTipo?.responsable_id ?? usuario.id : v("responsable") || null;
   if (!(origen in ORIGENES_SOLICITUD) || !(prioridad in PRIORIDADES) || !["servicio", "requerimiento"].includes(tipo)) return { error: "Revisa las opciones." };
   if (!descripcion) return { error: "Describe lo que pide el cliente." };
   if (fecha && !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return { error: "La fecha no es válida." };
@@ -92,24 +98,35 @@ export async function registrarSolicitud(empresaId: string, _: Estado, fd: FormD
     const [m] = esUuid(responsable) ? await db()`SELECT 1 FROM miembros_firma WHERE firma_id = ${empresa.firma_id} AND usuario_id = ${responsable}` : [];
     if (!m) return { error: "Elige el responsable de la lista." };
   }
+  let sid: string;
   try {
     const autoriza = await esQuienAutoriza(empresa.firma_id, usuario.id);
-    await conEmpresa(empresaId, async (tx) => {
+    sid = await conEmpresa(empresaId, async (tx) => {
       if (autoriza) await permitirSuspendido(tx);
-      await tx`
-        INSERT INTO solicitudes (empresa_id, origen, tipo, servicio, descripcion, para_que, fecha_requerida, prioridad, responsable_id, creado_por)
-        VALUES (${empresaId}, ${origen}, ${tipo}, ${servicio}, ${descripcion}, ${paraQue}, ${fecha}, ${prioridad}, ${responsable}, ${usuario.id})`;
+      const [{ id }] = await tx<{ id: string }[]>`
+        INSERT INTO solicitudes (empresa_id, origen, tipo, servicio_id, servicio, descripcion, para_que, fecha_requerida, prioridad, responsable_id, creado_por, tipo_solicitud_id)
+        VALUES (${empresaId}, ${origen}, ${tipo}, ${conTipo?.servicio_id ?? null}, ${servicio}, ${descripcion}, ${paraQue}, ${fecha}, ${prioridad}, ${responsable}, ${usuario.id}, ${conTipo?.id ?? null})
+        RETURNING id`;
+      if (conTipo) await copiarRequisitos(tx, empresaId, id, conTipo.requisitos);
+      return id;
     });
+    if (conTipo && responsable) {
+      await encargarSolicitud({ firmaId: empresa.firma_id, empresaId, solicitudId: sid, titulo: conTipo.nombre, responsableId: responsable, usuarioId: usuario.id, hoy: hoyISO() });
+    }
   } catch (e) {
     return { error: mensaje(e) };
   }
   volver(empresaId);
+  revalidatePath(`/firma/${empresa.firma_id}/solicitudes`);
+  // Con tipo se sigue a la solicitud: ahí está lo que hay que pedirle al cliente, con su mensaje listo.
+  if (conTipo) redirect(`/e/${empresaId}/solicitudes/${sid}?nueva=1`);
   return { ok: "Solicitud anotada." };
 }
 
 export async function cambiarEstadoSolicitud(empresaId: string, solicitudId: string, estado: string): Promise<Estado> {
   const { usuario, empresa, propia: esPropia } = await exigirPermiso(empresaId, "registrar", "/solicitudes");
   if (!esUuid(solicitudId) || !(estado in ESTADOS_SOLICITUD)) return { error: "Datos no válidos." };
+  if (estado === "completada") return { error: "Se completa cargando su documento." };
   try {
     await conEmpresa(empresaId, (tx) => cambiarSolicitud(tx, solicitudId, estado));
   } catch (e) {
@@ -146,7 +163,7 @@ export async function cotizarSolicitud(empresaId: string, solicitudId: string, _
     const [s] = await conEmpresa(empresaId, (tx) => tx<{ estado: string; servicio_id: string | null; servicio: string | null; descripcion: string; fecha_requerida: string | null; propuesta_id: string | null }[]>`
       SELECT estado, servicio_id, servicio, descripcion, to_char(fecha_requerida, 'YYYY-MM-DD') AS fecha_requerida, propuesta_id FROM solicitudes WHERE id = ${solicitudId}`);
     if (!s) return { error: "Esa solicitud no existe." };
-    if (["entregada", "descartada"].includes(s.estado)) return { error: "Ese trabajo ya se cerró." };
+    if (["completada", "entregada", "descartada"].includes(s.estado)) return { error: "Ese trabajo ya se cerró." };
     // Una sola cotización viva por trabajo: otra solo si la anterior se rechazó o ya no existe.
     if (s.propuesta_id && (await conEmpresa(propia, (tx) => tx`SELECT 1 FROM propuestas WHERE id = ${s.propuesta_id} AND estado <> 'rechazada'`)).length) {
       return { error: "Este trabajo ya tiene su cotización." };

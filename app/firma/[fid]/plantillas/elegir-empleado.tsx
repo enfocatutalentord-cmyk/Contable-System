@@ -4,8 +4,8 @@ import { useState } from "react";
 import { buscarPorCedula } from "@/lib/empleados";
 
 // En una carta: se escribe la cédula del empleado (o se elige de la lista) y el sistema usa sus datos. La cédula no viaja en la dirección.
-export function ElegirEmpleado({ empleados, elegido, empresa, plantilla }: {
-  empleados: { id: string; nombre: string; cedula: string | null }[]; elegido: string; empresa: string; plantilla: string;
+export function ElegirEmpleado({ empleados, elegido, empresa, plantilla, solicitud }: {
+  empleados: { id: string; nombre: string; cedula: string | null }[]; elegido: string; empresa: string; plantilla: string; solicitud?: string;
 }) {
   const [id, setId] = useState(elegido);
   const [cedula, setCedula] = useState("");
@@ -21,6 +21,7 @@ export function ElegirEmpleado({ empleados, elegido, empresa, plantilla }: {
     <form method="get" className="ui-panel fila" style={{ marginBottom: 14, padding: "14px 16px", alignItems: "flex-end" }}>
       <input type="hidden" name="empresa" value={empresa} />
       <input type="hidden" name="plantilla" value={plantilla} />
+      {solicitud && <input type="hidden" name="solicitud" value={solicitud} />}
       <label style={{ flex: "1 1 200px" }}>Cédula del empleado
         <input value={cedula} onChange={(e) => escribir(e.target.value)} inputMode="numeric" placeholder="402-1234567-8" autoComplete="off" />
       </label>

@@ -2,8 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { esUuid, exigirPermiso, misFirmas, soloCliente } from "@/lib/acceso";
-import { conEmpresa, mensajeError } from "@/lib/db";
+import { conEmpresa, conEmpresas, db, mensajeError } from "@/lib/db";
 import { urlApp } from "@/lib/enlaces";
+import { facturarAlEntregar } from "@/lib/facturar-trabajo";
+import { hoyISO } from "@/lib/montos";
 import { CAMPOS, type Datos, faltantes } from "@/lib/mensajes";
 import {
   armarTexto, datosDe, deshacerEnvio, ErrorMensaje, nuevoToken, plantillasDe, type Ref, registrarEnvio, TIPOS_REF,
@@ -58,7 +60,7 @@ export async function prepararMensaje(empresaId: string, clave: string, refEntra
 export async function registrarMensaje(empresaId: string, d: {
   clave: string; texto: string; destino: "contacto" | "elegir"; ref: Ref | null; token: string | null;
 }): Promise<{ id?: string; error?: string }> {
-  const { empresa, usuario } = await acceso(empresaId); // fuera del try: si no tiene permiso, lleva a otra pantalla
+  const { empresa, usuario, propia: esPropia } = await acceso(empresaId); // fuera del try: si no tiene permiso, lleva a otra pantalla
   try {
     const ref = leerRef(d.ref);
     const plantilla = (await plantillasDe(empresa.firma_id)).find((p) => p.clave === d.clave);
@@ -72,6 +74,16 @@ export async function registrarMensaje(empresaId: string, d: {
       });
     });
     revalidatePath(`/e/${empresaId}`, "layout");
+    // Enviar lo terminado de una solicitud es entregarla: queda su factura en borrador, igual que al marcarla a mano (5b).
+    if (ref?.tipo === "entrega_solicitud" && !esPropia) {
+      const [f] = await db()<{ propia: string | null }[]>`SELECT empresa_propia_id AS propia FROM firmas WHERE id = ${empresa.firma_id}`;
+      if (f?.propia) {
+        const propia = f.propia;
+        await conEmpresas((tx, en) => facturarAlEntregar(tx, en, { empresaId, propiaId: propia, solicitudId: ref.id, usuarioId: usuario.id, hoy: hoyISO() })).catch((e) => console.error(e));
+        revalidatePath(`/e/${propia}/facturas`);
+      }
+      revalidatePath(`/firma/${empresa.firma_id}/solicitudes`);
+    }
     return { id };
   } catch (e) {
     return { error: e instanceof ErrorMensaje ? e.message : mensajeError(e) };

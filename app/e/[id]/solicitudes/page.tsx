@@ -17,6 +17,8 @@ import { puede } from "@/lib/permisos";
 import {
   aceptarFormularioAccion, cambiarEstadoSolicitud, cotizarSolicitud, crearFormulario, descartarFormularioAccion, enlaceParaCopiar, registrarSolicitud,
 } from "../solicitudes-acciones";
+import { CamposTipoSolicitud } from "@/app/campos-tipo-solicitud";
+import { tiposDe } from "@/lib/tipos-solicitud";
 import { pasarAClienteAccion } from "../cliente-acciones";
 import { SolicitudesCliente } from "./cliente";
 
@@ -33,7 +35,7 @@ const POR_SECCION: Record<string, string[]> = {
   operaciones: ["ventas_mes", "facturas_mes", "empleados_mes", "tiene_tss", "emite_ecf", "sistema_usa"],
 };
 const tonoFormulario = (e: string): Tono => (e === "aceptado" ? "ok" : e === "recibido" ? "aviso" : e === "descartado" ? "neutro" : "info");
-const tonoSolicitud = (e: string): Tono => (e === "entregada" ? "ok" : e === "descartada" ? "neutro" : e === "recibida" ? "aviso" : "info");
+const tonoSolicitud = (e: string): Tono => (e === "entregada" ? "ok" : e === "descartada" ? "neutro" : e === "recibida" || e === "completada" ? "aviso" : "info");
 const tonoPrioridad = (p: string): Tono => (p === "alta" ? "peligro" : p === "media" ? "aviso" : "neutro");
 const fechaHora = (d: Date | null) => d?.toLocaleString("es-DO", { timeZone: "America/Santo_Domingo", dateStyle: "short", timeStyle: "short" }) ?? "";
 const valor = (v: unknown) => (v === true ? "Sí" : v === false ? "No" : v === "si" ? "Sí" : v === "no" ? "No" : v === null || v === undefined || v === "" ? "—" : String(v));
@@ -55,6 +57,7 @@ export default async function Solicitudes({ params, searchParams }: { params: Pr
   }));
   const [{ propia }] = await db()<{ propia: string | null }[]>`SELECT empresa_propia_id AS propia FROM firmas WHERE id = ${empresa.firma_id}`;
   const equipo = await equipoDe(empresa.firma_id);
+  const tipos = (await tiposDe(empresa.firma_id)).map((t) => ({ id: t.id, nombre: t.nombre, responsable: t.responsable, requisitos: t.requisitos.length }));
   const deLaFirma = !(await soloCliente(empresa.firma_id, usuario.id));
   const registra = puede(permisos, "registrar");
   const hoy = hoyISO();
@@ -62,7 +65,7 @@ export default async function Solicitudes({ params, searchParams }: { params: Pr
   const porRevisar = datos.formularios.filter((f) => f.estado === "recibido");
 
   const abiertas = datos.solicitudes.filter((s) => !["entregada", "descartada"].includes(s.estado));
-  const atrasadas = abiertas.filter((s) => s.fecha_requerida && s.fecha_requerida < hoy).length;
+  const atrasadas = abiertas.filter((s) => s.estado !== "completada" && s.fecha_requerida && s.fecha_requerida < hoy).length;
 
   return (
     <Pagina
@@ -191,13 +194,11 @@ export default async function Solicitudes({ params, searchParams }: { params: Pr
           <summary><strong><Icono nombre="mas" /> Anotar una solicitud</strong> (llegó por WhatsApp, por escrito o en una llamada)</summary>
           <div className="cuerpo"><Formulario accion={registrarSolicitud.bind(null, id)} boton="Anotar" className="fila">
             <label>Llegó por<select name="origen" defaultValue="whatsapp">{Object.entries(ORIGENES_SOLICITUD).filter(([k]) => !["formulario", "app", "tramite"].includes(k)).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-            <label>Tipo<select name="tipo" defaultValue="servicio"><option value="servicio">Servicio para cotizar</option><option value="requerimiento">Requerimiento (carta, certificación…)</option></select></label>
-            <label style={{ flex: "1 1 220px" }}>Servicio<input name="servicio" maxLength={200} placeholder="Ej.: Carta de ingresos" /></label>
-            <label style={{ flex: "1 1 100%" }}>Qué pide<input name="descripcion" required maxLength={2000} /></label>
+            <CamposTipoSolicitud tipos={tipos} />
             <label style={{ flex: "1 1 220px" }}>Para qué<input name="para_que" maxLength={1000} /></label>
             <label>Para cuándo<input type="date" name="fecha_requerida" /></label>
             <label>Prioridad<select name="prioridad" defaultValue="media">{Object.entries(PRIORIDADES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-            <label>Responsable<select name="responsable" defaultValue={usuario.id}><option value="">—</option>{equipo.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}</select></label>
+            <label>Responsable<select name="responsable" defaultValue={tipos.length ? "auto" : usuario.id}>{tipos.length > 0 && <option value="auto">Según el tipo (o yo)</option>}<option value="">—</option>{equipo.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}</select></label>
           </Formulario></div>
         </details>
       )}
@@ -209,7 +210,7 @@ export default async function Solicitudes({ params, searchParams }: { params: Pr
           <thead><tr><th>Solicitud</th><th>Para cuándo</th><th>Prioridad</th><th>Estado</th><th /></tr></thead>
           <tbody>
             {datos.solicitudes.map((s) => {
-              const atrasada = s.fecha_requerida && s.fecha_requerida < hoy && !["entregada", "descartada"].includes(s.estado);
+              const atrasada = s.fecha_requerida && s.fecha_requerida < hoy && !["completada", "entregada", "descartada"].includes(s.estado);
               return (
                 <tr key={s.id} style={["entregada", "descartada"].includes(s.estado) ? { opacity: 0.7 } : undefined}>
                   <td>
@@ -222,7 +223,7 @@ export default async function Solicitudes({ params, searchParams }: { params: Pr
                   <td><Chip tono={tonoSolicitud(s.estado)}>{ESTADOS_SOLICITUD[s.estado]}</Chip>{s.propuesta_id && propia && <div><Link href={`/e/${propia}/propuestas/${s.propuesta_id}`}>Propuesta n.º {s.propuesta_numero}</Link></div>}</td>
                   <td className="num" style={{ whiteSpace: "nowrap" }}>
                     {registra && s.estado === "recibida" && s.tipo === "servicio" && <Formulario accion={cotizarSolicitud.bind(null, id, s.id)} boton="Cotizar" className="fila"><span /></Formulario>}
-                    {registra && (PASOS_SOLICITUD[s.estado] ?? []).filter((e) => e !== "cotizada").map((e) => (
+                    {registra && (PASOS_SOLICITUD[s.estado] ?? []).filter((e) => e !== "cotizada" && e !== "completada" && !(s.tipo_solicitud_id && e === "entregada")).map((e) => (
                       <Formulario key={e} accion={cambiarEstadoSolicitud.bind(null, id, s.id, e)} boton={ESTADOS_SOLICITUD[e]} className="fila boton-chico"><span /></Formulario>
                     ))}
                   </td>
