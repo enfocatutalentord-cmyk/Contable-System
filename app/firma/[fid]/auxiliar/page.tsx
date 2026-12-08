@@ -208,7 +208,7 @@ export default async function AgendaAuxiliar({ params, searchParams }: {
         )}
 
         {agenda && agenda.deAntes.length > 0 && <Panel titulo="Vienen de antes">{agenda.deAntes.map(tarjeta)}</Panel>}
-        {agenda && (
+        {agenda && (agenda.deHoy.length > 0 || porSeguir.length === 0) && (
           <Panel titulo={dia === hoy ? "Para hoy" : "Para ese día"}>
             {agenda.deHoy.length === 0
               ? <Vacio icono="check" titulo="No hay pendientes" texto={dia === hoy ? "Lo que se cargue para hoy sale aquí." : "Todavía no hay nada para ese día."} />
