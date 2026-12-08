@@ -1,5 +1,6 @@
 import type { Tx } from "./db";
 import { aCentavos, deCentavos } from "./montos.ts";
+import { vigilarPresupuesto } from "./regla-presupuesto.ts";
 
 // categoria: categoría personal de una línea de la cuenta corriente de la socia (vivienda, alimentación…; bloque 7a).
 export type LineaAsiento = { cuentaId: string; debe: bigint; haber: bigint; descripcion?: string | null; unidadId?: string | null; categoria?: string | null };
@@ -32,7 +33,15 @@ async function escribirLineas(tx: Tx, empresaId: string, asientoId: string, line
 }
 
 // Asigna el siguiente número y deja el asiento contabilizado. La base vuelve a revisar cuadre, cuentas y cierre.
+// Un asiento hecho a mano que paga un gasto pasa por la regla del presupuesto (los de documentos se vigilan en su documento).
 export async function contabilizarAsiento(tx: Tx, empresaId: string, asientoId: string, usuarioId: string): Promise<number> {
+  const [m] = await tx<{ fecha: string; concepto: string }[]>`
+    SELECT to_char(fecha, 'YYYY-MM-DD') AS fecha, concepto FROM asientos WHERE id = ${asientoId} AND origen = 'manual' AND revierte_a IS NULL`;
+  if (!m) return numerarAsiento(tx, empresaId, asientoId, usuarioId);
+  return vigilarPresupuesto(tx, { empresaId, usuarioId, fecha: m.fecha, concepto: m.concepto }, () => numerarAsiento(tx, empresaId, asientoId, usuarioId));
+}
+
+async function numerarAsiento(tx: Tx, empresaId: string, asientoId: string, usuarioId: string): Promise<number> {
   await tx`SELECT 1 FROM empresas WHERE id = ${empresaId} FOR UPDATE`; // un número por vez
   const [a] = await tx<{ estado: string }[]>`SELECT estado FROM asientos WHERE id = ${asientoId} FOR UPDATE`;
   if (!a) throw new ErrorContable("El asiento no existe");

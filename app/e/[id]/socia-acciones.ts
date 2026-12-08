@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { esUuid, exigirPermiso } from "@/lib/acceso";
 import { bitacora } from "@/lib/asientos";
-import { conEmpresa, mensajeError } from "@/lib/db";
+import { autorizaPresupuesto, conEmpresa, mensajeError } from "@/lib/db";
 import { esEmpresaPropia } from "@/lib/propia";
 import { leerUnidad } from "@/lib/empresa-propia";
 import { aCentavos, hoyISO, leerMonto, verMonto } from "@/lib/montos";
@@ -38,6 +38,7 @@ export async function registrarSalidaAccion(empresaId: string, _: Estado, fd: Fo
   if ((origenId && !esUuid(origenId)) || (destinoId && !esUuid(destinoId))) return { error: "Elige las cuentas de la lista." };
   try {
     const r = await conEmpresa(empresaId, async (tx) => {
+      await autorizaPresupuesto(tx, !!acceso.autorizaDescuentos, fd);
       const r = await registrarSalida(tx, empresaId, usuario.id, {
         tipo, fecha, origenId, destinoId, monto: aCentavos(monto), unidadId,
         categoria: texto(fd, "categoria").slice(0, 80) || null, acreedor: texto(fd, "acreedor").slice(0, 120) || null,

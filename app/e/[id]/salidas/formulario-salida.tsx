@@ -5,6 +5,7 @@ import type { Estado } from "@/app/acciones-cuenta";
 import { alEnviar } from "@/app/enviar";
 import { SelectorUnidad, type UnidadOpcion } from "@/app/unidad";
 import { aCentavos, leerMonto, verMonto } from "@/lib/montos";
+import { SubirPresupuesto } from "@/app/subir-presupuesto";
 
 type Opcion = { id: string; codigo: string; nombre: string };
 type MetaOpcion = { id: string; nombre: string; cuentaId: string | null };
@@ -12,10 +13,10 @@ type DeudaOpcion = { id: string; acreedor: string; prestamo: string | null; inte
 type Tipo = "oficina" | "personal" | "deuda" | "ahorro" | "traspaso";
 
 // Registrar una salida: se elige el tipo y el sistema arma el asiento con la cuenta que le toca; se ve antes de guardarlo.
-export function FormularioSalida({ accion, tipos, efectivo, gastos, socias, unidades, categorias, categoriasOficina, metas, deudas, hoy, minimo }: {
+export function FormularioSalida({ accion, tipos, efectivo, gastos, socias, unidades, categorias, categoriasOficina, metas, deudas, hoy, minimo, subir }: {
   accion: (e: Estado, fd: FormData) => Promise<Estado>;
   tipos: [Tipo, { nombre: string; efecto: string }][];
-  efectivo: Opcion[]; gastos: Opcion[]; socias: Opcion[]; unidades: UnidadOpcion[]; categorias: string[]; categoriasOficina: { nombre: string; cuentaId: string | null }[]; metas: MetaOpcion[]; deudas: DeudaOpcion[]; hoy: string; minimo?: string;
+  efectivo: Opcion[]; gastos: Opcion[]; socias: Opcion[]; unidades: UnidadOpcion[]; categorias: string[]; categoriasOficina: { nombre: string; cuentaId: string | null }[]; metas: MetaOpcion[]; deudas: DeudaOpcion[]; hoy: string; minimo?: string; subir?: boolean;
 }) {
   const [estado, enviar, enviando] = useActionState(accion, {});
   const form = useRef<HTMLFormElement>(null);
@@ -46,6 +47,8 @@ export function FormularioSalida({ accion, tipos, efectivo, gastos, socias, unid
         const el = form.current?.elements.namedItem(n);
         if (el instanceof HTMLInputElement) el.value = "";
       }
+      const casilla = form.current?.elements.namedItem("subir_presupuesto");
+      if (casilla instanceof HTMLInputElement) casilla.checked = false;
     }
   }, [estado]);
 
@@ -152,6 +155,7 @@ export function FormularioSalida({ accion, tipos, efectivo, gastos, socias, unid
           </tbody>
         </table>
       </div>
+      {subir && tipo !== "personal" && <SubirPresupuesto />}
       <div style={{ marginTop: 12 }}><button className="ui-boton primario" disabled={enviando || centavos <= 0n || (prestamo ? !deudaElegida : !destino)}>{enviando ? "Guardando…" : "Registrar salida"}</button></div>
       {estado.error && <p className="ui-nota error" role="alert">{estado.error}</p>}
       {estado.ok && <p className="ui-nota ok" role="status">{estado.ok}</p>}

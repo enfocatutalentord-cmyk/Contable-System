@@ -11,6 +11,7 @@ import { categoriasDe, categoriasPresupuesto, sembrarCategorias } from "@/lib/pr
 import { listarDeudas, listarMetas } from "@/lib/presupuesto-metas";
 import { esEmpresaPropia } from "@/lib/propia";
 import { fechaValida, primerDiaMes, ultimoDiaMes } from "@/lib/reportes";
+import { puedeSubirPresupuesto } from "@/lib/regla-presupuesto";
 import { cuentasParaSalida, esTipoSalida, listarSalidas, TIPOS_SALIDA, totalesPorTipo, type TipoSalida } from "@/lib/salidas";
 import { anularSalidaAccion, registrarSalidaAccion } from "../socia-acciones";
 import { FormularioSalida } from "./formulario-salida";
@@ -24,7 +25,7 @@ const MIGAS = [{ texto: "Contabilidad" }, { texto: "Registrar salidas" }];
 export default async function Salidas({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { id } = await params;
   const sp = await searchParams;
-  const { empresa, permisos, conAprobacion } = await accesoEmpresa(id);
+  const { empresa, permisos, conAprobacion, autorizaDescuentos } = await accesoEmpresa(id);
   if (!(await esEmpresaPropia(id))) {
     return (
       <Pagina migas={MIGAS} titulo="Registrar salidas">
@@ -65,7 +66,7 @@ export default async function Salidas({ params, searchParams }: { params: Promis
         )}
         {registra && (
           <Panel titulo="Nueva salida">
-            <FormularioSalida accion={registrarSalidaAccion.bind(null, id)} tipos={Object.entries(TIPOS_SALIDA) as [TipoSalida, { nombre: string; efecto: string }][]}
+            <FormularioSalida subir={await conEmpresa(id, (tx) => puedeSubirPresupuesto(tx, autorizaDescuentos))} accion={registrarSalidaAccion.bind(null, id)} tipos={Object.entries(TIPOS_SALIDA) as [TipoSalida, { nombre: string; efecto: string }][]}
               efectivo={cuentas.efectivo} gastos={cuentas.gastos} socias={cuentas.socias} unidades={unidades} categorias={categoriasPersonal} categoriasOficina={categoriasOficina}
               metas={metas.filter((m) => m.activa).map((m) => ({ id: m.id, nombre: m.nombre, cuentaId: m.cuentaId }))}
               deudas={deudas.filter((x) => x.activa && x.deNegocio).map((x) => ({ id: x.id, acreedor: x.acreedor, prestamo: x.cuentaPrestamo, interes: x.cuentaInteres }))}

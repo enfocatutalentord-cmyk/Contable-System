@@ -6,13 +6,14 @@ import { listarUnidades } from "@/lib/empresa-propia";
 import { conEmpresa } from "@/lib/db";
 import { hoyISO } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
+import { puedeSubirPresupuesto } from "@/lib/regla-presupuesto";
 import { guardarAsiento } from "../../../acciones";
 import { FormularioAsiento } from "../../nuevo/formulario-asiento";
 
 export default async function EditarBorrador({ params }: { params: Promise<{ id: string; aid: string }> }) {
   const { id, aid } = await params;
   if (!esUuid(aid)) notFound();
-  const { empresa, permisos } = await exigirPermiso(id, "registrar");
+  const { empresa, permisos, autorizaDescuentos } = await exigirPermiso(id, "registrar");
   const datos = await conEmpresa(id, async (tx) => {
     const [a] = await tx<{ fecha: string; concepto: string; referencia: string | null; estado: string }[]>`
       SELECT to_char(fecha, 'YYYY-MM-DD') AS fecha, concepto, referencia, estado FROM asientos WHERE id = ${aid}`;
@@ -34,6 +35,7 @@ export default async function EditarBorrador({ params }: { params: Promise<{ id:
         <FormularioAsiento
           accion={guardarAsiento.bind(null, id, aid)} cuentas={datos.cuentas} hoy={hoyISO()} bloqueo={empresa.fecha_bloqueo} unidades={datos.unidades}
           puedeContabilizar={puede(permisos, "contabilizar") && !empresa.requiere_aprobacion}
+          subir={await conEmpresa(id, (tx) => puedeSubirPresupuesto(tx, autorizaDescuentos))}
           inicial={{
             fecha: datos.a.fecha, concepto: datos.a.concepto, referencia: datos.a.referencia ?? "",
             lineas: datos.lineas.map((l) => ({ cuentaId: l.cuenta_id, descripcion: l.descripcion ?? "", debe: monto(l.debe), haber: monto(l.haber), unidad: l.unidad_id ?? "", categoria: l.categoria_personal ?? "" })),

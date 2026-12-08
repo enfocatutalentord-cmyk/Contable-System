@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Formulario } from "@/app/formulario";
 import { Chip, Cifra, Cifras, Pagina, Panel, Vacio } from "@/app/ui/componentes";
+import { SubirPresupuesto } from "@/app/subir-presupuesto";
+import { puedeSubirPresupuesto } from "@/lib/regla-presupuesto";
 import { accesoEmpresa, esUuid } from "@/lib/acceso";
 import { NOMBRE_TIPO } from "@/lib/archivos-banco";
 import { cuentaBancaria, listarImportaciones, listarMovimientos } from "@/lib/bancos";
@@ -30,7 +32,8 @@ export default async function CuentaBanco({ params, searchParams }: {
   const { id, cid } = await params;
   const sp = await searchParams;
   if (!esUuid(cid)) notFound();
-  const { permisos } = await accesoEmpresa(id);
+  const { permisos, autorizaDescuentos } = await accesoEmpresa(id);
+  const subir = await conEmpresa(id, (tx) => puedeSubirPresupuesto(tx, autorizaDescuentos));
   const filtro = FILTROS[sp.estado ?? ""] ? sp.estado! : "pendiente";
   const datos = await conEmpresa(id, async (tx) => {
     const c = await cuentaBancaria(tx, cid).catch(() => null);
@@ -132,6 +135,7 @@ export default async function CuentaBanco({ params, searchParams }: {
                                 <input type="hidden" name="cuenta_id" value={s.regla.cuenta_id} />
                                 <input type="hidden" name="concepto" value={s.regla.concepto} />
                                 {c.moneda === "USD" && <label style={{ flex: "0 1 120px" }}>Tasa<input name="tasa" inputMode="decimal" required /></label>}
+                                {subir && <SubirPresupuesto />}
                               </Formulario>
                             )}
                           </>

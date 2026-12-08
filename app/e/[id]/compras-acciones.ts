@@ -11,7 +11,7 @@ import {
   anularCompra, anularPago, descartarBorradorCompra, esNotaProveedor, esTipoCompra, FORMAS_PAGO, guardarBorradorCompra, registrarCompra,
   registrarPago, TIPOS_GASTO, type LineaCompraEntrada,
 } from "@/lib/compras";
-import { conEmpresa, mensajeError } from "@/lib/db";
+import { autorizaPresupuesto, conEmpresa, mensajeError } from "@/lib/db";
 import { limpiarRnc } from "@/lib/empresas";
 import { aCentavos, leerMonto } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
@@ -228,7 +228,7 @@ export async function anularLaCompra(empresaId: string, compraId: string, _: Est
 // ───── Pagos ─────
 
 export async function crearPago(empresaId: string, _: Estado, fd: FormData): Promise<Estado> {
-  const { usuario } = await exigirPermiso(empresaId, "contabilizar", "/pagos");
+  const { usuario, autorizaDescuentos } = await exigirPermiso(empresaId, "contabilizar", "/pagos");
   const proveedorId = texto(fd, "proveedor");
   const fecha = texto(fd, "fecha");
   const moneda = texto(fd, "moneda") === "USD" ? "USD" : "DOP";
@@ -255,10 +255,13 @@ export async function crearPago(empresaId: string, _: Estado, fd: FormData): Pro
   }
   let numero: number;
   try {
-    numero = await conEmpresa(empresaId, (tx) => registrarPago(tx, {
-      empresaId, usuarioId: usuario.id, proveedorId, fecha, moneda, tasa, cuentaOrigenId: texto(fd, "cuenta_origen"), formaPago,
-      referencia: texto(fd, "referencia") || null, notas: texto(fd, "notas") || null, pagado: aCentavos(pagadoTexto), retenciones, aplicaciones,
-    }));
+    numero = await conEmpresa(empresaId, async (tx) => {
+      await autorizaPresupuesto(tx, !!autorizaDescuentos, fd);
+      return registrarPago(tx, {
+        empresaId, usuarioId: usuario.id, proveedorId, fecha, moneda, tasa, cuentaOrigenId: texto(fd, "cuenta_origen"), formaPago,
+        referencia: texto(fd, "referencia") || null, notas: texto(fd, "notas") || null, pagado: aCentavos(pagadoTexto), retenciones, aplicaciones,
+      });
+    });
   } catch (e) {
     return { error: mensajeError(e) };
   }

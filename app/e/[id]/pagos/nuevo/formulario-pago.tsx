@@ -3,6 +3,7 @@
 import { alEnviar } from "@/app/enviar";
 import { useActionState, useMemo, useState } from "react";
 import type { Estado } from "@/app/acciones-cuenta";
+import { SubirPresupuesto } from "@/app/subir-presupuesto";
 import { Chip, Panel } from "@/app/ui/componentes";
 import { verFecha, verMonto } from "@/lib/montos";
 
@@ -19,7 +20,7 @@ const cent = (v: string) => {
 };
 const texto = (c: number) => (c / 100).toFixed(2);
 
-export function FormularioPago({ accion, proveedores, pendientes, cuentas, retenciones, formasPago, hoy, proveedorInicial, compraInicial, banco }: {
+export function FormularioPago({ accion, proveedores, pendientes, cuentas, retenciones, formasPago, hoy, proveedorInicial, compraInicial, banco, subir }: {
   accion: (estado: Estado, fd: FormData) => Promise<Estado>;
   proveedores: Proveedor[];
   pendientes: Pendiente[];
@@ -30,6 +31,7 @@ export function FormularioPago({ accion, proveedores, pendientes, cuentas, reten
   proveedorInicial: string;
   compraInicial: string;
   banco?: { movimientoId: string; fecha: string; referencia: string | null; cuentaId: string; monto: string }; // desde un movimiento del banco
+  subir?: boolean; // 4a: puede subir el presupuesto al registrar
 }) {
   const [estado, enviar, enviando] = useActionState(accion, {});
   const [proveedorId, setProveedorId] = useState(proveedorInicial);
@@ -183,6 +185,7 @@ export function FormularioPago({ accion, proveedores, pendientes, cuentas, reten
             Lo aplicado menos las retenciones. Lo retenido lo pagas tú a la DGII (IR-17 o IT-1) a nombre del proveedor.
           </p>
           <div className="botones">
+            {subir && <SubirPresupuesto />}
             <button className="ui-boton primario" disabled={enviando || aplicaciones.length === 0 || pagado < 0}>{enviando ? "Guardando…" : "Registrar pago"}</button>
           </div>
           {pagado < 0 && <p className="ui-nota error">Las retenciones no pueden pasar de lo aplicado.</p>}

@@ -2,12 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { accesoFirma, esUuid } from "@/lib/acceso";
-import { conEmpresa, mensajeError } from "@/lib/db";
-import { aCentavos, leerMonto } from "@/lib/montos";
+import { bitacora } from "@/lib/asientos";
+import { conEmpresa, db, mensajeError } from "@/lib/db";
+import { aCentavos, hoyISO, leerMonto } from "@/lib/montos";
 import {
-  agregarCategoria, cambiarCategoria, copiarAnio, guardarMonto, quitarCategoria,
+  agregarCategoria, cambiarCategoria, copiarAnio, guardarMonto, MESES, quitarCategoria, realDelAnio,
 } from "@/lib/presupuesto";
 import { ErrorPresupuesto, guardarDeuda, guardarMeta, quitarDeuda, quitarMeta } from "@/lib/presupuesto-metas";
+import { subirPresupuesto } from "@/lib/regla-presupuesto";
 import { fechaValida } from "@/lib/reportes";
 import type { Estado } from "../acciones-cuenta";
 
@@ -19,6 +21,44 @@ async function propia(firmaId: string) {
   const { usuario, firma } = await accesoFirma(firmaId, true, true);
   if (!firma.empresa_propia_id) throw new Error("Primero elige la empresa que factura en Contabilidad.");
   return { usuario, empresaId: firma.empresa_propia_id };
+}
+
+// 4a: enciende o apaga «nada se paga fuera del presupuesto». Vale desde el mes en que se enciende, y pide que ese mes ya tenga montos.
+export async function reglaPresupuestoAccion(firmaId: string, encender: boolean, _: Estado): Promise<Estado> {
+  try {
+    const { usuario, empresaId } = await propia(firmaId);
+    const hoy = hoyISO();
+    const anio = Number(hoy.slice(0, 4)), mes = Number(hoy.slice(5, 7));
+    if (encender) {
+      const [{ n }] = await conEmpresa(empresaId, (tx) => tx<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM presupuesto_montos WHERE anio = ${anio} AND mes = ${mes} AND lista = 'oficina'`);
+      if (!n) return { error: `Primero escribe los montos de ${MESES[mes - 1].toLowerCase()}: sin ellos se detendrían todos los pagos.` };
+    }
+    await db()`UPDATE firmas SET regla_presupuesto_desde = ${encender ? `${hoy.slice(0, 7)}-01` : null} WHERE id = ${firmaId}`;
+    await conEmpresa(empresaId, (tx) => bitacora(tx, empresaId, usuario.id, encender ? "regla_presupuesto_encendida" : "regla_presupuesto_apagada", {}));
+    revalidatePath(`/firma/${firmaId}/empire/presupuesto`);
+    revalidatePath(`/e/${empresaId}`, "layout");
+    return { ok: encender ? "Regla encendida." : "Regla apagada: se puede pagar aunque no esté en el presupuesto." };
+  } catch (e) {
+    return { error: e instanceof Error && !("code" in e) ? e.message : mensajeError(e) };
+  }
+}
+
+// 4a: lo que el banco cobró solo por encima del presupuesto: sube el monto de ese mes hasta lo gastado.
+export async function subirALoGastadoAccion(firmaId: string, anio: number, mes: number, categoria: string, _: Estado): Promise<Estado> {
+  try {
+    const { empresaId } = await propia(firmaId);
+    if (!Number.isInteger(anio) || !Number.isInteger(mes) || mes < 1 || mes > 12) return { error: "El mes no es válido." };
+    await conEmpresa(empresaId, async (tx) => {
+      const gastado = [...(await realDelAnio(tx, anio))[mes - 1].oficina]
+        .reduce((s, [k, v]) => (k.trim().toUpperCase() === categoria.trim().toUpperCase() ? s + v : s), 0n);
+      await subirPresupuesto(tx, empresaId, anio, mes, "oficina", categoria, gastado);
+    });
+    revalidatePath(`/firma/${firmaId}/empire/presupuesto`);
+    return { ok: "Presupuesto subido." };
+  } catch (e) {
+    return { error: e instanceof Error && !("code" in e) ? e.message : mensajeError(e) };
+  }
 }
 
 const entero = (v: string, min: number, max: number) => (/^\d{1,4}$/.test(v) && Number(v) >= min && Number(v) <= max ? Number(v) : null);

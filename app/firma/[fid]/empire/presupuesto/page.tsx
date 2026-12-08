@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Formulario } from "@/app/formulario";
+import { SubirPresupuesto } from "@/app/subir-presupuesto";
 import { Chip, Cifra, Cifras, Pagina, Panel, type Tono } from "@/app/ui/componentes";
 import { accesoFirma } from "@/lib/acceso";
 import { FORMAS_PAGO } from "@/lib/compras";
@@ -15,11 +16,12 @@ import {
 import { bancosDelPresupuesto, comprasPorPagar, estadoDeBanco } from "@/lib/presupuesto-centro";
 import { cuentasDePresupuesto, ingresosPorCliente, listarDeudas, listarMetas, TIPOS_META, TIPO_DEUDA_NEGOCIO } from "@/lib/presupuesto-metas";
 import { listarPendientes } from "@/lib/presupuesto-pendientes";
+import { fueraDelMes, reglaPresupuesto } from "@/lib/regla-presupuesto";
 import { cuentasParaSalida } from "@/lib/salidas";
 import { feriadosDe } from "@/lib/tramites";
 import {
   agregarCategoriaAccion, cambiarCategoriaAccion, copiarAnioAccion, guardarDeudaAccion, guardarMetaAccion, guardarPresupuestoAccion,
-  quitarCategoriaAccion, quitarDeudaAccion, quitarMetaAccion,
+  quitarCategoriaAccion, quitarDeudaAccion, quitarMetaAccion, reglaPresupuestoAccion, subirALoGastadoAccion,
 } from "../../../presupuesto-acciones";
 import { anotarGastoAccion, descartarPendienteAccion, marcarPagadoAccion, pagarCompraAccion } from "../../../pendientes-acciones";
 import { NuevoGasto } from "./nuevo-gasto";
@@ -71,6 +73,7 @@ export default async function Presupuesto({ params, searchParams }: {
       bancos: await bancosDelPresupuesto(tx, inicioMes, finMes),
       metas: await listarMetas(tx, hoy), deudas: await listarDeudas(tx, hoy), cuentas: await cuentasDePresupuesto(tx),
       clientes: await ingresosPorCliente(tx, inicioMes, finMes),
+      regla: await reglaPresupuesto(tx), fuera: await fueraDelMes(tx, anio, mes),
     };
   });
 
@@ -120,6 +123,11 @@ export default async function Presupuesto({ params, searchParams }: {
   const nombres = new Set(categorias.map((c) => c.nombre.trim().toUpperCase()));
   const otras = [...real.oficina].filter(([k]) => !nombres.has(k.trim().toUpperCase()));
   const deudas = d.deudas.filter((x) => x.activa && x.deNegocio);
+  // 4a: con la regla encendida cada pago trae la casilla para subir el presupuesto; lo que cobró el banco queda por agregar mientras siga pasado.
+  const subir = d.regla !== null;
+  const porAgregar = [...new Set(d.fuera.filter((f) => f.como === "banco" && f.lista === "oficina").map((f) => f.categoria))]
+    .map((categoria) => ({ categoria, falta: deCategoria(real.oficina, categoria) - presup("oficina", categoria) }))
+    .filter((x) => x.falta > 0n);
   const sinCuenta = categorias.filter((c) => !c.cuentaId).length;
   const bancoSugerido = d.opciones.efectivo.find((c) => /banco|popular|banreservas|bhd/i.test(c.nombre) && !/ahorro/i.test(c.nombre))?.id ?? d.opciones.efectivo[0]?.id;
   const opcionesBanco = d.opciones.efectivo.map((c) => <option key={c.id} value={c.id}>{c.codigo} · {c.nombre}</option>);
@@ -147,6 +155,7 @@ export default async function Presupuesto({ params, searchParams }: {
                 <select name="origen" aria-label={`Sale de, para ${c.proveedor}`} defaultValue={bancoSugerido} style={chico}>{opcionesBanco}</select>
                 <select name="forma" aria-label="Forma de pago" defaultValue="02" style={chico}>{FORMAS_RAPIDAS.map((k) => <option key={k} value={k}>{FORMAS_PAGO[k]}</option>)}</select>
                 <input type="date" name="fecha" defaultValue={hoy} aria-label="Fecha del pago" />
+                {subir && <SubirPresupuesto />}
               </Formulario>
             )}
           </td>
@@ -165,6 +174,7 @@ export default async function Presupuesto({ params, searchParams }: {
             <Formulario accion={marcarPagadoAccion.bind(null, fid, vista, g.id)} boton="Pagar" className="fila">
               <select name="origen" aria-label={`Sale de, para ${g.descripcion || g.categoria || "el gasto"}`} defaultValue={bancoSugerido} style={chico}>{opcionesBanco}</select>
               <input type="date" name="fecha" defaultValue={hoy} aria-label="Fecha del pago" />
+              {subir && <SubirPresupuesto />}
             </Formulario>
             <Formulario accion={descartarPendienteAccion.bind(null, fid, g.id)} boton="Descartar" className="fila boton-chico"><></></Formulario>
           </td>
@@ -195,7 +205,7 @@ export default async function Presupuesto({ params, searchParams }: {
         </span>
       </form>
       <nav className="ui-pastillas" aria-label="Ir a una parte del presupuesto" style={{ marginBottom: 14 }}>
-        {[["por-pagar", "Por pagar"], ["por-cobrar", "Por cobrar"], ["del-mes", "Presupuesto del mes"], ["resultado", "Resultado"], ["bancos", "Bancos"], ["categorias", "Categorías"]].map(([a, t]) => (
+        {[["regla", "Regla de pagos"], ["por-pagar", "Por pagar"], ["por-cobrar", "Por cobrar"], ["del-mes", "Presupuesto del mes"], ["resultado", "Resultado"], ["bancos", "Bancos"], ["categorias", "Categorías"]].map(([a, t]) => (
           <a key={a} className="ui-pastilla" href={`#${a}`}>{t}</a>
         ))}
       </nav>
@@ -253,6 +263,48 @@ export default async function Presupuesto({ params, searchParams }: {
           </div>
         </Panel>
 
+        <Panel id="regla" titulo="Nada se paga fuera del presupuesto"
+          acciones={<Chip tono={d.regla ? "ok" : "neutro"}>{d.regla ? `Encendida desde ${MESES[Number(d.regla.slice(5, 7)) - 1].toLowerCase()} ${d.regla.slice(0, 4)}` : "Apagada"}</Chip>}>
+          <p className="sub" style={{ marginTop: 0 }}>
+            {d.regla
+              ? "Un pago del negocio se detiene si su categoría no tiene monto ese mes o ya no alcanza. Quien autoriza puede subirlo al registrar."
+              : "Hoy se puede registrar cualquier pago. Enciéndela cuando ya estén escritos los montos de este mes."}
+            {" "}No pasan por la regla lo personal, el ahorro, los traspasos ni lo que se adelanta por un cliente. Tampoco los pagos de ITBIS, TSS y retenciones que la contabilidad ya tiene como deuda: el presupuesto todavía no los cuenta.
+          </p>
+          {porAgregar.length > 0 && (
+            <>
+              <p className="ui-nota aviso">El banco cobró por encima del presupuesto de {nombreMes}. Agrégalo para que cuadre.</p>
+              {porAgregar.map((x) => (
+                <Formulario key={x.categoria} accion={subirALoGastadoAccion.bind(null, fid, anio, mes, x.categoria)} boton="Subir a lo gastado" className="fila">
+                  <span style={{ flex: "1 1 240px" }}>{x.categoria}: faltan RD$ {verMonto(x.falta)}</span>
+                </Formulario>
+              ))}
+            </>
+          )}
+          {d.fuera.length > 0 && (
+            <details style={{ margin: "10px 0" }}>
+              <summary>Lo que entró por encima en {nombreMes} ({d.fuera.length})</summary>
+              <div className="ui-tabla">
+                <table>
+                  <thead><tr><th>Día</th><th>Categoría</th><th>Qué fue</th><th className="num">Por encima</th><th>Cómo</th></tr></thead>
+                  <tbody>
+                    {d.fuera.map((f) => (
+                      <tr key={f.id}>
+                        <td>{verFecha(f.dia)}</td>
+                        <td>{f.lista === "deuda" ? "Pago de deudas" : f.categoria}</td>
+                        <td>{f.concepto}</td>
+                        <td className="num">{verMonto(f.exceso)}</td>
+                        <td>{f.como === "banco" ? "Lo cobró el banco" : `Lo subió ${f.quien}`}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          )}
+          <Formulario accion={reglaPresupuestoAccion.bind(null, fid, !d.regla)} boton={d.regla ? "Apagar la regla" : "Encender la regla"} className="fila"><span /></Formulario>
+        </Panel>
+
         <Panel id="por-pagar" titulo="Por pagar" acciones={<Link className="ui-boton chico" href={`${e}/compras/nueva`}>+ Registrar la factura de un suplidor</Link>}>
           {numeroDe(sp.pago) && <p className="ui-nota ok" role="status">Pagado: quedó el pago n.º {sp.pago} en Pagos, con su asiento.</p>}
           {numeroDe(sp.salida) && <p className="ui-nota ok" role="status">Pagado: quedó la salida n.º {sp.salida}, con su asiento.</p>}
@@ -273,7 +325,7 @@ export default async function Presupuesto({ params, searchParams }: {
         </Panel>
 
         <Panel id="anotar" titulo="Anotar un gasto">
-          <NuevoGasto accion={anotarGastoAccion.bind(null, fid)} categorias={categorias.map((c) => ({ nombre: c.nombre, cuentaId: c.cuentaId }))}
+          <NuevoGasto subir={subir} accion={anotarGastoAccion.bind(null, fid)} categorias={categorias.map((c) => ({ nombre: c.nombre, cuentaId: c.cuentaId }))}
             gastos={d.opciones.gastos} efectivo={d.opciones.efectivo} hoy={hoy} />
           <p className="sub" style={{ marginBottom: 0 }}>
             El ahorro, el pago de una deuda y el traspaso entre bancos se registran en <Link href={`${e}/salidas`}>Registrar salidas</Link>.

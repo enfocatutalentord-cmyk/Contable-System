@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { esUuid, exigirPermiso } from "@/lib/acceso";
 import { bitacora } from "@/lib/asientos";
-import { conEmpresa, mensajeError } from "@/lib/db";
+import { autorizaPresupuesto, conEmpresa, mensajeError } from "@/lib/db";
 import { contabilizarDePlantilla, primeraFecha, revisarPlantilla, type LineaPlantilla } from "@/lib/plantillas";
 import { fechaValida } from "@/lib/reportes";
 import type { Estado } from "../../acciones-cuenta";
@@ -97,14 +97,17 @@ export async function eliminarPlantilla(empresaId: string, plantillaId: string, 
 
 // Contabiliza los borradores marcados que prepararon las plantillas, cada uno en su transacción: los errores se listan sin parar los demás.
 export async function contabilizarBorradoresPlantilla(empresaId: string, _: Estado, fd: FormData): Promise<Estado> {
-  const { usuario, empresa } = await exigirPermiso(empresaId, "contabilizar", "/plantillas");
+  const { usuario, empresa, autorizaDescuentos } = await exigirPermiso(empresaId, "contabilizar", "/plantillas");
   const ids = fd.getAll("asiento").map(String).filter(esUuid);
   if (!ids.length) return { error: "Marca los borradores que quieres contabilizar." };
   let hechos = 0;
   const errores: string[] = [];
   for (const id of ids) {
     try {
-      await conEmpresa(empresaId, (tx) => contabilizarDePlantilla(tx, empresaId, id, usuario.id, empresa.requiere_aprobacion));
+      await conEmpresa(empresaId, async (tx) => {
+        await autorizaPresupuesto(tx, !!autorizaDescuentos, fd);
+        await contabilizarDePlantilla(tx, empresaId, id, usuario.id, empresa.requiere_aprobacion);
+      });
       hechos++;
     } catch (e) {
       errores.push(mensajeError(e));

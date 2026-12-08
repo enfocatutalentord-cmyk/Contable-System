@@ -7,6 +7,8 @@ import { conEmpresa } from "@/lib/db";
 import { hoyISO, verFecha, verMonto } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
 import { puedeVer } from "@/lib/pestanas";
+import { SubirPresupuesto } from "@/app/subir-presupuesto";
+import { puedeSubirPresupuesto } from "@/lib/regla-presupuesto";
 import { contabilizarBorrador, descartarBorrador, revertir } from "../../acciones";
 import { DocumentosSoporte } from "../../documentos/soporte";
 import { HistorialRegistro } from "../../historial/registro";
@@ -26,7 +28,8 @@ export default async function VerAsiento({ params, searchParams }: {
   const { id, aid } = await params;
   const sp = await searchParams;
   if (!esUuid(aid)) notFound();
-  const { permisos, empresa, usuario, pestanas } = await accesoEmpresa(id);
+  const { permisos, empresa, usuario, pestanas, autorizaDescuentos } = await accesoEmpresa(id);
+  const subir = await conEmpresa(id, (tx) => puedeSubirPresupuesto(tx, autorizaDescuentos));
 
   const datos = await conEmpresa(id, async (tx) => {
     const [a] = await tx<{
@@ -122,7 +125,7 @@ export default async function VerAsiento({ params, searchParams }: {
             <div className="ui-acciones">
               {puede(permisos, "registrar") && <Link className="ui-boton" href={`/e/${id}/asientos/${aid}/editar`}>Editar</Link>}
               {puede(permisos, "contabilizar") && cuadra && !propioConAprobacion && !enCierre && (
-                <Formulario accion={contabilizarBorrador.bind(null, id, aid)} boton="Contabilizar" className="fila"><span /></Formulario>
+                <Formulario accion={contabilizarBorrador.bind(null, id, aid)} boton="Contabilizar" className="fila">{subir ? <SubirPresupuesto /> : <span />}</Formulario>
               )}
               {puede(permisos, "registrar") && (
                 <Formulario accion={descartarBorrador.bind(null, id, aid)} boton="Descartar borrador" className="fila"><span /></Formulario>

@@ -3,6 +3,7 @@ import { ErrorContable, insertarAsiento } from "./asientos.ts";
 import { aPesos, leerTasa } from "./calculos.ts";
 import type { Tx } from "./db";
 import { aCentavos, deCentavos } from "./montos.ts";
+import { vigilarPresupuesto } from "./regla-presupuesto.ts";
 
 // Conciliación bancaria (Fase 5, parte 2, migración 019). Cada movimiento del banco se explica con una o varias líneas
 // de asiento de la cuenta contable del banco (cobros, pagos, asientos), como «match» de Xero y QuickBooks; si no hay nada
@@ -211,10 +212,14 @@ export async function registrarDesdeMovimiento(tx: Tx, d: {
   }
   const banco = { cuentaId: m.cuenta_id, debe: monto > 0n ? pesos : 0n, haber: monto < 0n ? pesos : 0n, descripcion: m.descripcion.slice(0, 200) };
   const otra = { cuentaId: d.cuentaId, debe: monto < 0n ? pesos : 0n, haber: monto > 0n ? pesos : 0n, descripcion: d.concepto };
-  const { id } = await insertarAsiento(tx, {
-    empresaId: d.empresaId, usuarioId: d.usuarioId, fecha: m.fecha, concepto: d.concepto, referencia: m.referencia, origen: "banco",
-    lineas: [banco, otra], juntar: false,
-  });
+  // 4a: las comisiones, impuestos e intereses (grupo 62) ya los cobró el banco: entran siempre y quedan marcados si se pasan.
+  const [cargo] = await tx`SELECT 1 FROM cuentas WHERE id = ${d.cuentaId} AND codigo LIKE '62%'`;
+  const { id } = await vigilarPresupuesto(tx,
+    { empresaId: d.empresaId, usuarioId: d.usuarioId, fecha: m.fecha, concepto: d.concepto, delBanco: !!cargo && monto < 0n },
+    () => insertarAsiento(tx, {
+      empresaId: d.empresaId, usuarioId: d.usuarioId, fecha: m.fecha, concepto: d.concepto, referencia: m.referencia, origen: "banco",
+      lineas: [banco, otra], juntar: false,
+    }));
   const [l] = await tx<{ id: string }[]>`SELECT id FROM lineas_asiento WHERE asiento_id = ${id} AND cuenta_id = ${m.cuenta_id}`;
   await tx`INSERT INTO conciliaciones_banco (movimiento_id, linea_id, empresa_id, monto) VALUES (${m.id}, ${l.id}, empresa_actual(), ${m.monto})`;
   await tx`UPDATE movimientos_banco SET estado = 'conciliado', conciliado_por = ${d.usuarioId}, conciliado_en = now() WHERE id = ${m.id}`;

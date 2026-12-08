@@ -9,6 +9,7 @@ import { esUuid } from "@/lib/acceso";
 import { verFecha, verMonto } from "@/lib/montos";
 import { listarRetenciones } from "@/lib/fiscal";
 import { deCentavos, hoyISO } from "@/lib/montos";
+import { puedeSubirPresupuesto } from "@/lib/regla-presupuesto";
 import { crearPago } from "../../compras-acciones";
 import { FormularioPago } from "./formulario-pago";
 
@@ -20,7 +21,7 @@ export default async function NuevoPago({ params, searchParams }: {
 }) {
   const { id } = await params;
   const sp = await searchParams;
-  await exigirPermiso(id, "contabilizar");
+  const { autorizaDescuentos } = await exigirPermiso(id, "contabilizar");
   const hoy = hoyISO();
   const { proveedores, pendientes, cuentas, retenciones, banco } = await conEmpresa(id, async (tx) => ({
     banco: sp.movimiento && esUuid(sp.movimiento) ? await datosParaDocumento(tx, sp.movimiento) : null,
@@ -44,6 +45,7 @@ export default async function NuevoPago({ params, searchParams }: {
       {pendientes.length === 0 && <p className="ui-nota" style={{ marginBottom: 12 }}>No hay compras pendientes de pago.</p>}
       <FormularioPago
         accion={crearPago.bind(null, id)}
+        subir={await conEmpresa(id, (tx) => puedeSubirPresupuesto(tx, autorizaDescuentos))}
         proveedores={proveedores.filter((p) => conSaldo.has(p.id))}
         pendientes={pendientes.map((p) => ({
           id: p.id, ncf: p.ncf, fecha: p.fecha, vence: p.vence, moneda: p.moneda, total: p.total, itbis: p.itbis, subtotal: p.subtotal,

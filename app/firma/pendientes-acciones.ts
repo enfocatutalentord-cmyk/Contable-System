@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { accesoFirma, esUuid } from "@/lib/acceso";
 import { bitacora } from "@/lib/asientos";
-import { conEmpresa, mensajeError } from "@/lib/db";
+import { autorizaPresupuesto, conEmpresa, mensajeError } from "@/lib/db";
 import { aCentavos, leerMonto } from "@/lib/montos";
 import { pagarDesdePresupuesto } from "@/lib/presupuesto-centro";
 import { ErrorPresupuesto } from "@/lib/presupuesto-metas";
@@ -52,6 +52,7 @@ export async function anotarGastoAccion(firmaId: string, _: Estado, fd: FormData
     const origen = texto(fd, "origen");
     if (!esUuid(origen)) return { error: "Elige de qué banco o caja salió el dinero." };
     const s = await conEmpresa(empresaId, async (tx) => {
+      await autorizaPresupuesto(tx, true, fd);
       const s = await registrarSalida(tx, empresaId, usuario.id, {
         tipo: "oficina", fecha, origenId: origen, destinoId: cuenta, monto: aCentavos(monto), categoria, descripcion,
         referencia: texto(fd, "referencia").slice(0, 80) || null,
@@ -79,9 +80,12 @@ export async function pagarCompraAccion(firmaId: string, vista: string, compraId
     const origen = texto(fd, "origen"), fecha = texto(fd, "fecha");
     if (!esUuid(origen)) return { error: "Elige de qué banco o caja sale el dinero." };
     if (!fechaValida(fecha)) return { error: "La fecha del pago no es válida." };
-    const r = await conEmpresa(empresaId, (tx) => pagarDesdePresupuesto(tx, empresaId, usuario.id, compraId, {
-      origenId: origen, fecha, formaPago: texto(fd, "forma"), referencia: texto(fd, "referencia").slice(0, 80) || null,
-    }));
+    const r = await conEmpresa(empresaId, async (tx) => {
+      await autorizaPresupuesto(tx, true, fd);
+      return pagarDesdePresupuesto(tx, empresaId, usuario.id, compraId, {
+        origenId: origen, fecha, formaPago: texto(fd, "forma"), referencia: texto(fd, "referencia").slice(0, 80) || null,
+      });
+    });
     alDia(firmaId, empresaId);
     numero = r.numero;
   } catch (e) {
@@ -99,6 +103,7 @@ export async function marcarPagadoAccion(firmaId: string, vista: string, id: str
     if (!esUuid(origen)) return { error: "Elige de dónde salió el dinero." };
     if (!fechaValida(fecha)) return { error: "La fecha del pago no es válida." };
     const s = await conEmpresa(empresaId, async (tx) => {
+      await autorizaPresupuesto(tx, true, fd);
       const s = await marcarPagado(tx, empresaId, usuario.id, id, { origenId: origen, fecha, referencia: texto(fd, "referencia").slice(0, 80) || null });
       await bitacora(tx, empresaId, usuario.id, "salida_registrada", { salida: s.id, gastoPendiente: id });
       return s;

@@ -2,6 +2,7 @@ import { anularAsientoDeDocumento, ErrorContable, insertarAsiento, type LineaAsi
 import type { Tx } from "./db";
 import { aCentavos, deCentavos } from "./montos.ts";
 import { cuentaDeCategoria } from "./presupuesto.ts";
+import { vigilarPresupuesto } from "./regla-presupuesto.ts";
 
 // Bloque 7, entrega 7a: cada salida de dinero de la empresa propia a la cuenta que le toca (Documento maestro, sección 3).
 // Empire no le paga sueldo a la socia: lo personal y el pago de sus deudas se cargan a su cuenta corriente (activo, cuenta por
@@ -90,6 +91,12 @@ export function lineasSalida(d: DatosSalida, categoria: string | null, cuentaInt
 }
 
 export async function registrarSalida(tx: Tx, empresaId: string, usuarioId: string, d: DatosSalida): Promise<{ id: string; numero: number; asiento: number }> {
+  // 4a: un gasto de oficina o una deuda del negocio tiene que estar en el presupuesto de su mes.
+  const concepto = d.descripcion || d.categoria || TIPOS_SALIDA[d.tipo]?.nombre || "Salida";
+  return vigilarPresupuesto(tx, { empresaId, usuarioId, fecha: d.fecha, concepto }, () => anotarSalida(tx, empresaId, usuarioId, d));
+}
+
+async function anotarSalida(tx: Tx, empresaId: string, usuarioId: string, d: DatosSalida): Promise<{ id: string; numero: number; asiento: number }> {
   // Meta de ahorro: el dinero va a su cuenta de ahorro. Deuda: usa su nombre; si es un préstamo de la empresa va al pasivo y a los intereses.
   let cuentaInteres: string | null = null;
   let prestamo = false;

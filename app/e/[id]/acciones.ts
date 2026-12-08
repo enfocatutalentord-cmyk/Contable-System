@@ -8,7 +8,7 @@ import {
   actualizarBorrador, bitacora, contabilizarAsiento, ErrorContable, insertarAsiento, revertirAsiento, type LineaAsiento,
 } from "@/lib/asientos";
 import { nivelDeCodigo } from "@/lib/catalogo-rd";
-import { conEmpresa, conUsuario, mensajeError, type Tx } from "@/lib/db";
+import { autorizaPresupuesto, conEmpresa, conUsuario, mensajeError, type Tx } from "@/lib/db";
 import { huella, nombreSeguro, TAMANO_MAXIMO, tipoPorContenido } from "@/lib/documentos";
 import { leerUnidad } from "@/lib/empresa-propia";
 import { leerFicha } from "@/lib/empresas";
@@ -69,7 +69,7 @@ function verMontoPlano(c: bigint): string {
 
 // Guardar (nuevo o borrador existente) como borrador o directamente contabilizado.
 export async function guardarAsiento(empresaId: string, asientoId: string | null, _: EstadoAsiento, fd: FormData): Promise<EstadoAsiento> {
-  const { usuario, permisos, empresa } = await exigirPermiso(empresaId, "registrar", "/asientos");
+  const { usuario, permisos, empresa, autorizaDescuentos } = await exigirPermiso(empresaId, "registrar", "/asientos");
   const contabilizar = fd.get("accion") === "contabilizar";
   const fecha = texto(fd, "fecha");
   const concepto = texto(fd, "concepto");
@@ -91,6 +91,7 @@ export async function guardarAsiento(empresaId: string, asientoId: string | null
   let id: string;
   try {
     id = await conEmpresa(empresaId, async (tx) => {
+      await autorizaPresupuesto(tx, !!autorizaDescuentos, fd);
       if (fd.get("confirmar_duplicado") !== "on") {
         const dup = await buscarDuplicado(tx, { id: asientoId, fecha, concepto, referencia, total: totalDebe });
         if (dup) throw Object.assign(new ErrorContable(dup), { duplicado: true });
@@ -116,10 +117,11 @@ export async function guardarAsiento(empresaId: string, asientoId: string | null
 }
 
 // Aprobar un borrador. Si la empresa exige aprobación, debe hacerlo otra persona.
-export async function contabilizarBorrador(empresaId: string, asientoId: string, _: Estado): Promise<Estado> {
-  const { usuario, empresa } = await exigirPermiso(empresaId, "contabilizar", "/asientos");
+export async function contabilizarBorrador(empresaId: string, asientoId: string, _: Estado, fd?: FormData): Promise<Estado> {
+  const { usuario, empresa, autorizaDescuentos } = await exigirPermiso(empresaId, "contabilizar", "/asientos");
   try {
     await conEmpresa(empresaId, async (tx) => {
+      await autorizaPresupuesto(tx, !!autorizaDescuentos, fd);
       const [a] = await tx<{ creado_por: string }[]>`SELECT creado_por FROM asientos WHERE id = ${asientoId}`;
       if (!a) throw new ErrorContable("El asiento no existe");
       if (empresa.requiere_aprobacion && a.creado_por === usuario.id) {

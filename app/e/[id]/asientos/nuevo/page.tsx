@@ -5,13 +5,14 @@ import { listarUnidades } from "@/lib/empresa-propia";
 import { conEmpresa } from "@/lib/db";
 import { hoyISO, verFecha } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
+import { puedeSubirPresupuesto } from "@/lib/regla-presupuesto";
 import { guardarAsiento } from "../../acciones";
 import { FormularioAsiento, type Linea } from "./formulario-asiento";
 
 export default async function NuevoAsiento({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ plantilla?: string }> }) {
   const { id } = await params;
   const { plantilla: pid } = await searchParams;
-  const { empresa, permisos } = await exigirPermiso(id, "registrar");
+  const { empresa, permisos, autorizaDescuentos } = await exigirPermiso(id, "registrar");
   // «Usar» una plantilla de Asientos frecuentes: el formulario viene lleno con sus líneas.
   const [cuentas, unidades, plantilla] = await conEmpresa(id, async (tx) => [
     (await listarCuentas(tx)).filter((c) => c.de_detalle && c.activa), await listarUnidades(tx),
@@ -31,7 +32,8 @@ export default async function NuevoAsiento({ params, searchParams }: { params: P
       <Panel titulo="Datos y líneas">
         <FormularioAsiento accion={guardarAsiento.bind(null, id, null)} cuentas={cuentas} hoy={hoyISO()} bloqueo={empresa.fecha_bloqueo} unidades={unidades}
           inicial={plantilla ? { fecha: hoyISO(), concepto: plantilla.concepto, referencia: plantilla.referencia ?? "", lineas: plantilla.lineas } : undefined}
-          puedeContabilizar={puede(permisos, "contabilizar") && !empresa.requiere_aprobacion} />
+          puedeContabilizar={puede(permisos, "contabilizar") && !empresa.requiere_aprobacion}
+          subir={await conEmpresa(id, (tx) => puedeSubirPresupuesto(tx, autorizaDescuentos))} />
       </Panel>
     </Pagina>
   );

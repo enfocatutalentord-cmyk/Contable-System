@@ -7,7 +7,7 @@ import { CAMPOS, MENSAJE_XLS, tipoEstadoCuenta, type Formato, type TipoArchivo }
 import { ErrorContable } from "@/lib/asientos";
 import { confirmarImportacion, deshacerImportacion } from "@/lib/bancos";
 import { conciliar, desconciliar, excluir, REGLAS_SUGERIDAS, registrarDesdeMovimiento, reincluir } from "@/lib/conciliacion";
-import { conEmpresa, mensajeError, type Tx } from "@/lib/db";
+import { autorizaPresupuesto, conEmpresa, mensajeError, type Tx } from "@/lib/db";
 import { huella, nombreSeguro, TAMANO_MAXIMO } from "@/lib/documentos";
 import { leerMonto } from "@/lib/montos";
 import { cerrarConciliacion, reabrirConciliacion } from "@/lib/reporte-conciliacion";
@@ -233,13 +233,15 @@ export async function conciliarMovimiento(empresaId: string, movimientoId: strin
 }
 
 export async function registrarDesdeBanco(empresaId: string, movimientoId: string, _: Estado, fd: FormData): Promise<Estado> {
-  const { usuario } = await exigirPermiso(empresaId, "contabilizar", "/bancos");
+  const { usuario, autorizaDescuentos } = await exigirPermiso(empresaId, "contabilizar", "/bancos");
   const cuentaId = texto(fd, "cuenta_id");
   const concepto = texto(fd, "concepto").slice(0, 200);
   if (!esUuid(cuentaId)) return { error: "Elige la cuenta." };
   if (!concepto) return { error: "Escribe el concepto." };
-  return enMovimiento(empresaId, movimientoId, "registrado", (tx) =>
-    registrarDesdeMovimiento(tx, { empresaId, movimientoId, cuentaId, concepto, tasa: texto(fd, "tasa") || null, usuarioId: usuario.id }));
+  return enMovimiento(empresaId, movimientoId, "registrado", async (tx) => {
+    await autorizaPresupuesto(tx, !!autorizaDescuentos, fd);
+    await registrarDesdeMovimiento(tx, { empresaId, movimientoId, cuentaId, concepto, tasa: texto(fd, "tasa") || null, usuarioId: usuario.id });
+  });
 }
 
 export async function desconciliarMovimiento(empresaId: string, movimientoId: string, _: Estado, _fd: FormData): Promise<Estado> {

@@ -3,14 +3,15 @@
 import { useRef, useState } from "react";
 import type { Estado } from "@/app/acciones-cuenta";
 import { Formulario } from "@/app/formulario";
+import { SubirPresupuesto } from "@/app/subir-presupuesto";
 
 type Opcion = { id: string; codigo: string; nombre: string };
 
 // Anotar un gasto desde el presupuesto: la categoría pone la cuenta. Si falta pagarlo queda en «Por pagar»; si ya se pagó, se registra
 // de una vez con el banco o la caja de donde salió.
-export function NuevoGasto({ accion, categorias, gastos, efectivo, hoy }: {
+export function NuevoGasto({ accion, categorias, gastos, efectivo, hoy, subir }: {
   accion: (e: Estado, fd: FormData) => Promise<Estado>;
-  categorias: { nombre: string; cuentaId: string | null }[]; gastos: Opcion[]; efectivo: Opcion[]; hoy: string;
+  categorias: { nombre: string; cuentaId: string | null }[]; gastos: Opcion[]; efectivo: Opcion[]; hoy: string; subir?: boolean;
 }) {
   const [pagado, setPagado] = useState(false);
   const cuenta = useRef<HTMLSelectElement>(null);
@@ -48,6 +49,7 @@ export function NuevoGasto({ accion, categorias, gastos, efectivo, hoy }: {
           </>
         )}
         <label style={{ flex: "2 1 240px" }}>Descripción<input name="descripcion" maxLength={300} placeholder="Ej.: Teléfono de noviembre" /></label>
+        {subir && pagado && <SubirPresupuesto />}
       </Formulario>
     </div>
   );

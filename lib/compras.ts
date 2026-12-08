@@ -6,6 +6,7 @@ import { aPesos, cantidadTexto, redondearDiv, tasaDeTexto, tasaTexto } from "./c
 import type { Tx } from "./db";
 import { aplicarTasa, COMPROBANTES, itbisDeFactura, leerPorcentaje, listarImpuestos, listarRetenciones } from "./fiscal.ts";
 import { aCentavos, deCentavos } from "./montos.ts";
+import { vigilarPresupuesto } from "./regla-presupuesto.ts";
 import { llevaContabilidad } from "./reportes.ts";
 import { MOTIVOS_608, tomarNcf, type TipoNcf } from "./ventas.ts";
 
@@ -312,14 +313,20 @@ export async function anularCompra(tx: Tx, d: { empresaId: string; usuarioId: st
 
 // ───── Pagos ─────
 
-export async function registrarPago(
-  tx: Tx,
-  d: {
-    empresaId: string; usuarioId: string; proveedorId: string; fecha: string; moneda: "DOP" | "USD"; tasa: bigint;
-    cuentaOrigenId: string | null; formaPago: string; referencia: string | null; notas: string | null;
-    pagado: bigint; retenciones: { retencionId: string; monto: bigint }[]; aplicaciones: { compraId: string; monto: bigint }[];
-  },
-): Promise<number> {
+type DatosPago = {
+  empresaId: string; usuarioId: string; proveedorId: string; fecha: string; moneda: "DOP" | "USD"; tasa: bigint;
+  cuentaOrigenId: string | null; formaPago: string; referencia: string | null; notas: string | null;
+  pagado: bigint; retenciones: { retencionId: string; monto: bigint }[]; aplicaciones: { compraId: string; monto: bigint }[];
+};
+
+export async function registrarPago(tx: Tx, d: DatosPago): Promise<number> {
+  // 4a: pagarle a un suplidor cuenta en el presupuesto según las cuentas de sus compras.
+  const [p] = await tx<{ nombre: string }[]>`SELECT nombre FROM proveedores WHERE id = ${d.proveedorId}`;
+  return vigilarPresupuesto(tx, { empresaId: d.empresaId, usuarioId: d.usuarioId, fecha: d.fecha, concepto: `Pago a ${p?.nombre ?? "un suplidor"}` },
+    () => anotarPago(tx, d));
+}
+
+async function anotarPago(tx: Tx, d: DatosPago): Promise<number> {
   const aplicaciones = d.aplicaciones.filter((a) => a.monto > 0n);
   const retenciones = d.retenciones.filter((r) => r.monto > 0n);
   if (aplicaciones.length === 0) throw new ErrorContable("Aplica el pago a al menos una compra");

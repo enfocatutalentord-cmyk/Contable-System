@@ -56,6 +56,12 @@ export async function conUsuario<T>(usuarioId: string, fn: (tx: Tx) => Promise<T
 }
 
 // Mensaje legible para errores que vienen de las reglas de la base.
+// Reconstrucción 4a: quien autoriza el presupuesto ve el detalle de lo que no alcanza y, si lo pide, lo sube al registrar (solo en esta
+// transacción). Los demás solo ven que le pidan a Patricia agregarlo.
+export const autorizaPresupuesto = async (tx: Tx, autoriza: boolean, fd?: FormData | null) => {
+  if (autoriza) await tx`SELECT set_config('app.presupuesto', ${fd?.get("subir_presupuesto") ? "subir" : "ver"}, true)`;
+};
+
 // Reconstrucción 3b: deja pasar, solo en esta transacción, una solicitud o un trámite de un cliente suspendido (la base no deja los demás).
 export const permitirSuspendido = (tx: Tx) => tx`SELECT set_config('app.suspendido_autorizado', '1', true)`;
 

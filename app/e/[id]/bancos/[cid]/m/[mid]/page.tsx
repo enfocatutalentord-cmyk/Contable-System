@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Formulario } from "@/app/formulario";
 import { Pagina, Panel } from "@/app/ui/componentes";
+import { SubirPresupuesto } from "@/app/subir-presupuesto";
+import { puedeSubirPresupuesto } from "@/lib/regla-presupuesto";
 import { accesoEmpresa, esUuid } from "@/lib/acceso";
 import { cuentaBancaria } from "@/lib/bancos";
 import { lineasPendientes } from "@/lib/conciliacion";
@@ -21,7 +23,8 @@ export const metadata = { title: "Conciliar movimiento · Empire Tax & Legal" };
 export default async function Movimiento({ params }: { params: Promise<{ id: string; cid: string; mid: string }> }) {
   const { id, cid, mid } = await params;
   if (!esUuid(cid) || !esUuid(mid)) notFound();
-  const { permisos, pestanas } = await accesoEmpresa(id);
+  const { permisos, pestanas, autorizaDescuentos } = await accesoEmpresa(id);
+  const subir = await conEmpresa(id, (tx) => puedeSubirPresupuesto(tx, autorizaDescuentos));
   if (!puede(permisos, "contabilizar")) redirect(`/e/${id}/bancos/${cid}?sin_permiso=1`);
   const datos = await conEmpresa(id, async (tx) => {
     const [m] = await tx<{ fecha: string; descripcion: string; referencia: string | null; monto: string; estado: string }[]>`
@@ -85,6 +88,7 @@ export default async function Movimiento({ params }: { params: Promise<{ id: str
           </label>
           <label style={{ flex: "2 1 260px" }}>Concepto<input name="concepto" required maxLength={200} defaultValue={m.descripcion.slice(0, 200)} /></label>
           {c.moneda === "USD" && <label style={{ flex: "0 1 140px" }}>Tasa del dólar<input name="tasa" inputMode="decimal" required /></label>}
+          {subir && <SubirPresupuesto />}
         </Formulario>
       </Panel>
 

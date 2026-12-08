@@ -2,6 +2,7 @@
 
 import { useActionState, useMemo, useState } from "react";
 import { alEnviar } from "@/app/enviar";
+import { SubirPresupuesto } from "@/app/subir-presupuesto";
 import type { EstadoAsiento } from "../../acciones";
 import type { Cuenta } from "@/lib/cuentas";
 import { aCentavos, deCentavos, leerMonto, verMonto } from "@/lib/montos";
@@ -22,6 +23,7 @@ export function FormularioAsiento({
   inicial,
   unidades = [],
   plantilla,
+  subir,
 }: {
   accion: (estado: EstadoAsiento, fd: FormData) => Promise<EstadoAsiento>;
   cuentas: Cuenta[];
@@ -31,6 +33,7 @@ export function FormularioAsiento({
   inicial?: { fecha: string; concepto: string; referencia: string; lineas: Linea[] };
   unidades?: UnidadOpcion[];
   plantilla?: DatosPlantilla;
+  subir?: boolean; // 4a: puede subir el presupuesto al contabilizar
 }) {
   const [estado, enviar, enviando] = useActionState(accion, {});
   const [frecuencia, setFrecuencia] = useState(plantilla?.frecuencia ?? "ninguna");
@@ -130,6 +133,7 @@ export function FormularioAsiento({
           </tfoot>
         </table>
       </div>
+      {subir && !plantilla && puedeContabilizar && <SubirPresupuesto />}
       <div className="fila" style={{ marginTop: 12 }}>
         <button type="button" className="ui-boton" onClick={() => setLineas((ls) => [...ls, { ...vacia(), unidad: ls[ls.length - 1]?.unidad ?? "" }])}>+ Agregar línea</button>
         {plantilla && <button className="ui-boton primario" disabled={enviando}>{enviando ? "Guardando…" : "Guardar plantilla"}</button>}

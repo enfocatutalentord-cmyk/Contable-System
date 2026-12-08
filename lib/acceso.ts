@@ -24,7 +24,7 @@ export type Acceso = {
   paraClientes: boolean;     // rol de usuario de la empresa cliente (no del equipo de la firma)
   propia?: boolean;          // una de las empresas de la dueña (Contabilidad, Prioridad 1.1), no un cliente
   empire?: boolean;          // la que factura a los clientes de la firma (firmas.empresa_propia_id)
-  autorizaDescuentos?: boolean; // en Empire: administradora que ve el negocio (3c); es quien cambia precios y autoriza descuentos
+  autorizaDescuentos?: boolean; // en Empire: administradora que ve el negocio (3c); cambia precios, autoriza descuentos y sube el presupuesto (4a)
   supervision?: Supervision; // la dueña de la plataforma supervisando en solo lectura, con permiso de la firma
 };
 

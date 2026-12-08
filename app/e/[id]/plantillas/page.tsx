@@ -7,6 +7,8 @@ import { conEmpresa } from "@/lib/db";
 import { hoyISO, verFecha, verMonto } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
 import { borradoresDePlantillas, listarPlantillas, prepararRecurrentes, totalesLineas, type Preparados } from "@/lib/plantillas";
+import { SubirPresupuesto } from "@/app/subir-presupuesto";
+import { puedeSubirPresupuesto } from "@/lib/regla-presupuesto";
 import { contabilizarBorradoresPlantilla, eliminarPlantilla, pausarPlantilla } from "../plantillas-acciones";
 
 export const metadata = { title: "Asientos frecuentes · Empire Tax & Legal" };
@@ -16,7 +18,8 @@ export const metadata = { title: "Asientos frecuentes · Empire Tax & Legal" };
 export default async function Plantillas({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ guardada?: string }> }) {
   const { id } = await params;
   const sp = await searchParams;
-  const { usuario, permisos, empresa } = await accesoEmpresa(id);
+  const { usuario, permisos, empresa, autorizaDescuentos } = await accesoEmpresa(id);
+  const subir = await conEmpresa(id, (tx) => puedeSubirPresupuesto(tx, autorizaDescuentos));
   const registra = puede(permisos, "registrar");
   const contabiliza = puede(permisos, "contabilizar");
   const hoy = hoyISO();
@@ -54,6 +57,7 @@ export default async function Plantillas({ params, searchParams }: { params: Pro
           <Panel titulo="Borradores por contabilizar">
             <Formulario accion={contabilizarBorradoresPlantilla.bind(null, id)} boton={contabiliza && borradores.length > 0 ? "Contabilizar los marcados" : ""}>
               {borradores.length === 0 && <p className="sub" style={{ margin: 0 }}>No hay borradores pendientes. El próximo se prepara al abrir esta pantalla cuando llegue su fecha.</p>}
+              {subir && contabiliza && borradores.length > 0 && <SubirPresupuesto />}
               {borradores.length > 0 && <>
                 <div className="ui-tabla">
                   <table>
