@@ -1459,7 +1459,7 @@ No se pasa a la siguiente sin su autorización expresa.
   local (trámite → factura con abono, cotización preparada, 375 px, secretaria con aprobación) y la 092–097 sobre una copia del respaldo del
   6-dic. **No probado:** el envío real por WhatsApp. **Por confirmar:** que se quite el precio acordado; que el abono pida comprobante también
   en efectivo; que quien no puede emitir anote el abono después; que entregado y pagado solo se muestre (no marca la entrega solo). Comprobado sin sesión al publicar: Vercel terminó bien, la pantalla nueva de generar la factura existe y pide
-  entrar, la tarea diaria y la entrada de Vendario responden 401 y alertas viene vacío. **Falta:** revisarla con la cuenta real; quien anote
+  entrar, la tarea diaria y la entrada de Vendario responden 401 y alertas viene vacío. Revisada después con la cuenta real el mismo 7-dic: «se ve bien». **Falta:** quien anote
   abonos necesita en Empire «contabilizar» y la pestaña Cobros. Con esto quedan 3a, 3c y 3d; de la entrega 3 falta la 3b (suspensión).
 
 - **Nueva navegación** (aprobada por Joannie el 28-oct-2026, en 3 partes; dijo que la firma se llama **Empire Tax’N Legal**:
