@@ -1573,7 +1573,7 @@ No se pasa a la siguiente sin su autorización expresa.
   probado:** WhatsApp real ni cargar un archivo desde la pantalla. **No incluye:** que un trámite actualice solo su solicitud (entrega 6).
   **Por confirmar:** los textos de los mensajes; que una solicitud enviada sin precio no avise que quedó sin facturar. Comprobado sin sesión al
   publicar: Vercel terminó bien, la dirección nueva existe y pide entrar (una inventada da 404), entrar abre, alertas viene vacío y la tarea
-  diaria y la entrada de Vendario responden 401. **Falta:** revisarla con la cuenta real; en producción la lista de tipos empieza vacía; marcar
+  diaria y la entrada de Vendario responden 401. Revisada después con la cuenta real el mismo 8-dic: «se ve bien». **Falta:** en producción la lista de tipos empieza vacía; marcar
   quién envía las entregas en Personas y accesos › Responsable de (sin nadie, le cae a la auxiliar) y revisar el mensaje «Entrega de solicitud».
 - **Nueva navegación** (aprobada por Joannie el 28-oct-2026, en 3 partes; dijo que la firma se llama **Empire Tax’N Legal**:
   lo cambia ella en Clientes de la firma › Datos de la firma, no se toca la base a mano). Parte 1 (marco único, Inicio de la
