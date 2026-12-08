@@ -26,14 +26,16 @@ export const CATEGORIAS_PERSONALES = [
 ];
 export const CATEGORIA_DEUDA = "Pago de deuda";
 
-export type CuentaOpcion = { id: string; codigo: string; nombre: string };
+export type CuentaOpcion = { id: string; codigo: string; nombre: string; uso?: string | null };
 export type CuentasSalida = { efectivo: CuentaOpcion[]; gastos: CuentaOpcion[]; socias: CuentaOpcion[] };
 
 // Efectivo: caja, bancos y ahorros (1101) y cualquier cuenta enlazada a una cuenta bancaria en pesos.
 // Socias: las cuentas «Cuenta corriente – …» bajo 1102 (las crea la preparación de la empresa propia, una por socia de la ficha).
 export async function cuentasParaSalida(tx: Tx): Promise<CuentasSalida> {
   const efectivo = await tx<CuentaOpcion[]>`
-    SELECT c.id, c.codigo, c.nombre FROM cuentas c
+    SELECT c.id, c.codigo, c.nombre,
+           (SELECT b.uso FROM cuentas_bancarias b WHERE b.cuenta_id = c.id AND b.activa) AS uso
+      FROM cuentas c
      WHERE c.de_detalle AND c.activa AND (c.codigo LIKE '1101%' OR EXISTS (SELECT 1 FROM cuentas_bancarias b WHERE b.cuenta_id = c.id))
        AND NOT EXISTS (SELECT 1 FROM cuentas_bancarias b WHERE b.cuenta_id = c.id AND b.moneda <> 'DOP')
      ORDER BY c.codigo`;

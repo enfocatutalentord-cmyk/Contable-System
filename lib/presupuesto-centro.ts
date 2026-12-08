@@ -6,6 +6,7 @@ import type { Tx } from "./db";
 import { aCentavos } from "./montos.ts";
 import { saldosDeBancos, type SaldoBanco } from "./presupuesto-metas.ts";
 import { cuentasParaSalida } from "./salidas.ts";
+import type { UsoBanco } from "./uso-banco.ts";
 import { tasaDeTexto } from "./ventas.ts";
 
 // Rediseño por menú, entrega E (1-dic-2026): el presupuesto como centro. Desde ahí se ve lo que hay que pagar y se paga, y cómo está
@@ -57,7 +58,7 @@ export async function pagarDesdePresupuesto(
 
 export type BancoPresupuesto = SaldoBanco & {
   // null: esa cuenta no está registrada en Bancos (por ejemplo, la caja).
-  banco: { id: string; saldo: bigint; al: string | null; pendientes: number; cerrado: string | null } | null;
+  banco: { id: string; saldo: bigint; al: string | null; pendientes: number; cerrado: string | null; uso: UsoBanco | null } | null;
 };
 
 // Cada cuenta de efectivo con su saldo en la contabilidad y, si está en Bancos, lo que dice el estado de cuenta y hasta dónde está cuadrada.
@@ -71,7 +72,7 @@ export async function bancosDelPresupuesto(tx: Tx, desde: string, hasta: string)
     return {
       ...s,
       banco: b ? {
-        id: b.id, saldo: aCentavos(b.saldo_banco), al: b.ultimo, pendientes: b.pendientes, cerrado: cierres.get(b.id) ?? null,
+        id: b.id, saldo: aCentavos(b.saldo_banco), al: b.ultimo, pendientes: b.pendientes, cerrado: cierres.get(b.id) ?? null, uso: b.uso,
       } : null,
     };
   });

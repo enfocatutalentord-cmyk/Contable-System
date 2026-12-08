@@ -126,7 +126,8 @@ function contabilidad(d: DatosMenu, firma: string, empire: Propia | null, e: (ru
     }
   };
   if (empire && d.pestanasPropia !== false) {
-    agregar(empire.nombre, [e("", "Resumen de Empire"), d.admin ? { href: `${firma}/empire/presupuesto`, nombre: "Presupuesto" } : null]);
+    agregar(empire.nombre, [e("", "Resumen de Empire"), d.admin ? { href: `${firma}/empire/presupuesto`, nombre: "Presupuesto" } : null,
+      d.admin ? { href: `${firma}/empire/reportes`, nombre: "Reportes de Empire" } : null]);
     agregar("Cobros de Empire", [
       { href: `${firma}/empire/tareas`, nombre: "Tareas de cobro" }, { href: `${firma}/empire/mensajes`, nombre: "Mensajes de cobro" },
       d.admin ? { href: `${firma}/empire/cargo-aplicacion`, nombre: "Cargo por la aplicación" } : null,

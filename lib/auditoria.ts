@@ -46,7 +46,7 @@ const CAMPOS: Record<string, string> = {
   cuenta_ventas_id: "Cuenta en ventas", cuenta_compras_id: "Cuenta en compras", cuenta_por_terceros_id: "Cuenta cuando nos retienen",
   cuenta_a_terceros_id: "Cuenta cuando retenemos", codigo_606: "Tipo en el 606", clave: "Obligación", tipo_persona: "Tipo de contribuyente",
   tipo_comprobante: "Comprobante", tipo_gasto: "Tipo de gasto (606)", itbis_al_costo: "ITBIS al costo", clase: "Bien o servicio",
-  pagado: "Pagado", forma_pago: "Forma de pago", registrada_en: "Registrada", del_exterior: "Del exterior", proveedor_id: "Proveedor",
+  pagado: "Pagado", forma_pago: "Forma de pago", registrada_en: "Registrada", del_exterior: "Del exterior", proveedor_id: "Proveedor", uso: "Para qué es", uso_nota: "Detalle del uso", registrada: "Ya estaba registrada",
   ncf: "NCF", ncf_vence: "NCF válido hasta", tipo_ncf: "Comprobante", subtotal: "Subtotal", itbis: "ITBIS", otros_impuestos: "Otros impuestos", otros: "Otros impuestos",
   cliente_id: "Cliente", vence: "Vence", moneda: "Moneda", cantidad: "Cantidad", precio: "Precio", monto: "Monto", recibido: "Recibido",
   emitida_en: "Emitida", ncf_predeterminado: "Comprobante habitual", dias_credito: "Días de crédito", impuesto_id: "Impuesto",

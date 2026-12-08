@@ -5,6 +5,7 @@ import { Chip, Cifra, Cifras, Pagina, Panel, type Tono } from "@/app/ui/componen
 import { accesoFirma } from "@/lib/acceso";
 import { FORMAS_PAGO } from "@/lib/compras";
 import { deudaPorCliente } from "@/lib/cxc";
+import { cuentasContra } from "@/lib/deuda-asiento";
 import { conEmpresa } from "@/lib/db";
 import { esLaborable } from "@/lib/dias-laborables";
 import { estadoResultados, inicioEjercicio } from "@/lib/estados";
@@ -19,8 +20,9 @@ import { listarPendientes } from "@/lib/presupuesto-pendientes";
 import { fueraDelMes, reglaPresupuesto } from "@/lib/regla-presupuesto";
 import { cuentasParaSalida } from "@/lib/salidas";
 import { feriadosDe } from "@/lib/tramites";
+import { cuentaDeAhorro, cuentaParaPagar, USOS_BANCO } from "@/lib/uso-banco";
 import {
-  agregarCategoriaAccion, cambiarCategoriaAccion, copiarAnioAccion, guardarDeudaAccion, guardarMetaAccion, guardarPresupuestoAccion,
+  agregarCategoriaAccion, anotarAhorroAccion, cambiarCategoriaAccion, copiarAnioAccion, guardarDeudaAccion, guardarMetaAccion, guardarPresupuestoAccion,
   quitarCategoriaAccion, quitarDeudaAccion, quitarMetaAccion, reglaPresupuestoAccion, subirALoGastadoAccion,
 } from "../../../presupuesto-acciones";
 import { anotarGastoAccion, descartarPendienteAccion, marcarPagadoAccion, pagarCompraAccion, pagarCuotaAccion } from "../../../pendientes-acciones";
@@ -71,7 +73,7 @@ export default async function Presupuesto({ params, searchParams }: {
         { titulo: "Acumulado del ejercicio", desde: inicioEjercicio(finMes, mes_cierre), hasta: finMes },
       ], "cuentas"),
       bancos: await bancosDelPresupuesto(tx, inicioMes, finMes),
-      metas: await listarMetas(tx, hoy), deudas: await listarDeudas(tx, hoy), cuentas: await cuentasDePresupuesto(tx),
+      metas: await listarMetas(tx, hoy), deudas: await listarDeudas(tx, hoy), cuentas: await cuentasDePresupuesto(tx), contra: await cuentasContra(tx),
       clientes: await ingresosPorCliente(tx, inicioMes, finMes),
       regla: await reglaPresupuesto(tx), fuera: await fueraDelMes(tx, anio, mes),
     };
@@ -133,7 +135,7 @@ export default async function Presupuesto({ params, searchParams }: {
     .map((categoria) => ({ categoria, falta: deCategoria(real.oficina, categoria) - presup("oficina", categoria) }))
     .filter((x) => x.falta > 0n);
   const sinCuenta = categorias.filter((c) => !c.cuentaId).length;
-  const bancoSugerido = d.opciones.efectivo.find((c) => /banco|popular|banreservas|bhd/i.test(c.nombre) && !/ahorro/i.test(c.nombre))?.id ?? d.opciones.efectivo[0]?.id;
+  const bancoSugerido = cuentaParaPagar(d.opciones.efectivo);
   const opcionesBanco = d.opciones.efectivo.map((c) => <option key={c.id} value={c.id}>{c.codigo} · {c.nombre}</option>);
   const opcionesGasto = d.opciones.gastos.map((c) => <option key={c.id} value={c.id}>{c.codigo} · {c.nombre}</option>);
   const e = `/e/${empresaId}`;
@@ -443,7 +445,31 @@ export default async function Presupuesto({ params, searchParams }: {
           </Formulario>
         </Panel>
 
-        <Panel titulo="La aplicación · el 10 %">
+        <Panel id="ahorro" titulo="Anotar el ahorro">
+          <p className="sub">
+            El ahorro es un traspaso a la cuenta de ahorro: no es un gasto. El dinero lo pasas tú en el banco y aquí queda con su asiento. Presupuestado
+            en {nombreMes}: RD${verMonto(presAhorro)} · ahorrado: RD${verMonto(real.ahorro)}.
+          </p>
+          {d.opciones.efectivo.length < 2 ? (
+            <p className="ui-nota aviso">Hacen falta dos cuentas de efectivo: de dónde sale y la de ahorro. Agrégalas en <Link href={`${e}/bancos`}>Bancos</Link>.</p>
+          ) : (
+            <Formulario accion={anotarAhorroAccion.bind(null, fid)} boton="Anotar el ahorro" className="fila">
+              <label style={{ flex: "1 1 200px" }}>Sale de<select name="origen" required defaultValue={bancoSugerido}>{opcionesBanco}</select></label>
+              <label style={{ flex: "1 1 200px" }}>Va a la cuenta<select name="destino" required defaultValue={cuentaDeAhorro(d.opciones.efectivo)}><option value="" disabled>Elige…</option>{opcionesBanco}</select></label>
+              {d.metas.some((x) => x.activa) && (
+                <label style={{ flex: "1 1 180px" }}>Meta
+                  <select name="meta" defaultValue=""><option value="">Sin meta</option>{d.metas.filter((x) => x.activa).map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}</select>
+                </label>
+              )}
+              <label style={{ width: 140 }}>Cuánto<input key={`${mes}-${String(real.ahorro)}`} name="monto" inputMode="decimal" required defaultValue={presAhorro > real.ahorro ? verMonto(presAhorro - real.ahorro) : ""} /></label>
+              <label>Fecha<input type="date" name="fecha" required defaultValue={hoy} /></label>
+              <label>Referencia<input name="referencia" maxLength={80} /></label>
+            </Formulario>
+          )}
+          {d.metas.some((x) => x.activa && x.cuentaId) && <p className="sub" style={{ marginBottom: 0 }}>Si eliges una meta que tiene cuenta propia, el dinero va a esa cuenta.</p>}
+        </Panel>
+
+        <Panel titulo="La aplicación · el 10 %" acciones={<Link className="ui-boton chico" href={`/firma/${fid}/empire/cargo-aplicacion`}>Pasar el 10 % a su cuenta</Link>}>
           <p className="sub">
             Lo cobrado por el <Link href={`/firma/${fid}/empire/cargo-aplicacion`}>cargo por la aplicación</Link> entra como ingreso; lo que se paga de
             la aplicación se anota en la categoría «{app?.nombre ?? "Gastos de la aplicación"}».
@@ -491,7 +517,7 @@ export default async function Presupuesto({ params, searchParams }: {
                   const est = b.banco && estadoDeBanco(b.banco);
                   return (
                     <tr key={b.id}>
-                      <td>{b.codigo} · {b.nombre}</td><td className="num">{verMonto(b.entradas)}</td><td className="num">{verMonto(b.salidas)}</td><td className="num">{verMonto(b.saldo)}</td>
+                      <td>{b.codigo} · {b.nombre}{b.banco?.uso && <div className="sub" style={{ margin: 0 }}>{USOS_BANCO[b.banco.uso]}</div>}</td><td className="num">{verMonto(b.entradas)}</td><td className="num">{verMonto(b.salidas)}</td><td className="num">{verMonto(b.saldo)}</td>
                       <td className="num">{b.banco?.al ? <>{verMonto(b.banco.saldo)}<div className="sub" style={{ margin: 0 }}>al {verFecha(b.banco.al)}</div></> : "—"}</td>
                       <td>
                         {b.banco && est ? (
@@ -598,7 +624,7 @@ export default async function Presupuesto({ params, searchParams }: {
           <p className="sub">
             Lo que Empire debe con un acuerdo de pago: a un banco, un suplidor o una persona. Con la fecha de la próxima cuota, cada una sale en
             «Por pagar» y en las alertas. De cada pago, el capital baja la deuda y los intereses son gasto. Una factura ya registrada en Compras no
-            se carga aquí: ya sale en «Por pagar». Cargar una deuda no hace su asiento: lo que ya se debía lo registra la contadora.
+            se carga aquí: ya sale en «Por pagar». Al cargarla puedes hacer su asiento; las que queden sin él salen en <Link href={`/firma/${fid}/empire/reportes#revision`}>Reportes de Empire</Link>.
           </p>
           <div className="ui-tabla">
             <table>
@@ -667,6 +693,13 @@ export default async function Presupuesto({ params, searchParams }: {
               <label>Cuenta de intereses
                 <select name="interes" required defaultValue={d.cuentas.intereses.find((c) => c.codigo === "620102")?.id ?? ""}><option value="" disabled>Elige…</option>{d.cuentas.intereses.map((c) => <option key={c.id} value={c.id}>{c.codigo} · {c.nombre}</option>)}</select>
               </label>
+              <label style={{ flex: "1 1 260px" }}>Asiento: contra qué cuenta entra
+                <select name="contra" defaultValue=""><option value="">Hacerlo después</option>{d.contra.map((c) => <option key={c.id} value={c.id}>{c.codigo} · {c.nombre}</option>)}</select>
+              </label>
+              <label>Fecha del asiento<input type="date" name="fecha_asiento" defaultValue={hoy} /></label>
+              <p className="sub" style={{ flex: "1 1 100%" }}>
+                Contra qué cuenta: el banco donde cayó el préstamo, lo que se compró o el gasto que quedó debiendo. Si ya se debía desde antes, pregúntale a la contadora.
+              </p>
             </Formulario>
           </div>
         </details>

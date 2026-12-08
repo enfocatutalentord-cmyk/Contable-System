@@ -2,6 +2,7 @@ import { armarMovimientos, leerTabla, sugerirFormato, type Formato, type Lectura
 import { ErrorContable } from "./asientos.ts";
 import type { Tx } from "./db";
 import { deCentavos } from "./montos.ts";
+import type { UsoBanco } from "./uso-banco.ts";
 
 // Cuentas bancarias y estados de cuenta importados (Fase 5, migración 018).
 
@@ -9,6 +10,7 @@ export type CuentaBancaria = {
   id: string; cuenta_id: string; codigo: string; cuenta: string; banco: string; nombre: string; numero: string | null; moneda: string;
   saldo_inicial: string; fecha_inicial: string; formato: Formato | null; activa: boolean;
   saldo_banco: string; saldo_libros: string; pendientes: number; ultimo: string | null;
+  uso: UsoBanco | null; uso_nota: string | null; // para qué es (4c)
 };
 
 // Saldo según el banco: el inicial más los movimientos importados. Saldo en libros: lo contabilizado en la cuenta del
@@ -16,7 +18,7 @@ export type CuentaBancaria = {
 export async function listarCuentasBancarias(tx: Tx, id?: string): Promise<CuentaBancaria[]> {
   return tx<CuentaBancaria[]>`
     SELECT b.id, b.cuenta_id, c.codigo, c.nombre AS cuenta, b.banco, b.nombre, b.numero, b.moneda, b.saldo_inicial::text,
-           to_char(b.fecha_inicial, 'YYYY-MM-DD') AS fecha_inicial, b.formato, b.activa,
+           to_char(b.fecha_inicial, 'YYYY-MM-DD') AS fecha_inicial, b.formato, b.activa, b.uso, b.uso_nota,
            (b.saldo_inicial + COALESCE((SELECT sum(m.monto) FROM movimientos_banco m WHERE m.cuenta_bancaria_id = b.id), 0))::text AS saldo_banco,
            COALESCE((SELECT sum(l.debe - l.haber) FROM lineas_asiento l JOIN asientos a ON a.id = l.asiento_id
                       WHERE l.cuenta_id = b.cuenta_id AND a.estado = 'contabilizado'), 0)::numeric(18,2)::text AS saldo_libros,

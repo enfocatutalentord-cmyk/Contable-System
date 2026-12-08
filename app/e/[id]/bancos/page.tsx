@@ -8,7 +8,9 @@ import { listarCuentas } from "@/lib/cuentas";
 import { conEmpresa } from "@/lib/db";
 import { hoyISO, verFecha, verMonto } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
+import { USOS_BANCO } from "@/lib/uso-banco";
 import { guardarCuentaBancaria } from "../bancos-acciones";
+import { CamposUso } from "./campos-uso";
 
 export const metadata = { title: "Bancos · Empire Tax & Legal" };
 
@@ -49,7 +51,7 @@ export default async function Bancos({ params }: { params: Promise<{ id: string 
       ) : (
         <div className="ui-tabla">
           <table>
-            <thead><tr><th>Cuenta</th><th>Cuenta contable</th><th>Último movimiento</th><th className="num">Saldo según banco</th><th className="num">Saldo en libros</th><th className="num">Por conciliar</th></tr></thead>
+            <thead><tr><th>Cuenta</th><th>Para qué es</th><th>Cuenta contable</th><th>Último movimiento</th><th className="num">Saldo según banco</th><th className="num">Saldo en libros</th><th className="num">Por conciliar</th></tr></thead>
             <tbody>
               {bancos.map((b) => (
                 <tr key={b.id} className={b.activa ? undefined : "anulado"}>
@@ -57,6 +59,7 @@ export default async function Bancos({ params }: { params: Promise<{ id: string 
                     <Link href={`/e/${id}/bancos/${b.id}`}><strong>{b.nombre}</strong></Link>
                     <div className="sub" style={{ margin: 0 }}>{b.banco}{b.numero && ` · ****${b.numero}`} · {b.moneda}{!b.activa && " · inactiva"}</div>
                   </td>
+                  <td>{b.uso ? USOS_BANCO[b.uso] : <span className="sub">Sin definir</span>}{b.uso_nota && <div className="sub" style={{ margin: 0 }}>{b.uso_nota}</div>}</td>
                   <td>{b.codigo} · {b.cuenta}</td>
                   <td>{b.ultimo ? verFecha(b.ultimo) : <span className="sub">Sin importar</span>}</td>
                   <td className="num">{b.moneda === "USD" && "US$ "}{verMonto(b.saldo_banco)}</td>
@@ -94,6 +97,7 @@ export default async function Bancos({ params }: { params: Promise<{ id: string 
               </label>
               <label style={{ flex: "0 1 170px" }}>Conciliar desde<input type="date" name="fecha_inicial" required defaultValue={`${hoyISO().slice(0, 8)}01`} /></label>
               <label style={{ flex: "0 1 170px" }}>Saldo del banco ese día<input name="saldo_inicial" inputMode="decimal" defaultValue="0.00" required /></label>
+              <CamposUso />
             </Formulario>
           )}
           <p className="sub" style={{ marginBottom: 0 }}>

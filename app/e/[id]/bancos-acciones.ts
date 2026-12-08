@@ -10,6 +10,7 @@ import { conciliar, desconciliar, excluir, REGLAS_SUGERIDAS, registrarDesdeMovim
 import { autorizaPresupuesto, conEmpresa, mensajeError, type Tx } from "@/lib/db";
 import { huella, nombreSeguro, TAMANO_MAXIMO } from "@/lib/documentos";
 import { leerMonto } from "@/lib/montos";
+import { esUsoBanco } from "@/lib/uso-banco";
 import { cerrarConciliacion, reabrirConciliacion } from "@/lib/reporte-conciliacion";
 import type { Estado } from "../../acciones-cuenta";
 
@@ -27,6 +28,9 @@ export async function guardarCuentaBancaria(empresaId: string, cuentaBancariaId:
   const fechaInicial = texto(fd, "fecha_inicial");
   const saldo = leerMonto(texto(fd, "saldo_inicial").replace(/^-/, ""));
   const negativo = texto(fd, "saldo_inicial").startsWith("-");
+  const uso = texto(fd, "uso") || null;
+  const usoNota = texto(fd, "uso_nota").slice(0, 200) || null;
+  if (uso && !esUsoBanco(uso)) return { error: "Elige para qué es la cuenta." };
   if (!banco || !nombre) return { error: "Escribe el banco y un nombre para la cuenta." };
   if (numero && !/^\d{4}$/.test(numero)) return { error: "Del número de cuenta, escribe solo los últimos 4 dígitos." };
   if (!["DOP", "USD"].includes(moneda)) return { error: "Elige la moneda." };
@@ -43,16 +47,17 @@ export async function guardarCuentaBancaria(empresaId: string, cuentaBancariaId:
           SELECT to_char(min(fecha), 'YYYY-MM-DD') AS primero FROM movimientos_banco WHERE cuenta_bancaria_id = ${cuentaBancariaId}`;
         if (primero && fechaInicial > primero) throw new ErrorContable("Ya hay movimientos importados antes de esa fecha.");
         const r = await tx`UPDATE cuentas_bancarias SET banco = ${banco}, nombre = ${nombre}, numero = ${numero}, saldo_inicial = ${saldoInicial},
-                                  fecha_inicial = ${fechaInicial}, activa = ${fd.get("activa") === "on"}
+                                  fecha_inicial = ${fechaInicial}, activa = ${fd.get("activa") === "on"}, uso = ${uso}, uso_nota = ${usoNota}
                             WHERE id = ${cuentaBancariaId}`;
         if (r.count === 0) throw new ErrorContable("Cuenta no encontrada");
       } else {
-        await tx`INSERT INTO cuentas_bancarias (empresa_id, cuenta_id, banco, nombre, numero, moneda, saldo_inicial, fecha_inicial, creado_por)
-                 VALUES (${empresaId}, ${cuentaId}, ${banco}, ${nombre}, ${numero}, ${moneda}, ${saldoInicial}, ${fechaInicial}, ${usuario.id})`;
+        await tx`INSERT INTO cuentas_bancarias (empresa_id, cuenta_id, banco, nombre, numero, moneda, saldo_inicial, fecha_inicial, creado_por, uso, uso_nota)
+                 VALUES (${empresaId}, ${cuentaId}, ${banco}, ${nombre}, ${numero}, ${moneda}, ${saldoInicial}, ${fechaInicial}, ${usuario.id}, ${uso}, ${usoNota})`;
       }
     });
   } catch (e) {
-    const err = e as { code?: string };
+    const err = e as { code?: string; constraint_name?: string };
+    if (err.constraint_name === "cuentas_bancarias_de_la_aplicacion") return { error: "Ya hay otra cuenta marcada como la de la aplicación. Cámbiale primero para qué es." };
     return { error: err.code === "23505" ? "Esa cuenta del catálogo ya está asignada a otra cuenta bancaria." : mensajeError(e) };
   }
   revalidatePath(`/e/${empresaId}/bancos`, "layout");

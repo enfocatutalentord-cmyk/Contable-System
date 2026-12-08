@@ -3,10 +3,12 @@ import { Formulario } from "@/app/formulario";
 import { Cifra, Cifras, Pagina, Panel, Vacio } from "@/app/ui/componentes";
 import { accesoFirma } from "@/lib/acceso";
 import { moverMes, nombreMes } from "@/lib/bitacora";
-import { reporteDelMes } from "@/lib/cargo-aplicacion";
+import { cuentaDeLaAplicacion, reporteDelMes } from "@/lib/cargo-aplicacion";
 import { conEmpresa, db } from "@/lib/db";
 import { deCentavos, hoyISO, verMonto } from "@/lib/montos";
-import { guardarPorcentajeCargo } from "../../../cargo-acciones";
+import { cuentasParaSalida } from "@/lib/salidas";
+import { cuentaParaPagar } from "@/lib/uso-banco";
+import { guardarPorcentajeCargo, pasarALaAplicacionAccion } from "../../../cargo-acciones";
 
 export const metadata = { title: "Cargo por la aplicación · Empire Tax & Legal" };
 
@@ -22,6 +24,8 @@ export default async function CargoAplicacion({ params, searchParams }: { params
   const propia = firma.empresa_propia_id;
   const datos = propia ? await conEmpresa(propia, async (tx) => ({
     reporte: await reporteDelMes(tx, mes),
+    app: await cuentaDeLaAplicacion(tx, hoy),
+    efectivo: (await cuentasParaSalida(tx)).efectivo,
     usan: await tx<{ nombre: string; empresa_vinculada_id: string | null }[]>`SELECT nombre, empresa_vinculada_id FROM clientes WHERE usa_aplicacion AND activo ORDER BY nombre`,
   })) : null;
   const m = (c: bigint) => verMonto(deCentavos(c));
@@ -45,6 +49,40 @@ export default async function CargoAplicacion({ params, searchParams }: { params
             {datos && datos.usan.length === 0 && <> Ningún cliente tiene marcada la casilla todavía.</>}
           </p>
         </Panel>
+
+        {datos && (
+          <Panel titulo="Su cuenta de banco">
+            {!datos.app.cuenta ? (
+              <p className="ui-nota aviso">
+                Todavía no se ha dicho cuál es la cuenta de la aplicación. Márcala en <Link href={`/e/${propia}/bancos`}>Bancos</Link> (entra a la cuenta,
+                «Datos de la cuenta», y en «Para qué es» elige «La aplicación»). Cobrado del cargo hasta hoy: RD${m(datos.app.cobrado)}.
+              </p>
+            ) : (
+              <>
+                <Cifras>
+                  <Cifra etiqueta="Cobrado del cargo hasta hoy" valor={`RD$${m(datos.app.cobrado)}`} />
+                  <Cifra etiqueta="Ya pasado a la cuenta" valor={`RD$${m(datos.app.pasado)}`} />
+                  <Cifra etiqueta="Falta pasar" valor={`RD$${m(datos.app.falta)}`} tono={datos.app.falta > 0n ? "aviso" : "ok"} />
+                  <Cifra etiqueta={`Saldo de ${datos.app.cuenta.nombre}`} valor={`RD$${m(datos.app.cuenta.saldo)}`} nota="según la contabilidad" />
+                </Cifras>
+                <Formulario accion={pasarALaAplicacionAccion.bind(null, fid)} boton="Anotar el traspaso" className="fila">
+                  <label style={{ flex: "1 1 220px" }}>Sale de
+                    <select name="origen" required defaultValue={cuentaParaPagar(datos.efectivo.filter((c) => c.id !== datos.app.cuenta!.id))}>
+                      {datos.efectivo.filter((c) => c.id !== datos.app.cuenta!.id).map((c) => <option key={c.id} value={c.id}>{c.codigo} · {c.nombre}</option>)}
+                    </select>
+                  </label>
+                  <label style={{ width: 140 }}>Cuánto se pasó<input key={String(datos.app.falta)} name="monto" inputMode="decimal" required defaultValue={datos.app.falta > 0n ? m(datos.app.falta) : ""} /></label>
+                  <label>Fecha<input type="date" name="fecha" required defaultValue={hoy} /></label>
+                  <label>Referencia<input name="referencia" maxLength={80} /></label>
+                </Formulario>
+                <p className="sub" style={{ marginBottom: 0 }}>
+                  El dinero lo pasas tú en el banco; aquí queda anotado con su asiento. Cuenta como pasado lo que entra a esa cuenta desde otro banco o caja
+                  de Empire. Si un cliente paga directo a ella, ese pago no se descuenta de lo que falta.
+                </p>
+              </>
+            )}
+          </Panel>
+        )}
 
         {!datos ? (
           <p className="ui-nota aviso">Primero marca la empresa que factura a los clientes de la firma en <Link href={`/firma/${fid}/contabilidad`}>Contabilidad</Link>.</p>
@@ -81,7 +119,7 @@ export default async function CargoAplicacion({ params, searchParams }: { params
               <p className="sub" style={{ marginBottom: 0 }}>
                 El cargo de una factura es la parte de su precio, sin impuestos, que corresponde a los servicios de la lista: precio × % ÷ (100 + %). Se acumula cuando el
                 cliente paga: a cada cobro le toca la parte del cargo que tiene su factura. No cuentan las facturas en dólares, las notas de crédito, las facturas anuladas
-                ni los cobros hechos con un anticipo ya recibido. El sistema no mueve dinero: pasa a la cuenta exclusiva lo cobrado de este reporte. Esa misma parte aparece
+                ni los cobros hechos con un anticipo ya recibido. El sistema no mueve dinero: lo pasas tú y lo anotas arriba, en «Su cuenta de banco». Esa misma parte aparece
                 como «Cargo por la aplicación» en los ingresos del presupuesto, sin cambiar su total.
               </p>
             </Panel>

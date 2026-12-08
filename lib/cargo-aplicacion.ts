@@ -41,7 +41,7 @@ export async function cargoDelCliente(tx: Tx, clienteId: string): Promise<string
 }
 
 export type FilaCargo = { clienteId: string; cliente: string; facturado: bigint; cobrado: bigint; porCobrar: bigint };
-export type ReporteCargo = { filas: FilaCargo[]; facturado: bigint; cobrado: bigint; porCobrar: bigint; cobradoAnio: bigint };
+export type ReporteCargo = { filas: FilaCargo[]; facturado: bigint; cobrado: bigint; porCobrar: bigint; cobradoAnio: bigint; cobradoTodo: bigint };
 
 const finDeMes = (mes: string) => new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0)).toISOString().slice(0, 10);
 
@@ -90,5 +90,37 @@ async function calcular(tx: Tx, desde: string, hasta: string, anio: string): Pro
   return {
     filas: lista.filter((r) => r.facturado !== 0n || r.cobrado !== 0n || r.porCobrar !== 0n).map(({ clienteId, cliente, facturado, cobrado, porCobrar }) => ({ clienteId, cliente, facturado, cobrado, porCobrar })),
     facturado: suma("facturado"), cobrado: suma("cobrado"), porCobrar: suma("porCobrar"), cobradoAnio,
+    cobradoTodo: [...por.values()].reduce((s, r) => s + r.cobradoTotal, 0n),
+  };
+}
+
+export type CuentaDeLaApp = {
+  cuenta: { id: string; nombre: string; saldo: bigint } | null; // la cuenta de banco marcada para la aplicación
+  cobrado: bigint; // todo lo cobrado del cargo hasta hoy
+  pasado: bigint; // lo que ya entró a esa cuenta desde otro banco o caja propio
+  falta: bigint;
+};
+
+// Reconstrucción 4c: cuánto del 10 % cobrado falta por pasar a su cuenta. «Pasado» sale de la contabilidad: lo que entró a esa cuenta desde
+// otro banco o caja de la empresa (anotado como traspaso o desde el banco), menos lo que se haya devuelto.
+export async function cuentaDeLaAplicacion(tx: Tx, hoy: string): Promise<CuentaDeLaApp> {
+  const { cobradoTodo } = await calcular(tx, `${hoy.slice(0, 7)}-01`, hoy, hoy.slice(0, 4));
+  const [c] = await tx<{ id: string; nombre: string }[]>`
+    SELECT cuenta_id AS id, nombre FROM cuentas_bancarias WHERE uso = 'aplicacion' AND activa`;
+  if (!c) return { cuenta: null, cobrado: cobradoTodo, pasado: 0n, falta: cobradoTodo };
+  const [r] = await tx<{ saldo: string; pasado: string }[]>`
+    SELECT COALESCE(sum(app), 0)::text AS saldo,
+           COALESCE(sum(CASE WHEN app > 0 AND otras < 0 THEN LEAST(app, -otras)
+                             WHEN app < 0 AND otras > 0 THEN -LEAST(-app, otras) ELSE 0 END), 0)::text AS pasado
+      FROM (SELECT sum(l.debe - l.haber) FILTER (WHERE l.cuenta_id = ${c.id}) AS app,
+                   sum(l.debe - l.haber) FILTER (WHERE l.cuenta_id <> ${c.id}
+                     AND (k.codigo LIKE '1101%' OR EXISTS (SELECT 1 FROM cuentas_bancarias b WHERE b.cuenta_id = k.id))) AS otras
+              FROM asientos a JOIN lineas_asiento l ON l.asiento_id = a.id JOIN cuentas k ON k.id = l.cuenta_id
+             WHERE a.estado = 'contabilizado' AND a.fecha <= ${hoy}
+             GROUP BY a.id) x`;
+  const pasado = aCentavos(r.pasado);
+  return {
+    cuenta: { id: c.id, nombre: c.nombre, saldo: aCentavos(r.saldo) }, cobrado: cobradoTodo, pasado,
+    falta: cobradoTodo > pasado ? cobradoTodo - pasado : 0n,
   };
 }

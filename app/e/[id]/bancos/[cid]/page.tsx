@@ -14,6 +14,7 @@ import { puede } from "@/lib/permisos";
 import {
   conciliarMovimiento, desconciliarMovimiento, deshacer, guardarCuentaBancaria, registrarDesdeBanco, reincluirMovimiento, subirEstadoCuenta,
 } from "../../bancos-acciones";
+import { CamposUso } from "../campos-uso";
 
 export const metadata = { title: "Cuenta bancaria · Empire Tax & Legal" };
 
@@ -211,6 +212,7 @@ export default async function CuentaBanco({ params, searchParams }: {
             <input type="hidden" name="moneda" value={c.moneda} />
             <label style={{ flex: "0 1 170px" }}>Conciliar desde<input type="date" name="fecha_inicial" required defaultValue={c.fecha_inicial} /></label>
             <label style={{ flex: "0 1 170px" }}>Saldo del banco ese día<input name="saldo_inicial" inputMode="decimal" required defaultValue={c.saldo_inicial} /></label>
+            <CamposUso uso={c.uso} nota={c.uso_nota} />
             <label className="casilla" style={{ flex: "0 1 140px" }}><input type="checkbox" name="activa" defaultChecked={c.activa} /> Activa</label>
           </Formulario>
           </div>

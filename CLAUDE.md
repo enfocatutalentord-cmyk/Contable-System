@@ -1518,6 +1518,20 @@ No se pasa a la siguiente sin su autorización expresa.
   retenciones; que cada pago cierre una cuota completa; el aviso 5 días antes. Comprobado sin sesión al publicar: Vercel terminó bien, entrar abre, las pantallas piden entrar, alertas viene vacío y la tarea
   diaria y la entrada de Vendario responden 401. Revisada después con la cuenta real el mismo 7-dic: «se ve bien». **No hace:** el asiento de la deuda al cargarla (lo
   registra la contadora; revisar en la 4c).
+  **4c · Bancos, traspasos, reportes y revisión** («Sí, empieza» del 7-dic, sin la conciliación; migración 101; rama `reconstruccion`,
+  **sin publicar**). **Para qué es cada banco** (`cuentas_bancarias.uso` y `uso_nota`, `lib/uso-banco.ts`; operación, ahorro, aplicación
+  —solo una—, impuestos u otro): se elige en Bancos y con eso se sugiere de dónde pagar y a dónde ahorrar. **Ahorro:** «Anotar el ahorro»
+  en el Presupuesto (salida de ahorro con su asiento). **El 10 %:** en «Cargo por la aplicación», «Su cuenta de banco»: cobrado, ya pasado,
+  falta y «Anotar el traspaso» (`cuentaDeLaAplicacion`: cuenta todo lo que entró a esa cuenta desde otro banco o caja). El sistema no
+  mueve dinero. **Reportes de Empire** (`/firma/[fid]/empire/reportes`, `lib/reportes-empire.ts`, Excel y PDF): quiénes deben, qué hay que
+  pagar (suplidores, gastos anotados, cuotas, impuestos y TSS), en qué se gastó, resultado y situación; y **revisión**: documentos sin
+  asiento, borradores y banco por conciliar, y lo registrado contra su cuenta (clientes, suplidores, anticipos, adelantos, deudas).
+  **Deudas con su asiento** (`lib/deuda-asiento.ts`): al cargarla se elige contra qué cuenta entra (opcional) o se hace después desde la
+  revisión; «Ya está en la contabilidad» no hace otro. De esa tabla de bancos la aplicación solo cambia las columnas con GRANT propio
+  (faltaba para `uso`; lo vio la prueba en pantalla). 689 pruebas (`pruebas/contabilidad-empire.test.mjs`); probado en pantalla local
+  (marcar bancos, traspaso, ahorro, deuda y su asiento, descargas, 375 px) y la 092–101 sobre una copia del respaldo del 6-dic.
+  **Falta de la 4c:** la conciliación con un estado de cuenta real de cada banco (Excel, CSV u OFX). **Por confirmar:** contra qué cuenta
+  van las deudas que ya se debían antes del sistema (lo dice la contadora).
 - **Nueva navegación** (aprobada por Joannie el 28-oct-2026, en 3 partes; dijo que la firma se llama **Empire Tax’N Legal**:
   lo cambia ella en Clientes de la firma › Datos de la firma, no se toca la base a mano). Parte 1 (marco único, Inicio de la
   firma, Actividad, Clientes) en `main` (`b328ea3`, 29-oct). Parte 2 (roles con pestañas, roles definidos, Facturación y menú

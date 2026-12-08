@@ -9,6 +9,8 @@ import {
   agregarCategoria, cambiarCategoria, copiarAnio, guardarMonto, MESES, quitarCategoria, realDelAnio,
 } from "@/lib/presupuesto";
 import { ErrorPresupuesto, guardarDeuda, guardarMeta, quitarDeuda, quitarMeta } from "@/lib/presupuesto-metas";
+import { registrarSalida } from "@/lib/salidas";
+import { asentarDeuda } from "@/lib/deuda-asiento";
 import { subirPresupuesto } from "@/lib/regla-presupuesto";
 import { fechaValida } from "@/lib/reportes";
 import type { Estado } from "../acciones-cuenta";
@@ -171,19 +173,49 @@ export async function quitarMetaAccion(firmaId: string, id: string, _: Estado): 
   }
 }
 
+// 4c: el ahorro como lo que es, un traspaso a la cuenta de ahorro, con su asiento.
+export async function anotarAhorroAccion(firmaId: string, _: Estado, fd: FormData): Promise<Estado> {
+  try {
+    const { usuario, empresaId } = await propia(firmaId);
+    const origen = texto(fd, "origen"), destino = texto(fd, "destino"), fecha = texto(fd, "fecha"), meta = texto(fd, "meta");
+    const monto = montoDe(texto(fd, "monto"));
+    if (monto === null || monto <= 0n) return { error: "Escribe cuánto se ahorró." };
+    if (!esUuid(origen) || !esUuid(destino)) return { error: "Elige de qué banco sale y a cuál cuenta va." };
+    if (!fechaValida(fecha)) return { error: "La fecha no es válida." };
+    const s = await conEmpresa(empresaId, async (tx) => {
+      const s = await registrarSalida(tx, empresaId, usuario.id, {
+        tipo: "ahorro", fecha, origenId: origen, destinoId: destino, monto, metaId: opcional(meta), referencia: texto(fd, "referencia").slice(0, 80) || null,
+      });
+      await bitacora(tx, empresaId, usuario.id, "salida_registrada", { salida: s.id });
+      return s;
+    });
+    revalidatePath(`/firma/${firmaId}/empire/presupuesto`);
+    revalidatePath(`/e/${empresaId}`, "layout");
+    return { ok: `Ahorro anotado (salida n.º ${s.numero}).` };
+  } catch (e) {
+    return { error: msg(e) };
+  }
+}
+
 export async function guardarDeudaAccion(firmaId: string, id: string | null, _: Estado, fd: FormData): Promise<Estado> {
   try {
-    const { empresaId } = await propia(firmaId);
+    const { usuario, empresaId } = await propia(firmaId);
     const inicial = montoDe(texto(fd, "inicial") || "0"), pagoMensual = montoDe(texto(fd, "pago") || "0");
     if (inicial === null || pagoMensual === null) return { error: "Los montos no son válidos." };
     const proxima = texto(fd, "proxima");
     if (proxima && !fechaValida(proxima)) return { error: "La fecha de la próxima cuota no es válida." };
     const suplidor = texto(fd, "suplidor");
     if (suplidor && !esUuid(suplidor)) return { error: "Elige el suplidor de la lista." };
-    await conEmpresa(empresaId, (tx) => guardarDeuda(tx, empresaId, {
-      id: id ?? undefined, acreedor: texto(fd, "acreedor"), proveedorId: suplidor || null, tipo: texto(fd, "tipo"), inicial, pagoMensual,
-      cuentaPrestamoId: opcional(texto(fd, "prestamo")), cuentaInteresId: opcional(texto(fd, "interes")), proxima: proxima || null,
-    }));
+    // 4c: al cargarla se puede hacer de una vez su asiento (si se dice contra qué cuenta entra).
+    const contra = opcional(texto(fd, "contra")), fechaAsiento = texto(fd, "fecha_asiento");
+    if (contra && !fechaValida(fechaAsiento)) return { error: "La fecha del asiento no es válida." };
+    await conEmpresa(empresaId, async (tx) => {
+      const deudaId = await guardarDeuda(tx, empresaId, {
+        id: id ?? undefined, acreedor: texto(fd, "acreedor"), proveedorId: suplidor || null, tipo: texto(fd, "tipo"), inicial, pagoMensual,
+        cuentaPrestamoId: opcional(texto(fd, "prestamo")), cuentaInteresId: opcional(texto(fd, "interes")), proxima: proxima || null,
+      });
+      if (!id && contra) await asentarDeuda(tx, empresaId, usuario.id, deudaId, { contraId: contra, fecha: fechaAsiento });
+    });
     revalidatePath(`/firma/${firmaId}/empire/presupuesto`);
     return { ok: id ? "Deuda cambiada." : "Deuda agregada." };
   } catch (e) {

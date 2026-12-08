@@ -6,8 +6,9 @@ import { alEnviar } from "@/app/enviar";
 import { SelectorUnidad, type UnidadOpcion } from "@/app/unidad";
 import { aCentavos, leerMonto, verMonto } from "@/lib/montos";
 import { SubirPresupuesto } from "@/app/subir-presupuesto";
+import { cuentaDeAhorro, cuentaParaPagar } from "@/lib/uso-banco";
 
-type Opcion = { id: string; codigo: string; nombre: string };
+type Opcion = { id: string; codigo: string; nombre: string; uso?: string | null };
 type MetaOpcion = { id: string; nombre: string; cuentaId: string | null };
 type DeudaOpcion = { id: string; acreedor: string; prestamo: string | null; interes: string | null };
 type Tipo = "oficina" | "personal" | "deuda" | "ahorro" | "traspaso";
@@ -21,9 +22,9 @@ export function FormularioSalida({ accion, tipos, efectivo, gastos, socias, unid
   const [estado, enviar, enviando] = useActionState(accion, {});
   const form = useRef<HTMLFormElement>(null);
   const [tipo, setTipo] = useState<Tipo>("oficina");
-  const ahorro = efectivo.find((c) => c.codigo === "110104")?.id ?? "";
-  // Sugerido: el primer banco que no sea de ahorro (las salidas casi siempre son por transferencia o cheque).
-  const banco = efectivo.find((c) => /banco|popular|banreservas|bhd/i.test(c.nombre) && !/ahorro/i.test(c.nombre))?.id ?? efectivo[0]?.id ?? "";
+  // Sugeridos según para qué es cada banco (4c).
+  const ahorro = cuentaDeAhorro(efectivo);
+  const banco = cuentaParaPagar(efectivo);
   const [origen, setOrigen] = useState(banco);
   const [destino, setDestino] = useState("");
   const [monto, setMonto] = useState("");
