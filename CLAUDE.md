@@ -1444,8 +1444,7 @@ No se pasa a la siguiente sin su autorización expresa.
   **Por confirmar:** quién autoriza (si Jenises no está marcada «sin negocio» también puede); que ni la dueña cambie el precio al facturar;
   con la contadora, que «sin ITBIS» vaya como venta exenta en el 607 y el IT-1. **No cubierto:** descuentos en las propuestas, reporte de
   descuentos (entrega 9) y XML e-CF con descuento (se rechaza con aviso). Comprobado sin sesión al publicar: Vercel terminó bien, entrar
-  abre, la factura nueva y «Por aprobar» piden entrar, alertas viene vacío y la tarea diaria y la entrada de Vendario responden 401. **Falta:**
-  revisarla con la cuenta real. Sigue la 3d.
+  abre, la factura nueva y «Por aprobar» piden entrar, alertas viene vacío y la tarea diaria y la entrada de Vendario responden 401. Revisada después con la cuenta real el mismo 7-dic: «se ve bien». Sigue la 3d.
 
 - **Nueva navegación** (aprobada por Joannie el 28-oct-2026, en 3 partes; dijo que la firma se llama **Empire Tax’N Legal**:
   lo cambia ella en Clientes de la firma › Datos de la firma, no se toca la base a mano). Parte 1 (marco único, Inicio de la
