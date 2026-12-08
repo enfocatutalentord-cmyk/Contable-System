@@ -1489,7 +1489,7 @@ No se pasa a la siguiente sin su autorización expresa.
   **4a · Nada se paga fuera del presupuesto** («Sí, empieza la 4a» el 7-dic, con las recomendadas; migración 099, `lib/regla-presupuesto.ts`;
   **en `main` y producción el 7-dic-2026 hacia las 22:40**, `20addbd`; se avisó que la copia de Neon estaba hecha (no se vio desde aquí);
   comprobado sin sesión: Vercel terminó bien, entrar abre, las pantallas piden entrar y la tarea diaria y la entrada de Vendario responden
-  401; **falta** revisarla con la cuenta real). Nace **apagada**; se enciende en Presupuesto («Regla de
+  401; revisada después con la cuenta real el mismo 7-dic: «se ve bien»). Nace **apagada**; se enciende en Presupuesto («Regla de
   pagos») y pide que el mes en curso ya tenga montos; vale para pagos con fecha desde ese mes y solo en la empresa que factura. Un pago está
   en el presupuesto si su categoría tiene monto ese mes y todavía alcanza. Se compara lo gastado antes y después (`realDelAnio`), así que
   cubre salidas, pagos a suplidores, deudas del negocio, asientos a mano que mueven dinero y lo anotado desde el banco. Quien autoriza
