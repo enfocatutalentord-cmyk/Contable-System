@@ -91,7 +91,7 @@ export function FormularioSalida({ accion, tipos, efectivo, gastos, socias, unid
           </select>
         </label>
         {!prestamo && <label style={{ flex: "1 1 260px" }}>
-          {tipo === "oficina" ? "Cuenta de gasto" : tipo === "personal" ? "Cuenta corriente de la socia" : "Va a"}
+          {tipo === "oficina" ? "Cuenta de gasto o de impuesto" : tipo === "personal" ? "Cuenta corriente de la socia" : "Va a"}
           <select name="destino" value={destino} onChange={(e) => setDestino(e.target.value)} required>
             <option value="">Elige…</option>
             {destinos.map((c) => <option key={c.id} value={c.id}>{c.codigo} · {c.nombre}</option>)}

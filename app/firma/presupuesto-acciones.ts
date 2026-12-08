@@ -176,9 +176,13 @@ export async function guardarDeudaAccion(firmaId: string, id: string | null, _: 
     const { empresaId } = await propia(firmaId);
     const inicial = montoDe(texto(fd, "inicial") || "0"), pagoMensual = montoDe(texto(fd, "pago") || "0");
     if (inicial === null || pagoMensual === null) return { error: "Los montos no son válidos." };
+    const proxima = texto(fd, "proxima");
+    if (proxima && !fechaValida(proxima)) return { error: "La fecha de la próxima cuota no es válida." };
+    const suplidor = texto(fd, "suplidor");
+    if (suplidor && !esUuid(suplidor)) return { error: "Elige el suplidor de la lista." };
     await conEmpresa(empresaId, (tx) => guardarDeuda(tx, empresaId, {
-      id: id ?? undefined, acreedor: texto(fd, "acreedor"), tipo: texto(fd, "tipo"), inicial, pagoMensual,
-      cuentaPrestamoId: opcional(texto(fd, "prestamo")), cuentaInteresId: opcional(texto(fd, "interes")),
+      id: id ?? undefined, acreedor: texto(fd, "acreedor"), proveedorId: suplidor || null, tipo: texto(fd, "tipo"), inicial, pagoMensual,
+      cuentaPrestamoId: opcional(texto(fd, "prestamo")), cuentaInteresId: opcional(texto(fd, "interes")), proxima: proxima || null,
     }));
     revalidatePath(`/firma/${firmaId}/empire/presupuesto`);
     return { ok: id ? "Deuda cambiada." : "Deuda agregada." };

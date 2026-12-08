@@ -2,10 +2,12 @@ import { pestanasDePropia } from "./acceso.ts";
 import { alertasDeIgualas } from "./alertas.ts";
 import { arranqueDeEmpresa } from "./arranque.ts";
 import { seguimientos, type Seguimiento } from "./cobranza.ts";
+import { avisosDeCuotas } from "./cuotas.ts";
 import { conEmpresa, db } from "./db.ts";
 import { avisosDeDescuentos } from "./descuentos.ts";
 import { verFecha } from "./montos.ts";
-import { avisosDeSuspension } from "./suspensiones.ts";
+import { listarDeudas } from "./presupuesto-metas.ts";
+import { avisosDeSuspension, esQuienAutoriza } from "./suspensiones.ts";
 import { puedeVer } from "./pestanas.ts";
 
 // Quién ve los cobros desde las pantallas de la firma o de un cliente: quien puede abrir «Cuentas por cobrar» de la empresa que factura.
@@ -39,6 +41,18 @@ export async function avisosDeCobro(firmaId: string, usuarioId: string, administ
     })),
     ...pendientes.filter((s) => s.abierto).map((s) => avisoDeSeguimiento(propia, hoy, s)),
   ];
+}
+
+// 4b: las cuotas de las deudas del negocio. Como el presupuesto, solo las ve quien autoriza.
+export async function avisosDeDeudas(firmaId: string, usuarioId: string, hoy: string) {
+  if (!(await esQuienAutoriza(firmaId, usuarioId))) return [];
+  const [f] = await db()<{ propia: string | null }[]>`SELECT empresa_propia_id AS propia FROM firmas WHERE id = ${firmaId}`;
+  if (!f?.propia) return [];
+  const propia = f.propia;
+  const deudas = await conEmpresa(propia, (tx) => listarDeudas(tx, hoy));
+  return avisosDeCuotas(deudas, hoy).map((a) => ({
+    ...a, tipo: "deuda", enlace: `/firma/${firmaId}/empire/presupuesto#por-pagar`, clienteId: propia, cliente: "Presupuesto",
+  }));
 }
 
 // Las alertas de la facturación mensual (igualas por revisar, aumentos, IR-2) viven en la empresa que factura: las ve quien puede abrir

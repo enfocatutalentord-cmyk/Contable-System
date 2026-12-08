@@ -108,7 +108,7 @@ test("cada categoría con su cuenta; la de la aplicación se crea una sola vez y
   await leer((tx) => sembrarCategorias(tx, empresa));
   const despues = await categorias();
   assert.deepEqual(despues.filter((k) => k.aplicacion).map((k) => k.nombre), ["App Empire"]);
-  assert.equal(despues.length, 14, "no se vuelve a crear");
+  assert.equal(despues.length, 22, "no se vuelve a crear");
   await leer((tx) => cambiarCategoria(tx, de[CATEGORIA_APP].id, CATEGORIA_APP, de[CATEGORIA_APP].cuentaId));
   await assert.rejects(leer((tx) => cambiarCategoria(tx, de["Comisiones"].id, "Comisiones", c["110103"])), /gasto o de costo/);
 });

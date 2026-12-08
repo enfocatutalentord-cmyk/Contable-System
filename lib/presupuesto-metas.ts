@@ -1,3 +1,4 @@
+import { cuotaPendiente, type Cuota } from "./cuotas.ts";
 import type { Tx } from "./db.ts";
 import { aCentavos, deCentavos } from "./montos.ts";
 import type { GrupoIngreso } from "./presupuesto.ts";
@@ -67,6 +68,7 @@ export type EstadoDeuda = "Al día" | "Saldada" | "Quitada";
 export type Deuda = {
   id: string; acreedor: string; tipo: string; deNegocio: boolean; inicial: bigint; pagoMensual: bigint; cuentaPrestamo: string | null; cuentaInteres: string | null;
   pagado: bigint; intereses: bigint; capital: bigint; saldo: bigint; porcentaje: number; liquidacion: string | null; estado: EstadoDeuda; activa: boolean;
+  proveedorId: string | null; cuota: Cuota | null; // 4b: a quién (suplidor o persona) y la cuota que toca, si tiene fechas
 };
 
 // Fecha estimada de liquidación (AAAA-MM): meses que faltan según el pago mensual objetivo, desde hoy.
@@ -77,10 +79,12 @@ export function fechaLiquidacion(saldo: bigint, pagoMensual: bigint, hoy: string
 }
 
 export async function listarDeudas(tx: Tx, hoy: string): Promise<Deuda[]> {
-  const f = await tx<{ id: string; acreedor: string; tipo: string; de_negocio: boolean; balance_inicial: string; pago_mensual: string; prestamo: string | null; interes: string | null; activa: boolean; pagado: string; intereses: string }[]>`
+  const f = await tx<{ id: string; acreedor: string; tipo: string; de_negocio: boolean; balance_inicial: string; pago_mensual: string; prestamo: string | null; interes: string | null; activa: boolean; pagado: string; intereses: string; proveedor_id: string | null; primera: string | null; pagos: number }[]>`
     SELECT d.id, d.acreedor, d.tipo, d.de_negocio, d.balance_inicial::text, d.pago_mensual::text, p.codigo || ' · ' || p.nombre AS prestamo, i.codigo || ' · ' || i.nombre AS interes, d.activa,
            COALESCE((SELECT sum(s.monto) FROM salidas s WHERE s.deuda_id = d.id AND NOT s.anulada), 0)::text AS pagado,
-           COALESCE((SELECT sum(s.interes) FROM salidas s WHERE s.deuda_id = d.id AND NOT s.anulada), 0)::text AS intereses
+           COALESCE((SELECT sum(s.interes) FROM salidas s WHERE s.deuda_id = d.id AND NOT s.anulada), 0)::text AS intereses,
+           d.proveedor_id, to_char(d.primera_cuota, 'YYYY-MM-DD') AS primera,
+           (SELECT count(*) FROM salidas s WHERE s.deuda_id = d.id AND NOT s.anulada AND s.creado >= d.cuotas_desde)::int AS pagos
       FROM deudas_presupuesto d LEFT JOIN cuentas p ON p.id = d.cuenta_prestamo_id LEFT JOIN cuentas i ON i.id = d.cuenta_interes_id
      ORDER BY d.activa DESC, d.acreedor`;
   return f.map((x) => {
@@ -90,29 +94,68 @@ export async function listarDeudas(tx: Tx, hoy: string): Promise<Deuda[]> {
     return {
       id: x.id, acreedor: x.acreedor, tipo: x.tipo, deNegocio: x.de_negocio, inicial, pagoMensual, cuentaPrestamo: x.prestamo, cuentaInteres: x.interes,
       pagado, intereses, capital, saldo, porcentaje: inicial > 0n ? Math.min(100, Number((capital * 1000n) / inicial) / 10) : 0,
-      liquidacion: fechaLiquidacion(saldo, pagoMensual, hoy), estado: !x.activa ? "Quitada" : saldo <= 0n && inicial > 0n ? "Saldada" : "Al día", activa: x.activa,
+      liquidacion: fechaLiquidacion(saldo, pagoMensual, hoy), activa: x.activa, proveedorId: x.proveedor_id,
+      cuota: x.activa ? cuotaPendiente({ primera: x.primera, pagos: x.pagos, cuota: pagoMensual, saldo, hoy }) : null,
+      estado: !x.activa ? "Quitada" : saldo <= 0n && inicial > 0n ? "Saldada" : "Al día",
     };
   });
 }
 
+// A quién se le debe: el suplidor elegido; si se escribe un nombre, el suplidor que ya se llame así o una persona nueva.
+async function acreedorDe(tx: Tx, empresaId: string, proveedorId: string | null, nombre: string): Promise<{ id: string; nombre: string } | null> {
+  if (proveedorId) {
+    const [p] = await tx<{ id: string; nombre: string }[]>`SELECT id, nombre FROM proveedores WHERE id = ${proveedorId}`;
+    if (!p) throw new ErrorPresupuesto("El suplidor no existe.");
+    return p;
+  }
+  const n = nombre.trim().slice(0, 120);
+  if (!n) return null;
+  const [ya] = await tx<{ id: string; nombre: string }[]>`
+    SELECT id, nombre FROM proveedores WHERE lower(btrim(nombre)) = lower(${n}) ORDER BY activo DESC, creado LIMIT 1`;
+  if (ya) return ya;
+  const [nuevo] = await tx<{ id: string; nombre: string }[]>`
+    INSERT INTO proveedores (empresa_id, nombre) VALUES (${empresaId}, ${n}) RETURNING id, nombre`;
+  return nuevo;
+}
+
 export async function guardarDeuda(tx: Tx, empresaId: string, d: {
-  id?: string; acreedor: string; tipo: string; inicial: bigint; pagoMensual: bigint; cuentaPrestamoId: string | null; cuentaInteresId: string | null;
+  id?: string; acreedor?: string; proveedorId?: string | null; tipo: string; inicial: bigint; pagoMensual: bigint;
+  cuentaPrestamoId: string | null; cuentaInteresId: string | null;
+  proxima?: string | null; // la fecha de la próxima cuota; de ahí en adelante, cada mes ese día
 }) {
-  const acreedor = d.acreedor.trim(), tipo = d.tipo.trim();
-  if (!acreedor) throw new ErrorPresupuesto("Escribe a quién se le debe.");
+  const tipo = d.tipo.trim();
+  const antes = d.id ? (await listarDeudas(tx, "0000-01-01")).find((x) => x.id === d.id) : undefined;
+  if (d.id && !antes) throw new ErrorPresupuesto("La deuda no existe.");
+  // Al cambiar una deuda sin tocar el nombre, sigue siendo de quien ya era.
+  const escrito = d.acreedor?.trim() ?? "";
+  const elegido = d.proveedorId || (antes?.proveedorId && (!escrito || escrito === antes.acreedor) ? antes.proveedorId : null);
+  // Solo lo del negocio entra a los suplidores; una deuda personal se queda con su nombre.
+  const quien = tipo === TIPO_DEUDA_NEGOCIO ? await acreedorDe(tx, empresaId, elegido, escrito || antes?.acreedor || "") : null;
+  const acreedor = (quien?.nombre ?? (escrito || antes?.acreedor || "")).trim().slice(0, 120);
+  if (!acreedor) throw new ErrorPresupuesto("Elige el suplidor o escribe el nombre de la persona a quien se le debe.");
   if (!tipo) throw new ErrorPresupuesto("Elige el tipo de deuda.");
   const deNegocio = tipo === TIPO_DEUDA_NEGOCIO;
   if (deNegocio && (!d.cuentaPrestamoId || !d.cuentaInteresId)) throw new ErrorPresupuesto("Un financiamiento del negocio necesita la cuenta del préstamo y la de intereses.");
   const prestamo = deNegocio ? d.cuentaPrestamoId : null, interes = deNegocio ? d.cuentaInteresId : null;
-  if (d.id) {
-    await tx`UPDATE deudas_presupuesto SET acreedor = ${acreedor}, tipo = ${tipo}, de_negocio = ${deNegocio}, balance_inicial = ${deCentavos(d.inicial)},
-             pago_mensual = ${deCentavos(d.pagoMensual)}, cuenta_prestamo_id = ${prestamo}, cuenta_interes_id = ${interes} WHERE id = ${d.id}`;
-    return d.id;
+  if (d.proxima && d.pagoMensual <= 0n) throw new ErrorPresupuesto("Para ponerle fecha, escribe el monto de la cuota.");
+  let id = d.id;
+  if (id) {
+    await tx`UPDATE deudas_presupuesto SET acreedor = ${acreedor}, proveedor_id = ${quien?.id ?? null}, tipo = ${tipo}, de_negocio = ${deNegocio},
+             balance_inicial = ${deCentavos(d.inicial)}, pago_mensual = ${deCentavos(d.pagoMensual)}, cuenta_prestamo_id = ${prestamo},
+             cuenta_interes_id = ${interes} WHERE id = ${id}`;
+  } else {
+    [{ id }] = await tx<{ id: string }[]>`
+      INSERT INTO deudas_presupuesto (empresa_id, acreedor, proveedor_id, tipo, de_negocio, balance_inicial, pago_mensual, cuenta_prestamo_id, cuenta_interes_id)
+      VALUES (${empresaId}, ${acreedor}, ${quien?.id ?? null}, ${tipo}, ${deNegocio}, ${deCentavos(d.inicial)}, ${deCentavos(d.pagoMensual)}, ${prestamo}, ${interes})
+      RETURNING id`;
   }
-  const [{ id }] = await tx<{ id: string }[]>`
-    INSERT INTO deudas_presupuesto (empresa_id, acreedor, tipo, de_negocio, balance_inicial, pago_mensual, cuenta_prestamo_id, cuenta_interes_id)
-    VALUES (${empresaId}, ${acreedor}, ${tipo}, ${deNegocio}, ${deCentavos(d.inicial)}, ${deCentavos(d.pagoMensual)}, ${prestamo}, ${interes}) RETURNING id`;
-  return id;
+  // El calendario solo se reinicia si la fecha de la próxima cuota cambió; si no se manda, se queda como estaba.
+  if (d.proxima !== undefined) {
+    const actual = id === d.id ? (await listarDeudas(tx, "0000-01-01")).find((x) => x.id === id)?.cuota?.fecha ?? null : null;
+    if (!d.proxima) await tx`UPDATE deudas_presupuesto SET primera_cuota = NULL, cuotas_desde = NULL WHERE id = ${id!}`;
+    else if (d.proxima !== actual) await tx`UPDATE deudas_presupuesto SET primera_cuota = ${d.proxima}, cuotas_desde = now() WHERE id = ${id!}`;
+  }
+  return id!;
 }
 
 export const quitarDeuda = (tx: Tx, id: string) => tx`UPDATE deudas_presupuesto SET activa = false WHERE id = ${id}`;
@@ -123,7 +166,8 @@ export async function cuentasDePresupuesto(tx: Tx) {
   const ahorro = await tx<CuentaSimple[]>`SELECT id, codigo, nombre FROM cuentas WHERE de_detalle AND activa AND codigo LIKE '1101%' ORDER BY codigo`;
   const pasivos = await tx<CuentaSimple[]>`SELECT id, codigo, nombre FROM cuentas WHERE de_detalle AND activa AND (codigo LIKE '21%' OR codigo LIKE '22%') ORDER BY codigo`;
   const intereses = await tx<CuentaSimple[]>`SELECT id, codigo, nombre FROM cuentas WHERE de_detalle AND activa AND codigo LIKE '62%' ORDER BY codigo`;
-  return { ahorro, pasivos, intereses };
+  const suplidores = await tx<{ id: string; nombre: string }[]>`SELECT id, nombre FROM proveedores WHERE activo ORDER BY lower(nombre)`;
+  return { ahorro, pasivos, intereses, suplidores };
 }
 
 export type SaldoBanco = { id: string; codigo: string; nombre: string; saldo: bigint; entradas: bigint; salidas: bigint };

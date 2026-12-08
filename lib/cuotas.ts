@@ -1,0 +1,41 @@
+// Reconstrucción 4b: el calendario de una deuda. Se paga cada mes el mismo día que la primera cuota (o el último día, si ese mes no lo
+// tiene) y cada pago registrado cierra la cuota más vieja, aunque el monto cambie. No toca la base: se calcula con lo ya registrado.
+import { verFecha, verMonto } from "./montos.ts";
+
+export function fechaCuota(primera: string, n: number): string {
+  const [a, m, d] = primera.split("-").map(Number);
+  const ultimo = new Date(Date.UTC(a, m + n, 0)).getUTCDate();
+  return new Date(Date.UTC(a, m - 1 + n, Math.min(d, ultimo))).toISOString().slice(0, 10);
+}
+
+// Con cuántos días de anticipación se avisa una cuota.
+export const DIAS_AVISO_CUOTA = 5;
+
+export type Cuota = {
+  fecha: string; // la cuota que toca pagar: la más vieja sin pago
+  monto: bigint; // lo de esa cuota (nunca más que el saldo)
+  atrasadas: number; // cuántas ya pasaron de fecha
+  debe: bigint; // lo atrasado o, si no hay atraso, la próxima cuota
+};
+
+export function cuotaPendiente(d: { primera: string | null; pagos: number; cuota: bigint; saldo: bigint; hoy: string }): Cuota | null {
+  if (!d.primera || d.cuota <= 0n || d.saldo <= 0n) return null;
+  const fecha = fechaCuota(d.primera, d.pagos);
+  const tope = (v: bigint) => (v < d.saldo ? v : d.saldo);
+  let atrasadas = 0;
+  while (atrasadas < 600 && fechaCuota(d.primera, d.pagos + atrasadas) < d.hoy) atrasadas++;
+  return { fecha, monto: tope(d.cuota), atrasadas, debe: tope(d.cuota * BigInt(atrasadas || 1)) };
+}
+
+// Las alertas de las cuotas: desde unos días antes y, si pasó la fecha, urgentes hasta que se registre el pago.
+export function avisosDeCuotas(deudas: { acreedor: string; deNegocio: boolean; cuota: Cuota | null }[], hoy: string) {
+  const limite = new Date(Date.parse(`${hoy}T00:00:00Z`) + DIAS_AVISO_CUOTA * 86400000).toISOString().slice(0, 10);
+  return deudas.flatMap((d) => {
+    const c = d.deNegocio ? d.cuota : null;
+    if (!c || c.fecha > limite) return [];
+    const texto = c.atrasadas > 1
+      ? `${c.atrasadas} cuotas atrasadas de ${d.acreedor}: RD$${verMonto(c.debe)} (la primera venció el ${verFecha(c.fecha)})`
+      : `Cuota de ${d.acreedor}: RD$${verMonto(c.debe)}, ${c.fecha < hoy ? `venció el ${verFecha(c.fecha)}` : c.fecha === hoy ? "vence hoy" : `vence el ${verFecha(c.fecha)}`}`;
+    return [{ nivel: (c.fecha < hoy ? "urgente" : "aviso") as "urgente" | "aviso", texto, orden: c.fecha }];
+  });
+}

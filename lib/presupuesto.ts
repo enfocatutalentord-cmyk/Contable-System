@@ -21,6 +21,20 @@ export const CUENTAS_SUGERIDAS: Record<string, string> = {
 };
 // Lo que se paga de la aplicación (renovaciones y demás) contra el 10 % que se cobra por ella.
 export const CATEGORIA_APP = "Gastos de la aplicación";
+// 4b: los pagos a la DGII y a la TSS. Bajan una deuda que la contabilidad ya tiene (no son un gasto nuevo en los estados), pero es dinero
+// que sale, así que cada uno tiene su categoría en el presupuesto. Cuenta del catálogo → nombre de la categoría.
+export const CATEGORIAS_FISCALES: Record<string, string> = {
+  "210201": "ITBIS (DGII)", "210202": "ITBIS retenido (DGII)", "210203": "ISR retenido (DGII)", "210204": "Retención a empleados, IR-3 (DGII)",
+  "210205": "Impuesto sobre la renta (DGII)", "110402": "Anticipo de impuesto sobre la renta (DGII)", "210302": "TSS", "210303": "INFOTEP",
+};
+
+// Las cuentas cuyo pago es un impuesto o la TSS: las del catálogo y cualquier otra de pasivo que se use para retener o cobrar un impuesto.
+export const cuentasFiscales = async (tx: Tx) => new Set((await tx<{ id: string }[]>`
+  SELECT c.id FROM cuentas c
+   WHERE c.de_detalle AND (c.codigo = ANY(${Object.keys(CATEGORIAS_FISCALES)}) OR (c.tipo = 'pasivo' AND (
+         EXISTS (SELECT 1 FROM retenciones r WHERE r.cuenta_a_terceros_id = c.id) OR
+         EXISTS (SELECT 1 FROM impuestos i WHERE i.cuenta_ventas_id = c.id))))`).map((c) => c.id));
+
 export const CATEGORIAS_PERSONAL = [
   "Vivienda", "Alimentación/compra general", "Transporte personal", "Salud", "Educación", "Entretenimiento", "Compras personales",
   "Servicios del hogar", "Otros", "Higiene personal", "Energia electrica", "COMPRA CASA/VARIOS", "Dieta", "ELECTRICIDAD CASA",
@@ -87,6 +101,19 @@ export async function sembrarCategorias(tx: Tx, empresaId: string) {
     }
   }
   await asegurarCategoriaApp(tx, empresaId);
+  await asegurarCategoriasFiscales(tx, empresaId);
+}
+
+// Cada pago de impuestos o de la TSS tiene su categoría, unida a su cuenta; si se le cambia el nombre, sigue siendo ella.
+async function asegurarCategoriasFiscales(tx: Tx, empresaId: string) {
+  for (const [codigo, nombre] of Object.entries(CATEGORIAS_FISCALES)) {
+    await tx`
+      INSERT INTO presupuesto_categorias (empresa_id, lista, nombre, orden, cuenta_id)
+      SELECT ${empresaId}, 'oficina', ${nombre}, (SELECT COALESCE(max(orden), -1) + 1 FROM presupuesto_categorias WHERE lista = 'oficina'), c.id
+        FROM cuentas c
+       WHERE c.codigo = ${codigo} AND c.de_detalle AND c.activa AND NOT EXISTS (SELECT 1 FROM presupuesto_categorias p WHERE p.cuenta_id = c.id)
+      ON CONFLICT DO NOTHING`;
+  }
 }
 
 // La categoría de los gastos de la aplicación y su cuenta. Se crea una sola vez; si se le cambia el nombre, sigue siendo ella.
@@ -197,6 +224,49 @@ const movimientosDirectos = (tx: Tx, desde: string, hasta: string) => tx<{ mes: 
                   WHERE le.asiento_id = a.id AND (ce.codigo LIKE '1101%' OR EXISTS (SELECT 1 FROM cuentas_bancarias b WHERE b.cuenta_id = ce.id)))
    GROUP BY 1, 2, 3`;
 
+// 4b: lo pagado a la DGII y a la TSS desde el banco o con un asiento a mano. De un asiento que movió dinero:
+// - lo que baja una deuda fiscal cuenta por el dinero que de verdad salió (en el IT-1, lo compensado con ITBIS adelantado no sale);
+// - lo que se retiene dentro de un pago (la TSS o el IR-3 en una nómina) todavía no salió: se le resta al gasto y contará al pagarlo.
+async function pagosFiscales(tx: Tx, desde: string, hasta: string) {
+  const fiscales = await cuentasFiscales(tx);
+  const lineas = await tx<{ asiento: string; mes: number; reversa: boolean; cuenta: string; tipo: string; efectivo: boolean; neto: string }[]>`
+    SELECT a.id AS asiento, extract(month FROM a.fecha)::int AS mes, a.revierte_a IS NOT NULL AS reversa, l.cuenta_id AS cuenta, c.tipo,
+           (c.codigo LIKE '1101%' OR EXISTS (SELECT 1 FROM cuentas_bancarias b WHERE b.cuenta_id = c.id)) AS efectivo,
+           sum(l.debe - l.haber)::text AS neto
+      FROM asientos a
+      LEFT JOIN asientos o ON o.id = a.revierte_a
+      JOIN lineas_asiento l ON l.asiento_id = a.id
+      JOIN cuentas c ON c.id = l.cuenta_id
+     WHERE a.estado = 'contabilizado' AND a.fecha BETWEEN ${desde} AND ${hasta} AND COALESCE(o.origen, a.origen) IN ('manual', 'banco')
+       AND EXISTS (SELECT 1 FROM lineas_asiento lf WHERE lf.asiento_id = a.id AND lf.cuenta_id = ANY(${[...fiscales]}::uuid[]))
+     GROUP BY 1, 2, 3, 4, 5, 6 ORDER BY 1, 4`;
+  const porAsiento = new Map<string, typeof lineas[number][]>();
+  for (const l of lineas) porAsiento.set(l.asiento, [...(porAsiento.get(l.asiento) ?? []), l]);
+
+  const movimientos: { mes: number; cuenta: string; monto: bigint }[] = [];
+  const menor = (a: bigint, b: bigint) => (a < b ? a : b);
+  for (const todas of porAsiento.values()) {
+    const signo = todas[0].reversa ? -1n : 1n; // una reversión deshace lo que contó el asiento original
+    const l = todas.map((x) => ({ ...x, v: aCentavos(x.neto) * signo }));
+    const salio = -l.filter((x) => x.efectivo).reduce((s, x) => s + x.v, 0n);
+    if (salio <= 0n) continue;
+    const pagadas = l.filter((x) => !x.efectivo && fiscales.has(x.cuenta) && x.v > 0n);
+    const retenido = -l.filter((x) => fiscales.has(x.cuenta) && x.v < 0n).reduce((s, x) => s + x.v, 0n);
+    const gastos = l.filter((x) => (x.tipo === "gasto" || x.tipo === "costo") && x.v > 0n);
+    const gasto = l.filter((x) => x.tipo === "gasto" || x.tipo === "costo").reduce((s, x) => s + x.v, 0n);
+    const resta = menor(retenido, gasto > 0n ? gasto : 0n);
+    if (resta > 0n && gastos.length) {
+      repartir(resta, gastos.map((x) => x.v)).forEach((p, i) => movimientos.push({ mes: gastos[i].mes, cuenta: gastos[i].cuenta, monto: -p * signo }));
+    }
+    const libre = salio - (gasto - resta);
+    const paga = menor(pagadas.reduce((s, x) => s + x.v, 0n), libre > 0n ? libre : 0n);
+    if (paga > 0n) {
+      repartir(paga, pagadas.map((x) => x.v)).forEach((p, i) => movimientos.push({ mes: pagadas[i].mes, cuenta: pagadas[i].cuenta, monto: p * signo }));
+    }
+  }
+  return movimientos;
+}
+
 // Lo que de verdad se pagó en cada mes del año, por categoría: salidas vigentes, pagos a suplidores (repartidos entre las cuentas de cada
 // compra), permutas contra un gasto y lo registrado en el banco o en asientos.
 export async function realDelAnio(tx: Tx, anio: number): Promise<RealDelMes[]> {
@@ -221,20 +291,27 @@ export async function realDelAnio(tx: Tx, anio: number): Promise<RealDelMes[]> {
     else m[f.tipo as "ahorro" | "deuda" | "traspaso"] += v;
   }
 
-  const pagos = await tx<{ mes: number; pago: string; compra: string; aplicado: string; cuenta: string; linea: string }[]>`
+  const pagos = await tx<{ mes: number; pago: string; compra: string; aplicado: string; cuenta: string; linea: string; retenido: string }[]>`
     SELECT extract(month FROM p.fecha)::int AS mes, p.id AS pago, a.compra_id AS compra, round(a.monto * p.tasa, 2)::text AS aplicado,
-           l.cuenta_id AS cuenta, (l.subtotal + l.itbis + l.otros)::text AS linea
+           l.cuenta_id AS cuenta, (l.subtotal + l.itbis + l.otros)::text AS linea,
+           round((p.retencion_itbis + p.retencion_isr) * p.tasa, 2)::text AS retenido
       FROM pagos p JOIN aplicaciones_pago a ON a.pago_id = p.id JOIN lineas_compra l ON l.compra_id = a.compra_id
      WHERE NOT p.anulado AND p.fecha BETWEEN ${desde} AND ${hasta}
      ORDER BY p.id, a.compra_id, l.orden`;
-  const porCompra = new Map<string, typeof pagos[number][]>();
+  const porPago = new Map<string, Map<string, typeof pagos[number][]>>();
   for (const f of pagos) {
-    const k = `${f.pago}|${f.compra}`;
-    porCompra.set(k, [...(porCompra.get(k) ?? []), f]);
+    const compras = porPago.get(f.pago) ?? new Map<string, typeof pagos[number][]>();
+    compras.set(f.compra, [...(compras.get(f.compra) ?? []), f]);
+    porPago.set(f.pago, compras);
   }
-  for (const lineas of porCompra.values()) {
-    const partes = repartir(aCentavos(lineas[0].aplicado), lineas.map((l) => aCentavos(l.linea)));
-    lineas.forEach((l, i) => gasto(l.mes, etiquetas.get(l.cuenta) ?? "Sin categoría", partes[i]));
+  // 4b: al suplidor cuenta lo que se le entregó; lo retenido cuenta cuando se le paga a la DGII, en su categoría.
+  for (const compras of porPago.values()) {
+    const grupos = [...compras.values()];
+    const retenidos = repartir(aCentavos(grupos[0][0].retenido), grupos.map((g) => aCentavos(g[0].aplicado)));
+    grupos.forEach((lineas, n) => {
+      const partes = repartir(aCentavos(lineas[0].aplicado) - retenidos[n], lineas.map((l) => aCentavos(l.linea)));
+      lineas.forEach((l, i) => gasto(l.mes, etiquetas.get(l.cuenta) ?? "Sin categoría", partes[i]));
+    });
   }
 
   const permutas = await tx<{ mes: number; cuenta: string; total: string }[]>`
@@ -250,6 +327,7 @@ export async function realDelAnio(tx: Tx, anio: number): Promise<RealDelMes[]> {
   for (const f of await movimientosDirectos(tx, desde, hasta)) {
     if (f.tipo !== "ingreso") gasto(f.mes, etiquetas.get(f.cuenta) ?? "Sin categoría", aCentavos(f.neto));
   }
+  for (const f of await pagosFiscales(tx, desde, hasta)) gasto(f.mes, etiquetas.get(f.cuenta) ?? "Sin categoría", f.monto);
   for (const m of meses) for (const [k, v] of m.oficina) if (v === 0n) m.oficina.delete(k);
   return meses;
 }

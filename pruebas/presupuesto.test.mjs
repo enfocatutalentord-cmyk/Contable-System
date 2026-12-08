@@ -79,15 +79,15 @@ test("las categorías del Excel se cargan una vez y se pueden agregar, repetir y
   await leer((tx) => sembrarCategorias(tx, empresa));
   await leer((tx) => sembrarCategorias(tx, empresa));
   const of = await leer((tx) => categoriasDe(tx, "oficina"));
-  assert.equal(of.length, 14, "las 13 del Excel y la de la aplicación");
+  assert.equal(of.length, 22, "las 13 del Excel, la de la aplicación y las 8 de impuestos y TSS (4b)");
   assert.equal((await leer((tx) => categoriasDe(tx, "personal"))).length, 14);
   await leer((tx) => agregarCategoria(tx, empresa, "oficina", "Capacitación"));
   await leer((tx) => agregarCategoria(tx, empresa, "oficina", "  capacitación "));
-  assert.equal((await leer((tx) => categoriasDe(tx, "oficina"))).length, 15, "no repite una categoría con otro uso de mayúsculas");
+  assert.equal((await leer((tx) => categoriasDe(tx, "oficina"))).length, 23, "no repite una categoría con otro uso de mayúsculas");
   await assert.rejects(leer((tx) => agregarCategoria(tx, empresa, "oficina", "  ")), /nombre/);
   await leer((tx) => quitarCategoria(tx, of[0].id));
-  assert.equal((await leer((tx) => categoriasDe(tx, "oficina"))).length, 14);
-  assert.equal((await leer((tx) => categoriasDe(tx, "oficina", false))).length, 15, "quitar solo la esconde");
+  assert.equal((await leer((tx) => categoriasDe(tx, "oficina"))).length, 22);
+  assert.equal((await leer((tx) => categoriasDe(tx, "oficina", false))).length, 23, "quitar solo la esconde");
 });
 
 test("montos por mes: guardar, quitar con cero y copiar a otro año sin pisar lo escrito", conBase, async () => {

@@ -1,4 +1,4 @@
-import { avisosDeCobro, avisosDeFacturacion } from "./cobranza-acceso.ts";
+import { avisosDeCobro, avisosDeDeudas, avisosDeFacturacion } from "./cobranza-acceso.ts";
 import { alertasDeFirma, clientesDeFirma } from "./firma.ts";
 import { generarDeFirma } from "./generar-igualas.ts";
 import { resumir, type ResumenAlertas } from "./alertas-resumen.ts";
@@ -18,13 +18,14 @@ export async function resumenDeAlertas(firmaId: string, usuarioId: string, admin
   // Red de seguridad de la tarea de la madrugada: la primera vez del día se preparan las igualas. Si falla, las alertas salen igual.
   await generarDeFirma(firmaId, hoy).catch((e) => console.error("No se prepararon las igualas del día", e));
   const clientes = (await clientesDeFirma(firmaId, usuarioId, administrador)).filter((c) => !c.propia);
-  const [alertas, normas, cobros, facturacion] = await Promise.all([alertasDeFirma(clientes, hoy), avisosNormasDeFirma(firmaId, hoy, usuarioId, administrador),
-    avisosDeCobro(firmaId, usuarioId, administrador, hoy), avisosDeFacturacion(firmaId, usuarioId, administrador, hoy)]);
+  const [alertas, normas, cobros, facturacion, deudas] = await Promise.all([alertasDeFirma(clientes, hoy), avisosNormasDeFirma(firmaId, hoy, usuarioId, administrador),
+    avisosDeCobro(firmaId, usuarioId, administrador, hoy), avisosDeFacturacion(firmaId, usuarioId, administrador, hoy), avisosDeDeudas(firmaId, usuarioId, hoy)]);
   const datos = resumir([
     ...alertas.map((a) => ({ tipo: a.tipo, nivel: a.nivel, texto: a.texto, enlace: a.enlace, cliente: a.cliente.nombre })),
     // Los seguimientos de cobro y la facturación mensual son de la empresa que factura, que no entra en las alertas de los clientes.
     ...cobros,
     ...facturacion,
+    ...deudas,
     ...normas.map((n) => ({ tipo: "normas", nivel: n.nivel, texto: n.texto, enlace: n.enlace, cliente: "Normas y tasas" })),
   ]);
   copia.set(clave, { hasta: Date.now() + VIGENCIA_MS, datos });

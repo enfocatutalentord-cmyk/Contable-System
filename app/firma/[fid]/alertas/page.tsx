@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Chip, Cifra, Cifras, Pagina, Panel, Vacio } from "@/app/ui/componentes";
 import { accesoFirma } from "@/lib/acceso";
 import { grupoDeAlerta, TIPOS_ALERTA } from "@/lib/alertas";
-import { avisosDeCobro, avisosDeFacturacion } from "@/lib/cobranza-acceso";
+import { avisosDeCobro, avisosDeDeudas, avisosDeFacturacion } from "@/lib/cobranza-acceso";
 import { alertasDeFirma, clientesDeFirma } from "@/lib/firma";
 import { hoyISO } from "@/lib/montos";
 import { avisosNormasDeFirma } from "@/lib/normas";
@@ -21,11 +21,11 @@ export default async function Alertas({ params, searchParams }: {
   // usuarios de clientes no llegan aquí: el menú de la firma los lleva a su empresa.
   const { firma, usuario } = await accesoFirma(fid, false);
   const clientes = (await clientesDeFirma(fid, usuario.id, firma.administrador)).filter((c) => !c.propia);
-  const [deClientes, normas, cobros, facturacion] = await Promise.all([alertasDeFirma(clientes, hoyISO()), avisosNormasDeFirma(fid, hoyISO(), usuario.id, firma.administrador),
-    avisosDeCobro(fid, usuario.id, firma.administrador, hoyISO()), avisosDeFacturacion(fid, usuario.id, firma.administrador, hoyISO())]);
+  const [deClientes, normas, cobros, facturacion, deudas] = await Promise.all([alertasDeFirma(clientes, hoyISO()), avisosNormasDeFirma(fid, hoyISO(), usuario.id, firma.administrador),
+    avisosDeCobro(fid, usuario.id, firma.administrador, hoyISO()), avisosDeFacturacion(fid, usuario.id, firma.administrador, hoyISO()), avisosDeDeudas(fid, usuario.id, hoyISO())]);
   // Los seguimientos de cobro y la facturación mensual son de la empresa que factura: los primeros se muestran con el nombre del cliente al
   // que hay que llamar.
-  const todas = [...deClientes, ...[...cobros, ...facturacion].map((a) => ({ ...a, mensaje: undefined, cliente: { id: a.clienteId, nombre: a.cliente } }))]
+  const todas = [...deClientes, ...[...cobros, ...facturacion, ...deudas].map((a) => ({ ...a, mensaje: undefined, cliente: { id: a.clienteId, nombre: a.cliente } }))]
     .sort((x, y) => Number(y.nivel === "urgente") - Number(x.nivel === "urgente"));
   // «Pendientes» e «Impuestos del mes» son las dos campanas de la barra de arriba; cada una abre su parte.
   const grupoElegido = grupo === "impuestos" || grupo === "pendientes" ? grupo : "";

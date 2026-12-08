@@ -116,6 +116,35 @@ export async function marcarPagadoAccion(firmaId: string, vista: string, id: str
   redirect(volver(firmaId, vista, `salida=${numero}`));
 }
 
+// 4b: pagar la cuota de una deuda desde «Por pagar». El monto se puede cambiar; si trae intereses, esos son gasto y el resto baja la deuda.
+export async function pagarCuotaAccion(firmaId: string, vista: string, deudaId: string, _: Estado, fd: FormData): Promise<Estado> {
+  let numero: number;
+  try {
+    const { usuario, empresaId } = await propia(firmaId);
+    if (!esUuid(deudaId)) return { error: "La deuda no existe." };
+    const origen = texto(fd, "origen"), fecha = texto(fd, "fecha");
+    const monto = leerMonto(texto(fd, "monto")), interes = leerMonto(texto(fd, "interes") || "0");
+    if (monto === null || aCentavos(monto) <= 0n) return { error: "Escribe cuánto se pagó." };
+    if (interes === null) return { error: "Los intereses no son válidos." };
+    if (!esUuid(origen)) return { error: "Elige de qué banco o caja sale el dinero." };
+    if (!fechaValida(fecha)) return { error: "La fecha del pago no es válida." };
+    const s = await conEmpresa(empresaId, async (tx) => {
+      await autorizaPresupuesto(tx, true, fd);
+      const s = await registrarSalida(tx, empresaId, usuario.id, {
+        tipo: "deuda", fecha, origenId: origen, destinoId: "", monto: aCentavos(monto), interes: aCentavos(interes), deudaId,
+        referencia: texto(fd, "referencia").slice(0, 80) || null,
+      });
+      await bitacora(tx, empresaId, usuario.id, "salida_registrada", { salida: s.id, deuda: deudaId });
+      return s;
+    });
+    alDia(firmaId, empresaId);
+    numero = s.numero;
+  } catch (e) {
+    return { error: msg(e) };
+  }
+  redirect(volver(firmaId, vista, `salida=${numero}`));
+}
+
 export async function descartarPendienteAccion(firmaId: string, id: string, _: Estado): Promise<Estado> {
   try {
     const { empresaId } = await propia(firmaId);

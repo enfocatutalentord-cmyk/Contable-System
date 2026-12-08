@@ -23,7 +23,7 @@ import {
   agregarCategoriaAccion, cambiarCategoriaAccion, copiarAnioAccion, guardarDeudaAccion, guardarMetaAccion, guardarPresupuestoAccion,
   quitarCategoriaAccion, quitarDeudaAccion, quitarMetaAccion, reglaPresupuestoAccion, subirALoGastadoAccion,
 } from "../../../presupuesto-acciones";
-import { anotarGastoAccion, descartarPendienteAccion, marcarPagadoAccion, pagarCompraAccion } from "../../../pendientes-acciones";
+import { anotarGastoAccion, descartarPendienteAccion, marcarPagadoAccion, pagarCompraAccion, pagarCuotaAccion } from "../../../pendientes-acciones";
 import { NuevoGasto } from "./nuevo-gasto";
 
 export const metadata = { title: "Presupuesto · Empire Tax & Legal" };
@@ -92,9 +92,13 @@ export default async function Presupuesto({ params, searchParams }: {
   const excesoOficina = [...real.oficina].reduce((a, [k, v]) => { const p = presup("oficina", k); return a + (v > p ? v - p : 0n); }, 0n);
 
   // Lo que hay que pagar (facturas de suplidores y gastos anotados) y lo que deben los clientes, a hoy.
-  const porPagar = d.compras.reduce((a, c) => a + c.saldoPesos, 0n) + d.pendientes.reduce((a, g) => a + g.monto, 0n);
+  // 4b: de cada deuda con fechas, lo atrasado o la próxima cuota.
+  const conCuota = d.deudas.filter((x) => x.activa && x.deNegocio && x.cuota);
+  const porPagar = d.compras.reduce((a, c) => a + c.saldoPesos, 0n) + d.pendientes.reduce((a, g) => a + g.monto, 0n)
+    + conCuota.reduce((a, x) => a + x.cuota!.debe, 0n);
   const vencido = d.compras.filter((c) => c.vence < hoy).reduce((a, c) => a + c.saldoPesos, 0n)
-    + d.pendientes.filter((g) => g.fecha < hoy).reduce((a, g) => a + g.monto, 0n);
+    + d.pendientes.filter((g) => g.fecha < hoy).reduce((a, g) => a + g.monto, 0n)
+    + conCuota.filter((x) => x.cuota!.atrasadas > 0).reduce((a, x) => a + x.cuota!.debe, 0n);
   const porCobrar = d.cobrar.reduce((a, c) => a + c.saldo, 0n);
 
   // El 10 % de la aplicación: lo cobrado por el cargo contra lo gastado en la categoría de la aplicación.
@@ -139,8 +143,28 @@ export default async function Presupuesto({ params, searchParams }: {
   const numeroDe = (v?: string) => (v && /^\d{1,9}$/.test(v) ? v : null);
   const chico = { maxWidth: 210 };
 
-  // Facturas de suplidores y gastos anotados en una sola lista, por la fecha en que toca pagarlos.
+  // Facturas de suplidores, gastos anotados y cuotas de deudas en una sola lista, por la fecha en que toca pagarlos.
   const lineasPorPagar = [
+    ...conCuota.map((x) => ({
+      fecha: x.cuota!.fecha,
+      fila: (
+        <tr key={`deuda-${x.id}`}>
+          <td>{verFecha(x.cuota!.fecha)}{x.cuota!.atrasadas > 0 && <> <Chip tono="peligro">{x.cuota!.atrasadas > 1 ? `${x.cuota!.atrasadas} atrasadas` : "Vencido"}</Chip></>}</td>
+          <td>{x.acreedor}<div className="sub" style={{ margin: 0 }}>Cuota de {verMonto(x.pagoMensual)} · se deben {verMonto(x.saldo)}</div></td>
+          <td>Pago de deudas</td>
+          <td className="num">{verMonto(x.cuota!.debe)}</td>
+          <td>
+            <Formulario accion={pagarCuotaAccion.bind(null, fid, vista, x.id)} boton="Pagar la cuota" className="fila">
+              <input name="monto" inputMode="decimal" aria-label={`Cuánto se paga a ${x.acreedor}`} defaultValue={verMonto(x.cuota!.monto)} style={{ width: 120 }} />
+              <input name="interes" inputMode="decimal" aria-label={`De ese pago, intereses, a ${x.acreedor}`} placeholder="Intereses" style={{ width: 110 }} />
+              <select name="origen" aria-label={`Sale de, para ${x.acreedor}`} defaultValue={bancoSugerido} style={chico}>{opcionesBanco}</select>
+              <input type="date" name="fecha" defaultValue={hoy} aria-label="Fecha del pago" />
+              {subir && <SubirPresupuesto />}
+            </Formulario>
+          </td>
+        </tr>
+      ),
+    })),
     ...d.compras.map((c) => ({
       fecha: c.vence,
       fila: (
@@ -269,7 +293,7 @@ export default async function Presupuesto({ params, searchParams }: {
             {d.regla
               ? "Un pago del negocio se detiene si su categoría no tiene monto ese mes o ya no alcanza. Quien autoriza puede subirlo al registrar."
               : "Hoy se puede registrar cualquier pago. Enciéndela cuando ya estén escritos los montos de este mes."}
-            {" "}No pasan por la regla lo personal, el ahorro, los traspasos ni lo que se adelanta por un cliente. Tampoco los pagos de ITBIS, TSS y retenciones que la contabilidad ya tiene como deuda: el presupuesto todavía no los cuenta.
+            {" "}No pasan por la regla lo personal, el ahorro, los traspasos ni lo que se adelanta por un cliente. Los pagos a la DGII y a la TSS sí pasan, cada uno en su categoría.
           </p>
           {porAgregar.length > 0 && (
             <>
@@ -309,8 +333,8 @@ export default async function Presupuesto({ params, searchParams }: {
           {numeroDe(sp.pago) && <p className="ui-nota ok" role="status">Pagado: quedó el pago n.º {sp.pago} en Pagos, con su asiento.</p>}
           {numeroDe(sp.salida) && <p className="ui-nota ok" role="status">Pagado: quedó la salida n.º {sp.salida}, con su asiento.</p>}
           <p className="sub">
-            Las facturas de suplidores registradas y los gastos anotados. Nada de esto resta del presupuesto ni del banco hasta que se paga; al
-            pagarlo queda su asiento y baja el banco. La factura de un suplidor con comprobante va al 606.
+            Las facturas de suplidores registradas, los gastos anotados y las cuotas de las deudas. Nada de esto resta del presupuesto ni del banco
+            hasta que se paga; al pagarlo queda su asiento y baja el banco. La factura de un suplidor con comprobante va al 606.
           </p>
           <div className="ui-tabla">
             <table>
@@ -328,7 +352,7 @@ export default async function Presupuesto({ params, searchParams }: {
           <NuevoGasto subir={subir} accion={anotarGastoAccion.bind(null, fid)} categorias={categorias.map((c) => ({ nombre: c.nombre, cuentaId: c.cuentaId }))}
             gastos={d.opciones.gastos} efectivo={d.opciones.efectivo} hoy={hoy} />
           <p className="sub" style={{ marginBottom: 0 }}>
-            El ahorro, el pago de una deuda y el traspaso entre bancos se registran en <Link href={`${e}/salidas`}>Registrar salidas</Link>.
+            El ahorro, el traspaso entre bancos y un abono extra a una deuda se registran en <Link href={`${e}/salidas`}>Registrar salidas</Link>.
           </p>
         </Panel>
 
@@ -362,7 +386,8 @@ export default async function Presupuesto({ params, searchParams }: {
 
         <Panel id="del-mes" titulo={`Presupuesto de ${nombreMes}`}>
           <p className="sub">
-            «Real» es lo que de verdad se pagó en cada categoría: pagos a suplidores, gastos registrados y lo anotado en el banco.
+            «Real» es el dinero que de verdad salió en cada categoría: pagos a suplidores, gastos registrados, impuestos, TSS y lo anotado en el banco.
+            A un suplidor con retención le cuenta lo que se le entregó; la retención cuenta al pagarla a la DGII.
             {sinCuenta > 0 && <> {sinCuenta === 1 ? "Hay 1 categoría" : `Hay ${sinCuenta} categorías`} sin cuenta: <a href="#categorias">elígela</a> para que sus pagos caigan solos.</>}
           </p>
           <Formulario accion={guardarPresupuestoAccion.bind(null, fid, anio, mes)} boton="Guardar el presupuesto del mes" className="">
@@ -571,26 +596,28 @@ export default async function Presupuesto({ params, searchParams }: {
 
         <Panel titulo="Deudas del negocio">
           <p className="sub">
-            Préstamos y financiamientos de Empire. Cada pago se registra en <Link href={`${e}/salidas`}>Registrar salidas</Link> como «Pago de deuda»,
-            eligiendo la deuda y cuánto fue de intereses: el capital baja el préstamo y los intereses son gasto.
+            Lo que Empire debe con un acuerdo de pago: a un banco, un suplidor o una persona. Con la fecha de la próxima cuota, cada una sale en
+            «Por pagar» y en las alertas. De cada pago, el capital baja la deuda y los intereses son gasto. Una factura ya registrada en Compras no
+            se carga aquí: ya sale en «Por pagar». Cargar una deuda no hace su asiento: lo que ya se debía lo registra la contadora.
           </p>
           <div className="ui-tabla">
             <table>
-              <thead><tr><th>Acreedor</th><th className="num">Balance inicial</th><th className="num">Pagado</th><th className="num">Intereses</th><th className="num">Capital</th><th className="num">Saldo actual</th><th className="num">% pagado</th><th className="num">Pago objetivo</th><th>Liquida</th><th>Estado</th></tr></thead>
+              <thead><tr><th>Acreedor</th><th className="num">Balance inicial</th><th className="num">Pagado</th><th className="num">Intereses</th><th className="num">Capital</th><th className="num">Saldo actual</th><th className="num">% pagado</th><th className="num">Cuota</th><th>Próxima</th><th>Liquida</th><th>Estado</th></tr></thead>
               <tbody>
                 {deudas.map((x) => (
                   <tr key={x.id}>
                     <td>{x.acreedor}<div className="sub" style={{ margin: 0 }}>{x.cuentaPrestamo}</div></td><td className="num">{verMonto(x.inicial)}</td><td className="num">{verMonto(x.pagado)}</td><td className="num">{verMonto(x.intereses)}</td>
                     <td className="num">{verMonto(x.capital)}</td><td className="num">{verMonto(x.saldo)}</td><td className="num">{x.porcentaje.toFixed(1)} %</td><td className="num">{verMonto(x.pagoMensual)}</td>
+                    <td>{x.cuota ? verFecha(x.cuota.fecha) : "—"}</td>
                     <td>{x.liquidacion ?? "—"}</td><td><Chip>{x.estado}</Chip></td>
                   </tr>
                 ))}
-                {deudas.length === 0 && <tr><td colSpan={10} className="sub">No hay deudas del negocio anotadas.</td></tr>}
+                {deudas.length === 0 && <tr><td colSpan={11} className="sub">No hay deudas del negocio anotadas.</td></tr>}
                 {deudas.length > 0 && (
                   <tr style={{ fontWeight: 700 }}>
                     <td>Totales</td><td className="num">{verMonto(deudas.reduce((a, x) => a + x.inicial, 0n))}</td><td className="num">{verMonto(deudas.reduce((a, x) => a + x.pagado, 0n))}</td>
                     <td className="num">{verMonto(deudas.reduce((a, x) => a + x.intereses, 0n))}</td><td className="num">{verMonto(deudas.reduce((a, x) => a + x.capital, 0n))}</td>
-                    <td className="num">{verMonto(deudas.reduce((a, x) => a + x.saldo, 0n))}</td><td colSpan={4} />
+                    <td className="num">{verMonto(deudas.reduce((a, x) => a + x.saldo, 0n))}</td><td colSpan={5} />
                   </tr>
                 )}
               </tbody>
@@ -606,9 +633,16 @@ export default async function Presupuesto({ params, searchParams }: {
                   <input type="hidden" name="tipo" value={TIPO_DEUDA_NEGOCIO} />
                   <input type="hidden" name="prestamo" value={d.cuentas.pasivos.find((c) => `${c.codigo} · ${c.nombre}` === x.cuentaPrestamo)?.id ?? ""} />
                   <input type="hidden" name="interes" value={d.cuentas.intereses.find((c) => `${c.codigo} · ${c.nombre}` === x.cuentaInteres)?.id ?? ""} />
-                  <label>Acreedor<input name="acreedor" defaultValue={x.acreedor} required maxLength={120} /></label>
-                  <label style={{ width: 140 }}>Balance inicial<input name="inicial" inputMode="decimal" defaultValue={verMonto(x.inicial)} /></label>
-                  <label style={{ width: 160 }}>Pago mensual objetivo<input name="pago" inputMode="decimal" defaultValue={verMonto(x.pagoMensual)} /></label>
+                  <label>Suplidor
+                    <select key={x.proveedorId ?? "sin"} name="suplidor" defaultValue={x.proveedorId ?? ""}>
+                      <option value="">Otra persona (escríbela)</option>
+                      {d.cuentas.suplidores.map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}
+                    </select>
+                  </label>
+                  <label>Nombre de la persona<input name="acreedor" defaultValue={x.proveedorId ? "" : x.acreedor} maxLength={120} placeholder="Si no es un suplidor" /></label>
+                  <label style={{ width: 160 }}>Lo que se debía al cargarla<input name="inicial" inputMode="decimal" defaultValue={verMonto(x.inicial)} /></label>
+                  <label style={{ width: 130 }}>Cuota mensual<input name="pago" inputMode="decimal" defaultValue={verMonto(x.pagoMensual)} /></label>
+                  <label>Próxima cuota<input key={x.cuota?.fecha ?? "sin"} type="date" name="proxima" defaultValue={x.cuota?.fecha ?? ""} /></label>
                   <p className="sub">Cuentas: {x.cuentaPrestamo} · {x.cuentaInteres}. Para cambiarlas, quita la deuda y agrégala de nuevo.</p>
                 </Formulario>
                 <Formulario accion={quitarDeudaAccion.bind(null, fid, x.id)} boton="Quitar" className="fila boton-chico"><></></Formulario>
@@ -617,9 +651,16 @@ export default async function Presupuesto({ params, searchParams }: {
             <h3>Deuda nueva</h3>
             <Formulario accion={guardarDeudaAccion.bind(null, fid, null)} boton="Agregar deuda" className="fila">
               <input type="hidden" name="tipo" value={TIPO_DEUDA_NEGOCIO} />
-              <label>Acreedor<input name="acreedor" required maxLength={120} placeholder="Ej.: Préstamo Banco BHD" /></label>
-              <label style={{ width: 140 }}>Balance inicial<input name="inicial" inputMode="decimal" defaultValue="" /></label>
-              <label style={{ width: 160 }}>Pago mensual objetivo<input name="pago" inputMode="decimal" /></label>
+              <label>Suplidor
+                <select name="suplidor" defaultValue="">
+                  <option value="">Otra persona (escríbela)</option>
+                  {d.cuentas.suplidores.map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}
+                </select>
+              </label>
+              <label>Nombre de la persona<input name="acreedor" maxLength={120} placeholder="Si no es un suplidor" /></label>
+              <label style={{ width: 160 }}>Cuánto se debe hoy<input name="inicial" inputMode="decimal" defaultValue="" required /></label>
+              <label style={{ width: 130 }}>Cuota mensual<input name="pago" inputMode="decimal" required /></label>
+              <label>Próxima cuota<input type="date" name="proxima" required /></label>
               <label>Cuenta del préstamo
                 <select name="prestamo" required defaultValue=""><option value="" disabled>Elige…</option>{d.cuentas.pasivos.map((c) => <option key={c.id} value={c.id}>{c.codigo} · {c.nombre}</option>)}</select>
               </label>

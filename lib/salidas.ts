@@ -1,7 +1,7 @@
 import { anularAsientoDeDocumento, ErrorContable, insertarAsiento, type LineaAsiento } from "./asientos.ts";
 import type { Tx } from "./db";
 import { aCentavos, deCentavos } from "./montos.ts";
-import { cuentaDeCategoria } from "./presupuesto.ts";
+import { cuentaDeCategoria, cuentasFiscales } from "./presupuesto.ts";
 import { vigilarPresupuesto } from "./regla-presupuesto.ts";
 
 // Bloque 7, entrega 7a: cada salida de dinero de la empresa propia a la cuenta que le toca (Documento maestro, sección 3).
@@ -10,7 +10,7 @@ import { vigilarPresupuesto } from "./regla-presupuesto.ts";
 
 export type TipoSalida = "oficina" | "personal" | "deuda" | "ahorro" | "traspaso";
 export const TIPOS_SALIDA: Record<TipoSalida, { nombre: string; efecto: string }> = {
-  oficina: { nombre: "Gasto de oficina", efecto: "Gasto de Empire por categoría: deducible, afecta el resultado." },
+  oficina: { nombre: "Gasto de oficina", efecto: "Gasto de Empire por categoría, o el pago de impuestos y de la TSS (ese baja la deuda, no es un gasto nuevo)." },
   personal: { nombre: "Gasto personal de la socia", efecto: "No es gasto de Empire ni entra al presupuesto: va a la cuenta corriente de la socia." },
   deuda: { nombre: "Pago de deuda", efecto: "Préstamo del negocio: el capital baja la deuda y los intereses son gasto." },
   ahorro: { nombre: "Ahorro", efecto: "Transferencia a la cuenta de ahorro: solo movimiento." },
@@ -37,8 +37,11 @@ export async function cuentasParaSalida(tx: Tx): Promise<CuentasSalida> {
      WHERE c.de_detalle AND c.activa AND (c.codigo LIKE '1101%' OR EXISTS (SELECT 1 FROM cuentas_bancarias b WHERE b.cuenta_id = c.id))
        AND NOT EXISTS (SELECT 1 FROM cuentas_bancarias b WHERE b.cuenta_id = c.id AND b.moneda <> 'DOP')
      ORDER BY c.codigo`;
+  // 4b: además de los gastos, las cuentas de impuestos y TSS, para pagarlos desde aquí.
   const gastos = await tx<CuentaOpcion[]>`
-    SELECT id, codigo, nombre FROM cuentas WHERE de_detalle AND activa AND tipo IN ('gasto', 'costo') AND codigo NOT LIKE '63%' ORDER BY codigo`;
+    SELECT id, codigo, nombre FROM cuentas
+     WHERE de_detalle AND activa AND ((tipo IN ('gasto', 'costo') AND codigo NOT LIKE '63%') OR id = ANY(${[...(await cuentasFiscales(tx))]}::uuid[]))
+     ORDER BY (tipo IN ('gasto', 'costo')) DESC, codigo`;
   const socias = await cuentasDeSocia(tx);
   return { efectivo, gastos, socias };
 }
@@ -127,11 +130,14 @@ async function anotarSalida(tx: Tx, empresaId: string, usuarioId: string, d: Dat
     : d.tipo === "personal" || d.tipo === "deuda" ? busca(opciones.socias, d.destinoId)
     : busca(opciones.efectivo, d.destinoId);
   if (!destino) {
-    throw new ErrorContable(d.tipo === "oficina" ? "La cuenta de destino debe ser de gasto o costo."
+    throw new ErrorContable(d.tipo === "oficina" ? "La cuenta de destino debe ser de gasto o costo, o de impuestos."
       : d.tipo === "personal" || d.tipo === "deuda" ? "La cuenta de destino debe ser la cuenta corriente de una socia."
       : "La cuenta de destino debe ser un banco, caja o cuenta de ahorro en pesos.");
   }
-  const { concepto, categoria } = conceptoSalida(d, destino.nombre);
+  const fiscal = d.tipo === "oficina" && (await cuentasFiscales(tx)).has(destino.id);
+  const conceptoBase = conceptoSalida(d, destino.nombre);
+  const { categoria } = conceptoBase;
+  const concepto = fiscal ? conceptoBase.concepto.replace("Gasto de oficina:", "Pago de impuestos o TSS:") : conceptoBase.concepto;
   const lineas = lineasSalida(d, categoria, cuentaInteres);
   const asiento = await insertarAsiento(tx, {
     empresaId, usuarioId, fecha: d.fecha, concepto, referencia: d.referencia ?? null, origen: "salida", juntar: false, lineas,
