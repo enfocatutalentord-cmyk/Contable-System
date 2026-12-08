@@ -6,12 +6,13 @@ const SECCION: Record<string, string> = { firma: "Trabajo a los clientes", empir
 
 // «Responsable de» (rediseño por menú, entrega D): qué le toca a esta persona. Sus tareas le caen solas cada mes. Un renglón tiene una sola
 // responsable: marcarlo aquí se lo quita a quien lo tuviera.
-export function ResponsableDe({ fid, personaId, nombre, lista, entregas }: {
-  fid: string; personaId: string; nombre: string; lista: Responsabilidad[]; entregas: { id: string; nombre: string } | null;
+export function ResponsableDe({ fid, personaId, nombre, lista, entregas, auxiliar }: {
+  fid: string; personaId: string; nombre: string; lista: Responsabilidad[]; entregas: { id: string; nombre: string } | null; auxiliar: { id: string; nombre: string } | null;
 }) {
   const suyas = lista.filter((r) => r.responsable_id === personaId);
   const llevaEntregas = entregas?.id === personaId;
-  const resumen = [...suyas.map((r) => r.titulo), ...(llevaEntregas ? ["Enviar las entregas de los trámites"] : [])];
+  const llevaAgenda = auxiliar?.id === personaId;
+  const resumen = [...suyas.map((r) => r.titulo), ...(llevaEntregas ? ["Enviar las entregas de los trámites"] : []), ...(llevaAgenda ? ["Recibir la agenda"] : [])];
   return (
     <details style={{ margin: "12px 0" }}>
       <summary>
@@ -34,6 +35,10 @@ export function ResponsableDe({ fid, personaId, nombre, lista, entregas }: {
         <label style={{ flexDirection: "row", alignItems: "center", gap: 8, margin: "8px 0" }}>
           <input type="checkbox" name="entregas" defaultChecked={llevaEntregas} style={{ minHeight: 0 }} />
           <span>Enviar al cliente las entregas de los trámites terminados{entregas && !llevaEntregas && <span className="sub"> · hoy las envía {entregas.nombre}</span>}</span>
+        </label>
+        <label style={{ flexDirection: "row", alignItems: "center", gap: 8, margin: "8px 0" }}>
+          <input type="checkbox" name="agenda" defaultChecked={llevaAgenda} style={{ minHeight: 0 }} />
+          <span>Recibir la agenda de la auxiliar: lo que se carga sin elegir a nadie le llega a esta persona{auxiliar && !llevaAgenda && <span className="sub"> · hoy la recibe {auxiliar.nombre}</span>}</span>
         </label>
         </div>
       </Formulario>

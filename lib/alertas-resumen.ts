@@ -18,10 +18,10 @@ export function resumir(alertas: { tipo: string; nivel: "urgente" | "aviso"; tex
     g.total++;
     if (a.nivel === "urgente") g.urgentes++;
   }
-  // Lo urgente primero; dentro de cada nivel se respeta el orden en que llegan.
+  // Primero la agenda de la propia persona (5a); después lo urgente. Dentro de cada nivel se respeta el orden en que llegan.
   for (const k of ["impuestos", "pendientes"] as const) {
     r[k].items = [...alertas.filter((a) => grupoDeAlerta(a.tipo) === k)]
-      .sort((x, y) => Number(y.nivel === "urgente") - Number(x.nivel === "urgente"))
+      .sort((x, y) => Number(y.tipo === "agenda") - Number(x.tipo === "agenda") || Number(y.nivel === "urgente") - Number(x.nivel === "urgente"))
       .slice(0, MAX_ITEMS).map((a) => ({ cliente: a.cliente, texto: a.texto, enlace: a.enlace, urgente: a.nivel === "urgente" }));
   }
   return r;

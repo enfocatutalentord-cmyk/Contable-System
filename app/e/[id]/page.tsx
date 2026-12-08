@@ -9,6 +9,7 @@ import { puede } from "@/lib/permisos";
 import { puedeVer } from "@/lib/pestanas";
 import { InicioClienteApp } from "./inicio-cliente";
 import { ResumenTrabajo } from "./resumen-trabajo";
+import { NotaConFecha } from "@/app/nota-con-fecha";
 import { nombreCorto } from "@/lib/nombre-corto";
 import { antiguedad } from "@/lib/cxc";
 import { antiguedadCxp } from "@/lib/cxp";
@@ -38,7 +39,8 @@ export default async function InicioEmpresa({ params, searchParams }: {
   </>;
   // Un cliente sin contabilidad ve el trabajo del mes, no cifras contables (rediseño R3, n.º 15).
   if (!deLaDuena && !ve("/asientos")) return <ResumenTrabajo id={id} nombre={empresa.nombre} hoy={hoy} ve={ve} arriba={avisosArriba}
-    cobros={<CobrosDelCliente firmaId={empresa.firma_id} empresaId={id} usuarioId={usuario.id} administrador={adminFirma} />} />;
+    cobros={<CobrosDelCliente firmaId={empresa.firma_id} empresaId={id} usuarioId={usuario.id} administrador={adminFirma} />}
+    nota={<NotaConFecha firmaId={empresa.firma_id} empresaId={id} origen="cliente" origenId={id} />} />;
   const { cuentas, delMes, recientes, cxc, cxp, borradores, avisos } = await conEmpresa(id, async (tx) => {
     const cuentas = await saldosPorCuenta(tx, inicioAnio, hoy);
     const [{ n }] = await tx<{ n: number }[]>`

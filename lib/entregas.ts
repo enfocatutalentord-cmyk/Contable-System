@@ -5,7 +5,7 @@ import { db } from "./db.ts";
 // se marca hecha sola cuando la entrega sale (trigger «tramites_entrega»). Corre con la conexión de la firma, después de guardar el trámite.
 
 export async function avisarEntregaLista(d: { firmaId: string; empresaId: string; tramiteId: string; titulo: string; cliente: string; usuarioId: string; hoy: string }): Promise<void> {
-  const [ya] = await db()`SELECT 1 FROM tareas WHERE tramite_id = ${d.tramiteId} AND tipo = 'entrega' AND estado = 'pendiente'`;
+  const [ya] = await db()`SELECT 1 FROM tareas WHERE tramite_id = ${d.tramiteId} AND tipo = 'entrega' AND estado <> 'hecha'`;
   if (ya) return;
   const [r] = await db()<{ id: string | null }[]>`
     SELECT m.usuario_id AS id FROM firmas f LEFT JOIN miembros_firma m ON m.firma_id = f.id AND m.usuario_id = f.responsable_entregas_id WHERE f.id = ${d.firmaId}`;

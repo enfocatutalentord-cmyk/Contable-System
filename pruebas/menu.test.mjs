@@ -20,7 +20,7 @@ test("son dieciséis menús aparte, en el orden del documento de Patricia (3-dic
 test("cada menú despliega lo suyo: el chat no está en ninguno, la ficha va en Clientes y la rentabilidad en Firma", () => {
   const m = armarMenus(admin);
   // Las alertas ya no están en el menú: van en los dos íconos de la barra de arriba.
-  assert.deepEqual(nombresDe(m, "firma"), ["Inicio de la firma", "Solicitudes", "Por aprobar", "Agenda de citas", "Tareas del mes", "Reportes del mes",
+  assert.deepEqual(nombresDe(m, "firma"), ["Inicio de la firma", "Solicitudes", "Por aprobar", "Agenda de citas", "Agenda de la auxiliar", "Tareas del mes", "Reportes del mes",
     "Bitácora de la firma", "Mensajes predeterminados", "Rentabilidad por cliente"]);
   assert.deepEqual(nombresDe(m, "clientes"), ["Resumen del cliente", "Ficha del cliente", "Documentos del cliente", "Nuevo cliente", "Modificar, activar o inactivar",
     "Lista de cobros", "Cuentas por cobrar", "Pagos de clientes", "Firma digital", "Expediente", "Bitácora del cliente"]);

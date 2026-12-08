@@ -137,7 +137,7 @@ export async function guardarResponsableDe(firmaId: string, personaId: string, _
   if (!esUuid(personaId)) return { error: "Persona no válida." };
   try {
     await conUsuario(usuario.id, (tx) => guardarResponsabilidades(tx, {
-      firmaId, personaId, plantillas: fd.getAll("responsabilidad").map(String).filter(esUuid), entregas: fd.get("entregas") === "on", hoy: hoyISO(),
+      firmaId, personaId, plantillas: fd.getAll("responsabilidad").map(String).filter(esUuid), entregas: fd.get("entregas") === "on", agenda: fd.get("agenda") === "on", hoy: hoyISO(),
     }));
   } catch (e) {
     return { error: mensajeError(e) };

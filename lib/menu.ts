@@ -60,7 +60,7 @@ export function armarMenus(d: DatosMenu): SeccionMenu[] {
 
   const secciones: SeccionMenu[] = [
     seccion("firma", "Firma", [
-      f("", "Inicio de la firma"), f("/solicitudes", "Solicitudes"), f("/aprobaciones", "Por aprobar"), f("/agenda", "Agenda de citas"),
+      f("", "Inicio de la firma"), f("/solicitudes", "Solicitudes"), f("/aprobaciones", "Por aprobar"), f("/agenda", "Agenda de citas"), f("/auxiliar", "Agenda de la auxiliar"),
       f("/tareas", "Tareas del mes"), f("/reportes", "Reportes del mes"), f("/bitacora", "Bitácora de la firma"), f("/mensajes", "Mensajes predeterminados"),
       ...si(d.admin && !d.sinNegocio, f("/rentabilidad", "Rentabilidad por cliente")),
     ]),

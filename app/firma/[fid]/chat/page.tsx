@@ -67,6 +67,7 @@ export default async function Chat({ params, searchParams }: { params: Promise<{
               </div>
               <div className="chat-texto">{m.texto}</div>
               {m.enlace && <div><Link href={m.enlace}>Abrir →</Link></div>}
+              <div><Link className="sub" href={`/firma/${fid}/auxiliar?de=${m.id}`}>Pasar a la agenda</Link></div>
             </div>
           ))}
           <div id="chat-fin" />

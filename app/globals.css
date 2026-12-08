@@ -496,6 +496,12 @@ dialog.paleta::backdrop { background: rgba(0, 20, 8, 0.5); }
   .barra-superior .espacio { display: block; }
   .panel-barra { position: fixed; left: 8px; right: 8px; top: calc(var(--alto-barra) + 6px); width: auto; }
 }
+/* En un celular angosto, con los dos contadores puestos, los íconos se juntan para que no se salga el de la persona. */
+@media (max-width: 440px) {
+  .barra-superior { gap: 2px; padding: 0 6px; }
+  .barra-superior .acciones-superior { gap: 0; }
+  .barra-superior button, .barra-superior .icono-barra, .buscar-boton { padding: 4px 6px; }
+}
 
 /* Texto que solo leen los lectores de pantalla. */
 .solo-lector { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

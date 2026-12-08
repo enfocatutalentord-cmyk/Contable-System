@@ -1,14 +1,16 @@
 import { pestanasDePropia } from "./acceso.ts";
+import { avisosDeAgenda, pendientesDe } from "./agenda-auxiliar.ts";
 import { alertasDeIgualas } from "./alertas.ts";
 import { arranqueDeEmpresa } from "./arranque.ts";
 import { seguimientos, type Seguimiento } from "./cobranza.ts";
 import { avisosDeCuotas } from "./cuotas.ts";
-import { conEmpresa, db } from "./db.ts";
+import { conEmpresa, conUsuario, db } from "./db.ts";
 import { avisosDeDescuentos } from "./descuentos.ts";
 import { verFecha } from "./montos.ts";
 import { listarDeudas } from "./presupuesto-metas.ts";
 import { avisosDeSuspension, esQuienAutoriza } from "./suspensiones.ts";
 import { puedeVer } from "./pestanas.ts";
+import { feriadosDe } from "./tramites.ts";
 
 // Quién ve los cobros desde las pantallas de la firma o de un cliente: quien puede abrir «Cuentas por cobrar» de la empresa que factura.
 export async function propiaConCobros(firmaId: string, usuarioId: string, administrador: boolean): Promise<string | null> {
@@ -41,6 +43,13 @@ export async function avisosDeCobro(firmaId: string, usuarioId: string, administ
     })),
     ...pendientes.filter((s) => s.abierto).map((s) => avisoDeSeguimiento(propia, hoy, s)),
   ];
+}
+
+// 5a: lo que cada persona tiene en su agenda para hoy o atrasado.
+export async function avisosDeMiAgenda(firmaId: string, usuarioId: string, hoy: string) {
+  const items = await conUsuario(usuarioId, (tx) => pendientesDe(tx, firmaId, usuarioId));
+  if (!items.length) return [];
+  return avisosDeAgenda(firmaId, items, hoy, await feriadosDe(firmaId));
 }
 
 // 4b: las cuotas de las deudas del negocio. Como el presupuesto, solo las ve quien autoriza.

@@ -32,14 +32,14 @@ export async function VistaTareas({ fid, sp, seccion }: { fid: string; sp: { mes
   const visibles = tareas.filter((t) => veTarea(t, usuario.id, firma.administrador)
     && (!mias || t.responsable_id === usuario.id) && (!persona || t.responsable_id === persona));
   const pasos = seccion === "firma" ? await misPasosDeTramite(fid, usuario.id, firma.administrador, hoy) : [];
-  const atrasadas = visibles.filter((t) => t.estado === "pendiente" && t.hasta < hoy);
-  const sinNadie = visibles.filter((t) => t.estado === "pendiente" && !t.responsable_id).length;
-  const deHoy = visibles.filter((t) => t.estado === "pendiente" && t.desde <= hoy && t.hasta >= hoy);
+  const atrasadas = visibles.filter((t) => t.estado !== "hecha" && t.hasta < hoy);
+  const sinNadie = visibles.filter((t) => t.estado !== "hecha" && !t.responsable_id).length;
+  const deHoy = visibles.filter((t) => t.estado !== "hecha" && t.desde <= hoy && t.hasta >= hoy);
   const enlace = (m: string, extra: Record<string, string> = {}) => `${ruta}?${new URLSearchParams({ mes: m, ...(mias ? { mias: "1" } : {}), ...extra })}`;
   const enEdicion = plantillas.find((p) => p.id === sp.editar);
   const cuando = (p: (typeof plantillas)[number]) => p.dia_semana ? `Cada ${DIAS_SEMANA[p.dia_semana]}` : p.dia_desde === p.dia_hasta ? `Día ${p.dia_desde}` : `Día ${p.dia_desde} al ${p.dia_hasta}`;
 
-  const pendientes = visibles.filter((t) => t.estado === "pendiente").length;
+  const pendientes = visibles.filter((t) => t.estado !== "hecha").length;
   const titulo = seccion === "firma" ? "Tareas del mes" : "Tareas de cobro";
 
   return (
@@ -94,12 +94,13 @@ export async function VistaTareas({ fid, sp, seccion }: { fid: string; sp: { mes
                 <thead><tr><th>Cuándo</th><th>Tarea</th><th>Cliente</th><th>Responsable</th><th>Estado</th></tr></thead>
                 <tbody>
                   {visibles.map((t) => {
-                    const atrasada = t.estado === "pendiente" && t.hasta < hoy;
+                    const atrasada = t.estado !== "hecha" && t.hasta < hoy;
                     return (
                       <tr key={t.id} style={t.estado === "hecha" ? { opacity: 0.6 } : undefined}>
                         <td>
                           {t.desde === t.hasta ? verFecha(t.desde) : `${verFecha(t.desde)} al ${verFecha(t.hasta)}`}{t.hora && ` · ${verHora(t.hora)}`}
                           {atrasada && <> <Chip tono="peligro">Atrasada</Chip></>}
+                          {t.estado === "en_espera" && <> <Chip tono="aviso">En espera</Chip></>}
                         </td>
                         <td>
                           {t.tramite_id && t.empresa_id ? <Link href={`/firma/${fid}/tramites/${t.empresa_id}/${t.tramite_id}`}>{t.titulo}</Link> : t.titulo}

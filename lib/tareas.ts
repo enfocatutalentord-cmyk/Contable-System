@@ -1,5 +1,6 @@
 import { antesDelArranque } from "./arranque.ts";
 import type { Tx } from "./db";
+import { hoyISO } from "./montos.ts";
 
 // Bloque 3, entrega 3b: el cronograma operativo de la firma (Documento maestro, sección 9). Cada plantilla genera sus tareas del
 // mes al abrir la pantalla (como los trabajos recurrentes de Karbon y TaxDome); las de un cliente, al hacerse, van a su bitácora.
@@ -73,7 +74,7 @@ export async function generarTareas(tx: Tx, firmaId: string, mes: string): Promi
 }
 
 // Además de las del cronograma: lo que se asigna a alguien, los recordatorios de la agenda y las entregas de trámites por enviar.
-export const TIPOS_TAREA: Record<string, string> = { cronograma: "Del cronograma", asignada: "Asignada", recordatorio: "Recordatorio", entrega: "Entrega por enviar" };
+export const TIPOS_TAREA: Record<string, string> = { cronograma: "Del cronograma", asignada: "Asignada", recordatorio: "Recordatorio", entrega: "Entrega por enviar", nota: "Nota con fecha" };
 export type Tarea = {
   id: string; titulo: string; desde: string; hasta: string; estado: string; empresa_id: string | null; cliente: string | null;
   responsable_id: string | null; responsable: string | null; hecha_por: string | null; hecha_en: Date | null;
@@ -87,7 +88,7 @@ export const listarTareas = (tx: Tx, firmaId: string, mes: string, seccion: Secc
          t.tipo, to_char(t.hora, 'HH24:MI') AS hora, t.creado_por, t.tramite_id
     FROM tareas t LEFT JOIN empresas e ON e.id = t.empresa_id LEFT JOIN usuarios r ON r.id = t.responsable_id LEFT JOIN usuarios h ON h.id = t.hecha_por
    WHERE t.firma_id = ${firmaId}
-     AND (to_char(t.desde, 'YYYY-MM') = ${mes} OR (${arrastrar} AND t.tipo <> 'cronograma' AND t.estado = 'pendiente' AND to_char(t.desde, 'YYYY-MM') < ${mes}))
+     AND (to_char(t.desde, 'YYYY-MM') = ${mes} OR (${arrastrar} AND t.tipo <> 'cronograma' AND t.estado <> 'hecha' AND to_char(t.desde, 'YYYY-MM') < ${mes}))
      AND (t.tipo <> 'cronograma' OR t.hasta >= COALESCE((SELECT fecha_arranque FROM firmas WHERE id = ${firmaId}), t.hasta))
      AND (${seccion}::text IS NULL OR COALESCE((SELECT p.seccion FROM plantillas_tarea p WHERE p.id = t.plantilla_id), 'firma') = ${seccion})
    ORDER BY t.estado = 'hecha', t.desde, t.hasta, t.hora NULLS LAST, t.titulo, e.nombre NULLS FIRST`;
@@ -101,16 +102,17 @@ export const veTarea = (t: Pick<Tarea, "responsable_id" | "creado_por">, usuario
 export async function misPendientes(tx: Tx, firmaId: string, usuarioId: string, hoy: string): Promise<number> {
   const [{ n }] = await tx<{ n: number }[]>`
     SELECT count(*)::int AS n FROM tareas t
-     WHERE t.firma_id = ${firmaId} AND t.responsable_id = ${usuarioId} AND t.estado = 'pendiente' AND t.desde <= ${hoy}
+     WHERE t.firma_id = ${firmaId} AND t.responsable_id = ${usuarioId} AND t.estado <> 'hecha' AND t.desde <= ${hoy}
        AND (t.tipo <> 'cronograma' OR t.hasta >= COALESCE((SELECT fecha_arranque FROM firmas WHERE id = ${firmaId}), t.hasta))`;
   return n;
 }
 
 export class ErrorTarea extends Error {}
 
-// Asignar algo a alguien o anotar un recordatorio (agenda y chat). La persona tiene que ser del equipo.
+// Asignar algo a alguien, anotar un recordatorio o una nota con fecha. La persona tiene que ser del equipo. «enlace»: de qué pantalla salió.
 export async function crearTareaSuelta(tx: Tx, d: {
-  firmaId: string; tipo: "asignada" | "recordatorio"; titulo: string; fecha: string; hora: string | null; responsableId: string; empresaId: string | null; creadoPor: string;
+  firmaId: string; tipo: "asignada" | "recordatorio" | "nota"; titulo: string; fecha: string; hora: string | null; responsableId: string; empresaId: string | null; creadoPor: string;
+  enlace?: string | null;
 }): Promise<string> {
   const titulo = d.titulo.trim().replace(/\s+/g, " ");
   if (!titulo || titulo.length > 200) throw new ErrorTarea("Escribe qué hay que hacer (hasta 200 letras).");
@@ -123,8 +125,8 @@ export async function crearTareaSuelta(tx: Tx, d: {
     if (!e) throw new ErrorTarea("Ese cliente no es de la firma.");
   }
   const [{ id }] = await tx<{ id: string }[]>`
-    INSERT INTO tareas (firma_id, empresa_id, titulo, desde, hasta, periodo, responsable_id, tipo, hora, creado_por)
-    VALUES (${d.firmaId}, ${d.empresaId}, ${titulo}, ${d.fecha}, ${d.fecha}, ${d.fecha}, ${d.responsableId}, ${d.tipo}, ${d.hora}, ${d.creadoPor}) RETURNING id`;
+    INSERT INTO tareas (firma_id, empresa_id, titulo, desde, hasta, periodo, responsable_id, tipo, hora, creado_por, enlace)
+    VALUES (${d.firmaId}, ${d.empresaId}, ${titulo}, ${d.fecha}, ${d.fecha}, ${d.fecha}, ${d.responsableId}, ${d.tipo}, ${d.hora}, ${d.creadoPor}, ${d.enlace ?? null}) RETURNING id`;
   return id;
 }
 
@@ -137,22 +139,38 @@ export const recordatoriosEntre = (tx: Tx, firmaId: string, desde: string, hasta
    WHERE t.firma_id = ${firmaId} AND t.tipo = 'recordatorio' AND t.desde BETWEEN ${desde}::date AND ${hasta}::date
    ORDER BY t.desde, t.hora NULLS LAST, t.titulo`;
 
-const DE_TAREA: Record<string, string> = { cronograma: "Tarea del cronograma", asignada: "Tarea asignada", recordatorio: "Recordatorio", entrega: "Entrega" };
+const DE_TAREA: Record<string, string> = { cronograma: "Tarea del cronograma", asignada: "Tarea asignada", recordatorio: "Recordatorio", entrega: "Entrega", nota: "Nota" };
 
-// Marca una tarea hecha (o la reabre). La de un cliente, al hacerse, queda en su bitácora.
-export async function marcarTarea(tx: Tx, d: { firmaId: string; tareaId: string; hecha: boolean; usuarioId: string }) {
-  const [t] = await tx<{ empresa_id: string | null; titulo: string; estado: string; tipo: string }[]>`
-    SELECT empresa_id, titulo, estado, tipo FROM tareas WHERE id = ${d.tareaId} AND firma_id = ${d.firmaId} FOR UPDATE`;
+// Deja en el historial lo que pasó con una tarea (agenda de la auxiliar): cómo estaba y para cuándo quedó.
+export async function guardarMovimiento(tx: Tx, d: {
+  firmaId: string; tareaId: string; que: "hecha" | "en_espera" | "movida" | "pendiente" | "comentario"; antes: { estado: string; desde: string; hasta: string };
+  hasta: string; comentario: string | null; usuarioId: string; hoy: string;
+}) {
+  await tx`
+    INSERT INTO tarea_movimientos (tarea_id, firma_id, fecha, que, estado_antes, desde_antes, hasta_antes, hasta, comentario, usuario_id)
+    VALUES (${d.tareaId}, ${d.firmaId}, ${d.hoy}, ${d.que}, ${d.antes.estado}, ${d.antes.desde}, ${d.antes.hasta}, ${d.hasta}, ${d.comentario}, ${d.usuarioId})`;
+}
+
+// Marca una tarea hecha (o la reabre). La de un cliente, al hacerse, queda en su bitácora (sin el comentario, que es del equipo).
+export async function marcarTarea(tx: Tx, d: { firmaId: string; tareaId: string; hecha: boolean; usuarioId: string; comentario?: string | null; hoy?: string }) {
+  const [t] = await tx<{ empresa_id: string | null; titulo: string; estado: string; tipo: string; desde: string; hasta: string }[]>`
+    SELECT empresa_id, titulo, estado, tipo, to_char(desde, 'YYYY-MM-DD') AS desde, to_char(hasta, 'YYYY-MM-DD') AS hasta
+      FROM tareas WHERE id = ${d.tareaId} AND firma_id = ${d.firmaId} FOR UPDATE`;
   if (!t) throw new Error("La tarea no existe");
   if (d.hecha === (t.estado === "hecha")) return;
+  const hoy = d.hoy ?? hoyISO(), comentario = d.comentario ?? null;
+  await guardarMovimiento(tx, { firmaId: d.firmaId, tareaId: d.tareaId, que: d.hecha ? "hecha" : "pendiente", antes: t, hasta: t.hasta, comentario, usuarioId: d.usuarioId, hoy });
   if (d.hecha) {
-    await tx`UPDATE tareas SET estado = 'hecha', hecha_por = ${d.usuarioId}, hecha_en = now() WHERE id = ${d.tareaId}`;
+    await tx`UPDATE tareas SET estado = 'hecha', hecha_por = ${d.usuarioId}, hecha_en = now(), comentario = COALESCE(${comentario}, comentario) WHERE id = ${d.tareaId}`;
     if (t.empresa_id) {
       await tx`SELECT set_config('app.empresa_id', ${t.empresa_id}, true), set_config('app.usuario_id', ${d.usuarioId}, true)`;
+      const texto = `${DE_TAREA[t.tipo] ?? "Tarea"}: ${t.titulo}`.slice(0, 1000);
+      // Reabrir y volver a marcar el mismo día no la repite en el reporte del cliente.
       await tx`INSERT INTO gestiones (empresa_id, tipo, descripcion, responsable_id, estado, creado_por)
-               VALUES (${t.empresa_id}, 'otro', ${`${DE_TAREA[t.tipo] ?? "Tarea"}: ${t.titulo}`.slice(0, 1000)}, ${d.usuarioId}, 'hecha', ${d.usuarioId})`;
+               SELECT ${t.empresa_id}, 'otro', ${texto}, ${d.usuarioId}, 'hecha', ${d.usuarioId}
+                WHERE NOT EXISTS (SELECT 1 FROM gestiones WHERE empresa_id = ${t.empresa_id} AND origen = 'manual' AND descripcion = ${texto} AND fecha = current_date)`;
     }
   } else {
-    await tx`UPDATE tareas SET estado = 'pendiente', hecha_por = NULL, hecha_en = NULL WHERE id = ${d.tareaId}`;
+    await tx`UPDATE tareas SET estado = 'pendiente', hecha_por = NULL, hecha_en = NULL, comentario = COALESCE(${comentario}, comentario) WHERE id = ${d.tareaId}`;
   }
 }

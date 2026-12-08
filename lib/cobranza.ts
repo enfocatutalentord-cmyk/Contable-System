@@ -165,14 +165,14 @@ export async function anotarCobro(tx: Tx, d: { empresaId: string; usuarioId: str
 }
 
 export type Seguimiento = {
-  id: string; clienteId: string; cliente: string; empresaVinculada: string | null; nota: string; fecha: string; promesa: boolean; abierto: boolean;
+  id: string; clienteId: string; cliente: string; empresaVinculada: string | null; nota: string; fecha: string; promesa: boolean; abierto: boolean; creadoPor: string;
 };
 
 // Seguimientos con fecha entre `desde` y `hasta`; los pendientes de antes de `desde` también salen, para que no se pierdan.
 export async function seguimientos(tx: Tx, hoy: string, desde: string, hasta: string): Promise<Seguimiento[]> {
-  const notas = await tx<(Nota & { cliente: string; vinculada: string | null })[]>`
+  const notas = await tx<(Nota & { cliente: string; vinculada: string | null; creado_por: string })[]>`
     SELECT n.id, n.cliente_id, n.nota, to_char(n.seguimiento, 'YYYY-MM-DD') AS seguimiento, n.promesa, n.hecha_en IS NOT NULL AS hecha, n.creado,
-           c.nombre AS cliente, c.empresa_vinculada_id AS vinculada
+           c.nombre AS cliente, c.empresa_vinculada_id AS vinculada, n.creado_por
       FROM notas_cobro n JOIN clientes c ON c.id = n.cliente_id
      WHERE n.empresa_id = empresa_actual() AND n.seguimiento <= ${hasta} AND (n.seguimiento >= ${desde} OR n.hecha_en IS NULL)
      ORDER BY n.seguimiento, c.nombre`;
@@ -181,7 +181,7 @@ export async function seguimientos(tx: Tx, hoy: string, desde: string, hasta: st
   const pagos = porCliente(await pagosDe(tx, null));
   return notas
     .map((n) => ({
-      id: n.id, clienteId: n.cliente_id, cliente: n.cliente, empresaVinculada: n.vinculada, nota: n.nota, fecha: n.seguimiento!, promesa: n.promesa,
+      id: n.id, clienteId: n.cliente_id, cliente: n.cliente, empresaVinculada: n.vinculada, nota: n.nota, fecha: n.seguimiento!, promesa: n.promesa, creadoPor: n.creado_por,
       abierto: sigueAbierto(n, debe.get(n.cliente_id)?.saldo ?? 0n, pagos.get(n.cliente_id) ?? []),
     }))
     .filter((s) => s.abierto || s.fecha >= desde);

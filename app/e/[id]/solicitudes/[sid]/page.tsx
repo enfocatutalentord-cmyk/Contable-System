@@ -4,6 +4,7 @@ import { CobroDelTrabajo } from "@/app/cobro-del-trabajo";
 import { Formulario } from "@/app/formulario";
 import { Chip, Pagina, Panel, type Tono } from "@/app/ui/componentes";
 import { EnviarWhatsApp } from "@/app/whatsapp";
+import { NotaConFecha } from "@/app/nota-con-fecha";
 import { accesoEmpresa, esUuid, soloCliente } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
 import { AL_ENTREGAR, EN_BORRADOR, type AlEntregar, type EnBorrador } from "@/lib/facturar-trabajo";
@@ -96,6 +97,8 @@ export default async function TrabajoPantalla({ params, searchParams }: { params
         )}
         {pendientes > 0 && !cerrada && <p className="ui-nota aviso">{pendientes === 1 ? "Falta 1 requisito obligatorio" : `Faltan ${pendientes} requisitos obligatorios`}: sin {pendientes === 1 ? "él" : "ellos"} el trabajo no se puede entregar.</p>}
       </Panel>
+
+      <NotaConFecha firmaId={empresa.firma_id} empresaId={id} origen="solicitud" origenId={t.id} />
 
       <Panel titulo="Requisitos">
         {requisitos.length === 0 ? (

@@ -4,6 +4,7 @@ import { CobroDelTrabajo } from "@/app/cobro-del-trabajo";
 import { Formulario } from "@/app/formulario";
 import { Chip, Cifra, Cifras, Pagina, Panel } from "@/app/ui/componentes";
 import { EnviarWhatsApp } from "@/app/whatsapp";
+import { NotaConFecha } from "@/app/nota-con-fecha";
 import { accesoEmpresa, accesoFirma, esUuid, soloCliente } from "@/lib/acceso";
 import { conEmpresa, db } from "@/lib/db";
 import { laborablesEntre } from "@/lib/dias-laborables";
@@ -239,6 +240,8 @@ export default async function Tramite({ params, searchParams }: {
               {t.volantes.length === 0 && <li className="sub">Sin documentos. Se adjuntan con una nota.</li>}
             </ul>
           </Panel>
+
+          <NotaConFecha firmaId={fid} empresaId={eid} origen="tramite" origenId={tid} />
 
           <Panel titulo="Datos del cliente">
             <p style={{ marginTop: 0 }}>

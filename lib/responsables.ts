@@ -18,6 +18,14 @@ export async function responsableEntregas(firmaId: string): Promise<{ id: string
   return r ?? null;
 }
 
+// Reconstrucción 5a: a quién le llega lo que se carga en la agenda sin elegir persona.
+export async function auxiliarDe(firmaId: string): Promise<{ id: string; nombre: string } | null> {
+  const [r] = await db()<{ id: string; nombre: string }[]>`
+    SELECT u.id, u.nombre FROM firmas f JOIN miembros_firma m ON m.firma_id = f.id AND m.usuario_id = f.auxiliar_id
+      JOIN usuarios u ON u.id = m.usuario_id WHERE f.id = ${firmaId}`;
+  return r ?? null;
+}
+
 // Las tareas pendientes del mes en curso y los siguientes vuelven a repartirse según quién tenga ahora cada renglón; sin nadie, las de un
 // cliente van a quien es responsable de ese cliente.
 async function repartir(tx: Tx, firmaId: string, plantillas: string[], hoy: string) {
@@ -31,7 +39,7 @@ async function repartir(tx: Tx, firmaId: string, plantillas: string[], hoy: stri
 }
 
 // Deja a la persona como responsable de los renglones marcados (quitándoselos a quien los tuviera) y le quita los que desmarcó.
-export async function guardarResponsabilidades(tx: Tx, d: { firmaId: string; personaId: string; plantillas: string[]; entregas: boolean; hoy: string }) {
+export async function guardarResponsabilidades(tx: Tx, d: { firmaId: string; personaId: string; plantillas: string[]; entregas: boolean; hoy: string; agenda?: boolean }) {
   const [m] = await tx`SELECT 1 FROM miembros_firma WHERE firma_id = ${d.firmaId} AND usuario_id = ${d.personaId}`;
   if (!m) throw new Error("Esa persona no es del equipo de la firma");
   const quitadas = await tx<{ id: string }[]>`
@@ -43,14 +51,17 @@ export async function guardarResponsabilidades(tx: Tx, d: { firmaId: string; per
   await repartir(tx, d.firmaId, [...quitadas, ...puestas].map((x) => x.id), d.hoy);
   if (d.entregas) await tx`UPDATE firmas SET responsable_entregas_id = ${d.personaId} WHERE id = ${d.firmaId}`;
   else await tx`UPDATE firmas SET responsable_entregas_id = NULL WHERE id = ${d.firmaId} AND responsable_entregas_id = ${d.personaId}`;
+  if (d.agenda === true) await tx`UPDATE firmas SET auxiliar_id = ${d.personaId} WHERE id = ${d.firmaId}`;
+  else if (d.agenda === false) await tx`UPDATE firmas SET auxiliar_id = NULL WHERE id = ${d.firmaId} AND auxiliar_id = ${d.personaId}`;
   // Las entregas por enviar pasan a quien las tenga ahora.
   await tx`UPDATE tareas SET responsable_id = (SELECT responsable_entregas_id FROM firmas WHERE id = ${d.firmaId})
-            WHERE firma_id = ${d.firmaId} AND tipo = 'entrega' AND estado = 'pendiente'`;
+            WHERE firma_id = ${d.firmaId} AND tipo = 'entrega' AND estado <> 'hecha'`;
 }
 
 // Al quitar a alguien de la firma, lo suyo queda sin responsable (para que no se quede esperando a quien ya no está).
 export async function soltarResponsabilidades(tx: Tx, firmaId: string, personaId: string) {
   await tx`UPDATE plantillas_tarea SET responsable_id = NULL WHERE firma_id = ${firmaId} AND responsable_id = ${personaId}`;
   await tx`UPDATE firmas SET responsable_entregas_id = NULL WHERE id = ${firmaId} AND responsable_entregas_id = ${personaId}`;
-  await tx`UPDATE tareas SET responsable_id = NULL WHERE firma_id = ${firmaId} AND responsable_id = ${personaId} AND estado = 'pendiente'`;
+  await tx`UPDATE firmas SET auxiliar_id = NULL WHERE id = ${firmaId} AND auxiliar_id = ${personaId}`;
+  await tx`UPDATE tareas SET responsable_id = NULL WHERE firma_id = ${firmaId} AND responsable_id = ${personaId} AND estado <> 'hecha'`;
 }
