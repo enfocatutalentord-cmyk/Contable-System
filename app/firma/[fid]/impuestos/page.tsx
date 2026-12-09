@@ -100,6 +100,7 @@ export default async function ImpuestosDelMes({ params, searchParams }: {
                           titulo={`${m.formato} de ${c.nombre} · ${nombreMes(mes)}`}>{TEXTO[d.estado]}</AbrirEnPanel>
                         {!listo && <div className="sub" style={{ margin: 0 }}>vence {verFecha(d.vence)}</div>}
                         {d.monto && <div className="sub" style={{ margin: 0 }}>RD${verMonto(d.monto)}</div>}
+                        {d.sinAcuse && <div className="sub" style={{ margin: 0 }}>Falta el acuse</div>}
                         {!listo && ["606", "607", "608"].includes(m.formato) && (
                           <Formulario accion={marcarEnviado.bind(null, c.id, m.formato, periodo)} boton="En cero" className="fila boton-chico">
                             <input type="hidden" name="en_cero" value="1" />

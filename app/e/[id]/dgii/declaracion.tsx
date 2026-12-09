@@ -10,8 +10,8 @@ import { esRelleno, type Columna, type Resultado } from "@/lib/it1";
 import type { FilaIr6 } from "@/lib/ir17";
 import { deCentavos, hoyISO, verFecha, verMonto } from "@/lib/montos";
 import { puede, puedeOPide } from "@/lib/permisos";
-import { montoSugerido } from "@/lib/impuestos-mes";
-import { guardarDeclaracion, presentarDeclaracion, quitarDeclaracion } from "../dgii-acciones";
+import { montoSugerido, tieneAcuse } from "@/lib/impuestos-mes";
+import { cargarAcuse, guardarDeclaracion, presentarDeclaracion, quitarDeclaracion } from "../dgii-acciones";
 
 type Envio = { referencia: string | null; huella: string; enviado_en: Date; quien: string | null; monto_pagar: string | null;
   fecha_limite: string | null; constancia_id: string | null; notificacion_id: string | null; en_cero: boolean };
@@ -31,7 +31,7 @@ export async function Declaracion({ id, formulario, mes, incrustada }: { id: str
   const hoy = hoyISO();
   const p = periodoDe((mes ?? "").replace("-", "")) ?? periodoDe(periodoAnterior(hoy))!;
   const mesTexto = `${p.periodo.slice(0, 4)}-${p.periodo.slice(4)}`;
-  const { r, manuales, envio, guardado } = await conEmpresa(id, async (tx) => {
+  const { r, manuales, envio, guardado, acuse } = await conEmpresa(id, async (tx) => {
     const manuales = await manualesDe(tx, formulario, p.periodo);
     const [d] = await tx<{ actualizado_en: Date; quien: string | null }[]>`
       SELECT d.actualizado_en, u.nombre AS quien FROM declaraciones d LEFT JOIN usuarios u ON u.id = d.actualizado_por
@@ -41,7 +41,7 @@ export async function Declaracion({ id, formulario, mes, incrustada }: { id: str
              e.constancia_id, e.notificacion_id, e.en_cero
         FROM envios_dgii e LEFT JOIN usuarios u ON u.id = e.enviado_por
        WHERE e.formato = ${formulario} AND e.periodo = ${p.periodo}`;
-    return { r: await def.calcular(tx, p, manuales), manuales, envio: e, guardado: d };
+    return { r: await def.calcular(tx, p, manuales), manuales, envio: e, guardado: d, acuse: !!e && await tieneAcuse(tx, formulario, p.periodo) };
   });
   const editar = puedeOPide(permisos, conAprobacion, "impuestos") && !envio;
   const errores = r.avisos.filter((a) => a.nivel === "error");
@@ -90,9 +90,19 @@ export async function Declaracion({ id, formulario, mes, incrustada }: { id: str
           <p className="sub" style={{ margin: 0 }}>
             Marcado como presentado{envio.en_cero && " en cero"} el {fechaHora(envio.enviado_en)} por {envio.quien ?? "—"}{envio.referencia && <> · referencia {envio.referencia}</>}.
             {envio.monto_pagar && <> A pagar: <strong>RD${verMonto(envio.monto_pagar)}</strong> antes del {verFecha(envio.fecha_limite)}{envio.notificacion_id && <> (<Link href={`/e/${id}/notificaciones`}>notificación de pago</Link>)</>}.</>}
-            {envio.constancia_id && <> <a href={`/e/${id}/documentos/${envio.constancia_id}`} target="_blank" rel="noreferrer">Ver la constancia</a>.</>}
+            {envio.constancia_id && acuse && <> <a href={`/e/${id}/documentos/${envio.constancia_id}`} target="_blank" rel="noreferrer">Ver la constancia</a>.</>}
             Su nuevo saldo a favor pasa como saldo a favor anterior al {def.anual ? "ejercicio" : "mes"} siguiente.
           </p>
+          {!acuse && (
+            <>
+              <p className="ui-nota aviso">Falta el acuse o la notificación de la DGII: la alerta de este formulario sigue hasta cargarlo.</p>
+              {puede(permisos, "adjuntar") && (
+                <Formulario accion={cargarAcuse.bind(null, id, formulario, p.periodo)} boton="Guardar el acuse" className="fila">
+                  <label style={{ flex: "1 1 240px" }}>Acuse (PDF, JPG o PNG)<input type="file" name="constancia" required accept="application/pdf,image/jpeg,image/png" /></label>
+                </Formulario>
+              )}
+            </>
+          )}
           {cambio && <p className="error">Después de presentarlo cambió algo de este {def.anual ? "ejercicio" : "mes"}. Si corresponde, presenta una rectificativa y vuelve a marcarlo.</p>}
           {puede(permisos, "impuestos") && <Formulario accion={quitarDeclaracion.bind(null, id, formulario, p.periodo)} boton="Quitar marca de presentado" className="fila"><span /></Formulario>}
         </Panel>

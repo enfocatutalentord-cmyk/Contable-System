@@ -83,7 +83,7 @@ test("reporte de octubre: servicios, compras, ITBIS calculado, declaraciones y p
 
   const t = tablaReporte(d, "Recuerde enviar las facturas antes del día 10.", { empresa: "Firma", generado: "hoy" });
   const titulos = t.negritas.map((i) => t.filas[i][0]);
-  assert.deepEqual(titulos, ["1. Servicios realizados en el mes", "2. Facturas del mes", "3. ITBIS", "4. Retenciones e ISR",
-    "5. Declaraciones y notificaciones", "6. Pendientes del cliente", "Notas"]);
+  assert.deepEqual(titulos, ["1. Servicios realizados en el mes", "2. Solicitudes atendidas", "3. Trámites y en qué paso van", "4. Documentos preparados",
+    "5. Facturas del mes", "6. ITBIS", "7. Retenciones e ISR", "8. Declaraciones y notificaciones", "9. Pendientes del cliente", "Notas"]);
   assert.ok(t.filas.some((f) => f[0] === "ITBIS adelantado (deducible)" && f[2] === "1800.00"));
 });

@@ -98,11 +98,11 @@ export const listarTareas = (tx: Tx, firmaId: string, mes: string, seccion: Secc
 export const veTarea = (t: Pick<Tarea, "responsable_id" | "creado_por">, usuarioId: string, administrador: boolean) =>
   administrador || !t.responsable_id || t.responsable_id === usuarioId || t.creado_por === usuarioId;
 
-// Cuántas tareas suyas tiene alguien para hoy o atrasadas (para el Inicio de la firma).
-export async function misPendientes(tx: Tx, firmaId: string, usuarioId: string, hoy: string): Promise<number> {
+// Cuántas tareas suyas tiene alguien para hoy o atrasadas (para el Inicio de la firma). Sin persona: las de todo el equipo (5c).
+export async function misPendientes(tx: Tx, firmaId: string, usuarioId: string | null, hoy: string): Promise<number> {
   const [{ n }] = await tx<{ n: number }[]>`
     SELECT count(*)::int AS n FROM tareas t
-     WHERE t.firma_id = ${firmaId} AND t.responsable_id = ${usuarioId} AND t.estado <> 'hecha' AND t.desde <= ${hoy}
+     WHERE t.firma_id = ${firmaId} AND (${usuarioId}::uuid IS NULL OR t.responsable_id = ${usuarioId}) AND t.estado <> 'hecha' AND t.desde <= ${hoy}
        AND (t.tipo <> 'cronograma' OR t.hasta >= COALESCE((SELECT fecha_arranque FROM firmas WHERE id = ${firmaId}), t.hasta))`;
   return n;
 }
@@ -143,7 +143,7 @@ const DE_TAREA: Record<string, string> = { cronograma: "Tarea del cronograma", a
 
 // Deja en el historial lo que pasó con una tarea (agenda de la auxiliar): cómo estaba y para cuándo quedó.
 export async function guardarMovimiento(tx: Tx, d: {
-  firmaId: string; tareaId: string; que: "hecha" | "en_espera" | "movida" | "pendiente" | "comentario"; antes: { estado: string; desde: string; hasta: string };
+  firmaId: string; tareaId: string; que: "hecha" | "en_proceso" | "en_espera" | "movida" | "pendiente" | "comentario"; antes: { estado: string; desde: string; hasta: string };
   hasta: string; comentario: string | null; usuarioId: string; hoy: string;
 }) {
   await tx`

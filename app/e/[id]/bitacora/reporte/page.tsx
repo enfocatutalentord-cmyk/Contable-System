@@ -9,7 +9,7 @@ import { moverMes, nombreMes } from "@/lib/bitacora";
 import { conEmpresa } from "@/lib/db";
 import { hoyISO, verFecha, verMonto } from "@/lib/montos";
 import { puede, puedeOPide } from "@/lib/permisos";
-import { armarReporte, type DatosReporte, ESTADOS_REPORTE, huellaReporte, INCLUIR_TODO, SECCIONES_REPORTE } from "@/lib/reporte-mensual";
+import { armarReporte, comoLoAprobado, type DatosReporte, ESTADOS_REPORTE, huellaReporte, INCLUIR_TODO, SECCIONES_REPORTE } from "@/lib/reporte-mensual";
 import { aprobarReporte, guardarNotasReporte, guardarSeccionesReporte, quitarAprobacion, revisarReporte } from "../../reporte-acciones";
 
 export const metadata = { title: "Reporte mensual · Empire Tax & Legal" };
@@ -40,7 +40,7 @@ export default async function ReporteMensual({ params, searchParams }: { params:
   const estado = r?.estado ?? "borrador";
   const aprobado = estado === "aprobado" || estado === "enviado";
   const d = aprobado && r?.datos ? r.datos : vivo;
-  const cambio = aprobado && r?.huella !== huellaReporte(vivo);
+  const cambio = aprobado && r?.huella !== huellaReporte(comoLoAprobado(vivo, r?.datos ?? null));
   const equipo = !(await soloCliente(empresa.firma_id, usuario.id));
   const incluir = r?.incluir ?? INCLUIR_TODO;
 
@@ -126,21 +126,45 @@ function Seccion({ va, titulo, children }: { va: boolean; titulo: string; childr
 
 function Reporte({ d, incluir }: { d: DatosReporte; incluir: string[] }) {
   const m = (x: string | null | undefined) => (x ? `RD$${verMonto(x)}` : "");
+  // Se numeran en orden: un reporte aprobado antes no tiene las secciones nuevas.
+  let n = 0;
+  const num = (t: string) => `${++n}. ${t}`;
   return (
     <div className="reporte-mensual">
-      <Seccion va={incluir.includes("servicios")} titulo="1. Servicios realizados en el mes">
+      <Seccion va={incluir.includes("servicios")} titulo={num("Servicios realizados en el mes")}>
         {d.servicios.length === 0 ? <p className="sub">Sin gestiones anotadas en la bitácora.</p> : (
           <ul>{d.servicios.map((s, i) => <li key={i}><strong>{verFecha(s.fecha)}</strong> · {s.tipo}: {s.descripcion}{s.estado !== "hecha" && <em> ({s.estado.replace("_", " ")})</em>}</li>)}</ul>
         )}
       </Seccion>
-      <Seccion va={incluir.includes("facturas")} titulo="2. Facturas del mes">
+      {d.solicitudes && (
+        <Seccion va={incluir.includes("solicitudes")} titulo={num("Solicitudes atendidas")}>
+          {d.solicitudes.length === 0 ? <p className="sub">Sin solicitudes atendidas en el mes.</p> : (
+            <ul>{d.solicitudes.map((s, i) => <li key={i}><strong>{verFecha(s.fecha)}</strong> · {s.que} <em>({s.estado})</em></li>)}</ul>
+          )}
+        </Seccion>
+      )}
+      {d.tramites && (
+        <Seccion va={incluir.includes("tramites")} titulo={num("Trámites y en qué paso van")}>
+          {d.tramites.length === 0 ? <p className="sub">Sin trámites en el mes.</p> : (
+            <ul>{d.tramites.map((t, i) => <li key={i}><strong>{t.nombre}</strong> · {t.estado}{t.paso && ` · ${t.paso}`}</li>)}</ul>
+          )}
+        </Seccion>
+      )}
+      {d.documentos && (
+        <Seccion va={incluir.includes("documentos")} titulo={num("Documentos preparados")}>
+          {d.documentos.length === 0 ? <p className="sub">Sin documentos preparados en el mes.</p> : (
+            <ul>{d.documentos.map((x, i) => <li key={i}><strong>{verFecha(x.fecha)}</strong> · {x.nombre}</li>)}</ul>
+          )}
+        </Seccion>
+      )}
+      <Seccion va={incluir.includes("facturas")} titulo={num("Facturas del mes")}>
         <div className="ui-tabla"><table><tbody>
           <tr><td>Facturas de ventas emitidas</td><td className="num">{d.ventas.cantidad}</td><td className="num">{m(d.ventas.total)}</td></tr>
           {d.notas.cantidad > 0 && <tr><td>Notas de crédito</td><td className="num">{d.notas.cantidad}</td><td className="num">−{m(d.notas.total)}</td></tr>}
           <tr><td>Facturas de compras recibidas</td><td className="num">{d.compras.cantidad}</td><td className="num">{m(d.compras.total)}</td></tr>
         </tbody></table></div>
       </Seccion>
-      <Seccion va={incluir.includes("itbis")} titulo="3. ITBIS">
+      <Seccion va={incluir.includes("itbis")} titulo={num("ITBIS")}>
         {d.itbis ? (
           <div className="ui-tabla"><table><tbody>
             <tr><td>ITBIS facturado</td><td className="num">{m(d.itbis.cobrado)}</td></tr>
@@ -151,7 +175,7 @@ function Reporte({ d, incluir }: { d: DatosReporte; incluir: string[] }) {
           </tbody></table></div>
         ) : <p className="sub">No declara ITBIS (IT-1) según su perfil fiscal.</p>}
       </Seccion>
-      <Seccion va={incluir.includes("retenciones")} titulo="4. Retenciones e ISR">
+      <Seccion va={incluir.includes("retenciones")} titulo={num("Retenciones e ISR")}>
         {d.retenciones ? (
           <div className="ui-tabla"><table><tbody>
             <tr><td>Retenciones de ITBIS · vence {verFecha(d.retenciones.venceItbis)}</td><td className="num">{m(d.retenciones.itbis)}</td></tr>
@@ -159,18 +183,18 @@ function Reporte({ d, incluir }: { d: DatosReporte; incluir: string[] }) {
           </tbody></table></div>
         ) : <p className="sub">Sin retenciones que declarar.</p>}
       </Seccion>
-      <Seccion va={incluir.includes("declaraciones")} titulo="5. Declaraciones y notificaciones">
+      <Seccion va={incluir.includes("declaraciones")} titulo={num("Declaraciones y notificaciones")}>
         <div className="ui-tabla"><table><tbody>
           {d.declaraciones.map((x) => <tr key={x.nombre}><td>{x.nombre}</td><td>{x.estado}{!x.estado.startsWith("Presentada") && ` · vence ${verFecha(x.vence)}`}</td><td className="num">{m(x.monto)}</td></tr>)}
           {d.notificaciones.map((n, i) => <tr key={i}><td>Notificación {n.tipo}{n.concepto && ` · ${n.concepto}`}</td><td>{n.estado} · fecha límite {verFecha(n.fechaLimite)}</td><td className="num">{m(n.monto)}</td></tr>)}
           {d.declaraciones.length + d.notificaciones.length === 0 && <tr><td colSpan={3} className="sub">Sin declaraciones ni notificaciones este mes.</td></tr>}
         </tbody></table></div>
       </Seccion>
-      <Seccion va={incluir.includes("pendientes")} titulo="6. Pendientes del cliente">
+      <Seccion va={incluir.includes("pendientes")} titulo={num("Pendientes del cliente")}>
         {d.pendientes.length === 0 ? <p className="sub">Nada pendiente.</p> : <ul>{d.pendientes.map((t, i) => <li key={i}>{t}</li>)}</ul>}
       </Seccion>
       {d.cuenta && (
-        <Seccion va={incluir.includes("cuenta")} titulo="7. Su cuenta con la firma">
+        <Seccion va={incluir.includes("cuenta")} titulo={num("Su cuenta con la firma")}>
           <div className="ui-tabla"><table><tbody>
             {d.cuenta.facturas.map((f) => <tr key={f.ncf}><td>Factura {f.ncf} · {verFecha(f.fecha)}<div className="sub" style={{ margin: 0 }}>{f.detalle}</div></td><td className="num">{m(f.total)}</td><td className="num">pendiente {m(f.saldo)}</td></tr>)}
             <tr><td><strong>Saldo pendiente</strong></td><td /><td className="num"><strong>{m(d.cuenta.saldo)}</strong></td></tr>

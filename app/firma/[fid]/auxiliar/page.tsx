@@ -65,7 +65,7 @@ export default async function AgendaAuxiliar({ params, searchParams }: {
 
   const tarjeta = (p: Pendiente) => {
     const atrasado = p.hasta < hoy && dia === hoy;
-    const accion = (a: "hecha" | "en_espera" | "mover" | "pendiente" | "comentar") => anotarPendienteAccion.bind(null, fid, p.id, a);
+    const accion = (a: "hecha" | "en_proceso" | "en_espera" | "mover" | "pendiente" | "comentar") => anotarPendienteAccion.bind(null, fid, p.id, a);
     return (
       <div key={p.id} className="tarjeta" style={{ marginBottom: 10 }}>
         <div className="entre">
@@ -80,6 +80,7 @@ export default async function AgendaAuxiliar({ params, searchParams }: {
           </div>
           <div className="fila" style={{ gap: 6, alignItems: "center" }}>
             {atrasado && <Chip tono="peligro">Viene del {verFecha(p.hasta)}</Chip>}
+            {p.estado === "en_proceso" && <Chip tono="info">En proceso</Chip>}
             {p.estado === "en_espera" && <Chip tono="aviso">{p.desde > hoy ? `En espera hasta el ${verFecha(p.desde)}` : "En espera: toca volver a verlo"}</Chip>}
           </div>
         </div>
@@ -110,8 +111,11 @@ export default async function AgendaAuxiliar({ params, searchParams }: {
               <label style={{ flex: "1 1 240px" }}>Comentario<input name="comentario" required maxLength={500} /></label>
             </Formulario>
           </details>
-          {p.estado === "en_espera" && (
-            <Formulario accion={accion("pendiente")} boton="Quitar la espera" className="fila boton-chico"><span /></Formulario>
+          {p.estado !== "en_proceso" && (
+            <Formulario accion={accion("en_proceso")} boton="En proceso" className="fila boton-chico"><span /></Formulario>
+          )}
+          {(p.estado === "en_espera" || p.estado === "en_proceso") && (
+            <Formulario accion={accion("pendiente")} boton={p.estado === "en_espera" ? "Quitar la espera" : "Volver a pendiente"} className="fila boton-chico"><span /></Formulario>
           )}
         </div>
       </div>

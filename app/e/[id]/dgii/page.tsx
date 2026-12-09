@@ -14,9 +14,9 @@ import {
 import { hoyISO, verFecha, verMonto } from "@/lib/montos";
 import { puede, puedeOPide } from "@/lib/permisos";
 import { MOTIVOS_608 } from "@/lib/ventas";
-import { marcarEnviado, quitarEnvio } from "../dgii-acciones";
+import { cargarAcuse, marcarEnviado, quitarEnvio } from "../dgii-acciones";
 
-type Envio = { formato: Formato; en_cero: boolean; referencia: string | null; huella: string; registros: number; enviado_en: Date; quien: string | null };
+type Envio = { formato: Formato; en_cero: boolean; referencia: string | null; huella: string; registros: number; enviado_en: Date; quien: string | null; constancia_id: string | null; acuse: boolean };
 
 const fechaHora = (d: Date) => d.toLocaleString("es-DO", { timeZone: "America/Santo_Domingo", dateStyle: "short", timeStyle: "short" });
 const dgiiAFecha = (f: string) => (f ? `${f.slice(6, 8)}/${f.slice(4, 6)}/${f.slice(0, 4)}` : "");
@@ -38,7 +38,9 @@ export default async function ReportesDgii({ params, searchParams }: {
       SELECT count(*)::int AS n FROM compras c LEFT JOIN revisiones_compra r ON r.compra_id = c.id
        WHERE c.estado = 'registrada' AND NOT c.anulada AND c.fecha BETWEEN ${p.inicio} AND ${p.fin} AND r.estado IS DISTINCT FROM 'revisada'`)[0].n,
     envios: await tx<Envio[]>`
-      SELECT e.formato, e.en_cero, e.referencia, e.huella, e.registros, e.enviado_en, u.nombre AS quien
+      SELECT e.formato, e.en_cero, e.referencia, e.huella, e.registros, e.enviado_en, u.nombre AS quien, e.constancia_id,
+             EXISTS (SELECT 1 FROM documentos x WHERE NOT x.eliminado
+                       AND (x.id = e.constancia_id OR (x.entidad = 'notificacion' AND x.entidad_id = e.notificacion_id))) AS acuse
         FROM envios_dgii e LEFT JOIN usuarios u ON u.id = e.enviado_por WHERE e.periodo = ${p.periodo}`,
   }));
   const vencido = hoy > p.vence;
@@ -80,7 +82,7 @@ export default async function ReportesDgii({ params, searchParams }: {
       )}
 
       {armados.map((a) => (
-        <Seccion key={a.formato} id={id} a={a} periodo={p.periodo} envio={envios.find((e) => e.formato === a.formato)} puedeMarcar={puedeMarcar} />
+        <Seccion key={a.formato} id={id} a={a} periodo={p.periodo} envio={envios.find((e) => e.formato === a.formato)} puedeMarcar={puedeMarcar} puedeAdjuntar={puede(permisos, "adjuntar")} />
       ))}
 
       <div className="ui-cifras" style={{ marginTop: 14 }}>
@@ -115,7 +117,7 @@ function Otro({ titulo, texto, href, boton, secundario }: { titulo: string; text
   );
 }
 
-function Seccion({ id, a, periodo, envio, puedeMarcar }: { id: string; a: Armado; periodo: string; envio?: Envio; puedeMarcar: boolean }) {
+function Seccion({ id, a, periodo, envio, puedeMarcar, puedeAdjuntar }: { id: string; a: Armado; periodo: string; envio?: Envio; puedeMarcar: boolean; puedeAdjuntar: boolean }) {
   const errores = a.avisos.filter((x) => x.nivel === "error");
   const avisos = a.avisos.filter((x) => x.nivel === "aviso");
   const cambio = envio && envio.huella !== a.huella;
@@ -152,7 +154,18 @@ function Seccion({ id, a, periodo, envio, puedeMarcar }: { id: string; a: Armado
           <p className="sub" style={{ margin: 0 }}>
             Marcado como enviado el {fechaHora(envio.enviado_en)} por {envio.quien ?? "—"} · {envio.registros} registros
             {envio.referencia && <> · referencia {envio.referencia}</>}
+            {envio.constancia_id && envio.acuse && <> · <a href={`/e/${id}/documentos/${envio.constancia_id}`} target="_blank" rel="noreferrer">Ver el acuse</a></>}
           </p>
+          {!envio.acuse && (
+            <>
+              <p className="ui-nota aviso">Falta el acuse de recibo: la alerta de este formato sigue hasta cargarlo.</p>
+              {puedeAdjuntar && (
+                <Formulario accion={cargarAcuse.bind(null, id, a.formato, periodo)} boton="Guardar el acuse" className="fila">
+                  <label style={{ flex: "1 1 240px" }}>Acuse de recibo (PDF, JPG o PNG)<input type="file" name="constancia" required accept="application/pdf,image/jpeg,image/png" /></label>
+                </Formulario>
+              )}
+            </>
+          )}
           {cambio && <p className="error">Después del envío cambió algo de este mes. Si corresponde, corrige en la Oficina Virtual y reenvía; luego quita la marca y vuelve a marcarlo.</p>}
           {puedeMarcar && <Formulario accion={quitarEnvio.bind(null, id, a.formato, periodo)} boton="Quitar marca de enviado" className="fila"><span /></Formulario>}
         </div>

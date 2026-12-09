@@ -4,6 +4,7 @@ import { ponerEnlace } from "./formularios.ts";
 import { db, type Tx } from "./db.ts";
 import { esPeriodo, nombrePeriodo } from "./igualas.ts";
 import { puedeEnviarse, SIN_VERIFICAR } from "./igualas-db.ts";
+import { devolverReporte, marcarReporteEnviado, reporteDelCobro } from "./reporte-del-cobro.ts";
 import { fechaLarga, verHora } from "./agenda.ts";
 import { ponerEnlaceFirma } from "./firma-digital.ts";
 import { detalleParaCliente, ESTADO_PARA_CLIENTE } from "./tramites.ts";
@@ -70,11 +71,13 @@ export async function datosDe(tx: Tx, empresaId: string, ref: Ref | null): Promi
     if (f.iguala && !(await puedeEnviarse(tx, ref.id))) throw new ErrorMensaje(SIN_VERIFICAR);
     const destinatario = await deCliente(tx, f.cliente_id);
     const pendiente = f.saldo !== null && Number(f.saldo) > 0 && Number(f.saldo) < Number(f.total);
+    const reporte = f.iguala ? await reporteDelCobro(empresaId, ref.id) : null;
+    const titulo = reporte ? `Factura ${f.ncf}, estado de cuenta y reporte de ${nombrePeriodo(reporte.periodo)}` : `Factura ${f.ncf} y estado de cuenta`;
     // Las recurrentes guardan en «periodo» una fecha: para ellas vale el mes de la factura.
     return {
       destinatario,
       datos: { mes: nombrePeriodo(f.periodo && esPeriodo(f.periodo) ? f.periodo : f.fecha), monto: verMonto(pendiente ? f.saldo : f.total), número: f.ncf ?? "" },
-      enlace: f.iguala || f.activacion ? { tipo: "iguala", refId: ref.id, titulo: `Factura ${f.ncf} y estado de cuenta` } : { tipo: "factura", refId: ref.id, titulo: `Factura ${f.ncf}` },
+      enlace: f.iguala || f.activacion ? { tipo: "iguala", refId: ref.id, titulo } : { tipo: "factura", refId: ref.id, titulo: `Factura ${f.ncf}` },
     };
   }
   if (ref.tipo === "cobro") {
@@ -242,6 +245,11 @@ export async function registrarEnvio(tx: Tx, d: {
     INSERT INTO mensajes_enviados (empresa_id, clave, nombre, texto, destino, telefono, ref_tipo, ref_id, enlace_id, enviado_por)
     VALUES (${d.empresaId}, ${d.clave}, ${d.nombre}, ${texto}, ${d.destino}, ${d.destino === "contacto" ? d.telefono : null},
             ${d.ref?.tipo ?? null}, ${d.ref?.id ?? null}, ${enlaceId}, ${d.usuarioId}) RETURNING id`;
+  // El cobro de la iguala lleva el reporte aprobado de ese mes: queda como enviado.
+  if (d.ref?.tipo === "factura" && d.enlace?.tipo === "iguala" && enlaceId) {
+    const reporte = await reporteDelCobro(d.empresaId, d.ref.id);
+    if (reporte) await marcarReporteEnviado(tx, reporte);
+  }
   if (d.ref?.tipo === "tramite") await tx`UPDATE tramites SET etapa_avisada = etapa WHERE id = ${d.ref.id}`;
   // La entrega queda enviada solo si el mensaje salió con el enlace al documento.
   if (d.ref?.tipo === "entrega") {
@@ -266,14 +274,19 @@ export async function registrarEnvio(tx: Tx, d: {
 // Deshacer (el mismo día, quien lo envió o un administrador): quita el envío y su gestión, retira el enlace y, si la notificación
 // quedó «enviada» por este mensaje, la devuelve a pendiente.
 export async function deshacerEnvio(tx: Tx, d: { mensajeId: string; usuarioId: string; administrador: boolean }) {
-  const [m] = await tx<{ enviado_por: string; enlace_id: string | null; ref_tipo: string | null; ref_id: string | null; viejo: boolean }[]>`
-    SELECT enviado_por, enlace_id, ref_tipo, ref_id, enviado_en < now() - make_interval(hours => ${HORAS_DESHACER}) AS viejo
+  const [m] = await tx<{ enviado_por: string; enlace_id: string | null; ref_tipo: string | null; ref_id: string | null; viejo: boolean; empresa_id: string }[]>`
+    SELECT empresa_id, enviado_por, enlace_id, ref_tipo, ref_id, enviado_en < now() - make_interval(hours => ${HORAS_DESHACER}) AS viejo
       FROM mensajes_enviados WHERE id = ${d.mensajeId} FOR UPDATE`;
   if (!m) throw new ErrorMensaje("Ese envío ya no está.");
   if (m.enviado_por !== d.usuarioId && !d.administrador) throw new ErrorMensaje("Solo quien lo envió (o un administrador) puede deshacerlo.");
   if (m.viejo) throw new ErrorMensaje(`Solo se deshace dentro de las ${HORAS_DESHACER} horas del envío.`);
   await tx`DELETE FROM mensajes_enviados WHERE id = ${d.mensajeId}`;
   if (m.enlace_id) await tx`UPDATE enlaces_documento SET revocado_en = now(), revocado_por = ${d.usuarioId} WHERE id = ${m.enlace_id} AND revocado_en IS NULL`;
+  if (m.ref_tipo === "factura" && m.ref_id && m.enlace_id) {
+    const [otro] = await tx`SELECT 1 FROM mensajes_enviados WHERE ref_tipo = 'factura' AND ref_id = ${m.ref_id} AND enlace_id IS NOT NULL`;
+    const reporte = otro ? null : await reporteDelCobro(m.empresa_id, m.ref_id);
+    if (reporte) await devolverReporte(tx, reporte);
+  }
   if (m.ref_tipo === "tramite" && m.ref_id) {
     // No se sabe de qué estado era el aviso que queda: se vuelve a pedir el aviso del estado de hoy.
     await tx`UPDATE tramites SET etapa_avisada = NULL WHERE id = ${m.ref_id}`;

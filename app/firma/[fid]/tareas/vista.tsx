@@ -9,7 +9,7 @@ import { hoyISO, verFecha } from "@/lib/montos";
 import { ALCANCES, DIAS_SEMANA, generarTareas, listarPlantillas, listarTareas, SECCIONES_TAREA, TIPOS_TAREA, veTarea, type SeccionTarea } from "@/lib/tareas";
 import { verHora } from "@/lib/agenda";
 import { misPasosDeTramite } from "./mis-tramites";
-import { guardarPlantilla, marcarTareaAccion } from "../../tareas-acciones";
+import { enProcesoAccion, guardarPlantilla, marcarTareaAccion } from "../../tareas-acciones";
 
 // Tareas del mes (bloque 3b): el cronograma del manual hecho tareas, con estado. Se generan solas al abrir la pantalla para el mes en curso y
 // los siguientes; las de un cliente, al hacerse, quedan en su bitácora. Entrega D: cada tarea le cae a su responsable («Responsable de»); la
@@ -78,7 +78,8 @@ export async function VistaTareas({ fid, sp, seccion }: { fid: string; sp: { mes
         )}
       </nav>
       <Cifras>
-        <Cifra etiqueta="Pendientes" valor={pendientes} />
+        <Cifra etiqueta="Sin terminar" valor={pendientes} />
+        <Cifra etiqueta="En proceso" valor={visibles.filter((t) => t.estado === "en_proceso").length} />
         <Cifra etiqueta="Atrasadas" valor={atrasadas.length} tono={atrasadas.length ? "peligro" : "neutro"} />
         <Cifra etiqueta="Para hoy" valor={deHoy.length} tono={deHoy.length ? "aviso" : "neutro"} />
         <Cifra etiqueta="Sin responsable" valor={sinNadie} tono={sinNadie ? "aviso" : "neutro"} />
@@ -100,6 +101,7 @@ export async function VistaTareas({ fid, sp, seccion }: { fid: string; sp: { mes
                         <td>
                           {t.desde === t.hasta ? verFecha(t.desde) : `${verFecha(t.desde)} al ${verFecha(t.hasta)}`}{t.hora && ` · ${verHora(t.hora)}`}
                           {atrasada && <> <Chip tono="peligro">Atrasada</Chip></>}
+                          {t.estado === "en_proceso" && <> <Chip tono="info">En proceso</Chip></>}
                           {t.estado === "en_espera" && <> <Chip tono="aviso">En espera</Chip></>}
                         </td>
                         <td>
@@ -112,7 +114,10 @@ export async function VistaTareas({ fid, sp, seccion }: { fid: string; sp: { mes
                         <td style={{ whiteSpace: "nowrap" }}>
                           {t.estado === "hecha"
                             ? <><Chip tono="ok">Hecha{t.hecha_por && ` por ${t.hecha_por}`}</Chip><Formulario accion={marcarTareaAccion.bind(null, fid, t.id, false)} boton="Reabrir" className="fila boton-chico"><span /></Formulario></>
-                            : <Formulario accion={marcarTareaAccion.bind(null, fid, t.id, true)} boton="Hecha" className="fila boton-chico"><span /></Formulario>}
+                            : <>
+                                <Formulario accion={enProcesoAccion.bind(null, fid, t.id, t.estado !== "en_proceso")} boton={t.estado === "en_proceso" ? "Volver a pendiente" : "En proceso"} className="fila boton-chico"><span /></Formulario>
+                                <Formulario accion={marcarTareaAccion.bind(null, fid, t.id, true)} boton="Hecha" className="fila boton-chico"><span /></Formulario>
+                              </>}
                         </td>
                       </tr>
                     );

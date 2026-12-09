@@ -9,7 +9,7 @@ import { calcularDeclaracion, esFormulario, FORMULARIOS, leerManuales } from "@/
 import { leerSociedad } from "@/lib/ir2-sociedad";
 import { deCentavos, leerMonto } from "@/lib/montos";
 import { fechaValida } from "@/lib/reportes";
-import { ErrorImpuestos, guardarPresentacion, leerConstancia, quitarPresentacion } from "@/lib/impuestos-mes";
+import { ErrorImpuestos, guardarAcuse, guardarPresentacion, leerConstancia, quitarPresentacion } from "@/lib/impuestos-mes";
 import type { Estado } from "../../acciones-cuenta";
 import { diferirSiPide } from "./diferir";
 
@@ -55,6 +55,20 @@ export async function quitarEnvio(empresaId: string, formato: string, periodo: s
   }
   revalidatePath(`/e/${empresaId}/dgii`);
   return { ok: "Marca de envío quitada." };
+}
+
+// El acuse de algo que ya se marcó como presentado (5c): mientras falte, su alerta sigue.
+export async function cargarAcuse(empresaId: string, formato: string, periodo: string, _: Estado, fd: FormData): Promise<Estado> {
+  const { usuario } = await exigirPermiso(empresaId, "adjuntar", "/dgii");
+  if (!(esFormato(formato) || esFormulario(formato)) || !periodoDe(periodo)) return { error: "Formato o período no válido." };
+  try {
+    const constancia = await leerConstancia(fd.get("constancia"));
+    await conEmpresa(empresaId, (tx) => guardarAcuse(tx, { empresaId, usuarioId: usuario.id, formato, periodo, constancia }));
+  } catch (e) {
+    return { error: e instanceof ErrorImpuestos ? e.message : mensajeError(e) };
+  }
+  revalidatePath(`/e/${empresaId}/dgii`, "layout");
+  return { ok: "Acuse guardado." };
 }
 
 // ───── Declaraciones juradas (IT-1, IR-17, IR-2) ─────

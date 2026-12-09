@@ -67,6 +67,7 @@ export async function impuestosDeFirma(clientes: ClienteFirma[], periodo: string
 export type Resumen = {
   documentosPorProcesar: number; facturasPorRevisar: number; pendientesDeRegistrar: number; tramitesPorVencer: number; solicitudesAbiertas: number;
   notificaciones: number; notificacionesPorVencer: number; gestionesVencidas: number; // bloque 3a
+  porEnviar: number; solicitudesSinRespuesta: number; // 5c
 };
 
 export async function resumenCliente(empresaId: string): Promise<Resumen> {
@@ -74,7 +75,7 @@ export async function resumenCliente(empresaId: string): Promise<Resumen> {
   // El trabajo pendiente del cliente (Prioridad 1.3 del prompt de Patricia): sin saldos, asientos ni bancos, que no se le llevan.
   return conEmpresa(empresaId, async (tx) => {
     const [r] = await tx<{ documentos: number; subidas: number; pendientes_registro: number; tramites: number; solicitudes: number;
-      notificaciones: number; por_vencer: number; gestiones_vencidas: number }[]>`
+      notificaciones: number; por_vencer: number; gestiones_vencidas: number; por_enviar: number; sin_respuesta: number }[]>`
       SELECT (SELECT count(*)::int FROM recepciones WHERE estado IN ('nuevo', 'en_proceso')) AS documentos,
              (SELECT count(*)::int FROM facturas_subidas WHERE estado = 'recibida') AS subidas,
              (SELECT count(*)::int FROM facturas WHERE estado = 'borrador') + (SELECT count(*)::int FROM compras WHERE estado = 'borrador') AS pendientes_registro,
@@ -82,10 +83,15 @@ export async function resumenCliente(empresaId: string): Promise<Resumen> {
              (SELECT count(*)::int FROM solicitudes WHERE estado IN ('recibida', 'cotizada', 'en_proceso', 'completada')) AS solicitudes,
              (SELECT count(*)::int FROM notificaciones_pago WHERE estado = 'pendiente') AS notificaciones,
              (SELECT count(*)::int FROM notificaciones_pago WHERE estado <> 'pagada' AND fecha_limite <= ${hoy}::date + 3) AS por_vencer,
-             (SELECT count(*)::int FROM gestiones WHERE estado <> 'hecha' AND entrega < ${hoy}::date) AS gestiones_vencidas`;
+             (SELECT count(*)::int FROM gestiones WHERE estado <> 'hecha' AND entrega < ${hoy}::date) AS gestiones_vencidas,
+             -- Terminado y esperando salir: solicitudes completadas y trámites completados con su documento sin entregar.
+             (SELECT count(*)::int FROM solicitudes WHERE estado = 'completada')
+               + (SELECT count(*)::int FROM tramites WHERE etapa = 'completado' AND entrega_documento_id IS NOT NULL AND entrega_enviada IS NULL) AS por_enviar,
+             (SELECT count(*)::int FROM solicitudes WHERE estado = 'recibida') AS sin_respuesta`;
     return {
       documentosPorProcesar: r.documentos, facturasPorRevisar: r.subidas, pendientesDeRegistrar: r.pendientes_registro, tramitesPorVencer: r.tramites,
       solicitudesAbiertas: r.solicitudes, notificaciones: r.notificaciones, notificacionesPorVencer: r.por_vencer, gestionesVencidas: r.gestiones_vencidas,
+      porEnviar: r.por_enviar, solicitudesSinRespuesta: r.sin_respuesta,
     };
   });
 }

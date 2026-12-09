@@ -24,11 +24,15 @@ export type DatosReporte = {
   notificaciones: { tipo: string; concepto: string; monto: string; fechaLimite: string; estado: string }[];
   pendientes: string[];
   cuenta: { saldo: string; facturas: { ncf: string; fecha: string; total: string; saldo: string; detalle: string }[] } | null;
+  // Reconstrucción 5c. Van al final y son opcionales: los reportes aprobados antes no las tienen.
+  solicitudes?: { fecha: string; que: string; estado: string }[];
+  tramites?: { nombre: string; paso: string; estado: string }[];
+  documentos?: { fecha: string; nombre: string }[];
 };
 
 // Qué lleva el PDF que recibe el cliente (P2e.2): cada sección se marca o se quita; «factura» pone aparte la factura del mes de la firma.
 export const SECCIONES_REPORTE: Record<string, string> = {
-  servicios: "Servicios realizados en el mes", facturas: "Facturas del mes (ventas, notas y compras)", itbis: "ITBIS", retenciones: "Retenciones e ISR",
+  servicios: "Servicios realizados en el mes", solicitudes: "Solicitudes atendidas", tramites: "Trámites y en qué paso van", documentos: "Documentos preparados", facturas: "Facturas del mes (ventas, notas y compras)", itbis: "ITBIS", retenciones: "Retenciones e ISR",
   declaraciones: "Declaraciones y notificaciones", pendientes: "Pendientes del cliente", cuenta: "Su cuenta con la firma", factura: "La factura del mes de la firma",
 };
 export const INCLUIR_TODO = Object.keys(SECCIONES_REPORTE);
@@ -42,6 +46,61 @@ const ESTADO_DECLARACION: Record<string, string> = { presentada: "Presentada", e
 const ESTADO_NOTIFICACION: Record<string, string> = { pendiente: "Por enviar", enviada: "Enviada, sin pagar", pagada: "Pagada" };
 
 export const huellaReporte = (d: DatosReporte) => createHash("sha256").update(JSON.stringify(d)).digest("hex");
+
+// Para saber si cambió algo después de aprobar, lo de hoy se compara solo en las partes que tenía lo aprobado.
+export function comoLoAprobado(hoy: DatosReporte, aprobado: DatosReporte | null): DatosReporte {
+  const d = { ...hoy };
+  for (const k of ["solicitudes", "tramites", "documentos"] as const) if (aprobado && aprobado[k] === undefined) delete d[k];
+  return d;
+}
+
+// Lo demás que se le hizo en el mes (5c). Se mira como estaba al cierre del mes, para que lo que avance después no cambie lo aprobado.
+const INSTITUCION: Record<string, string> = { dgii: "DGII", tss: "TSS", camara: "Cámara de Comercio", onapi: "ONAPI" };
+
+async function hechoEnElMes(tx: Tx, desde: string, hasta: string) {
+  const solicitudes = [...await tx<{ fecha: string; que: string; estado: string }[]>`
+    SELECT to_char(cuando, 'YYYY-MM-DD') AS fecha, que, CASE WHEN entregada THEN 'Entregada' ELSE 'Lista, por entregarle' END AS estado
+      FROM (SELECT (COALESCE(completada_en, entregada_en) AT TIME ZONE 'America/Santo_Domingo')::date AS cuando,
+                   COALESCE(NULLIF(servicio, ''), left(descripcion, 120)) AS que,
+                   COALESCE((entregada_en AT TIME ZONE 'America/Santo_Domingo')::date <= ${hasta}::date, false) AS entregada, creado
+              FROM solicitudes WHERE estado IN ('completada', 'entregada')) s
+     WHERE cuando BETWEEN ${desde}::date AND ${hasta}::date ORDER BY cuando, creado`];
+  const tramites = (await tx<{ nombre: string; institucion: string; cerrado: boolean; pasos: number; hechos: number; sigue: string | null }[]>`
+    SELECT t.tipo AS nombre, t.institucion, COALESCE((t.cerrado_en AT TIME ZONE 'America/Santo_Domingo')::date <= ${hasta}::date, false) AS cerrado,
+           count(p.id)::int AS pasos,
+           count(p.id) FILTER (WHERE (p.hecho_en AT TIME ZONE 'America/Santo_Domingo')::date <= ${hasta}::date)::int AS hechos,
+           (array_agg(p.texto ORDER BY p.orden) FILTER (WHERE p.id IS NOT NULL
+              AND (p.hecho_en IS NULL OR (p.hecho_en AT TIME ZONE 'America/Santo_Domingo')::date > ${hasta}::date)))[1] AS sigue
+      FROM tramites t LEFT JOIN pendientes_tramite p ON p.tramite_id = t.id
+     WHERE t.fecha <= ${hasta}::date AND (t.cerrado_en IS NULL OR (t.cerrado_en AT TIME ZONE 'America/Santo_Domingo')::date >= ${desde}::date)
+     GROUP BY t.id ORDER BY t.fecha, t.creado`)
+    .map((t) => ({ ...t, ante: INSTITUCION[t.institucion] }))
+    .map((t) => ({
+      // La institución se agrega solo si el nombre del trámite no la dice ya.
+      nombre: t.ante && !t.nombre.includes(t.ante) ? `${t.nombre} · ${t.ante}` : t.nombre,
+      paso: !t.pasos ? "" : `${t.hechos} de ${t.pasos} pasos hechos${!t.cerrado && t.sigue ? ` · sigue: ${t.sigue}` : ""}`,
+      estado: t.cerrado ? "Terminado" : "En curso",
+    }));
+  // Cartas y formatos generados, y lo entregado desde solicitudes, trámites y firmas. Un mismo archivo sale una sola vez.
+  const documentos = [...await tx<{ fecha: string; nombre: string }[]>`
+    SELECT to_char(min(cuando), 'YYYY-MM-DD') AS fecha, (array_agg(nombre ORDER BY orden))[1] AS nombre
+      FROM (
+        SELECT g.documento_id AS doc, (g.creado AT TIME ZONE 'America/Santo_Domingo')::date AS cuando, g.plantilla_nombre || ' (' || g.referencia || ')' AS nombre, 1 AS orden
+          FROM documentos_generados g
+        UNION ALL
+        SELECT s.documento_id, (s.completada_en AT TIME ZONE 'America/Santo_Domingo')::date, COALESCE(NULLIF(d.descripcion, ''), d.nombre), 2
+          FROM solicitudes s JOIN documentos d ON d.id = s.documento_id AND NOT d.eliminado WHERE s.estado IN ('completada', 'entregada')
+        UNION ALL
+        SELECT t.entrega_documento_id, (t.cerrado_en AT TIME ZONE 'America/Santo_Domingo')::date, COALESCE(NULLIF(d.descripcion, ''), d.nombre), 2
+          FROM tramites t JOIN documentos d ON d.id = t.entrega_documento_id AND NOT d.eliminado WHERE t.etapa = 'completado'
+        UNION ALL
+        SELECT f.documento_firmado_id, (f.firmado_en AT TIME ZONE 'America/Santo_Domingo')::date, f.titulo || ' (firmado)', 3
+          FROM solicitudes_firma f WHERE f.estado = 'firmada'
+      ) x
+     WHERE doc IS NOT NULL AND cuando BETWEEN ${desde}::date AND ${hasta}::date
+     GROUP BY doc ORDER BY min(cuando), 2`];
+  return { solicitudes, tramites, documentos };
+}
 
 async function montos(tx: Tx, sql: "ventas" | "notas" | "compras", desde: string, hasta: string): Promise<Monto> {
   const [m] = sql === "compras"
@@ -136,6 +195,7 @@ export async function armarReporte(tx: Tx, empresaId: string, periodo: string, h
     itbis, retenciones,
     declaraciones: mes.declaraciones.map((d) => ({ nombre: d.nombre, estado: ESTADO_DECLARACION[d.estado], monto: d.monto, vence: d.vence })),
     notificaciones, pendientes, cuenta,
+    ...await hechoEnElMes(tx, desde, hasta),
   };
 }
 
@@ -152,6 +212,21 @@ export function tablaReporte(d: DatosReporte, notas: string | null, base: { empr
     seccion("{n}. Servicios realizados en el mes");
     if (d.servicios.length === 0) filas.push(["Sin gestiones anotadas", "", ""]);
     for (const s of d.servicios) filas.push([`${verFecha(s.fecha)} · ${s.tipo}`, s.descripcion, ""]);
+  }
+  if (va("solicitudes") && d.solicitudes) {
+    seccion("{n}. Solicitudes atendidas");
+    if (d.solicitudes.length === 0) filas.push(["Sin solicitudes atendidas en el mes", "", ""]);
+    for (const s of d.solicitudes) filas.push([`${verFecha(s.fecha)} · ${s.estado}`, s.que, ""]);
+  }
+  if (va("tramites") && d.tramites) {
+    seccion("{n}. Trámites y en qué paso van");
+    if (d.tramites.length === 0) filas.push(["Sin trámites en el mes", "", ""]);
+    for (const t of d.tramites) filas.push([`${t.nombre} · ${t.estado}`, t.paso, ""]);
+  }
+  if (va("documentos") && d.documentos) {
+    seccion("{n}. Documentos preparados");
+    if (d.documentos.length === 0) filas.push(["Sin documentos preparados en el mes", "", ""]);
+    for (const x of d.documentos) filas.push([verFecha(x.fecha), x.nombre, ""]);
   }
   if (va("facturas")) {
     seccion("{n}. Facturas del mes");

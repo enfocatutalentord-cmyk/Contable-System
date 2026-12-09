@@ -53,7 +53,7 @@ export async function cargarPendienteAccion(firmaId: string, _: Estado, fd: Form
 }
 
 const HECHO: Record<Accion, string> = {
-  hecha: "Marcado como realizado.", en_espera: "Queda en espera.", mover: "Pasado a la otra fecha.", pendiente: "Vuelve a quedar pendiente.", comentar: "Comentario guardado.",
+  hecha: "Marcado como realizado.", en_proceso: "Queda en proceso.", en_espera: "Queda en espera.", mover: "Pasado a la otra fecha.", pendiente: "Vuelve a quedar pendiente.", comentar: "Comentario guardado.",
 };
 
 export async function anotarPendienteAccion(firmaId: string, tareaId: string, accion: Accion, _: Estado, fd: FormData): Promise<Estado> {

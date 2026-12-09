@@ -3,7 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { accesoFirma, esUuid, soloCliente } from "@/lib/acceso";
 import { conUsuario, mensajeError } from "@/lib/db";
-import { ALCANCES, marcarTarea, SECCIONES_TAREA } from "@/lib/tareas";
+import { anotarPendiente } from "@/lib/agenda-auxiliar";
+import { hoyISO } from "@/lib/montos";
+import { ALCANCES, ErrorTarea, marcarTarea, SECCIONES_TAREA } from "@/lib/tareas";
 import type { Estado } from "../acciones-cuenta";
 
 // Bloque 3, entrega 3b: tareas del mes (cualquiera del equipo) y cronograma (lo ajusta un administrador de la firma). Quién hace cada una se
@@ -25,6 +27,19 @@ export async function marcarTareaAccion(firmaId: string, tareaId: string, hecha:
   }
   revalidatePath(`/firma/${firmaId}`, "layout");
   return { ok: hecha ? "Tarea hecha." : "Tarea reabierta." };
+}
+
+// «En proceso» (5c): ya se está trabajando; se puede devolver a pendiente.
+export async function enProcesoAccion(firmaId: string, tareaId: string, enProceso: boolean): Promise<Estado> {
+  const usuario = await equipo(firmaId);
+  if (!esUuid(tareaId)) return { error: "La tarea no existe." };
+  try {
+    await conUsuario(usuario.id, (tx) => anotarPendiente(tx, { firmaId, tareaId, usuarioId: usuario.id, accion: enProceso ? "en_proceso" : "pendiente", hoy: hoyISO() }));
+  } catch (e) {
+    return { error: e instanceof ErrorTarea ? e.message : mensajeError(e) };
+  }
+  revalidatePath(`/firma/${firmaId}`, "layout");
+  return { ok: enProceso ? "Queda en proceso." : "Vuelve a quedar pendiente." };
 }
 
 const entero = (fd: FormData, c: string, max: number) => {

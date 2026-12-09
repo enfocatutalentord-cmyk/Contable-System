@@ -36,14 +36,14 @@ export function repartirAgenda(items: Pendiente[], dia: string, hoy: string, fer
     deAntes: laborable ? atrasados : [],
     deHoy: tocan.filter((p) => p.hasta >= hoy),
     espera: items.filter((p) => p.estado === "en_espera" && p.desde > hoy),
-    proximos: items.filter((p) => p.estado === "pendiente" && p.desde > hoy),
+    proximos: items.filter((p) => p.estado !== "en_espera" && p.desde > hoy),
     pasan: !laborable && atrasados.length ? { cuantos: atrasados.length, dia: sumarLaborables(hoy, 1, feriados) } : null,
   };
 }
 
-export type Accion = "hecha" | "en_espera" | "mover" | "pendiente" | "comentar";
+export type Accion = "hecha" | "en_proceso" | "en_espera" | "mover" | "pendiente" | "comentar";
 
-// Marca un pendiente: realizado, en espera hasta una fecha, pasado a otra fecha, de vuelta a pendiente o solo un comentario.
+// Marca un pendiente: realizado, en proceso, en espera hasta una fecha, pasado a otra fecha, de vuelta a pendiente o solo un comentario.
 export async function anotarPendiente(tx: Tx, d: { firmaId: string; tareaId: string; usuarioId: string; accion: Accion; fecha?: string | null; comentario?: string | null; hoy: string }) {
   const comentario = (d.comentario ?? "").trim().replace(/\s+/g, " ") || null;
   if (comentario && comentario.length > 500) throw new ErrorTarea("El comentario es demasiado largo (hasta 500 letras).");
@@ -56,7 +56,7 @@ export async function anotarPendiente(tx: Tx, d: { firmaId: string; tareaId: str
     if (d.accion !== "pendiente") throw new ErrorTarea("Ya está realizado. Reábrelo primero.");
     return marcarTarea(tx, { firmaId: d.firmaId, tareaId: d.tareaId, hecha: false, usuarioId: d.usuarioId, comentario, hoy: d.hoy });
   }
-  const mov = (que: "en_espera" | "movida" | "pendiente" | "comentario", hasta: string) =>
+  const mov = (que: "en_proceso" | "en_espera" | "movida" | "pendiente" | "comentario", hasta: string) =>
     guardarMovimiento(tx, { firmaId: d.firmaId, tareaId: d.tareaId, que, antes: t, hasta, comentario, usuarioId: d.usuarioId, hoy: d.hoy });
   if (d.accion === "comentar") {
     if (!comentario) throw new ErrorTarea("Escribe el comentario.");
@@ -64,11 +64,11 @@ export async function anotarPendiente(tx: Tx, d: { firmaId: string; tareaId: str
     await tx`UPDATE tareas SET comentario = ${comentario} WHERE id = ${d.tareaId}`;
     return;
   }
-  if (d.accion === "pendiente") {
+  if (d.accion === "pendiente" || d.accion === "en_proceso") {
     // Si estaba en espera hasta más adelante, vuelve a hoy.
-    const fecha = t.desde > d.hoy ? d.hoy : null;
-    await mov("pendiente", fecha ?? t.hasta);
-    await tx`UPDATE tareas SET estado = 'pendiente', desde = COALESCE(${fecha}, desde), hasta = COALESCE(${fecha}, hasta), comentario = COALESCE(${comentario}, comentario)
+    const fecha = t.estado === "en_espera" && t.desde > d.hoy ? d.hoy : null;
+    await mov(d.accion, fecha ?? t.hasta);
+    await tx`UPDATE tareas SET estado = ${d.accion}, desde = COALESCE(${fecha}, desde), hasta = COALESCE(${fecha}, hasta), comentario = COALESCE(${comentario}, comentario)
               WHERE id = ${d.tareaId}`;
     return;
   }
@@ -86,7 +86,7 @@ export async function anotarPendiente(tx: Tx, d: { firmaId: string; tareaId: str
 
 export type FilaReporte = { id: string; titulo: string; cliente: string | null; comentario: string | null };
 export type ReporteDia = {
-  realizado: FilaReporte[]; pendiente: FilaReporte[]; espera: (FilaReporte & { hasta: string })[]; movido: (FilaReporte & { de: string; a: string })[];
+  realizado: FilaReporte[]; pendiente: (FilaReporte & { extra?: string })[]; espera: (FilaReporte & { hasta: string })[]; movido: (FilaReporte & { de: string; a: string })[];
 };
 
 // Cómo quedó un día: aunque después se haya movido o realizado, se ve como estaba al terminar ese día.
@@ -114,7 +114,7 @@ export async function reporteDelDia(tx: Tx, firmaId: string, personaId: string, 
     if (estado === "hecha") estado = "pendiente";
     const desde = antes?.desde_antes ?? f.desde;
     if (estado === "en_espera") r.espera.push({ ...corta(f), hasta: antes?.hasta_antes ?? desde });
-    else if (desde <= dia) r.pendiente.push(corta(f));
+    else if (desde <= dia) r.pendiente.push({ ...corta(f), ...(estado === "en_proceso" ? { extra: "en proceso" } : {}) });
   }
   r.movido = [...await tx<(FilaReporte & { de: string; a: string })[]>`
     SELECT t.id, t.titulo, e.nombre AS cliente, m.comentario, to_char(m.hasta_antes, 'YYYY-MM-DD') AS de, to_char(m.hasta, 'YYYY-MM-DD') AS a

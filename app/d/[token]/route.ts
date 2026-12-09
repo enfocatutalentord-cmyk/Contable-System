@@ -6,6 +6,7 @@ import { hoyISO } from "@/lib/montos";
 import { pdfDiagnostico } from "@/lib/pdf-diagnostico";
 import { tablaFactura, tablaPropuesta } from "@/lib/pdf-documentos";
 import { unirPdfs } from "@/lib/pdf-unir";
+import { reporteDelCobro } from "@/lib/reporte-del-cobro";
 import { tablaReporte, type DatosReporte } from "@/lib/reporte-mensual";
 import { tablaProyeccion, type Proyeccion } from "@/lib/proyeccion";
 
@@ -22,12 +23,27 @@ main{max-width:480px;margin:auto;background:#fff;border-top:4px solid #B88A40;bo
   return new Response(html, { status: estado, headers: { ...CABECERAS, "Content-Type": "text/html; charset=utf-8" } });
 }
 
+// El reporte aprobado del mes que acompaña el cobro de la iguala (5c): se arma con los datos de la empresa del cliente.
+async function pdfDelReporte(empresaId: string, reporteId: string) {
+  return conEmpresa(empresaId, async (tx) => {
+    const [r] = await tx<{ datos: DatosReporte | null; notas: string | null; incluir: string[] }[]>`
+      SELECT datos, notas, incluir FROM reportes_mensuales WHERE id = ${reporteId} AND estado IN ('aprobado', 'enviado')`;
+    if (!r?.datos) return null;
+    const [{ nombre, rnc }] = await tx<{ nombre: string; rnc: string | null }[]>`SELECT nombre, rnc FROM empresas WHERE id = ${empresaId}`;
+    const base = { empresa: nombre + (rnc ? ` · RNC ${rnc}` : ""), generado: `Descargado el ${new Date().toLocaleString("es-DO", { timeZone: "America/Santo_Domingo" })}` };
+    return new Uint8Array(await aPdf(tablaReporte(r.datos, r.notas, base, r.incluir)));
+  });
+}
+
 const nombreSeguro = (n: string) => n.normalize("NFD").replace(/[^A-Za-z0-9 ._-]/g, "").slice(0, 100) || "documento.pdf";
 
 export async function GET(_: Request, { params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const e = await enlaceVigente(token);
   if (!e) return aviso(404, "El enlace venció, fue retirado o no existe. Pida que se lo envíen de nuevo.");
+  // El reporte es de otra empresa: se arma antes de abrir la transacción de la que factura.
+  const delCobro = e.tipo === "iguala" ? await reporteDelCobro(e.empresa_id, e.ref_id) : null;
+  const reporte = delCobro ? await pdfDelReporte(delCobro.empresaId, delCobro.reporteId) : null;
   const archivo = await conEmpresa(e.empresa_id, async (tx) => {
     if (e.tipo === "documento") {
       const [d] = await tx<{ nombre: string; tipo: string; contenido: Buffer }[]>`
@@ -59,7 +75,8 @@ export async function GET(_: Request, { params }: { params: Promise<{ token: str
       const estado = await tablaEstadoCuenta(tx, cliente_id, hoyISO(), base);
       const partes = [new Uint8Array(await aPdf(factura[1]))];
       if (estado) partes.push(new Uint8Array(await aPdf(estado)));
-      return { nombre: `${factura[0]}-y-estado-de-cuenta.pdf`, tipo: "application/pdf", datos: new Uint8Array(await unirPdfs(partes)) };
+      if (reporte) partes.push(reporte);
+      return { nombre: `${factura[0]}-y-estado-de-cuenta${reporte ? "-y-reporte" : ""}.pdf`, tipo: "application/pdf", datos: new Uint8Array(await unirPdfs(partes)) };
     }
     const armado = e.tipo === "factura" ? await tablaFactura(tx, e.ref_id, base) : await tablaPropuesta(tx, e.ref_id, base);
     return armado ? { nombre: `${armado[0]}.pdf`, tipo: "application/pdf", datos: new Uint8Array(await aPdf(armado[1])) } : null;

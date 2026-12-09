@@ -47,6 +47,7 @@ export const finDeMes = (periodo: string) =>
 export type EstadoDeclaracion = "presentada" | "en_cero" | "pendiente" | "vencida";
 export type Declaracion = {
   formato: string; nombre: string; ruta: string; estado: EstadoDeclaracion; vence: string; monto: string | null; fechaLimite: string | null;
+  sinAcuse: boolean; // presentada, sin su acuse ni la notificación de la DGII (5c)
 };
 export type EstadoMes = {
   declaraciones: Declaracion[]; compras: number; revisadas: number; corregir: number; documentos: number; cerrado: boolean;
@@ -73,15 +74,18 @@ export async function obligacionesActivas(tx: Tx): Promise<{ activas: Set<string
 export async function estadoDelMes(tx: Tx, periodo: string, hoy: string): Promise<EstadoMes> {
   const desde = `${periodo.slice(0, 4)}-${periodo.slice(4)}-01`, hasta = finDeMes(periodo);
   const { activas, sugeridas } = await obligacionesActivas(tx);
-  const envios = new Map((await tx<{ formato: string; en_cero: boolean; monto_pagar: string | null; fecha_limite: string | null }[]>`
-    SELECT formato, en_cero, monto_pagar::text, to_char(fecha_limite, 'YYYY-MM-DD') AS fecha_limite FROM envios_dgii WHERE periodo = ${periodo}`)
+  const envios = new Map((await tx<{ formato: string; en_cero: boolean; monto_pagar: string | null; fecha_limite: string | null; acuse: boolean }[]>`
+    SELECT v.formato, v.en_cero, v.monto_pagar::text, to_char(v.fecha_limite, 'YYYY-MM-DD') AS fecha_limite,
+           EXISTS (SELECT 1 FROM documentos x WHERE NOT x.eliminado
+                     AND (x.id = v.constancia_id OR (x.entidad = 'notificacion' AND x.entidad_id = v.notificacion_id))) AS acuse
+      FROM envios_dgii v WHERE v.periodo = ${periodo}`)
     .map((e) => [e.formato, e]));
   const fechas = await vencimientos(tx, periodo);
   const todas: Declaracion[] = MENSUALES.filter((m) => activas.has(m.clave)).map((m) => {
     const e = envios.get(m.formato);
     const vence = fechas[m.formato] ?? venceMensual(periodo, m.dia);
     const estado: EstadoDeclaracion = e ? (e.en_cero ? "en_cero" : "presentada") : vence < hoy ? "vencida" : "pendiente";
-    return { formato: m.formato, nombre: m.nombre, ruta: m.ruta, estado, vence, monto: e?.monto_pagar ?? null, fechaLimite: e?.fecha_limite ?? null };
+    return { formato: m.formato, nombre: m.nombre, ruta: m.ruta, estado, vence, monto: e?.monto_pagar ?? null, fechaLimite: e?.fecha_limite ?? null, sinAcuse: !!e && !e.acuse };
   });
   // Sin presentar y vencidas antes de la fecha de arranque: no se muestran. Lo presentado se conserva.
   const arranque = await arranqueDeEmpresa(tx);
@@ -158,6 +162,28 @@ export async function guardarPresentacion(tx: Tx, d: {
             ${d.casillas ? tx.json(d.casillas) : null}, ${constanciaId}, ${monto}, ${monto ? d.fechaLimite : null}, ${notificacionId})
     ON CONFLICT (empresa_id, formato, periodo) DO NOTHING`;
   if (r.count === 0) throw new ErrorImpuestos(`El ${d.formato} de ese período ya está marcado como presentado.`);
+}
+
+// El acuse (o la notificación de la DGII) que se carga después de haber marcado la declaración como presentada (5c).
+export async function guardarAcuse(tx: Tx, d: { empresaId: string; usuarioId: string; formato: string; periodo: string; constancia: Constancia }) {
+  if (!d.constancia) throw new ErrorImpuestos("Elige el archivo del acuse (PDF, JPG o PNG).");
+  const [e] = await tx<{ id: string; notificacion_id: string | null }[]>`
+    SELECT id, notificacion_id FROM envios_dgii WHERE empresa_id = ${d.empresaId} AND formato = ${d.formato} AND periodo = ${d.periodo}`;
+  if (!e) throw new ErrorImpuestos("Primero márcalo como presentado.");
+  const b = d.constancia.bytes;
+  const [{ id }] = await tx<{ id: string }[]>`
+    INSERT INTO documentos (empresa_id, entidad, entidad_id, nombre, tipo, tamano, sha256, contenido, descripcion, subido_por)
+    VALUES (${d.empresaId}, ${e.notificacion_id ? "notificacion" : "declaracion"}, ${e.notificacion_id ?? e.id}, ${nombreSeguro(d.constancia.nombre)},
+            ${tipoPorContenido(b)}, ${b.length}, ${huella(b)}, ${Buffer.from(b)}, ${`Acuse ${d.formato} · ${d.periodo.slice(4)}/${d.periodo.slice(0, 4)}`}, ${d.usuarioId}) RETURNING id`;
+  await tx`UPDATE envios_dgii SET constancia_id = ${id} WHERE id = ${e.id}`;
+}
+
+// Si la declaración presentada ya tiene su acuse (el archivo sigue ahí).
+export async function tieneAcuse(tx: Tx, formato: string, periodo: string): Promise<boolean> {
+  const [e] = await tx`
+    SELECT 1 FROM envios_dgii v JOIN documentos x ON NOT x.eliminado AND (x.id = v.constancia_id OR (x.entidad = 'notificacion' AND x.entidad_id = v.notificacion_id))
+     WHERE v.formato = ${formato} AND v.periodo = ${periodo} LIMIT 1`;
+  return !!e;
 }
 
 // Quitar la marca: si la notificación que creó sigue sin enviar, se va con ella (enviada o pagada queda, porque ya se usó).

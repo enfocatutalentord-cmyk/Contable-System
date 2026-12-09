@@ -20,11 +20,11 @@ export const TIPOS_ALERTA: Record<string, string> = {
   tramite: "Trámites", solicitud: "Solicitudes y formularios", ecf: "Factura electrónica",
   vencimiento: "Documentos que vencen", cita: "Citas",
   reporte: "Reporte mensual", cobro: "Seguimiento de cobro", descuento: "Descuentos por autorizar",
-  suspension: "Clientes suspendidos", deuda: "Cuotas de deudas", agenda: "Agenda",
+  suspension: "Clientes suspendidos", deuda: "Cuotas de deudas", agenda: "Agenda", sin_impuestos: "Impuestos sin confirmar",
 };
 // Las dos campanas de la barra de arriba (reconstrucción, entrega 1): «Impuestos del mes» (las declaraciones por presentar) y «Pendientes» (todo lo demás).
 export type GrupoAlerta = "impuestos" | "pendientes";
-export const grupoDeAlerta = (tipo: string): GrupoAlerta => (tipo === "declaracion" ? "impuestos" : "pendientes");
+export const grupoDeAlerta = (tipo: string): GrupoAlerta => (tipo === "declaracion" || tipo === "sin_impuestos" ? "impuestos" : "pendientes");
 // Último plazo de la factura electrónica para micro, pequeños y no clasificados (Aviso DGII 14-25 + prórroga del Aviso 06-26).
 export const FECHA_ECF = "2026-11-15";
 
@@ -63,26 +63,47 @@ export async function alertasDeEmpresa(tx: Tx, d: { empresaId: string; hoy: stri
     else if (dias(hoy, s.vence) <= 30) poner("comprobantes", "aviso", `El rango de comprobantes ${s.tipo} ${faltan(hoy, s.vence)}`, `${base}/comprobantes`, s.vence);
   }
 
-  // Declaraciones del mes anterior confirmadas en el perfil fiscal: avisa 7 días antes y hasta que se marcan presentadas.
+  // Declaraciones confirmadas en el perfil fiscal (reconstrucción 5c): la del mes anterior avisa 7 días antes, y una declaración deja de
+  // avisar solo cuando está presentada y tiene su acuse o la notificación de la DGII. Los meses más viejos que queden así se siguen
+  // avisando (hasta 12), desde que la empresa está en el sistema.
   const [a, m] = [Number(hoy.slice(0, 4)), Number(hoy.slice(5, 7))];
-  const anterior = m === 1 ? `${a - 1}12` : `${a}${String(m - 1).padStart(2, "0")}`;
-  const obligaciones = (await tx<{ clave: string }[]>`SELECT clave FROM obligaciones_empresa WHERE activa`).map((o) => o.clave);
-  const presentadas = new Set((await tx<{ formato: string; periodo: string }[]>`SELECT formato, periodo FROM envios_dgii`).map((e) => `${e.formato}:${e.periodo}`));
+  const periodos = Array.from({ length: 12 }, (_, i) => { const f = new Date(Date.UTC(a, m - 2 - i, 1)); return f.toISOString().slice(0, 7).replace("-", ""); });
+  const obligaciones = await tx<{ clave: string; activa: boolean }[]>`SELECT clave, activa FROM obligaciones_empresa`;
+  const confirmadas = obligaciones.filter((o) => o.activa).map((o) => o.clave);
+  const presentadas = new Map((await tx<{ formato: string; periodo: string; acuse: boolean }[]>`
+    SELECT v.formato, v.periodo,
+           EXISTS (SELECT 1 FROM documentos x WHERE NOT x.eliminado
+                     AND (x.id = v.constancia_id OR (x.entidad = 'notificacion' AND x.entidad_id = v.notificacion_id))) AS acuse
+      FROM envios_dgii v`).map((e) => [`${e.formato}:${e.periodo}`, e.acuse]));
+  const [{ creada }] = await tx<{ creada: string }[]>`
+    SELECT to_char(creada AT TIME ZONE 'America/Santo_Domingo', 'YYYY-MM-DD') AS creada FROM empresas WHERE id = ${id}`;
   // Fechas del calendario fiscal de la firma y sus prórrogas (entrega B · Normas y tasas).
-  const fechas = Object.fromEntries((await tx<{ formato: string; vence: string }[]>`
-    SELECT f AS formato, to_char(vencimiento_fiscal(f, ${anterior}), 'YYYY-MM-DD') AS vence FROM unnest(ARRAY['606', '607', '608', 'IT-1', 'IR-17']) AS f`)
-    .map((f) => [f.formato, f.vence]));
-  for (const clave of obligaciones) {
+  const fechas = Object.fromEntries((await tx<{ formato: string; periodo: string; vence: string }[]>`
+    SELECT f AS formato, p AS periodo, to_char(vencimiento_fiscal(f, p), 'YYYY-MM-DD') AS vence
+      FROM unnest(ARRAY['606', '607', '608', 'IT-1', 'IR-17']) AS f CROSS JOIN unnest(${periodos}::text[]) AS p`)
+    .map((f) => [`${f.formato}:${f.periodo}`, f.vence]));
+  const sinAcuse = "presentado: falta cargar el acuse o la notificación de la DGII";
+  for (const clave of confirmadas) {
     const x = MENSUALES[clave];
-    if (!x || presentadas.has(`${x.formato}:${anterior}`)) continue;
-    const vence = fechas[x.formato] ?? `${hoy.slice(0, 7)}-${String(x.dia).padStart(2, "0")}`;
-    if (dias(hoy, vence) > 7 || antesDelArranque(vence, arranque)) continue;
-    poner("declaracion", dias(hoy, vence) < 0 ? "urgente" : "aviso", `${x.formato} de ${MESES[Number(anterior.slice(4)) - 1]} sin presentar: ${faltan(hoy, vence)}`, `${base}/dgii`, vence);
+    if (!x) continue;
+    for (const [i, periodo] of periodos.entries()) {
+      const acuse = presentadas.get(`${x.formato}:${periodo}`);
+      if (acuse) continue;
+      const vence = fechas[`${x.formato}:${periodo}`] ?? `${hoy.slice(0, 7)}-${String(x.dia).padStart(2, "0")}`;
+      if (antesDelArranque(vence, arranque) || (i > 0 && vence < creada)) continue;
+      if (acuse === undefined && dias(hoy, vence) > 7) continue;
+      const anio = periodo.slice(0, 4) === hoy.slice(0, 4) || i === 0 ? "" : ` de ${periodo.slice(0, 4)}`;
+      const cual = `${x.formato} de ${MESES[Number(periodo.slice(4)) - 1]}${anio}`;
+      const mes = `?mes=${periodo.slice(0, 4)}-${periodo.slice(4)}`;
+      const ruta = x.formato === "IT-1" ? `/dgii/it1${mes}` : x.formato === "IR-17" ? `/dgii/ir17${mes}` : `/dgii${mes}#f${x.formato}`;
+      if (acuse === false) poner("declaracion", "aviso", `${cual} ${sinAcuse}`, base + ruta, vence);
+      else poner("declaracion", dias(hoy, vence) < 0 ? "urgente" : "aviso", `${cual} sin presentar: ${faltan(hoy, vence)}`, base + ruta, vence);
+    }
   }
   // IR-2: 120 días después del cierre del ejercicio; avisa 30 días antes.
-  const [e] = await tx<{ mes_cierre: number; estado_cliente: string; formalizado: boolean; vence_registro_mercantil: string | null;
+  const [e] = await tx<{ activa: boolean; mes_cierre: number; estado_cliente: string; formalizado: boolean; vence_registro_mercantil: string | null;
     vence_nombre_comercial: string | null; fecha_asamblea: string | null; fecha_inicio_contrato: string | null; nombre: string }[]>`
-    SELECT mes_cierre, estado_cliente, (ficha_firmada IS NOT NULL AND hoja_firmada IS NOT NULL AND contrato_firmado IS NOT NULL) AS formalizado,
+    SELECT activa, mes_cierre, estado_cliente, (ficha_firmada IS NOT NULL AND hoja_firmada IS NOT NULL AND contrato_firmado IS NOT NULL) AS formalizado,
            to_char(vence_registro_mercantil, 'YYYY-MM-DD') AS vence_registro_mercantil, to_char(vence_nombre_comercial, 'YYYY-MM-DD') AS vence_nombre_comercial,
            to_char(fecha_asamblea, 'YYYY-MM-DD') AS fecha_asamblea, to_char(fecha_inicio_contrato, 'YYYY-MM-DD') AS fecha_inicio_contrato, nombre
       FROM empresas WHERE id = ${id}`;
@@ -102,15 +123,23 @@ export async function alertasDeEmpresa(tx: Tx, d: { empresaId: string; hoy: stri
       poner("ecf", c.vence < hoy ? "urgente" : "aviso", `Certificado de firma de ${c.titular}: ${faltan(hoy, c.vence)}. Pide la renovación y súbelo en Mi certificado`, `${base}/fiscal/ecf`, c.vence);
     }
   }
-  if (obligaciones.includes("ir2") && e) {
+  // Solo se avisan los impuestos confirmados: si no confirmó ninguno, se avisa que falta confirmarlos.
+  if (obligaciones.length === 0 && e?.activa && e.estado_cliente !== "prospecto" && e.estado_cliente !== "retirado") {
+    poner("sin_impuestos", "aviso", "Falta confirmar sus impuestos en el perfil fiscal: mientras tanto no se avisan sus declaraciones", `${base}/fiscal`);
+  }
+  if (confirmadas.includes("ir2") && e) {
     const mc = e.mes_cierre;
     const anioFin = Number(hoy.slice(5, 7)) > mc ? a : a - 1;
     const fin = new Date(Date.UTC(anioFin, mc, 0)).toISOString().slice(0, 10);
     const periodo = fin.slice(0, 4) + fin.slice(5, 7);
     const [{ v }] = await tx<{ v: string }[]>`SELECT to_char(vencimiento_fiscal('IR-2', ${periodo}), 'YYYY-MM-DD') AS v`;
     const vence = v ?? mas(fin, 120);
-    if (!presentadas.has(`IR-2:${periodo}`) && dias(hoy, vence) <= 30 && !antesDelArranque(vence, arranque)) {
-      poner("declaracion", dias(hoy, vence) < 0 ? "urgente" : "aviso", `IR-2 del ejercicio ${fin.slice(0, 4)} sin presentar: ${faltan(hoy, vence)}`, `${base}/dgii/ir2`, vence);
+    const acuse = presentadas.get(`IR-2:${periodo}`);
+    if (!acuse && !antesDelArranque(vence, arranque)) {
+      if (acuse === false) poner("declaracion", "aviso", `IR-2 del ejercicio ${fin.slice(0, 4)} ${sinAcuse}`, `${base}/dgii/ir2?ejercicio=${fin.slice(0, 4)}&anexo=liq`, vence);
+      else if (dias(hoy, vence) <= 30) {
+        poner("declaracion", dias(hoy, vence) < 0 ? "urgente" : "aviso", `IR-2 del ejercicio ${fin.slice(0, 4)} sin presentar: ${faltan(hoy, vence)}`, `${base}/dgii/ir2`, vence);
+      }
     }
   }
 
@@ -199,7 +228,7 @@ export async function alertasDeEmpresa(tx: Tx, d: { empresaId: string; hoy: stri
     if (Number(hoy.slice(8)) >= 10 && !antesDelArranque(hoy, arranque)) {
       const [{ n }] = await tx<{ n: number }[]>`SELECT count(*)::int AS n FROM recepciones WHERE subido_en >= date_trunc('month', ${hoy}::date)`;
       if (n === 0) poner("documentos", "aviso", "No ha enviado documentos este mes (facturas de compras para el 606)", `${base}/recepcion`, hoy,
-        { clave: "facturas_606", extra: { mes: `${MESES[Number(anterior.slice(4)) - 1]} ${anterior.slice(0, 4)}` } });
+        { clave: "facturas_606", extra: { mes: `${MESES[Number(periodos[0].slice(4)) - 1]} ${periodos[0].slice(0, 4)}` } });
     }
     // Reporte mensual del día 30 (P2e.2): desde dos días antes del 30 (o del último día del mes) avisa si el reporte del mes no está aprobado.
     {

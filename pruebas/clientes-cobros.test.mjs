@@ -11,7 +11,7 @@ import { igualasPorCorreo } from "../lib/correo-facturas.ts";
 import { tablaEstadoCuenta } from "../lib/estado-cuenta-cliente.ts";
 import { fechaPago } from "../lib/igualas.ts";
 import { igualasDelPeriodo, prepararIgualas, puedeEnviarse, verificarIguala } from "../lib/igualas-db.ts";
-import { datosDe, registrarEnvio } from "../lib/mensajes-db.ts";
+import { datosDe, deshacerEnvio, registrarEnvio } from "../lib/mensajes-db.ts";
 import { registrarPagoConVoucher, repartirPago } from "../lib/pago-voucher.ts";
 import { unirPdfs } from "../lib/pdf-unir.ts";
 import { igualasEsperadas } from "../lib/presupuesto.ts";
@@ -169,6 +169,31 @@ test("avisos del ciclo: desde el 25 falta facturar o verificar; el 30, cobros po
   const [enlace] = await leer(propia, (tx) => tx`SELECT tipo FROM enlaces_documento`);
   assert.equal(enlace.tipo, "iguala");
   assert.match((await avisos("2027-01-26")).join(" | "), /Igualas de enero 2027: falta 1 por facturar \(del 25 al 30\)/);
+});
+
+test("con el reporte del mes aprobado, el cobro lo lleva en el mismo enlace y queda enviado (5c); deshacer lo devuelve", conBase, async () => {
+  await sql`INSERT INTO reportes_mensuales (empresa_id, periodo, estado, datos, aprobado_por) VALUES (${nuevo}, '202612', 'aprobado', ${sql.json({ mes: "diciembre 2026" })}, ${ana})`;
+  const estado = async () => (await sql`SELECT estado FROM reportes_mensuales WHERE empresa_id = ${nuevo} AND periodo = '202612'`)[0].estado;
+  await sql`DELETE FROM mensajes_enviados WHERE empresa_id = ${propia}`;
+  const envio = await leer(propia, async (tx) => {
+    const p = await datosDe(tx, propia, { tipo: "factura", id: factura });
+    assert.match(p.enlace.titulo, /estado de cuenta y reporte de diciembre 2026$/);
+    return registrarEnvio(tx, { empresaId: propia, usuarioId: ana, clave: "cobro_iguala", nombre: "Cobro de iguala", texto: "Su factura: otrotokenotrotokenotrotoken", destino: "elegir",
+      telefono: null, ref: { tipo: "factura", id: factura }, enlace: p.enlace, token: "otrotokenotrotokenotrotoken" });
+  });
+  assert.equal(await estado(), "enviado");
+  const [{ empresa }] = await leer(propia, async (tx) => {
+    await deshacerEnvio(tx, { mensajeId: envio, usuarioId: ana, administrador: true });
+    return tx`SELECT current_setting('app.empresa_id') AS empresa`;
+  });
+  assert.equal(empresa, propia, "después de tocar el reporte del cliente se vuelve a la empresa que factura");
+  assert.equal(await estado(), "aprobado");
+  // Se deja enviado otra vez, como lo dejó la prueba anterior.
+  await leer(propia, async (tx) => {
+    const p = await datosDe(tx, propia, { tipo: "factura", id: factura });
+    await registrarEnvio(tx, { empresaId: propia, usuarioId: ana, clave: "cobro_iguala", nombre: "Cobro de iguala", texto: "Su factura: tercertokentercertoken1234", destino: "elegir",
+      telefono: null, ref: { tipo: "factura", id: factura }, enlace: p.enlace, token: "tercertokentercertoken1234" });
+  });
 });
 
 test("estado de cuenta y lo esperado en el presupuesto antes de que pague", conBase, async () => {
