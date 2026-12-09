@@ -15,11 +15,13 @@ export type DocumentoLegal = {
   id: string; nombre: string; descripcion: string | null; clase_legal: string | null; tipo: string; tamano: number; fecha: string; quien: string | null;
   tramite: string | null; // el trámite del que viene (el definitivo o un paso de la creación de una empresa)
   definitivo: boolean;
+  visible: boolean; subido_por: string | null; del_expediente: boolean; // 8c: solo lo del expediente puede marcarse visible para el cliente
 };
 
 export const documentosLegales = (tx: Tx, empresaId: string, retirados = false) => tx<DocumentoLegal[]>`
   SELECT d.id, d.nombre, d.descripcion, d.clase_legal, d.tipo, d.tamano, to_char(d.subido_en AT TIME ZONE 'America/Santo_Domingo', 'YYYY-MM-DD') AS fecha, u.nombre AS quien,
-         t.tipo AS tramite, COALESCE(t.entrega_documento_id = d.id, false) AS definitivo
+         t.tipo AS tramite, COALESCE(t.entrega_documento_id = d.id, false) AS definitivo,
+         d.visible_cliente AS visible, d.subido_por, d.entidad = 'expediente' AS del_expediente
     FROM documentos d
     LEFT JOIN usuarios u ON u.id = d.subido_por
     LEFT JOIN LATERAL (SELECT tipo, entrega_documento_id FROM tramites WHERE empresa_id = d.empresa_id AND (entrega_documento_id = d.id OR (d.entidad = 'tramite' AND id = d.entidad_id)) ORDER BY (entrega_documento_id = d.id) DESC, creado LIMIT 1) t ON true
@@ -35,12 +37,12 @@ const clase = (c: string) => {
 };
 
 // Sin límite de documentos. Con uno solo, queda con el nombre escrito; con varios a la vez, cada uno con el de su archivo.
-export async function subirLegales(tx: Tx, d: { empresaId: string; usuarioId: string; archivos: Archivo[]; clase: string; nombre: string }): Promise<number> {
+export async function subirLegales(tx: Tx, d: { empresaId: string; usuarioId: string; archivos: Archivo[]; clase: string; nombre: string; visible?: boolean }): Promise<number> {
   const c = clase(d.clase);
   if (d.archivos.length === 0) throw new ErrorExpediente("Elige al menos un archivo.");
   const ids = await guardarArchivos(tx, {
     empresaId: d.empresaId, usuarioId: d.usuarioId, archivos: d.archivos, carpeta: CARPETA_LEGAL, anio: null,
-    descripcion: d.archivos.length === 1 ? limpio(d.nombre) : null,
+    descripcion: d.archivos.length === 1 ? limpio(d.nombre) : null, visible: d.visible,
   });
   await tx`UPDATE documentos SET clase_legal = ${c} WHERE id = ANY (${ids}) AND empresa_id = ${d.empresaId}`;
   return ids.length;

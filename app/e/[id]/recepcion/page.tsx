@@ -5,6 +5,7 @@ import { accesoEmpresa, soloCliente } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
 import { NOMBRE_TIPO, MIME } from "@/lib/archivos-banco";
 import { TIPOS, verTamano } from "@/lib/documentos";
+import { documentosParaElCliente } from "@/lib/expediente";
 import { puede } from "@/lib/permisos";
 import { puedeVer } from "@/lib/pestanas";
 import { CATEGORIAS, ESTADOS, listarRecepciones } from "@/lib/recepciones";
@@ -27,7 +28,10 @@ export default async function Recepcion({ params, searchParams }: {
   const { empresa, usuario, permisos, pestanas } = await accesoEmpresa(id);
   const cliente = await soloCliente(empresa.firma_id, usuario.id);
   const filtro = FILTROS[sp.estado ?? ""] ? sp.estado! : cliente ? "todos" : "pendientes";
-  const lista = await conEmpresa(id, (tx) => listarRecepciones(tx, filtro === "todos" ? null : filtro));
+  const { lista, deLaFirma } = await conEmpresa(id, async (tx) => ({
+    lista: await listarRecepciones(tx, filtro === "todos" ? null : filtro),
+    deLaFirma: cliente ? await documentosParaElCliente(tx, id) : [],
+  }));
   const sube = puede(permisos, "adjuntar");
   const procesa = puede(permisos, "registrar") && !cliente;
   const haceCompras = procesa && puedeVer(pestanas, "/compras");
@@ -42,6 +46,26 @@ export default async function Recepcion({ params, searchParams }: {
         : `Lo que sube ${empresa.nombre} para que el equipo lo procese. Un gasto o una factura recibida se convierte en compra con el documento como soporte.`}
     >
       <div className="ui-pila">
+        {cliente && deLaFirma.length > 0 && (
+          <Panel titulo={`Documentos que tu firma preparó para ti · ${deLaFirma.length}`}>
+            <div className="ui-tabla">
+              <table>
+                <thead><tr><th>Documento</th><th>Fecha</th></tr></thead>
+                <tbody>
+                  {deLaFirma.map((d) => (
+                    <tr key={d.id}>
+                      <td>
+                        <a href={`/e/${id}/mis-documentos/expediente/${d.id}`} target="_blank" rel="noopener">{d.descripcion || d.nombre}</a>
+                        <div className="sub" style={{ margin: 0 }}>{d.descripcion ? `${d.nombre} · ` : ""}{verTamano(d.tamano)}</div>
+                      </td>
+                      <td>{d.fecha.split("-").reverse().join("/")}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Panel>
+        )}
         {sube && (
           <Panel titulo="Subir documentos">
             <Formulario accion={subirDocumentos.bind(null, id)} boton="Subir" className="ui-form-grilla">

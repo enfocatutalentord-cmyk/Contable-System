@@ -16,7 +16,7 @@ export async function subirDocumentoLegal(empresaId: string, _: Estado, fd: Form
   try {
     const archivos = await leerArchivos(fd);
     const n = await conEmpresa(empresaId, (tx) => subirLegales(tx, {
-      empresaId, usuarioId: usuario.id, archivos, clase: String(fd.get("clase") ?? ""), nombre: String(fd.get("nombre") ?? ""),
+      empresaId, usuarioId: usuario.id, archivos, clase: String(fd.get("clase") ?? ""), nombre: String(fd.get("nombre") ?? ""), visible: fd.get("visible") === "1",
     }));
     al_dia(empresaId);
     return { ok: n === 1 ? "Documento guardado." : `${n} documentos guardados.` };

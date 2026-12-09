@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { esUuid, exigirPermiso } from "@/lib/acceso";
 import { conEmpresa, db, mensajeError } from "@/lib/db";
-import { ErrorExpediente, esCarpeta, guardarArchivos, leerArchivos, retirarDelExpediente } from "@/lib/expediente";
+import { cambiarVisibilidad, ErrorExpediente, esCarpeta, guardarArchivos, leerArchivos, retirarDelExpediente } from "@/lib/expediente";
 import { abrirConstitucion, ErrorTramite, ESTADOS_PASO, PASOS } from "@/lib/tramites";
 import type { Estado } from "../../acciones-cuenta";
 
@@ -32,7 +32,7 @@ export async function subirExpediente(empresaId: string, _: Estado, fd: FormData
   try {
     const archivos = await leerArchivos(fd);
     if (archivos.length === 0) return { error: "Elige al menos un archivo." };
-    await conEmpresa(empresaId, (tx) => guardarArchivos(tx, { empresaId, usuarioId: usuario.id, archivos, carpeta, anio, descripcion }));
+    await conEmpresa(empresaId, (tx) => guardarArchivos(tx, { empresaId, usuarioId: usuario.id, archivos, carpeta, anio, descripcion, visible: fd.get("visible") === "1" }));
     ruta(empresaId);
     return { ok: archivos.length === 1 ? "Documento guardado en el expediente." : `${archivos.length} documentos guardados en el expediente.` };
   } catch (e) {
@@ -86,4 +86,18 @@ export async function guardarPaso(empresaId: string, paso: number, _: Estado, fd
   }
   ruta(empresaId);
   return { ok: `Paso ${paso} guardado.` };
+}
+
+// 8c: que el cliente vea (o deje de ver) un documento del expediente. Lo decide una administradora de la firma o quien lo subió; el cliente no.
+export async function visibilidadDocumento(empresaId: string, documentoId: string, visible: boolean, _: Estado): Promise<Estado> {
+  const acceso = await exigirPermiso(empresaId, "adjuntar", "/expediente");
+  if (acceso.paraClientes || acceso.supervision) return { error: "Eso lo decide el equipo de la firma." };
+  if (!esUuid(documentoId)) return { error: "Ese documento no existe." };
+  try {
+    await conEmpresa(empresaId, (tx) => cambiarVisibilidad(tx, { empresaId, documentoId, visible, usuarioId: acceso.usuario.id, administradora: acceso.adminFirma }));
+  } catch (e) {
+    return { error: mensaje(e) };
+  }
+  revalidatePath(`/e/${empresaId}`, "layout");
+  return { ok: visible ? "El cliente ya puede ver este documento en «Mis documentos»." : "El documento volvió a ser interno." };
 }

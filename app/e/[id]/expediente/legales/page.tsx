@@ -7,6 +7,7 @@ import { verTamano } from "@/lib/documentos";
 import { CLASES_LEGALES, documentosLegales, type DocumentoLegal } from "@/lib/legales";
 import { verFecha } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
+import { visibilidadDocumento } from "../../expediente-acciones";
 import { cambiarDocumentoLegal, retirarDocumentoLegal, subirDocumentoLegal } from "../../legales-acciones";
 
 export const metadata = { title: "Documentos del cliente · Empire Tax & Legal" };
@@ -19,7 +20,7 @@ export default async function DocumentosDelCliente({ params, searchParams }: {
 }) {
   const { id } = await params;
   const retirados = (await searchParams).retirados === "1";
-  const { empresa, permisos } = await accesoEmpresa(id);
+  const { empresa, permisos, usuario, adminFirma } = await accesoEmpresa(id);
   const lista = await conEmpresa(id, (tx) => documentosLegales(tx, id, retirados));
   const sube = puede(permisos, "adjuntar"), registra = puede(permisos, "registrar");
   // Primero lo que falta clasificar y después cada tipo, en el orden de la lista.
@@ -47,6 +48,9 @@ export default async function DocumentosDelCliente({ params, searchParams }: {
               <label className="completo">Archivos (PDF, JPG, PNG, Word o Excel; cada uno hasta 4 MB, y hasta 10 y 4 MB por envío). Si subes varios a la vez, cada uno queda con el nombre de su archivo.
                 <input type="file" name="archivos" multiple required accept="application/pdf,image/jpeg,image/png,.docx,.xlsx" />
               </label>
+              <label className="completo" style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                <input type="checkbox" name="visible" value="1" style={{ minHeight: 0 }} /> Que el cliente lo vea en «Mis documentos» (si no, queda interno)
+              </label>
             </Formulario>
           </Panel>
         )}
@@ -61,7 +65,7 @@ export default async function DocumentosDelCliente({ params, searchParams }: {
                 <h3 style={{ margin: "0 0 8px" }}>{titulo} <Chip tono={clave ? "neutro" : "aviso"}>{docs.length}</Chip></h3>
                 <div className="ui-tabla">
                   <table>
-                    <thead><tr><th>Documento</th><th>Cargado</th>{registra && <th>Cambiar</th>}</tr></thead>
+                    <thead><tr><th>Documento</th><th>Cargado</th><th>Cliente</th>{registra && <th>Cambiar</th>}</tr></thead>
                     <tbody>
                       {docs.map((d) => (
                         <tr key={d.id}>
@@ -70,6 +74,16 @@ export default async function DocumentosDelCliente({ params, searchParams }: {
                             <div className="sub" style={{ margin: 0 }}>{d.descripcion ? `${d.nombre} · ` : ""}{verTamano(d.tamano)}{d.tramite && ` · ${d.definitivo ? "definitivo" : "del trámite"} «${d.tramite}»`}</div>
                           </td>
                           <td>{verFecha(d.fecha)}{d.quien && <div className="sub" style={{ margin: 0 }}>{d.quien}</div>}</td>
+                          <td>
+                            {d.del_expediente ? (
+                              <>
+                                <Chip tono={d.visible ? "ok" : "neutro"}>{d.visible ? "Lo ve el cliente" : "Interno"}</Chip>
+                                {!retirados && sube && (adminFirma || d.subido_por === usuario.id) && (
+                                  <Formulario accion={visibilidadDocumento.bind(null, id, d.id, !d.visible)} boton={d.visible ? "Dejar interno" : "Que lo vea el cliente"} className="fila boton-chico"><span /></Formulario>
+                                )}
+                              </>
+                            ) : <Chip tono="neutro">Interno</Chip>}
+                          </td>
                           {registra && (
                             <td style={{ minWidth: 220 }}>
                               {!retirados && (

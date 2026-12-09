@@ -32,6 +32,12 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
          WHERE t.id = ${rid} AND t.entrega_enviada IS NOT NULL`;
       return d ? { nombre: d.nombre, tipo: d.tipo, datos: new Uint8Array(d.contenido) } : null;
     }
+    if (tipo === "expediente") {
+      // 8c: un documento del expediente que el equipo marcó como visible para el cliente.
+      const [d] = await tx<{ nombre: string; tipo: string; contenido: Buffer }[]>`
+        SELECT nombre, tipo, contenido FROM documentos WHERE id = ${rid} AND entidad = 'expediente' AND visible_cliente AND NOT eliminado`;
+      return d ? { nombre: d.nombre, tipo: d.tipo, datos: new Uint8Array(d.contenido) } : null;
+    }
     if (tipo === "notificacion") {
       const [d] = await tx<{ nombre: string; tipo: string; contenido: Buffer }[]>`
         SELECT nombre, tipo, contenido FROM documentos WHERE entidad = 'notificacion' AND entidad_id = ${rid} AND NOT eliminado ORDER BY subido_en DESC LIMIT 1`;

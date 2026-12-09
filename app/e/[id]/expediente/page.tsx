@@ -9,7 +9,7 @@ import { equipoDe } from "@/lib/firma";
 import { hoyISO, verFecha } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
 import { AVISO_DIAS, diasEntre, ESTADOS_PASO, INSTITUCIONES, listarPasos, listarTramites, PASOS } from "@/lib/tramites";
-import { abrirConstitucionAccion, guardarPaso, retirarDocumento, subirExpediente } from "../expediente-acciones";
+import { abrirConstitucionAccion, guardarPaso, retirarDocumento, subirExpediente, visibilidadDocumento } from "../expediente-acciones";
 
 export const metadata = { title: "Expediente · Empire Tax & Legal" };
 
@@ -20,7 +20,7 @@ export default async function Expediente({ params, searchParams }: {
 }) {
   const { id } = await params;
   const sp = await searchParams;
-  const { empresa, permisos, usuario } = await accesoEmpresa(id);
+  const { empresa, permisos, usuario, adminFirma } = await accesoEmpresa(id);
   const ver = ["tramites", "empresa-nueva"].includes(sp.ver ?? "") ? sp.ver! : "carpetas";
   const retirados = sp.retirados === "1";
   const hoy = hoyISO();
@@ -88,6 +88,9 @@ export default async function Expediente({ params, searchParams }: {
                 <label style={{ flex: "1 1 260px" }}>Archivos (PDF, JPG, PNG, Word o Excel; hasta 10 y 4 MB en total)
                   <input type="file" name="archivos" multiple required accept="application/pdf,image/jpeg,image/png,.docx,.xlsx" />
                 </label>
+                <label style={{ flex: "1 1 100%", flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  <input type="checkbox" name="visible" value="1" style={{ minHeight: 0 }} /> Que el cliente lo vea en «Mis documentos» (si no, queda interno)
+                </label>
               </Formulario>
               </div>
             </details>
@@ -105,7 +108,7 @@ export default async function Expediente({ params, searchParams }: {
           {filtrados.length === 0 ? <Vacio icono="carpeta" titulo={retirados ? "No hay documentos retirados" : "No hay documentos con ese filtro"} /> : (
           <div className="ui-tabla">
             <table>
-              <thead><tr><th>Documento</th><th>Carpeta</th><th>Fecha</th><th>Origen</th><th /></tr></thead>
+              <thead><tr><th>Documento</th><th>Carpeta</th><th>Fecha</th><th>Origen</th><th>Cliente</th><th /></tr></thead>
               <tbody>
                 {filtrados.map((e) => (
                   <tr key={e.id}>
@@ -113,6 +116,16 @@ export default async function Expediente({ params, searchParams }: {
                     <td>{e.carpeta} {CARPETAS[e.carpeta]?.nombre}</td>
                     <td>{verFecha(e.fecha)}{e.anio && e.origen === "subido" ? ` · ${e.anio}` : ""}</td>
                     <td>{e.origen === "sistema" ? "Del sistema" : `Subido${e.quien ? ` por ${e.quien}` : ""}`}</td>
+                    <td>
+                      {e.origen === "subido" ? (
+                        <>
+                          <Chip tono={e.visible ? "ok" : "neutro"}>{e.visible ? "Lo ve el cliente" : "Interno"}</Chip>
+                          {!retirados && deLaFirma && sube && (adminFirma || e.subidoPor === usuario.id) && (
+                            <Formulario accion={visibilidadDocumento.bind(null, id, e.id, !e.visible)} boton={e.visible ? "Dejar interno" : "Que lo vea el cliente"} className="fila boton-chico"><span /></Formulario>
+                          )}
+                        </>
+                      ) : <span className="sub">Lo maneja el sistema</span>}
+                    </td>
                     <td className="num" style={{ whiteSpace: "nowrap" }}>
                       {e.origen === "subido" && deLaFirma && puede(permisos, "exportar") && !retirados && (
                         <EnviarWhatsApp empresaId={id} clave="documento_listo" docRef={{ tipo: "expediente", id: e.id }} etiqueta="WhatsApp" />

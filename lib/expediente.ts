@@ -46,6 +46,7 @@ export async function leerArchivos(fd: FormData, campo = "archivos", maximo = 10
 export async function guardarArchivos(tx: Tx, d: {
   empresaId: string; usuarioId: string; archivos: Archivo[]; entidad?: "expediente" | "tramite" | "formulario" | "auditoria" | "conteo"; entidadId?: string;
   carpeta: string | null; anio: number | null; descripcion: string | null;
+  visible?: boolean; // 8c: nace interno; solo un documento del expediente puede nacer visible para el cliente
 }): Promise<string[]> {
   const ids: string[] = [];
   for (const a of d.archivos) {
@@ -55,9 +56,10 @@ export async function guardarArchivos(tx: Tx, d: {
                                   AND entidad_id = ${d.entidadId ?? d.empresaId} AND sha256 = ${huella(a.bytes)} AND NOT eliminado`;
     if (repetido) throw new ErrorExpediente(`«${a.nombre}» ya está guardado (el mismo archivo).`);
     const [r] = await tx<{ id: string }[]>`
-      INSERT INTO documentos (empresa_id, entidad, entidad_id, nombre, tipo, tamano, sha256, contenido, descripcion, subido_por, carpeta, anio)
+      INSERT INTO documentos (empresa_id, entidad, entidad_id, nombre, tipo, tamano, sha256, contenido, descripcion, subido_por, carpeta, anio, visible_cliente, visible_por, visible_en)
       VALUES (${d.empresaId}, ${d.entidad ?? "expediente"}, ${d.entidadId ?? d.empresaId}, ${nombreSeguro(a.nombre)}, ${tipo}, ${a.bytes.length},
-              ${huella(a.bytes)}, ${Buffer.from(a.bytes)}, ${d.descripcion}, ${d.usuarioId}, ${d.carpeta}, ${d.anio}) RETURNING id`;
+              ${huella(a.bytes)}, ${Buffer.from(a.bytes)}, ${d.descripcion}, ${d.usuarioId}, ${d.carpeta}, ${d.anio},
+              ${!!d.visible && (d.entidad ?? "expediente") === "expediente"}, ${d.visible ? d.usuarioId : null}, ${d.visible ? new Date() : null}) RETURNING id`;
     ids.push(r.id);
   }
   return ids;
@@ -66,19 +68,20 @@ export async function guardarArchivos(tx: Tx, d: {
 export type Elemento = {
   id: string; carpeta: string; titulo: string; detalle: string | null; fecha: string; anio: number | null;
   enlace: string; origen: "subido" | "sistema"; quien: string | null; documentoId: string | null; tipo: string | null;
+  visible?: boolean; subidoPor?: string | null; // 8c: lo subido al expediente es interno hasta que se marque visible para el cliente
 };
 
 // Todo el expediente de una empresa (corre en conEmpresa). Lo de la empresa propia (sus facturas, cobros y propuestas al
 // cliente) se lee con la conexión dueña, fijando la propia, porque esos documentos viven en la contabilidad de la firma.
 export async function listarExpediente(tx: Tx, empresaId: string, retirados = false): Promise<Elemento[]> {
-  const subidos = await tx<{ id: string; carpeta: string; nombre: string; descripcion: string | null; fecha: string; anio: number | null; quien: string | null; tipo: string }[]>`
+  const subidos = await tx<{ id: string; carpeta: string; nombre: string; descripcion: string | null; fecha: string; anio: number | null; quien: string | null; tipo: string; visible: boolean; subido_por: string | null }[]>`
     SELECT d.id, d.carpeta, d.nombre, d.descripcion, to_char(d.subido_en AT TIME ZONE 'America/Santo_Domingo', 'YYYY-MM-DD') AS fecha, d.anio,
-           u.nombre AS quien, d.tipo
+           u.nombre AS quien, d.tipo, d.visible_cliente AS visible, d.subido_por
       FROM documentos d LEFT JOIN usuarios u ON u.id = d.subido_por
      WHERE d.entidad = 'expediente' AND d.eliminado = ${retirados} ORDER BY d.subido_en DESC`;
   const lista: Elemento[] = subidos.map((d) => ({
     id: d.id, carpeta: d.carpeta, titulo: d.descripcion || d.nombre, detalle: d.descripcion ? d.nombre : null, fecha: d.fecha, anio: d.anio,
-    enlace: `/e/${empresaId}/documentos/${d.id}`, origen: "subido", quien: d.quien, documentoId: d.id, tipo: d.tipo,
+    enlace: `/e/${empresaId}/documentos/${d.id}`, origen: "subido", quien: d.quien, documentoId: d.id, tipo: d.tipo, visible: d.visible, subidoPor: d.subido_por,
   }));
   if (retirados) return lista;
 
@@ -197,3 +200,22 @@ export async function retirarDelExpediente(tx: Tx, documentoId: string, usuarioI
                       WHERE id = ${documentoId} AND entidad = 'expediente' AND eliminado = ${volver}`;
   if (!r.count) throw new ErrorExpediente("Ese documento ya no está.");
 }
+
+// 8c · Lo que el cliente ve. Un documento subido al expediente es interno; lo marca visible Patricia (administradora de la firma) o quien lo subió.
+export async function cambiarVisibilidad(tx: Tx, d: { empresaId: string; documentoId: string; visible: boolean; usuarioId: string; administradora: boolean }) {
+  const [doc] = await tx<{ subido_por: string | null; visible: boolean }[]>`
+    SELECT subido_por, visible_cliente AS visible FROM documentos WHERE id = ${d.documentoId} AND empresa_id = ${d.empresaId} AND entidad = 'expediente' AND NOT eliminado`;
+  if (!doc) throw new ErrorExpediente("Ese documento ya no está.");
+  if (!d.administradora && doc.subido_por !== d.usuarioId) throw new ErrorExpediente("Solo quien subió el documento o una administradora de la firma decide si el cliente lo ve.");
+  if (doc.visible === d.visible) return;
+  await tx`UPDATE documentos SET visible_cliente = ${d.visible}, visible_por = ${d.visible ? d.usuarioId : null}, visible_en = ${d.visible ? new Date() : null}
+            WHERE id = ${d.documentoId} AND empresa_id = ${d.empresaId}`;
+}
+
+export type DocumentoDelCliente = { id: string; nombre: string; descripcion: string | null; tipo: string; tamano: number; fecha: string; carpeta: string | null; firma_nombre: string | null };
+
+// Lo que el cliente ve en «Mis documentos»: solo los vigentes que se marcaron visibles (corre en conEmpresa).
+export const documentosParaElCliente = (tx: Tx, empresaId: string) => tx<DocumentoDelCliente[]>`
+  SELECT d.id, d.nombre, d.descripcion, d.tipo, d.tamano, to_char(COALESCE(d.visible_en, d.subido_en) AT TIME ZONE 'America/Santo_Domingo', 'YYYY-MM-DD') AS fecha, d.carpeta, NULL::text AS firma_nombre
+    FROM documentos d WHERE d.empresa_id = ${empresaId} AND d.entidad = 'expediente' AND d.visible_cliente AND NOT d.eliminado
+   ORDER BY COALESCE(d.visible_en, d.subido_en) DESC`;
