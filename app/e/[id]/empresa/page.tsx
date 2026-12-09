@@ -8,7 +8,7 @@ import { ESTADOS_CITA, listarCitas, MODALIDADES as MODALIDADES_CITA, verHora } f
 import { montoEn, nombrePeriodo, periodoDe, SERVICIOS_INCLUIDOS, TIPOS_ACUERDO, type CambioMonto } from "@/lib/igualas";
 import { conEmpresa, db } from "@/lib/db";
 import {
-  CATEGORIAS, COMO_LLEGO, ESTADOS_CLIENTE, leerFicha, MAX_EMPLEADOS, MAX_SOCIOS, MODALIDADES, ROLES_CONTACTO, TIPOS_CLIENTE,
+  CATEGORIAS, COMO_LLEGO, ESTADOS_CLIENTE, leerFicha, MAX_SOCIOS, MODALIDADES, ROLES_CONTACTO, TIPOS_CLIENTE,
 } from "@/lib/ficha";
 import { hoyISO, verFecha, verMonto } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
@@ -16,7 +16,7 @@ import { archivosDelExpediente, AVISO_DIAS, estadoDe, faltanDias, listarVencimie
 import { actualizarFicha } from "../acciones";
 import { guardarVencimiento, quitarVencimiento } from "../vencimientos-acciones";
 import {
-  guardarFichaContactos, guardarFichaEmpleados, guardarFichaOperaciones, guardarFichaRelacion, guardarFichaSocios, guardarFichaSociedad, subirLogo,
+  guardarFichaContactos, guardarFichaOperaciones, guardarFichaRelacion, guardarFichaSocios, guardarFichaSociedad, subirLogo,
 } from "../ficha-acciones";
 
 export const metadata = { title: "Ficha del cliente · Empire Tax & Legal" };
@@ -230,28 +230,22 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
         )}
 
         {seccion === "empleados" && verEmpleados && (
-          <Formulario accion={guardarFichaEmpleados.bind(null, id)} boton={boton("Guardar empleados")} className="">
-            <p className="sub">Para cartas de trabajo y nómina. Llevan sueldos: solo los ve quien tiene el permiso «Editar la ficha de la empresa».</p>
-            {campos(
+          <>
+            <p className="sub">
+              Hoy hay {empleados.length} {empleados.length === 1 ? "empleado registrado" : "empleados registrados"}. La lista, los sueldos y la historia de cada uno (ingreso, cambios de cargo y de sueldo,
+              vacaciones y salida) se llevan en <Link href={`/firma/${empresa.firma_id}/empleados?empresa=${id}`}>Laboral › Empleados por cliente</Link>.
+            </p>
+            {empleados.length > 0 && (
               <div className="ui-tabla">
                 <table>
-                  <thead><tr><th>N.º</th><th>Nombre</th><th>Cédula</th><th>Cargo</th><th>Fecha de ingreso</th><th>Sueldo RD$</th></tr></thead>
+                  <thead><tr><th>Nombre</th><th>Cédula</th><th>Cargo</th><th>Ingreso</th></tr></thead>
                   <tbody>
-                    {Array.from({ length: Math.min(MAX_EMPLEADOS, empleados.length + FILAS_EXTRA) }, (_, i) => (
-                      <tr key={i}>
-                        <td>{i + 1}</td>
-                        <td><input name={`p${i}_nombre`} defaultValue={v(empleados[i]?.nombre)} aria-label={`Empleado ${i + 1}, nombre`} /></td>
-                        <td><input name={`p${i}_cedula`} defaultValue={v(empleados[i]?.cedula)} aria-label={`Empleado ${i + 1}, cédula`} /></td>
-                        <td><input name={`p${i}_cargo`} defaultValue={v(empleados[i]?.cargo)} aria-label={`Empleado ${i + 1}, cargo`} /></td>
-                        <td><input name={`p${i}_fecha_ingreso`} type="date" defaultValue={v(empleados[i]?.fecha_ingreso)} aria-label={`Empleado ${i + 1}, ingreso`} /></td>
-                        <td><input name={`p${i}_sueldo`} inputMode="decimal" defaultValue={v(empleados[i]?.sueldo)} aria-label={`Empleado ${i + 1}, sueldo`} /></td>
-                      </tr>
-                    ))}
+                    {empleados.map((e) => <tr key={e.cedula ?? e.nombre}><td>{e.nombre}</td><td>{e.cedula ?? "—"}</td><td>{e.cargo ?? "—"}</td><td>{e.fecha_ingreso ? e.fecha_ingreso.split("-").reverse().join("/") : "—"}</td></tr>)}
                   </tbody>
                 </table>
-              </div>,
+              </div>
             )}
-          </Formulario>
+          </>
         )}
 
         {seccion === "citas" && (

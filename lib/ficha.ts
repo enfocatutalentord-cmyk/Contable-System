@@ -198,7 +198,7 @@ export async function leerFicha(tx: Tx, empresaId: string, conEmpleados: boolean
   const contactos = await tx<Contacto[]>`
     SELECT rol, nombre, cedula, cargo, telefono, whatsapp, correo, to_char(nacimiento, 'YYYY-MM-DD') AS nacimiento FROM contactos_empresa`;
   const empleados = conEmpleados
-    ? await tx<Empleado[]>`SELECT nombre, cedula, cargo, to_char(fecha_ingreso, 'YYYY-MM-DD') AS fecha_ingreso, sueldo::text FROM empleados_empresa ORDER BY orden`
+    ? await tx<Empleado[]>`SELECT nombre, cedula, cargo, to_char(fecha_ingreso, 'YYYY-MM-DD') AS fecha_ingreso, sueldo::text FROM empleados_empresa WHERE salio IS NULL ORDER BY orden`
     : [];
   const sugerida = categoriaSugerida({
     ventas: f.ventas_mes === null ? null : aCentavos(f.ventas_mes), facturas: f.facturas_mes as number | null, empleados: f.empleados_mes as number | null,
@@ -207,7 +207,7 @@ export async function leerFicha(tx: Tx, empresaId: string, conEmpleados: boolean
   return { ficha: f, socios, contactos, empleados, sugerida, formalizado };
 }
 
-// ───── Guardado (las tablas se reemplazan completas: cada cambio queda en el historial) ─────
+// ───── Guardado (socios y contactos se reemplazan completos; los empleados solo se agregan: cada cambio queda en el historial) ─────
 
 export async function guardarSocios(tx: Tx, empresaId: string, socios: ReturnType<typeof leerSocios>) {
   await tx`DELETE FROM socios_empresa`;
@@ -226,11 +226,24 @@ export async function guardarContactos(tx: Tx, empresaId: string, c: ReturnType<
   await tx`UPDATE empresas SET grupo_whatsapp = ${c.grupo_whatsapp} WHERE id = ${empresaId}`;
 }
 
+// Agrega los empleados que faltan y completa los datos vacíos de los que ya están (se busca por cédula o, sin ella, por nombre). Nunca borra a
+// nadie ni cambia lo ya escrito: la lista y la historia de cada empleado se manejan en «Empleados por cliente» (Laboral). Lo usa la carga del
+// levantamiento y de la ficha.
 export async function guardarEmpleados(tx: Tx, empresaId: string, empleados: ReturnType<typeof leerEmpleados>) {
-  await tx`DELETE FROM empleados_empresa`;
-  for (const [i, e] of empleados.entries()) {
-    await tx`INSERT INTO empleados_empresa (empresa_id, orden, nombre, cedula, cargo, fecha_ingreso, sueldo)
-             VALUES (${empresaId}, ${i}, ${e.nombre}, ${e.cedula}, ${e.cargo}, ${e.fecha_ingreso}, ${e.sueldo})`;
+  const ya = await tx<{ id: string; nombre: string; cedula: string | null; cargo: string | null; fecha_ingreso: string | null; sueldo: string | null }[]>`
+    SELECT id, nombre, cedula, cargo, to_char(fecha_ingreso, 'YYYY-MM-DD') AS fecha_ingreso, sueldo::text FROM empleados_empresa`;
+  const dig = (v: string | null) => (v ?? "").replace(/\D/g, "");
+  const nom = (v: string) => v.trim().toLowerCase().replace(/\s+/g, " ");
+  let orden = ya.length;
+  for (const e of empleados) {
+    const hay = ya.find((x) => (dig(e.cedula) && dig(x.cedula) === dig(e.cedula)) || (!dig(e.cedula) && nom(x.nombre) === nom(e.nombre)));
+    if (hay) {
+      await tx`UPDATE empleados_empresa SET cedula = coalesce(cedula, ${e.cedula}), cargo = coalesce(cargo, ${e.cargo}),
+                      fecha_ingreso = coalesce(fecha_ingreso, ${e.fecha_ingreso}), sueldo = coalesce(sueldo, ${e.sueldo}) WHERE id = ${hay.id}`;
+    } else {
+      await tx`INSERT INTO empleados_empresa (empresa_id, orden, nombre, cedula, cargo, fecha_ingreso, sueldo)
+               VALUES (${empresaId}, ${orden++}, ${e.nombre}, ${e.cedula}, ${e.cargo}, ${e.fecha_ingreso}, ${e.sueldo})`;
+    }
   }
 }
 

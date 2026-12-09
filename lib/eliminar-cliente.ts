@@ -11,7 +11,7 @@ export class ErrorEliminar extends Error {
 // tabla nueva queda protegida sin tener que acordarse de anotarla aquí.
 const DE_LA_FICHA = new Set([
   "auditoria", "bitacora", "miembros", "cuentas", "cuentas_empresa", "impuestos", "retenciones", "obligaciones_empresa", "secuencias_ncf",
-  "unidades_negocio", "socios_empresa", "contactos_empresa", "empleados_empresa", "sociedad_ir2", "vencimientos_empresa",
+  "unidades_negocio", "socios_empresa", "contactos_empresa", "empleados_empresa", "empleados_eventos", "sociedad_ir2", "vencimientos_empresa",
 ]);
 
 // De estas solo cuenta lo que ya es trabajo: el logo es parte de la ficha, y las tareas del cronograma sin hacer y los pasos de constitución sin

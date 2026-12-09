@@ -5,7 +5,7 @@ import { exigirPermiso } from "@/lib/acceso";
 import { conEmpresa, db, mensajeError, type Tx } from "@/lib/db";
 import { huella, nombreSeguro, tipoPorContenido } from "@/lib/documentos";
 import {
-  ErrorFicha, guardarContactos, guardarEmpleados, guardarSocios, leerContactos, leerEmpleados, leerOperaciones, leerRelacion, leerSocios, leerSociedad,
+  ErrorFicha, guardarContactos, guardarSocios, leerContactos, leerOperaciones, leerRelacion, leerSocios, leerSociedad,
 } from "@/lib/ficha";
 import type { Estado } from "../../acciones-cuenta";
 
@@ -72,12 +72,6 @@ export async function guardarFichaContactos(empresaId: string, _: Estado, fd: Fo
   const d = leer(() => leerContactos(fd));
   if (esError(d)) return d;
   return guardar(empresaId, "Contactos guardados.", (tx) => guardarContactos(tx, empresaId, d));
-}
-
-export async function guardarFichaEmpleados(empresaId: string, _: Estado, fd: FormData): Promise<Estado> {
-  const d = leer(() => leerEmpleados(fd));
-  if (esError(d)) return d;
-  return guardar(empresaId, "Empleados guardados.", (tx) => guardarEmpleados(tx, empresaId, d));
 }
 
 // Logo o membrete del cliente: PNG o JPG de hasta 1 MB, reconocido por su contenido. El anterior queda retirado.

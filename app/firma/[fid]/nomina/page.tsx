@@ -33,7 +33,7 @@ export default async function Nomina({ params, searchParams }: { params: Promise
       puedeGuardar = puede(permisos, "adjuntar");
       guardadas = await conEmpresa(elegido.id, (tx) => nominasGuardadas(tx, elegido.id));
       empleados = (await conEmpresa(elegido.id, (tx) => tx<{ nombre: string; cedula: string | null; sueldo: string | null }[]>`
-        SELECT nombre, cedula, sueldo::text AS sueldo FROM empleados_empresa ORDER BY orden`))
+        SELECT nombre, cedula, sueldo::text AS sueldo FROM empleados_empresa WHERE salio IS NULL ORDER BY orden`))
         .map((e) => ({ nombre: e.nombre, cedula: e.cedula ?? "", sueldo: e.sueldo ?? "" }));
     }
   }
