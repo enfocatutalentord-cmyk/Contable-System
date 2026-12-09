@@ -205,3 +205,16 @@ label.ui-casilla input { min-height: 0; margin-top: 4px; }
 .ui-hoja details { margin: 8px 0; }
 .ui-hoja details > summary { cursor: pointer; color: var(--primario); margin-bottom: 8px; }
 @media (max-width: 560px) { .ui-hoja { padding: 16px 12px 32px; } .ui-portada-tarjeta { padding: 18px 16px; } }
+
+/* Pestañas de una pantalla y listas de lo que la persona crea (configuración del presupuesto). */
+.ui-pestanas { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--borde); margin-bottom: 14px; }
+.ui-pestanas a { padding: 8px 16px; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--texto); font-weight: 600; }
+.ui-pestanas a:hover { text-decoration: none; border-bottom-color: var(--borde); }
+.ui-pestanas a[aria-current="page"] { border-bottom-color: var(--dorado); color: var(--acento); }
+.ui-pestanas a:focus-visible { outline: 2px solid var(--dorado); outline-offset: -2px; }
+.ui-partidas { list-style: none; padding: 0; margin: 12px 0 0; border-top: 1px solid var(--borde); }
+.ui-partidas > li { border-bottom: 1px solid var(--borde); }
+.ui-partidas summary, .ui-partida-fija { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; padding: 9px 2px; }
+.ui-partidas summary { cursor: pointer; }
+.ui-partidas summary .sub, .ui-partida-fija .sub { margin: 0; }
+.ui-partidas details > div { padding: 4px 2px 12px; }

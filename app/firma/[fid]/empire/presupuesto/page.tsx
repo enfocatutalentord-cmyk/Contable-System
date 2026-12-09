@@ -5,7 +5,6 @@ import { Chip, Cifra, Cifras, Pagina, Panel, type Tono } from "@/app/ui/componen
 import { accesoFirma } from "@/lib/acceso";
 import { FORMAS_PAGO } from "@/lib/compras";
 import { deudaPorCliente } from "@/lib/cxc";
-import { cuentasContra } from "@/lib/deuda-asiento";
 import { conEmpresa } from "@/lib/db";
 import { esLaborable } from "@/lib/dias-laborables";
 import { estadoResultados, inicioEjercicio } from "@/lib/estados";
@@ -15,18 +14,19 @@ import {
   montosDelAnio, necesidadDelMes, realDelAnio, sembrarCategorias, sumar, totalIngresos, type GrupoIngreso,
 } from "@/lib/presupuesto";
 import { bancosDelPresupuesto, comprasPorPagar, estadoDeBanco } from "@/lib/presupuesto-centro";
-import { cuentasDePresupuesto, ingresosPorCliente, listarDeudas, listarMetas, TIPOS_META, TIPO_DEUDA_NEGOCIO } from "@/lib/presupuesto-metas";
+import { ingresosPorCliente, listarDeudas, listarMetas } from "@/lib/presupuesto-metas";
+import { ingresosPorPartida } from "@/lib/presupuesto-partidas";
 import { listarPendientes } from "@/lib/presupuesto-pendientes";
 import { fueraDelMes, reglaPresupuesto } from "@/lib/regla-presupuesto";
 import { cuentasParaSalida } from "@/lib/salidas";
 import { feriadosDe } from "@/lib/tramites";
 import { cuentaDeAhorro, cuentaParaPagar, USOS_BANCO } from "@/lib/uso-banco";
 import {
-  agregarCategoriaAccion, anotarAhorroAccion, cambiarCategoriaAccion, copiarAnioAccion, guardarDeudaAccion, guardarMetaAccion, guardarPresupuestoAccion,
-  quitarCategoriaAccion, quitarDeudaAccion, quitarMetaAccion, reglaPresupuestoAccion, subirALoGastadoAccion,
+  anotarAhorroAccion, anotarIngresoAccion, copiarAnioAccion, guardarPresupuestoAccion, reglaPresupuestoAccion, subirALoGastadoAccion,
 } from "../../../presupuesto-acciones";
 import { anotarGastoAccion, descartarPendienteAccion, marcarPagadoAccion, pagarCompraAccion, pagarCuotaAccion } from "../../../pendientes-acciones";
 import { NuevoGasto } from "./nuevo-gasto";
+import { PestanasPresupuesto } from "./pestanas";
 
 export const metadata = { title: "Presupuesto · Empire Tax & Legal" };
 
@@ -62,6 +62,7 @@ export default async function Presupuesto({ params, searchParams }: {
     const [{ mes_cierre }] = await tx<{ mes_cierre: number }[]>`SELECT mes_cierre FROM empresas WHERE id = ${empresaId}`;
     return {
       categorias: await categoriasDe(tx, "oficina", false),
+      partidasIngreso: await categoriasDe(tx, "ingreso"), otrosIngresos: await ingresosPorPartida(tx, inicioMes, finMes),
       montos: await montosDelAnio(tx, anio), real: await realDelAnio(tx, anio), ingresos: await ingresosDelAnio(tx, anio),
       esperado: await igualasEsperadas(tx, `${anio}${mm}`),
       compras: await comprasPorPagar(tx),
@@ -73,7 +74,7 @@ export default async function Presupuesto({ params, searchParams }: {
         { titulo: "Acumulado del ejercicio", desde: inicioEjercicio(finMes, mes_cierre), hasta: finMes },
       ], "cuentas"),
       bancos: await bancosDelPresupuesto(tx, inicioMes, finMes),
-      metas: await listarMetas(tx, hoy), deudas: await listarDeudas(tx, hoy), cuentas: await cuentasDePresupuesto(tx), contra: await cuentasContra(tx),
+      metas: await listarMetas(tx, hoy), deudas: await listarDeudas(tx, hoy),
       clientes: await ingresosPorCliente(tx, inicioMes, finMes),
       regla: await reglaPresupuesto(tx), fuera: await fueraDelMes(tx, anio, mes),
     };
@@ -137,7 +138,7 @@ export default async function Presupuesto({ params, searchParams }: {
   const sinCuenta = categorias.filter((c) => !c.cuentaId).length;
   const bancoSugerido = cuentaParaPagar(d.opciones.efectivo);
   const opcionesBanco = d.opciones.efectivo.map((c) => <option key={c.id} value={c.id}>{c.codigo} · {c.nombre}</option>);
-  const opcionesGasto = d.opciones.gastos.map((c) => <option key={c.id} value={c.id}>{c.codigo} · {c.nombre}</option>);
+  const configurar = `/firma/${fid}/empire/presupuesto/configuracion`;
   const e = `/e/${empresaId}`;
   const enlace = (a: number, m: number) => `/firma/${fid}/empire/presupuesto?anio=${a}&mes=${m}`;
   const nombreMes = MESES[mes - 1].toLowerCase();
@@ -219,6 +220,7 @@ export default async function Presupuesto({ params, searchParams }: {
         <Link className="ui-boton primario" href={`${e}/salidas`}>Registrar salidas</Link>
       </>}
     >
+      <PestanasPresupuesto firmaId={fid} actual="mes" />
       <form className="ui-filtros" style={{ alignItems: "flex-end" }}>
         <label>Año<input name="anio" type="number" min={2000} max={2100} defaultValue={anio} style={{ width: 100 }} /></label>
         <label>Mes
@@ -231,7 +233,7 @@ export default async function Presupuesto({ params, searchParams }: {
         </span>
       </form>
       <nav className="ui-pastillas" aria-label="Ir a una parte del presupuesto" style={{ marginBottom: 14 }}>
-        {[["regla", "Regla de pagos"], ["por-pagar", "Por pagar"], ["por-cobrar", "Por cobrar"], ["del-mes", "Presupuesto del mes"], ["resultado", "Resultado"], ["bancos", "Bancos"], ["categorias", "Categorías"]].map(([a, t]) => (
+        {[["regla", "Regla de pagos"], ["por-pagar", "Por pagar"], ["anotar-ingreso", "Anotar un ingreso"], ["por-cobrar", "Por cobrar"], ["del-mes", "Presupuesto del mes"], ["resultado", "Resultado"], ["bancos", "Bancos"]].map(([a, t]) => (
           <a key={a} className="ui-pastilla" href={`#${a}`}>{t}</a>
         ))}
       </nav>
@@ -250,6 +252,7 @@ export default async function Presupuesto({ params, searchParams }: {
             <table>
               <tbody>
                 {(Object.keys(GRUPOS_INGRESO) as GrupoIngreso[]).map((g) => <tr key={g}><td>Ingresos · {GRUPOS_INGRESO[g]}</td><td className="num">{verMonto(ing[g])}</td></tr>)}
+                {d.otrosIngresos.map((x) => <tr key={`i-${x.nombre}`}><td className="sub" style={{ paddingLeft: 28 }}>De los otros ingresos: {x.nombre}</td><td className="num sub">{verMonto(x.monto)}</td></tr>)}
                 <tr style={{ fontWeight: 700 }}><td>Total ingresos del mes</td><td className="num">{verMonto(totalIng)}</td></tr>
                 {d.esperado.facturado > 0n && (
                   <tr>
@@ -358,6 +361,28 @@ export default async function Presupuesto({ params, searchParams }: {
           </p>
         </Panel>
 
+        <Panel id="anotar-ingreso" titulo="Anotar un ingreso" acciones={<Link className="ui-boton chico" href={`${configurar}#ingresos`}>Crear nombres de ingresos</Link>}>
+          {d.partidasIngreso.length === 0 ? (
+            <p className="sub" style={{ margin: 0 }}>Para anotar dinero que entra sin factura, primero crea su nombre en <Link href={`${configurar}#ingresos`}>Configuración</Link>.</p>
+          ) : (
+            <>
+              <Formulario accion={anotarIngresoAccion.bind(null, fid)} boton="Anotar el ingreso" className="fila">
+                <label style={{ flex: "1 1 220px" }}>De qué es
+                  <select name="partida" required defaultValue=""><option value="" disabled>Elige…</option>{d.partidasIngreso.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}</select>
+                </label>
+                <label style={{ width: 140 }}>Monto (RD$)<input name="monto" inputMode="decimal" required /></label>
+                <label style={{ flex: "1 1 220px" }}>Entró a<select name="banco" required defaultValue={bancoSugerido}>{opcionesBanco}</select></label>
+                <label>Fecha<input type="date" name="fecha" required defaultValue={hoy} /></label>
+                <label style={{ width: 160 }}>Referencia<input name="referencia" maxLength={80} placeholder="Transferencia, depósito…" /></label>
+                <label style={{ flex: "2 1 240px" }}>Descripción<input name="descripcion" maxLength={200} placeholder="Ej.: Taller de noviembre" /></label>
+              </Formulario>
+              <p className="sub" style={{ marginBottom: 0 }}>
+                Solo para dinero sin factura del sistema: lo cobrado de las facturas ya entra solo. Si ese ingreso lleva comprobante fiscal, hazle su <Link href={`${e}/facturas/nueva`}>factura</Link> para que vaya al 607.
+              </p>
+            </>
+          )}
+        </Panel>
+
         <Panel id="por-cobrar" titulo="Por cobrar" acciones={<>
           <Link className="ui-boton chico" href={`${e}/cxc`}>Ver todo</Link>
           <Link className="ui-boton chico" href={`${e}/facturas/nueva`}>Nueva factura</Link>
@@ -390,7 +415,7 @@ export default async function Presupuesto({ params, searchParams }: {
           <p className="sub">
             «Real» es el dinero que de verdad salió en cada categoría: pagos a suplidores, gastos registrados, impuestos, TSS y lo anotado en el banco.
             A un suplidor con retención le cuenta lo que se le entregó; la retención cuenta al pagarla a la DGII.
-            {sinCuenta > 0 && <> {sinCuenta === 1 ? "Hay 1 categoría" : `Hay ${sinCuenta} categorías`} sin cuenta: <a href="#categorias">elígela</a> para que sus pagos caigan solos.</>}
+            {sinCuenta > 0 && <> {sinCuenta === 1 ? "Hay 1 categoría" : `Hay ${sinCuenta} categorías`} sin cuenta: <Link href={`${configurar}#gastos`}>{sinCuenta === 1 ? "créasela" : "créaselas"}</Link> para que sus pagos caigan solos.</>}
           </p>
           <Formulario accion={guardarPresupuestoAccion.bind(null, fid, anio, mes)} boton="Guardar el presupuesto del mes" className="">
             <h3 style={{ marginTop: 0 }}>Gastos de oficina</h3>
@@ -570,7 +595,7 @@ export default async function Presupuesto({ params, searchParams }: {
           </div>
         </Panel>
 
-        <Panel titulo="Metas de ahorro">
+        <Panel titulo="Metas de ahorro" acciones={<Link className="ui-boton chico" href={`${configurar}#metas`}>Crear o cambiar</Link>}>
           <p className="sub">Cada aporte se registra en <Link href={`${e}/salidas`}>Registrar salidas</Link> como «Ahorro», eligiendo la meta. El acumulado cuenta todo lo aportado, de cualquier año: los saldos pasan solos al año siguiente.</p>
           <div className="ui-tabla">
             <table>
@@ -583,44 +608,13 @@ export default async function Presupuesto({ params, searchParams }: {
                     <td><Chip tono={m.estado === "Vencida" ? "peligro" : m.estado === "Cumplida" ? "ok" : "neutro"}>{m.estado}</Chip></td>
                   </tr>
                 ))}
-                {d.metas.every((m) => !m.activa) && <tr><td colSpan={8} className="sub">Todavía no hay metas. Agrega la primera abajo.</td></tr>}
+                {d.metas.every((m) => !m.activa) && <tr><td colSpan={8} className="sub">Todavía no hay metas. Créala en Configuración.</td></tr>}
                 {d.metas.some((m) => m.activa) && <tr style={{ fontWeight: 700 }}><td colSpan={6}>Total de aportes mensuales necesarios</td><td className="num">{verMonto(d.metas.reduce((a, m) => a + m.aporte, 0n))}</td><td /></tr>}
               </tbody>
             </table>
           </div>
         </Panel>
-        <details className="ui-panel">
-          <summary><strong>Agregar o cambiar una meta</strong></summary>
-          <div className="cuerpo">
-            {d.metas.filter((m) => m.activa).map((m) => (
-              <div key={m.id} className="fila" style={{ alignItems: "flex-end", margin: "10px 0" }}>
-                <Formulario accion={guardarMetaAccion.bind(null, fid, m.id)} boton="Cambiar" className="fila">
-                  <label>Nombre<input name="nombre" defaultValue={m.nombre} required maxLength={80} /></label>
-                  <label>Tipo<input name="tipo" list="tipos-meta" defaultValue={m.tipo} maxLength={40} /></label>
-                  <label style={{ width: 140 }}>Meta (RD$)<input name="meta" inputMode="decimal" defaultValue={verMonto(m.meta)} required /></label>
-                  <label>Fecha objetivo<input type="date" name="objetivo" defaultValue={m.objetivo ?? ""} /></label>
-                  <label>Cuenta de ahorro
-                    <select key={m.cuentaId ?? "sin"} name="cuenta" defaultValue={m.cuentaId ?? ""}><option value="">Sin cuenta propia</option>{d.cuentas.ahorro.map((c) => <option key={c.id} value={c.id}>{c.codigo} · {c.nombre}</option>)}</select>
-                  </label>
-                </Formulario>
-                <Formulario accion={quitarMetaAccion.bind(null, fid, m.id)} boton="Quitar" className="fila boton-chico"><></></Formulario>
-              </div>
-            ))}
-            <h3>Meta nueva</h3>
-            <Formulario accion={guardarMetaAccion.bind(null, fid, null)} boton="Agregar meta" className="fila">
-              <label>Nombre<input name="nombre" required maxLength={80} placeholder="Ej.: Fondo de emergencia" /></label>
-              <label>Tipo<input name="tipo" list="tipos-meta" maxLength={40} defaultValue="Otro" /></label>
-              <label style={{ width: 140 }}>Meta (RD$)<input name="meta" inputMode="decimal" required /></label>
-              <label>Fecha objetivo<input type="date" name="objetivo" /></label>
-              <label>Cuenta de ahorro
-                <select name="cuenta" defaultValue=""><option value="">Sin cuenta propia</option>{d.cuentas.ahorro.map((c) => <option key={c.id} value={c.id}>{c.codigo} · {c.nombre}</option>)}</select>
-              </label>
-            </Formulario>
-            <datalist id="tipos-meta">{TIPOS_META.map((t) => <option key={t} value={t} />)}</datalist>
-          </div>
-        </details>
-
-        <Panel titulo="Deudas del negocio">
+        <Panel titulo="Deudas del negocio" acciones={<Link className="ui-boton chico" href={`${configurar}#deudas`}>Crear o cambiar</Link>}>
           <p className="sub">
             Lo que Empire debe con un acuerdo de pago: a un banco, un suplidor o una persona. Con la fecha de la próxima cuota, cada una sale en
             «Por pagar» y en las alertas. De cada pago, el capital baja la deuda y los intereses son gasto. Una factura ya registrada en Compras no
@@ -650,85 +644,6 @@ export default async function Presupuesto({ params, searchParams }: {
             </table>
           </div>
         </Panel>
-        <details className="ui-panel">
-          <summary><strong>Agregar o cambiar una deuda del negocio</strong></summary>
-          <div className="cuerpo">
-            {deudas.map((x) => (
-              <div key={x.id} className="fila" style={{ alignItems: "flex-end", margin: "10px 0" }}>
-                <Formulario accion={guardarDeudaAccion.bind(null, fid, x.id)} boton="Cambiar" className="fila">
-                  <input type="hidden" name="tipo" value={TIPO_DEUDA_NEGOCIO} />
-                  <input type="hidden" name="prestamo" value={d.cuentas.pasivos.find((c) => `${c.codigo} · ${c.nombre}` === x.cuentaPrestamo)?.id ?? ""} />
-                  <input type="hidden" name="interes" value={d.cuentas.intereses.find((c) => `${c.codigo} · ${c.nombre}` === x.cuentaInteres)?.id ?? ""} />
-                  <label>Suplidor
-                    <select key={x.proveedorId ?? "sin"} name="suplidor" defaultValue={x.proveedorId ?? ""}>
-                      <option value="">Otra persona (escríbela)</option>
-                      {d.cuentas.suplidores.map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}
-                    </select>
-                  </label>
-                  <label>Nombre de la persona<input name="acreedor" defaultValue={x.proveedorId ? "" : x.acreedor} maxLength={120} placeholder="Si no es un suplidor" /></label>
-                  <label style={{ width: 160 }}>Lo que se debía al cargarla<input name="inicial" inputMode="decimal" defaultValue={verMonto(x.inicial)} /></label>
-                  <label style={{ width: 130 }}>Cuota mensual<input name="pago" inputMode="decimal" defaultValue={verMonto(x.pagoMensual)} /></label>
-                  <label>Próxima cuota<input key={x.cuota?.fecha ?? "sin"} type="date" name="proxima" defaultValue={x.cuota?.fecha ?? ""} /></label>
-                  <p className="sub">Cuentas: {x.cuentaPrestamo} · {x.cuentaInteres}. Para cambiarlas, quita la deuda y agrégala de nuevo.</p>
-                </Formulario>
-                <Formulario accion={quitarDeudaAccion.bind(null, fid, x.id)} boton="Quitar" className="fila boton-chico"><></></Formulario>
-              </div>
-            ))}
-            <h3>Deuda nueva</h3>
-            <Formulario accion={guardarDeudaAccion.bind(null, fid, null)} boton="Agregar deuda" className="fila">
-              <input type="hidden" name="tipo" value={TIPO_DEUDA_NEGOCIO} />
-              <label>Suplidor
-                <select name="suplidor" defaultValue="">
-                  <option value="">Otra persona (escríbela)</option>
-                  {d.cuentas.suplidores.map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}
-                </select>
-              </label>
-              <label>Nombre de la persona<input name="acreedor" maxLength={120} placeholder="Si no es un suplidor" /></label>
-              <label style={{ width: 160 }}>Cuánto se debe hoy<input name="inicial" inputMode="decimal" defaultValue="" required /></label>
-              <label style={{ width: 130 }}>Cuota mensual<input name="pago" inputMode="decimal" required /></label>
-              <label>Próxima cuota<input type="date" name="proxima" required /></label>
-              <label>Cuenta del préstamo
-                <select name="prestamo" required defaultValue=""><option value="" disabled>Elige…</option>{d.cuentas.pasivos.map((c) => <option key={c.id} value={c.id}>{c.codigo} · {c.nombre}</option>)}</select>
-              </label>
-              <label>Cuenta de intereses
-                <select name="interes" required defaultValue={d.cuentas.intereses.find((c) => c.codigo === "620102")?.id ?? ""}><option value="" disabled>Elige…</option>{d.cuentas.intereses.map((c) => <option key={c.id} value={c.id}>{c.codigo} · {c.nombre}</option>)}</select>
-              </label>
-              <label style={{ flex: "1 1 260px" }}>Asiento: contra qué cuenta entra
-                <select name="contra" defaultValue=""><option value="">Hacerlo después</option>{d.contra.map((c) => <option key={c.id} value={c.id}>{c.codigo} · {c.nombre}</option>)}</select>
-              </label>
-              <label>Fecha del asiento<input type="date" name="fecha_asiento" defaultValue={hoy} /></label>
-              <p className="sub" style={{ flex: "1 1 100%" }}>
-                Contra qué cuenta: el banco donde cayó el préstamo, lo que se compró o el gasto que quedó debiendo. Si ya se debía desde antes, pregúntale a la contadora.
-              </p>
-            </Formulario>
-          </div>
-        </details>
-
-        <details className="ui-panel ancla" id="categorias">
-          <summary><strong>Categorías y sus cuentas</strong>{sinCuenta > 0 && <> <Chip tono="aviso">{sinCuenta} sin cuenta</Chip></>}</summary>
-          <div className="cuerpo">
-            <p className="sub">
-              Cada categoría va unida a una cuenta del catálogo: al anotar un gasto, la categoría pone la cuenta; y lo que se paga a un suplidor o se
-              registra en el banco cae en su categoría. Quitar una categoría solo la esconde: lo ya gastado se sigue viendo.
-            </p>
-            <ul style={{ listStyle: "none", padding: 0, margin: "0 0 8px", display: "grid", gap: 8 }}>
-              {categorias.map((c) => (
-                <li key={c.id} className="fila" style={{ alignItems: "flex-end", gap: 8 }}>
-                  <Formulario accion={cambiarCategoriaAccion.bind(null, fid, c.id)} boton="Guardar" className="fila">
-                    <label>Categoría{c.aplicacion ? " (la de la aplicación)" : ""}<input name="nombre" defaultValue={c.nombre} maxLength={80} aria-label={`Nombre de ${c.nombre}`} /></label>
-                    <label>Cuenta<select key={c.cuentaId ?? "sin"} name="cuenta" defaultValue={c.cuentaId ?? ""} aria-label={`Cuenta de ${c.nombre}`}><option value="">Sin cuenta</option>{opcionesGasto}</select></label>
-                  </Formulario>
-                  {!c.aplicacion && <Formulario accion={quitarCategoriaAccion.bind(null, fid, c.id)} boton="Quitar" className="fila boton-chico"><></></Formulario>}
-                </li>
-              ))}
-            </ul>
-            <Formulario accion={agregarCategoriaAccion.bind(null, fid)} boton="Agregar categoría" className="fila">
-              <label style={{ flex: "2 1 240px" }}>Nueva categoría<input name="nombre" required maxLength={80} /></label>
-              <label>Cuenta<select name="cuenta" defaultValue=""><option value="">Sin cuenta</option>{opcionesGasto}</select></label>
-            </Formulario>
-          </div>
-        </details>
-
         <details className="ui-panel">
           <summary><strong>Empezar {anio} con lo de otro año</strong></summary>
           <div className="cuerpo">

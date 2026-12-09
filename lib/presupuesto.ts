@@ -6,7 +6,7 @@ import { aCentavos, deCentavos } from "./montos.ts";
 // Rediseño por menú, entrega E (1-dic-2026): es el centro. Cada categoría tiene su cuenta y lo real sale de todo lo que de verdad se pagó
 // —salidas, pagos a suplidores y lo registrado en el banco o en asientos—. Lo personal no es de Empire: no entra.
 
-export type ListaPresupuesto = "oficina" | "personal";
+export type ListaPresupuesto = "oficina" | "personal" | "ingreso";
 export const MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
 
 // Categorías de la hoja «Configuración» del Excel (se pueden agregar, renombrar o quitar desde la pantalla).
@@ -151,7 +151,16 @@ export async function agregarCategoria(tx: Tx, empresaId: string, lista: ListaPr
 
 // El nombre y la cuenta del catálogo donde cae lo que se paga de esta categoría.
 export async function cambiarCategoria(tx: Tx, id: string, nombre: string, cuentaId: string | null) {
-  await tx`UPDATE presupuesto_categorias SET nombre = ${nombreCategoria(nombre)}, cuenta_id = ${cuentaId} WHERE id = ${id}`;
+  const n = nombreCategoria(nombre);
+  const [antes] = await tx<{ lista: string; nombre: string }[]>`SELECT lista, nombre FROM presupuesto_categorias WHERE id = ${id}`;
+  await tx`UPDATE presupuesto_categorias SET nombre = ${n}, cuenta_id = ${cuentaId} WHERE id = ${id}`;
+  // Lo presupuestado va por el nombre: al cambiarlo, sus montos se van con él.
+  if (antes && antes.nombre !== n) {
+    await tx`
+      UPDATE presupuesto_montos m SET categoria = ${n}
+       WHERE m.lista = ${antes.lista} AND m.categoria = ${antes.nombre}
+         AND NOT EXISTS (SELECT 1 FROM presupuesto_montos o WHERE o.empresa_id = m.empresa_id AND o.anio = m.anio AND o.mes = m.mes AND o.lista = m.lista AND o.categoria = ${n})`;
+  }
 }
 
 // La cuenta que le toca a una categoría de oficina escrita por su nombre (para registrar un gasto sin elegir la cuenta).

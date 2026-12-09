@@ -2,13 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { accesoFirma, esUuid } from "@/lib/acceso";
-import { bitacora } from "@/lib/asientos";
+import { bitacora, ErrorContable } from "@/lib/asientos";
 import { conEmpresa, db, mensajeError } from "@/lib/db";
 import { aCentavos, hoyISO, leerMonto } from "@/lib/montos";
 import {
-  agregarCategoria, cambiarCategoria, copiarAnio, guardarMonto, MESES, quitarCategoria, realDelAnio,
+  cambiarCategoria, copiarAnio, guardarMonto, MESES, quitarCategoria, realDelAnio,
 } from "@/lib/presupuesto";
 import { ErrorPresupuesto, guardarDeuda, guardarMeta, quitarDeuda, quitarMeta } from "@/lib/presupuesto-metas";
+import { anotarIngreso, crearCuentasQueFaltan, crearPartida, type TipoPartida } from "@/lib/presupuesto-partidas";
 import { registrarSalida } from "@/lib/salidas";
 import { asentarDeuda } from "@/lib/deuda-asiento";
 import { subirPresupuesto } from "@/lib/regla-presupuesto";
@@ -38,7 +39,7 @@ export async function reglaPresupuestoAccion(firmaId: string, encender: boolean,
     }
     await db()`UPDATE firmas SET regla_presupuesto_desde = ${encender ? `${hoy.slice(0, 7)}-01` : null} WHERE id = ${firmaId}`;
     await conEmpresa(empresaId, (tx) => bitacora(tx, empresaId, usuario.id, encender ? "regla_presupuesto_encendida" : "regla_presupuesto_apagada", {}));
-    revalidatePath(`/firma/${firmaId}/empire/presupuesto`);
+    revalidatePath(`/firma/${firmaId}/empire/presupuesto`, "layout");
     revalidatePath(`/e/${empresaId}`, "layout");
     return { ok: encender ? "Regla encendida." : "Regla apagada: se puede pagar aunque no esté en el presupuesto." };
   } catch (e) {
@@ -56,7 +57,7 @@ export async function subirALoGastadoAccion(firmaId: string, anio: number, mes: 
         .reduce((s, [k, v]) => (k.trim().toUpperCase() === categoria.trim().toUpperCase() ? s + v : s), 0n);
       await subirPresupuesto(tx, empresaId, anio, mes, "oficina", categoria, gastado);
     });
-    revalidatePath(`/firma/${firmaId}/empire/presupuesto`);
+    revalidatePath(`/firma/${firmaId}/empire/presupuesto`, "layout");
     return { ok: "Presupuesto subido." };
   } catch (e) {
     return { error: e instanceof Error && !("code" in e) ? e.message : mensajeError(e) };
@@ -83,7 +84,7 @@ export async function guardarPresupuestoAccion(firmaId: string, anio: number, me
     await conEmpresa(empresaId, async (tx) => {
       for (const m of meses) for (const c of campos) await guardarMonto(tx, empresaId, anio, m, c.lista, c.categoria, c.monto);
     });
-    revalidatePath(`/firma/${firmaId}/empire/presupuesto`);
+    revalidatePath(`/firma/${firmaId}/empire/presupuesto`, "layout");
     return { ok: fd.get("todos") ? "Presupuesto guardado en los 12 meses." : "Presupuesto del mes guardado." };
   } catch (e) {
     return { error: e instanceof Error && !("code" in e) ? e.message : mensajeError(e) };
@@ -96,7 +97,7 @@ export async function copiarAnioAccion(firmaId: string, anio: number, _: Estado,
     const desde = entero(texto(fd, "desde"), 2000, 2100);
     if (!desde || desde === anio) return { error: "Elige otro año del que copiar." };
     const n = await conEmpresa(empresaId, (tx) => copiarAnio(tx, empresaId, desde, anio));
-    revalidatePath(`/firma/${firmaId}/empire/presupuesto`);
+    revalidatePath(`/firma/${firmaId}/empire/presupuesto`, "layout");
     return { ok: n ? `Se copiaron ${n} montos de ${desde}. Lo que ya tenías escrito en ${anio} no se tocó.` : `No había montos nuevos que copiar de ${desde}.` };
   } catch (e) {
     return { error: e instanceof Error && !("code" in e) ? e.message : mensajeError(e) };
@@ -105,15 +106,50 @@ export async function copiarAnioAccion(firmaId: string, anio: number, _: Estado,
 
 const opcional = (v: string) => (v && esUuid(v) ? v : null);
 
-// Las categorías del presupuesto son las de la oficina (lo personal no es de Empire), cada una con su cuenta del catálogo.
-export async function agregarCategoriaAccion(firmaId: string, _: Estado, fd: FormData): Promise<Estado> {
+// Lo que la firma crea en «Configuración»: gastos de la oficina (lo personal no es de Empire) e ingresos, cada uno con su cuenta del
+// catálogo. Si no se elige cuenta, se le crea una con su nombre.
+export async function agregarCategoriaAccion(firmaId: string, tipo: TipoPartida, _: Estado, fd: FormData): Promise<Estado> {
   try {
     const { empresaId } = await propia(firmaId);
-    await conEmpresa(empresaId, (tx) => agregarCategoria(tx, empresaId, "oficina", texto(fd, "nombre"), opcional(texto(fd, "cuenta"))));
-    revalidatePath(`/firma/${firmaId}/empire/presupuesto`);
-    return { ok: "Categoría agregada." };
+    if (tipo !== "oficina" && tipo !== "ingreso") return { error: "La lista no es válida." };
+    const nombre = texto(fd, "nombre");
+    await conEmpresa(empresaId, (tx) => crearPartida(tx, empresaId, tipo, nombre, opcional(texto(fd, "cuenta"))));
+    revalidatePath(`/firma/${firmaId}/empire/presupuesto`, "layout");
+    return { ok: `«${nombre}» agregado.` };
   } catch (e) {
-    return { error: e instanceof Error && !("code" in e) ? e.message : mensajeError(e) };
+    return { error: e instanceof ErrorContable ? e.message : e instanceof Error && !("code" in e) ? e.message : mensajeError(e) };
+  }
+}
+
+export async function crearCuentasAccion(firmaId: string, _: Estado): Promise<Estado> {
+  try {
+    const { empresaId } = await propia(firmaId);
+    const hechas = await conEmpresa(empresaId, (tx) => crearCuentasQueFaltan(tx, empresaId));
+    revalidatePath(`/firma/${firmaId}/empire/presupuesto`, "layout");
+    return { ok: hechas.length ? `Listo: ${hechas.join(", ")} ya ${hechas.length === 1 ? "tiene" : "tienen"} su cuenta.` : "Todos tenían su cuenta." };
+  } catch (e) {
+    return { error: e instanceof ErrorContable ? e.message : mensajeError(e) };
+  }
+}
+
+// El dinero que entra sin factura del sistema, anotado desde «El mes» con su asiento.
+export async function anotarIngresoAccion(firmaId: string, _: Estado, fd: FormData): Promise<Estado> {
+  try {
+    const { usuario, empresaId } = await propia(firmaId);
+    const partida = texto(fd, "partida"), banco = texto(fd, "banco"), fecha = texto(fd, "fecha");
+    const monto = montoDe(texto(fd, "monto"));
+    if (!esUuid(partida)) return { error: "Elige de qué es el ingreso." };
+    if (!esUuid(banco)) return { error: "Elige el banco o la caja donde entró." };
+    if (monto === null || monto <= 0n) return { error: "Escribe cuánto entró." };
+    if (!fechaValida(fecha)) return { error: "La fecha no es válida." };
+    const a = await conEmpresa(empresaId, (tx) => anotarIngreso(tx, empresaId, usuario.id, {
+      partidaId: partida, bancoId: banco, monto, fecha, descripcion: texto(fd, "descripcion").slice(0, 200), referencia: texto(fd, "referencia").slice(0, 80),
+    }));
+    revalidatePath(`/firma/${firmaId}/empire/presupuesto`, "layout");
+    revalidatePath(`/e/${empresaId}`, "layout");
+    return { ok: `Ingreso anotado: quedó el asiento n.º ${a.numero}.` };
+  } catch (e) {
+    return { error: msg(e) };
   }
 }
 
@@ -122,8 +158,8 @@ export async function cambiarCategoriaAccion(firmaId: string, id: string, _: Est
     const { empresaId } = await propia(firmaId);
     if (!esUuid(id)) return { error: "La categoría no existe." };
     await conEmpresa(empresaId, (tx) => cambiarCategoria(tx, id, texto(fd, "nombre"), opcional(texto(fd, "cuenta"))));
-    revalidatePath(`/firma/${firmaId}/empire/presupuesto`);
-    return { ok: "Categoría guardada." };
+    revalidatePath(`/firma/${firmaId}/empire/presupuesto`, "layout");
+    return { ok: "Guardado." };
   } catch (e) {
     return { error: e instanceof Error && !("code" in e) ? e.message : mensajeError(e) };
   }
@@ -134,8 +170,8 @@ export async function quitarCategoriaAccion(firmaId: string, id: string, _: Esta
     const { empresaId } = await propia(firmaId);
     if (!esUuid(id)) return { error: "La categoría no existe." };
     await conEmpresa(empresaId, (tx) => quitarCategoria(tx, id));
-    revalidatePath(`/firma/${firmaId}/empire/presupuesto`);
-    return { ok: "Categoría quitada de las listas. Los años anteriores la conservan." };
+    revalidatePath(`/firma/${firmaId}/empire/presupuesto`, "layout");
+    return { ok: "Quitado de las listas. Los años anteriores lo conservan." };
   } catch (e) {
     return { error: e instanceof Error && !("code" in e) ? e.message : mensajeError(e) };
   }
@@ -154,7 +190,7 @@ export async function guardarMetaAccion(firmaId: string, id: string | null, _: E
     await conEmpresa(empresaId, (tx) => guardarMeta(tx, empresaId, {
       id: id ?? undefined, nombre: texto(fd, "nombre"), tipo: texto(fd, "tipo"), meta, objetivo, cuentaId: opcional(texto(fd, "cuenta")),
     }));
-    revalidatePath(`/firma/${firmaId}/empire/presupuesto`);
+    revalidatePath(`/firma/${firmaId}/empire/presupuesto`, "layout");
     return { ok: id ? "Meta cambiada." : "Meta agregada." };
   } catch (e) {
     return { error: msg(e) };
@@ -166,7 +202,7 @@ export async function quitarMetaAccion(firmaId: string, id: string, _: Estado): 
     const { empresaId } = await propia(firmaId);
     if (!esUuid(id)) return { error: "La meta no existe." };
     await conEmpresa(empresaId, (tx) => quitarMeta(tx, id));
-    revalidatePath(`/firma/${firmaId}/empire/presupuesto`);
+    revalidatePath(`/firma/${firmaId}/empire/presupuesto`, "layout");
     return { ok: "Meta quitada. Lo ahorrado queda en la contabilidad." };
   } catch (e) {
     return { error: msg(e) };
@@ -189,7 +225,7 @@ export async function anotarAhorroAccion(firmaId: string, _: Estado, fd: FormDat
       await bitacora(tx, empresaId, usuario.id, "salida_registrada", { salida: s.id });
       return s;
     });
-    revalidatePath(`/firma/${firmaId}/empire/presupuesto`);
+    revalidatePath(`/firma/${firmaId}/empire/presupuesto`, "layout");
     revalidatePath(`/e/${empresaId}`, "layout");
     return { ok: `Ahorro anotado (salida n.º ${s.numero}).` };
   } catch (e) {
@@ -216,7 +252,7 @@ export async function guardarDeudaAccion(firmaId: string, id: string | null, _: 
       });
       if (!id && contra) await asentarDeuda(tx, empresaId, usuario.id, deudaId, { contraId: contra, fecha: fechaAsiento });
     });
-    revalidatePath(`/firma/${firmaId}/empire/presupuesto`);
+    revalidatePath(`/firma/${firmaId}/empire/presupuesto`, "layout");
     return { ok: id ? "Deuda cambiada." : "Deuda agregada." };
   } catch (e) {
     return { error: msg(e) };
@@ -228,7 +264,7 @@ export async function quitarDeudaAccion(firmaId: string, id: string, _: Estado):
     const { empresaId } = await propia(firmaId);
     if (!esUuid(id)) return { error: "La deuda no existe." };
     await conEmpresa(empresaId, (tx) => quitarDeuda(tx, id));
-    revalidatePath(`/firma/${firmaId}/empire/presupuesto`);
+    revalidatePath(`/firma/${firmaId}/empire/presupuesto`, "layout");
     return { ok: "Deuda quitada de la lista. Lo pagado queda en la contabilidad." };
   } catch (e) {
     return { error: msg(e) };
