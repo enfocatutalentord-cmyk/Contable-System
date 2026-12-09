@@ -5,13 +5,14 @@ import type { Tx } from "./db";
 import { avisosDe, ir2PorCobrar, listarAcuerdos, listarMensualidades } from "./igualas-db.ts";
 import { DIA_MAXIMO, DIA_MINIMO, fechaFacturacion, igualaDelMes, nombrePeriodo, periodoDe, sumarMeses } from "./igualas.ts";
 import { verFecha, verMonto } from "./montos.ts";
+import { sumarLaborables } from "./dias-laborables.ts";
 import { sumarDias } from "./tramites.ts";
 
 // Bloque 3, entrega 3b: las alertas por cliente de la sección 9 del Documento maestro, calculadas con lo que ya registra el
 // sistema. No se guardan: desaparecen solas cuando se resuelve lo que avisan (se carga el rango, se marca presentada, etc.).
 
 // mensaje: el mensaje de WhatsApp que corresponde a la alerta (bloque 3c), con lo que hace falta para llenarlo.
-export type Mensaje = { clave: string; extra?: Record<string, string>; ref?: { tipo: "notificacion" | "cita"; id: string } };
+export type Mensaje = { clave: string; extra?: Record<string, string>; ref?: { tipo: "notificacion" | "cita" | "pedido" | "pedido_tramite"; id: string } };
 export type Alerta = { tipo: string; nivel: "urgente" | "aviso"; texto: string; enlace: string; orden: string; mensaje?: Mensaje };
 
 export const TIPOS_ALERTA: Record<string, string> = {
@@ -20,11 +21,13 @@ export const TIPOS_ALERTA: Record<string, string> = {
   tramite: "Trámites", solicitud: "Solicitudes y formularios", ecf: "Factura electrónica",
   vencimiento: "Documentos que vencen", cita: "Citas",
   reporte: "Reporte mensual", cobro: "Seguimiento de cobro", descuento: "Descuentos por autorizar",
-  suspension: "Clientes suspendidos", deuda: "Cuotas de deudas", agenda: "Agenda", sin_impuestos: "Impuestos sin confirmar",
+  suspension: "Clientes suspendidos", pedido: "Pedidos sin respuesta", deuda: "Cuotas de deudas", agenda: "Agenda", sin_impuestos: "Impuestos sin confirmar",
 };
 // Las dos campanas de la barra de arriba (reconstrucción, entrega 1): «Impuestos del mes» (las declaraciones por presentar) y «Pendientes» (todo lo demás).
 export type GrupoAlerta = "impuestos" | "pendientes";
 export const grupoDeAlerta = (tipo: string): GrupoAlerta => (tipo === "declaracion" || tipo === "sin_impuestos" ? "impuestos" : "pendientes");
+// Días laborables que se espera la respuesta del cliente antes de volver a pedirle lo que falta (6b).
+export const DIAS_RECORDATORIO = 3;
 // Último plazo de la factura electrónica para micro, pequeños y no clasificados (Aviso DGII 14-25 + prórroga del Aviso 06-26).
 export const FECHA_ECF = "2026-11-15";
 
@@ -181,6 +184,31 @@ export async function alertasDeEmpresa(tx: Tx, d: { empresaId: string; hoy: stri
         FROM pendientes_tramite p JOIN tramites t ON t.id = p.tramite_id
        WHERE NOT p.hecho AND t.estado = 'abierto' AND p.vence <= ${hoy}::date`) {
     poner("tramite", p.vence < hoy ? "urgente" : "aviso", `Trámite «${p.tipo}»: toca «${p.texto}» (desde el ${verFecha(p.vence)})`, enlaceTramite(p.tramite_id), p.vence);
+  }
+
+  // Pedidos al cliente sin respuesta (6b): a los 3 días laborables de pedirle lo que falta, y cada 3 días hasta que llegue, sale la alerta para volver a
+  // pedírselo. Enviar el mensaje de nuevo la apaga hasta que pasen otros 3. Vale para los trámites y para las solicitudes.
+  const feriadosPedido = new Set((await tx<{ f: string }[]>`SELECT to_char(fecha, 'YYYY-MM-DD') AS f FROM feriados WHERE firma_id = ${firmaTramites}`).map((r) => r.f));
+  const tocaRecordar = (ultimo: string) => sumarLaborables(ultimo, DIAS_RECORDATORIO, feriadosPedido) <= hoy;
+  for (const t of await tx<{ id: string; tipo: string; ultimo: string; faltan: number }[]>`
+      SELECT t.id, t.tipo, to_char(m.ultimo AT TIME ZONE 'America/Santo_Domingo', 'YYYY-MM-DD') AS ultimo,
+             (SELECT count(*)::int FROM requisitos_tramite r WHERE r.tramite_id = t.id AND r.obligatorio AND r.estado = 'pendiente') AS faltan
+        FROM tramites t JOIN LATERAL (SELECT max(enviado_en) AS ultimo FROM mensajes_enviados WHERE ref_tipo = 'pedido_tramite' AND ref_id = t.id) m ON m.ultimo IS NOT NULL
+       WHERE t.estado = 'abierto'`) {
+    if (t.faltan > 0 && tocaRecordar(t.ultimo)) {
+      poner("pedido", "aviso", `Trámite «${t.tipo}»: el cliente no ha respondido lo que se le pidió el ${verFecha(t.ultimo)} (${t.faltan === 1 ? "falta 1 requisito" : `faltan ${t.faltan} requisitos`}): volver a pedírselo`,
+        enlaceTramite(t.id), t.ultimo, { clave: "requisitos_servicio", ref: { tipo: "pedido_tramite", id: t.id } });
+    }
+  }
+  for (const s of await tx<{ id: string; servicio: string | null; descripcion: string; ultimo: string; faltan: number }[]>`
+      SELECT s.id, s.servicio, s.descripcion, to_char(m.ultimo AT TIME ZONE 'America/Santo_Domingo', 'YYYY-MM-DD') AS ultimo,
+             (SELECT count(*)::int FROM requisitos_solicitud r WHERE r.solicitud_id = s.id AND r.obligatorio AND r.estado = 'pendiente') AS faltan
+        FROM solicitudes s JOIN LATERAL (SELECT max(enviado_en) AS ultimo FROM mensajes_enviados WHERE ref_tipo = 'pedido' AND ref_id = s.id) m ON m.ultimo IS NOT NULL
+       WHERE s.estado NOT IN ('completada', 'entregada', 'descartada')`) {
+    if (s.faltan > 0 && tocaRecordar(s.ultimo)) {
+      poner("pedido", "aviso", `«${s.servicio ?? s.descripcion.slice(0, 80)}»: el cliente no ha respondido lo que se le pidió el ${verFecha(s.ultimo)} (${s.faltan === 1 ? "falta 1 requisito" : `faltan ${s.faltan} requisitos`}): volver a pedírselo`,
+        `${base}/solicitudes/${s.id}`, s.ultimo, { clave: "requisitos_servicio", ref: { tipo: "pedido", id: s.id } });
+    }
   }
 
   // Citas (P3c): las de hoy y mañana, con el recordatorio por WhatsApp si todavía no salió, y las que pasaron sin marcarse realizadas o canceladas.

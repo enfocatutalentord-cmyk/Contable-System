@@ -41,6 +41,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ token: str
   const { token } = await params;
   const e = await enlaceVigente(token);
   if (!e) return aviso(404, "El enlace venció, fue retirado o no existe. Pida que se lo envíen de nuevo.");
+  if (e.tipo === "cronograma") return aviso(404, "Este enlace es del cronograma de un trámite: ábralo desde el mensaje que recibió.");
   // El reporte es de otra empresa: se arma antes de abrir la transacción de la que factura.
   const delCobro = e.tipo === "iguala" ? await reporteDelCobro(e.empresa_id, e.ref_id) : null;
   const reporte = delCobro ? await pdfDelReporte(delCobro.empresaId, delCobro.reporteId) : null;

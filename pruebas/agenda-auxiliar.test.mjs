@@ -191,7 +191,7 @@ test("una nota con fecha cae en la agenda con su enlace; el cronograma va aparte
   });
   const tramite = await delCliente((tx) => tramites.crearTramiteNuevo(tx, {
     empresaId: cliente, usuarioId: ana, nombre: "Carta", institucion: "otra", fecha: hoy, dias: 5, etapa: "completado", esperaMotivo: null,
-    esperaDias: null, responsable: beto, pasos: [], plantillaId: null, feriados: new Set(),
+    esperaDias: null, responsable: beto, pasos: [], plantillaId: null, feriados: new Set(), sinDefinitivo: true,
   }));
   const [{ id: entrega }] = await sql`
     INSERT INTO tareas (firma_id, empresa_id, tramite_id, titulo, desde, hasta, periodo, responsable_id, tipo)

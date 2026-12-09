@@ -1,5 +1,5 @@
 import type { Tx } from "./db";
-import { ErrorExpediente, guardarArchivos, type Archivo } from "./expediente.ts";
+import { ErrorExpediente, guardarArchivos, retirarDelExpediente, type Archivo } from "./expediente.ts";
 
 // «Documentos del cliente» (reconstrucción, entrega 2a): el único lugar de lo legal de la empresa y del cliente. Son los archivos de la
 // carpeta 01 del expediente, cada uno con su nombre y qué es; lo que ya estaba ahí aparece solo, «sin clasificar».
@@ -13,12 +13,18 @@ export const CLASES_LEGALES: Record<string, string> = {
 
 export type DocumentoLegal = {
   id: string; nombre: string; descripcion: string | null; clase_legal: string | null; tipo: string; tamano: number; fecha: string; quien: string | null;
+  tramite: string | null; // si es el definitivo de un trámite, cuál
 };
 
 export const documentosLegales = (tx: Tx, empresaId: string, retirados = false) => tx<DocumentoLegal[]>`
-  SELECT d.id, d.nombre, d.descripcion, d.clase_legal, d.tipo, d.tamano, to_char(d.subido_en AT TIME ZONE 'America/Santo_Domingo', 'YYYY-MM-DD') AS fecha, u.nombre AS quien
-    FROM documentos d LEFT JOIN usuarios u ON u.id = d.subido_por
-   WHERE d.empresa_id = ${empresaId} AND d.entidad = 'expediente' AND d.carpeta = ${CARPETA_LEGAL} AND d.eliminado = ${retirados}
+  SELECT d.id, d.nombre, d.descripcion, d.clase_legal, d.tipo, d.tamano, to_char(d.subido_en AT TIME ZONE 'America/Santo_Domingo', 'YYYY-MM-DD') AS fecha, u.nombre AS quien,
+         t.tipo AS tramite
+    FROM documentos d
+    LEFT JOIN usuarios u ON u.id = d.subido_por
+    LEFT JOIN LATERAL (SELECT tipo FROM tramites WHERE entrega_documento_id = d.id AND empresa_id = d.empresa_id ORDER BY creado LIMIT 1) t ON true
+   WHERE d.empresa_id = ${empresaId} AND d.eliminado = ${retirados}
+     AND ((d.entidad = 'expediente' AND (d.carpeta = ${CARPETA_LEGAL} OR d.clase_legal IS NOT NULL))
+          OR (d.entidad = 'tramite' AND d.clase_legal IS NOT NULL AND t.tipo IS NOT NULL))
    ORDER BY COALESCE(d.descripcion, d.nombre), d.subido_en`;
 
 const limpio = (t: string) => t.trim().replace(/\s+/g, " ").slice(0, 300) || null;
@@ -41,6 +47,18 @@ export async function subirLegales(tx: Tx, d: { empresaId: string; usuarioId: st
 
 export async function clasificarLegal(tx: Tx, d: { empresaId: string; documentoId: string; clase: string; nombre: string }) {
   const r = await tx`UPDATE documentos SET clase_legal = ${clase(d.clase)}, descripcion = ${limpio(d.nombre)}
-                      WHERE id = ${d.documentoId} AND empresa_id = ${d.empresaId} AND entidad = 'expediente' AND carpeta = ${CARPETA_LEGAL} AND NOT eliminado`;
+                      WHERE id = ${d.documentoId} AND empresa_id = ${d.empresaId} AND NOT eliminado
+                        AND ((entidad = 'expediente' AND (carpeta = ${CARPETA_LEGAL} OR clase_legal IS NOT NULL)) OR (entidad = 'tramite' AND clase_legal IS NOT NULL))`;
   if (!r.count) throw new ErrorExpediente("Ese documento ya no está.");
+}
+
+// Retirar o devolver. El definitivo de un trámite (u otro documento marcado desde fuera de la carpeta 01) no se borra: solo deja de salir
+// aquí como legal.
+export async function retirarLegal(tx: Tx, d: { documentoId: string; usuarioId: string; volver: boolean }): Promise<"retirado" | "desmarcado"> {
+  const r = await tx`UPDATE documentos SET clase_legal = NULL
+                      WHERE id = ${d.documentoId} AND NOT eliminado AND clase_legal IS NOT NULL
+                        AND (entidad = 'tramite' OR (entidad = 'expediente' AND carpeta IS DISTINCT FROM ${CARPETA_LEGAL}))`;
+  if (r.count) return "desmarcado";
+  await retirarDelExpediente(tx, d.documentoId, d.usuarioId, d.volver);
+  return "retirado";
 }

@@ -18,7 +18,7 @@ import { hoyISO, verFecha, verMonto } from "./montos.ts";
 export class ErrorMensaje extends Error {}
 
 export type Plantilla = { id: string; clave: string; orden: number; nombre: string; texto: string; editado_por: string | null; editado: string | null };
-export const TIPOS_REF = ["factura", "cobro", "propuesta", "notificacion", "reporte", "proyeccion", "expediente", "formulario", "diagnostico", "tramite", "cita", "firma", "entrega", "pedido", "entrega_solicitud", "pedido_tramite"] as const;
+export const TIPOS_REF = ["factura", "cobro", "propuesta", "notificacion", "reporte", "proyeccion", "expediente", "formulario", "diagnostico", "tramite", "cita", "firma", "entrega", "pedido", "entrega_solicitud", "pedido_tramite", "cronograma"] as const;
 export type Ref = { tipo: (typeof TIPOS_REF)[number]; id: string };
 export type Destinatario = { nombre: string | null; empresa: string; telefono: string | null; grupo: string | null };
 
@@ -53,7 +53,7 @@ async function deCliente(tx: Tx, clienteId: string): Promise<Destinatario> {
   return { nombre: null, empresa: c?.nombre ?? "", telefono: telefonoWa(c?.telefono), grupo: null };
 }
 
-export type Preparado = { texto?: string | null; datos: Datos; destinatario: Destinatario; enlace: { tipo: "factura" | "iguala" | "propuesta" | "documento" | "reporte" | "proyeccion" | "formulario" | "diagnostico" | "firma"; refId: string; titulo: string } | null };
+export type Preparado = { texto?: string | null; datos: Datos; destinatario: Destinatario; enlace: { tipo: "factura" | "iguala" | "propuesta" | "documento" | "reporte" | "proyeccion" | "formulario" | "diagnostico" | "firma" | "cronograma"; refId: string; titulo: string } | null };
 
 // Datos del documento para llenar el mensaje y, si lleva PDF, qué se comparte por el enlace seguro. Corre en conEmpresa.
 export async function datosDe(tx: Tx, empresaId: string, ref: Ref | null): Promise<Preparado> {
@@ -177,6 +177,13 @@ export async function datosDe(tx: Tx, empresaId: string, ref: Ref | null): Promi
     if (!t) throw new ErrorMensaje("Ese trámite no existe.");
     const destinatario = (await contactoDeEmpresa(empresaId)) ?? { nombre: null, empresa: "", telefono: null, grupo: null };
     return { destinatario, datos: { "trámite": t.tipo, estado: ESTADO_PARA_CLIENTE[t.etapa] ?? t.etapa, detalle: detalleParaCliente({ ...t, plazo: t.plazo >= hoyISO() ? t.plazo : null }) }, enlace: null }; // una fecha ya pasada no se le promete
+  }
+  if (ref.tipo === "cronograma") {
+    // El cronograma del trámite (6b): una página sin cuenta donde el cliente ve en qué paso va y cuándo se le entrega.
+    const [t] = await tx<{ tipo: string; estado: string }[]>`SELECT tipo, estado FROM tramites WHERE id = ${ref.id}`;
+    if (!t) throw new ErrorMensaje("Ese trámite no existe.");
+    const destinatario = (await contactoDeEmpresa(empresaId)) ?? { nombre: null, empresa: "", telefono: null, grupo: null };
+    return { destinatario, datos: { "trámite": t.tipo }, enlace: { tipo: "cronograma", refId: ref.id, titulo: `Cronograma: ${t.tipo}`.slice(0, 190) } };
   }
   if (ref.tipo === "entrega") {
     // La entrega de un trámite terminado (entrega D): el mensaje lleva el enlace seguro al documento que se entrega.
@@ -339,7 +346,7 @@ export async function quitarEnlace(tx: Tx, enlaceId: string, usuarioId: string) 
 // Para la descarga sin sesión: el enlace vigente que corresponde al token (se busca por su hash) y cuenta la descarga.
 export async function enlaceVigente(token: string) {
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
-  const [e] = await db()<{ id: string; empresa_id: string; tipo: "factura" | "iguala" | "propuesta" | "documento" | "reporte" | "proyeccion" | "diagnostico"; ref_id: string; titulo: string }[]>`
+  const [e] = await db()<{ id: string; empresa_id: string; tipo: "factura" | "iguala" | "propuesta" | "documento" | "reporte" | "proyeccion" | "diagnostico" | "cronograma"; ref_id: string; titulo: string }[]>`
     UPDATE enlaces_documento SET descargas = descargas + 1, ultima_descarga = now()
      WHERE token_hash = ${hashToken(token)} AND revocado_en IS NULL AND vence > now()
      RETURNING id, empresa_id, tipo, ref_id, titulo`;

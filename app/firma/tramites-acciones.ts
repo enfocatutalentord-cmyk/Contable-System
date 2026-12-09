@@ -16,7 +16,7 @@ import { ErrorExpediente, guardarArchivos, leerArchivos } from "@/lib/expediente
 import { hoyISO } from "@/lib/montos";
 import {
   cambiarEtapa, cambiarPendiente, completarSolicitudDelTramite, crearTramiteNuevo, ErrorTramite, esEtapa, feriadosDe, INSTITUCIONES, leerPasos,
-  marcarRequisitoTramite, type PasoPlantilla, type SolicitudDelTramite,
+  marcarRequisitoTramite, ponerDefinitivo, quitarDefinitivo, type PasoPlantilla, type SolicitudDelTramite,
 } from "@/lib/tramites";
 import { avisarEntregaLista } from "@/lib/entregas";
 import { sumarLaborables } from "@/lib/dias-laborables";
@@ -62,8 +62,9 @@ export async function crearTramiteAccion(firmaId: string, _: Estado, fd: FormDat
     // Con tipo, los pasos y lo que se pide son los del tipo: no se acortan al crear el trámite.
     const pasos = tipo ? tipo.pasos : leerPasos(texto(fd, "pasos"));
     const requisitos = tipo?.requisitos ?? [];
-    if (etapa === "completado" && (pasos.length || requisitos.some((r) => r.obligatorio))) {
-      throw new ErrorTramite("Un trámite con pasos o requisitos no se registra ya completado: créalo y ciérralos uno por uno.");
+    const sinDefinitivo = tipo ? !tipo.entrega_documento : fd.get("sin_definitivo") === "on";
+    if (etapa === "completado" && (pasos.length || requisitos.some((r) => r.obligatorio) || !sinDefinitivo)) {
+      throw new ErrorTramite("Un trámite con pasos, requisitos o definitivo no se registra ya completado: créalo y ciérralos uno por uno.");
     }
     const numero = texto(fd, "numero").slice(0, 60) || null;
     const volante = await leerArchivos(fd, "volante", 3);
@@ -93,7 +94,7 @@ export async function crearTramiteAccion(firmaId: string, _: Estado, fd: FormDat
       if (autoriza) await permitirSuspendido(tx);
       const nuevoId = await crearTramiteNuevo(tx, {
         empresaId, usuarioId: usuario.id, nombre, institucion, fecha, dias, etapa, esperaMotivo: texto(fd, "espera_motivo") || null,
-        esperaDias: entero(texto(fd, "espera_dias")), responsable, pasos, requisitos, numero, plantillaId: tipo?.id ?? null, feriados, solicitudId,
+        esperaDias: entero(texto(fd, "espera_dias")), responsable, pasos, requisitos, numero, plantillaId: tipo?.id ?? null, feriados, solicitudId, sinDefinitivo,
       });
       await guardarArchivos(tx, { empresaId, usuarioId: usuario.id, archivos: volante, entidad: "tramite", entidadId: nuevoId, carpeta: null, anio: null, descripcion: "Volante de recepción" });
       return nuevoId;
@@ -170,18 +171,24 @@ export async function cambiarEtapaAccion(firmaId: string, empresaId: string, tra
 }
 
 // El documento que se le entrega al cliente (de los adjuntos del trámite o de sus pasos).
+// 6b: el definitivo se carga aquí (o se elige uno de los que ya tiene el trámite) y, si es legal (estatutos, acta…), se marca para que salga
+// también en «Documentos del cliente». Cargarlo es lo que deja completar el trámite.
 export async function elegirEntregaAccion(firmaId: string, empresaId: string, tramiteId: string, _: Estado, fd: FormData): Promise<Estado> {
-  let aviso = "Documento de la entrega guardado.";
+  let aviso = "Definitivo guardado.";
   try {
-    await delTramite(firmaId, empresaId, tramiteId);
-    const documento = texto(fd, "entrega");
+    const { usuario } = await delTramite(firmaId, empresaId, tramiteId);
+    let documento = texto(fd, "entrega");
     if (documento && !esUuid(documento)) throw new ErrorTramite("Elige el documento de la lista.");
+    const clase = texto(fd, "clase") || null;
+    const subido = await leerArchivos(fd, "definitivo", 1);
+    if (!subido.length && !documento && clase) throw new ErrorTramite("Carga o elige primero el documento.");
     await conEmpresa(empresaId, async (tx) => {
-      const r = await tx`
-        UPDATE tramites SET entrega_documento_id = ${documento || null} WHERE id = ${tramiteId}
-           AND (${documento || null}::uuid IS NULL OR EXISTS (SELECT 1 FROM documentos d WHERE d.id = ${documento || null}::uuid AND NOT d.eliminado
-                  AND ((d.entidad = 'tramite' AND d.entidad_id = ${tramiteId}) OR d.id IN (SELECT p.documento_id FROM pendientes_tramite p WHERE p.tramite_id = ${tramiteId}))))`;
-      if (!r.count) throw new ErrorTramite("Ese documento no está en este trámite.");
+      // Un archivo cargado manda sobre lo elegido.
+      if (subido.length) {
+        const [nuevo] = await guardarArchivos(tx, { empresaId, usuarioId: usuario.id, archivos: subido, entidad: "tramite", entidadId: tramiteId, carpeta: null, anio: null, descripcion: "Definitivo" });
+        documento = nuevo;
+      }
+      await ponerDefinitivo(tx, { tramiteId, documentoId: documento || null, clase });
       const solicitud = await completarSolicitudDelTramite(tx, tramiteId);
       if (solicitud === "completada") aviso += CON_SU_SOLICITUD.completada;
     });
@@ -291,8 +298,8 @@ export async function guardarComoTipoAccion(firmaId: string, empresaId: string, 
   try {
     await delTramite(firmaId, empresaId, tramiteId);
     const datos = await conEmpresa(empresaId, async (tx) => {
-      const [t] = await tx<{ tipo: string; institucion: string; dias: number | null; fecha: string; plazo: string; con_reglas: boolean }[]>`
-        SELECT tipo, institucion, dias_estimados AS dias, to_char(fecha, 'YYYY-MM-DD') AS fecha, to_char(plazo, 'YYYY-MM-DD') AS plazo, con_reglas FROM tramites WHERE id = ${tramiteId}`;
+      const [t] = await tx<{ tipo: string; institucion: string; dias: number | null; fecha: string; plazo: string; con_reglas: boolean; pide_definitivo: boolean }[]>`
+        SELECT tipo, institucion, dias_estimados AS dias, to_char(fecha, 'YYYY-MM-DD') AS fecha, to_char(plazo, 'YYYY-MM-DD') AS plazo, con_reglas, pide_definitivo FROM tramites WHERE id = ${tramiteId}`;
       const pasos = await tx<{ texto: string; dia: number | null; espera: number | null; pide_documento: boolean; formato_id: string | null }[]>`
         SELECT texto, dia, espera_dias AS espera, pide_documento, formato_id FROM pendientes_tramite WHERE tramite_id = ${tramiteId} ORDER BY orden, creado`;
       const requisitos = await tx<{ texto: string; obligatorio: boolean }[]>`SELECT texto, obligatorio FROM requisitos_tramite WHERE tramite_id = ${tramiteId} ORDER BY orden, creado`;
@@ -307,12 +314,25 @@ export async function guardarComoTipoAccion(firmaId: string, empresaId: string, 
     }));
     await tipoDesdeTramite(firmaId, usuario.id, {
       nombre: datos.t.tipo, institucion: datos.t.institucion, dias, pasos, requisitos: datos.requisitos.map((r) => ({ texto: r.texto, obligatorio: r.obligatorio })),
+      sinDefinitivo: datos.t.con_reglas && !datos.t.pide_definitivo,
     });
     revalidatePath(`/firma/${firmaId}/tipos-tramite`);
   } catch (e) {
     return { error: mensaje(e) };
   }
   return listo(firmaId, empresaId, tramiteId, "Guardado en Tipos de trámite con estos pasos y tiempos.");
+}
+
+// 6b: este trámite no entrega documento (solo quien autoriza).
+export async function quitarDefinitivoAccion(firmaId: string, empresaId: string, tramiteId: string): Promise<Estado> {
+  try {
+    const { usuario } = await delTramite(firmaId, empresaId, tramiteId);
+    const autoriza = await esQuienAutoriza(firmaId, usuario.id);
+    await conEmpresa(empresaId, (tx) => quitarDefinitivo(tx, { tramiteId, usuarioId: usuario.id, hoy: hoyISO(), autoriza }));
+  } catch (e) {
+    return { error: mensaje(e) };
+  }
+  return listo(firmaId, empresaId, tramiteId, "Listo: este trámite se completa sin definitivo.");
 }
 
 export async function marcarRequisitoTramiteAccion(firmaId: string, empresaId: string, tramiteId: string, requisitoId: string, estado: string): Promise<Estado> {

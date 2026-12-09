@@ -46,7 +46,7 @@ export async function prepararMensaje(empresaId: string, clave: string, refEntra
     if (!plantilla) return { error: "Ese mensaje no está en la configuración de la firma." };
     const p = await conEmpresa(empresaId, (tx) => datosDe(tx, empresaId, ref));
     const token = p.enlace ? nuevoToken() : null;
-    const url = token ? `${await urlApp()}/${p.enlace?.tipo === "formulario" ? "f" : p.enlace?.tipo === "firma" ? "firmar" : "d"}/${token}` : null;
+    const url = token ? `${await urlApp()}/${p.enlace?.tipo === "formulario" ? "f" : p.enlace?.tipo === "firma" ? "firmar" : p.enlace?.tipo === "cronograma" ? "c" : "d"}/${token}` : null;
     const texto = armarTexto(plantilla.texto, p, url, leerExtra(extra));
     return {
       clave, nombre: plantilla.nombre, texto, faltan: faltantes(texto), telefono: p.destinatario.telefono, contacto: p.destinatario.nombre,

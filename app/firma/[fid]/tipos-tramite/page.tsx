@@ -33,6 +33,9 @@ export default async function TiposDeTramite({ params }: { params: Promise<{ fid
       </label>
       <label style={{ width: 220 }}>Tiempo estimado (días laborables)<input name="dias" type="number" min={1} max={365} defaultValue={t?.dias_estimados ?? ""} /></label>
       <PasosDelTipo pasos={t?.pasos ?? []} formatos={formatos} />
+      <label style={{ flex: "1 1 100%", flexDirection: "row", alignItems: "center", gap: 6 }}>
+        <input type="checkbox" name="sin_definitivo" defaultChecked={t ? !t.entrega_documento : false} style={{ minHeight: 0 }} /> Al final no entrega documento (se completa sin definitivo)
+      </label>
       <label style={{ flex: "1 1 100%" }}>Qué se le pide al cliente (uno por línea; agrega «(opcional)» al que no sea obligatorio)
         <textarea name="requisitos" rows={4} defaultValue={t ? requisitosEnTexto(t.requisitos) : ""} placeholder={"Cédula del representante\nCorreo nuevo\nPoder (opcional)"} />
       </label>
@@ -69,6 +72,7 @@ export default async function TiposDeTramite({ params }: { params: Promise<{ fid
               </span>
               {!t.dias_estimados && <> <Chip tono="aviso">Sin tiempo estimado</Chip></>}
               {t.mensaje && <> <Chip tono="info">Mensaje propio</Chip></>}
+              {!t.entrega_documento && <> <Chip tono="neutro">No entrega documento</Chip></>}
             </summary>
             <div className="cuerpo">
               <Formulario accion={guardarTipoTramiteAccion.bind(null, fid, t.id)} boton="Guardar los cambios" className="fila">{campos(t)}</Formulario>

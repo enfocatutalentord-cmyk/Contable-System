@@ -130,6 +130,15 @@ export async function listarExpediente(tx: Tx, empresaId: string, retirados = fa
       anio: Number(p.periodo.slice(0, 4)), enlace: `${base}/dgii/proyeccion?mes=${p.periodo.slice(0, 4)}-${p.periodo.slice(4)}`, origen: "sistema",
       quien: null, documentoId: null, tipo: null });
   }
+  // El definitivo de cada trámite (6b): en «Documentos legales» si se marcó como tal y, si no, en «Solicitudes». Los que ya son del
+  // expediente salen arriba, en su carpeta.
+  for (const t of await tx<{ id: string; tipo: string; doc: string; nombre: string; clase: string | null; fecha: string }[]>`
+      SELECT t.id, t.tipo, d.id AS doc, d.nombre, d.clase_legal AS clase, to_char(d.subido_en AT TIME ZONE 'America/Santo_Domingo', 'YYYY-MM-DD') AS fecha
+        FROM tramites t JOIN documentos d ON d.id = t.entrega_documento_id AND NOT d.eliminado
+       WHERE d.entidad = 'tramite' ORDER BY d.subido_en DESC`) {
+    lista.push({ id: `definitivo-${t.id}`, carpeta: t.clase ? "01" : "06", titulo: `Definitivo: ${t.tipo}`, detalle: t.nombre, fecha: t.fecha,
+      anio: Number(t.fecha.slice(0, 4)), enlace: `${base}/documentos/${t.doc}`, origen: "sistema", quien: null, documentoId: t.doc, tipo: null });
+  }
   lista.push(...(await deLaFirma(empresaId)));
   return lista.sort((a, b) => b.fecha.localeCompare(a.fecha));
 }

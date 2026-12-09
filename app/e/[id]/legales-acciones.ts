@@ -3,8 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { esUuid, exigirPermiso } from "@/lib/acceso";
 import { conEmpresa, mensajeError } from "@/lib/db";
-import { ErrorExpediente, leerArchivos, retirarDelExpediente } from "@/lib/expediente";
-import { clasificarLegal, subirLegales } from "@/lib/legales";
+import { ErrorExpediente, leerArchivos } from "@/lib/expediente";
+import { clasificarLegal, retirarLegal, subirLegales } from "@/lib/legales";
 import type { Estado } from "../../acciones-cuenta";
 
 // «Documentos del cliente»: se ven con la pestaña Expediente; subir pide «adjuntar» y cambiar o retirar, «registrar».
@@ -40,11 +40,13 @@ export async function cambiarDocumentoLegal(empresaId: string, documentoId: stri
 export async function retirarDocumentoLegal(empresaId: string, documentoId: string, volver: boolean, _: Estado): Promise<Estado> {
   const { usuario } = await exigirPermiso(empresaId, "registrar", "/expediente");
   if (!esUuid(documentoId)) return { error: "Ese documento no existe." };
+  let hecho: "retirado" | "desmarcado";
   try {
-    await conEmpresa(empresaId, (tx) => retirarDelExpediente(tx, documentoId, usuario.id, volver));
+    hecho = await conEmpresa(empresaId, (tx) => retirarLegal(tx, { documentoId, usuarioId: usuario.id, volver }));
   } catch (e) {
     return { error: mensaje(e) };
   }
   al_dia(empresaId);
+  if (hecho === "desmarcado") return { ok: "Ya no sale como documento legal. El archivo sigue guardado." };
   return { ok: volver ? "Documento devuelto." : "Documento retirado (se puede devolver desde «Ver retirados»)." };
 }

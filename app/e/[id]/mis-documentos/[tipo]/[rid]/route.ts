@@ -25,6 +25,13 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
       const [p] = await tx<{ datos: Proyeccion; notas: string | null; periodo: string }[]>`SELECT datos, notas, periodo FROM proyecciones_fiscales WHERE id = ${rid}`;
       return p ? { nombre: `proyeccion-${p.periodo}.pdf`, tipo: "application/pdf", datos: new Uint8Array(await aPdf(tablaProyeccion(p.datos, p.notas, base))) } : null;
     }
+    if (tipo === "definitivo") {
+      // El documento final de un trámite: solo cuando ya se le envió.
+      const [d] = await tx<{ nombre: string; tipo: string; contenido: Buffer }[]>`
+        SELECT d.nombre, d.tipo, d.contenido FROM tramites t JOIN documentos d ON d.id = t.entrega_documento_id AND NOT d.eliminado
+         WHERE t.id = ${rid} AND t.entrega_enviada IS NOT NULL`;
+      return d ? { nombre: d.nombre, tipo: d.tipo, datos: new Uint8Array(d.contenido) } : null;
+    }
     if (tipo === "notificacion") {
       const [d] = await tx<{ nombre: string; tipo: string; contenido: Buffer }[]>`
         SELECT nombre, tipo, contenido FROM documentos WHERE entidad = 'notificacion' AND entidad_id = ${rid} AND NOT eliminado ORDER BY subido_en DESC LIMIT 1`;

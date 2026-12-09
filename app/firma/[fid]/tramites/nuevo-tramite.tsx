@@ -11,7 +11,7 @@ import { pideDocumento } from "@/lib/tramites-pasos";
 
 type Tipo = {
   id: string; nombre: string; institucion: string; dias_estimados: number | null;
-  pasos: { texto: string; dia: number | null; documento?: boolean }[]; requisitos: { texto: string; obligatorio: boolean }[];
+  pasos: { texto: string; dia: number | null; documento?: boolean }[]; requisitos: { texto: string; obligatorio: boolean }[]; entrega_documento: boolean;
 };
 
 // «+ Nuevo trámite» (Prioridad 1.5 del prompt de Patricia): nombre, cliente (o alta rápida), tiempo en días laborables y estado. Al elegir su
@@ -107,11 +107,15 @@ export function NuevoTramite({ accion, tipos, clientes, equipo, instituciones, e
             {tipo.pasos.map((p, i) => <li key={i}>{p.texto}{pideDocumento(p) && <span className="sub"> · pide documento</span>}</li>)}
           </ol>
           {tipo.requisitos.length > 0 && <p className="sub">Se le pide al cliente: {tipo.requisitos.map((r) => r.texto).join("; ")}.</p>}
+          <p className="sub">{tipo.entrega_documento ? "Se completa al cargar su definitivo." : "No entrega documento al final."}</p>
         </div>
       ) : (
         <label>Pasos, uno por línea: «paso | día laborable desde el inicio | días de espera antes del siguiente» (los números son opcionales). Cada paso pide su documento; agrega «(sin documento)» al que no lo lleve
           <textarea name="pasos" rows={4} placeholder={"Pedir la clave al cliente | 1 (sin documento)\nDepositar la solicitud | 3 | 5\nRetirar la respuesta"} />
         </label>
+      )}
+      {!tipo && (
+        <label style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><input type="checkbox" name="sin_definitivo" style={{ minHeight: 0 }} /> Al final no entrega documento</label>
       )}
     </Formulario>
   );

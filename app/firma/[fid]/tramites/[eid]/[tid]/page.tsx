@@ -14,9 +14,10 @@ import { empresasSuspendidas, esQuienAutoriza } from "@/lib/suspensiones";
 import { plantillasDeFirma } from "@/lib/plantillas-documento";
 import { puede } from "@/lib/permisos";
 import { puedeVer } from "@/lib/pestanas";
+import { CLASES_LEGALES } from "@/lib/legales";
 import { detalleTramite, ETAPAS, feriadosDe, INSTITUCIONES, porEntregar } from "@/lib/tramites";
 import { cambiarEstadoSolicitud, crearFormulario } from "../../../../../e/[id]/solicitudes-acciones";
-import { agregarNotaAccion, cambiarEtapaAccion, elegirEntregaAccion, guardarComoTipoAccion, marcarEntregadaAccion } from "../../../../tramites-acciones";
+import { agregarNotaAccion, cambiarEtapaAccion, elegirEntregaAccion, guardarComoTipoAccion, marcarEntregadaAccion, quitarDefinitivoAccion } from "../../../../tramites-acciones";
 import { Pasos } from "./pasos";
 import { Requisitos } from "./requisitos";
 import { cobrarTramite } from "@/app/e/[id]/trabajo-acciones";
@@ -164,10 +165,29 @@ export default async function Tramite({ params, searchParams }: {
             ) : (
               <>
                 {porEntregar(t) && <p className="ui-nota aviso" style={{ marginTop: 0 }}>Está listo: falta enviarlo al cliente.</p>}
+                {t.pide_definitivo && t.etapa !== "completado" && !t.entrega_documento_id && (
+                  <p className="ui-nota aviso" style={{ marginTop: 0 }}>Falta cargar el definitivo (por ejemplo, el documento sellado): sin él el trámite no se puede completar.</p>
+                )}
+                {documento && (
+                  <p style={{ marginTop: 0 }}><Chip tono="ok">Definitivo</Chip> <a href={`/e/${eid}/documentos/${documento.id}`} target="_blank" rel="noreferrer">{documento.nombre}</a>
+                    {t.definitivo_clase && <span className="sub"> · documento legal: {CLASES_LEGALES[t.definitivo_clase as keyof typeof CLASES_LEGALES] ?? t.definitivo_clase}, también en Documentos del cliente</span>}</p>
+                )}
                 {edita && (
-                  <Formulario accion={elegirEntregaAccion.bind(null, fid, eid, tid)} boton="Guardar el documento" className="fila">
-                    <label style={{ flex: "2 1 220px" }}>Documento que se entrega<select key={t.entrega_documento_id ?? "sin"} name="entrega" defaultValue={t.entrega_documento_id ?? ""}>{opcionesEntrega}</select></label>
+                  <Formulario accion={elegirEntregaAccion.bind(null, fid, eid, tid)} boton={documento ? "Cambiar el definitivo" : "Guardar el definitivo"} className="fila">
+                    <label style={{ flex: "2 1 240px" }}>Cargar el definitivo (PDF, foto, Word o Excel)<input type="file" name="definitivo" accept="application/pdf,image/jpeg,image/png,.docx,.xlsx" /></label>
+                    <label style={{ flex: "2 1 220px" }}>…o elegir uno de este trámite<select key={t.entrega_documento_id ?? "sin"} name="entrega" defaultValue={t.entrega_documento_id ?? ""}>{opcionesEntrega}</select></label>
+                    <label style={{ flex: "1 1 200px" }}>Si es un documento legal del cliente
+                      <select key={t.definitivo_clase ?? "no"} name="clase" defaultValue={t.definitivo_clase ?? ""}>
+                        <option value="">No es legal</option>
+                        {Object.entries(CLASES_LEGALES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                      </select>
+                    </label>
                   </Formulario>
+                )}
+                {autoriza && t.pide_definitivo && t.etapa !== "completado" && (
+                  <div style={{ marginTop: 8 }}>
+                    <Formulario accion={quitarDefinitivoAccion.bind(null, fid, eid, tid)} boton="Este trámite no entrega documento" className="fila boton-chico"><></></Formulario>
+                  </div>
                 )}
                 {t.etapa !== "completado" ? (
                   <p className="sub" style={{ marginBottom: 0 }}>Cuando el trámite esté «Completado», aquí sale el botón para enviar la entrega.</p>
@@ -187,7 +207,11 @@ export default async function Tramite({ params, searchParams }: {
                 {t.etapa_avisada === t.etapa ? `Ya se le avisó que el trámite está «${ETAPAS[t.etapa]}».` : t.etapa_avisada ? `Se le avisó «${ETAPAS[t.etapa_avisada]}»; falta avisarle que ahora está «${ETAPAS[t.etapa]}».` : `Todavía no se le ha avisado el estado («${ETAPAS[t.etapa]}»).`}
                 {abierto && " El mensaje le dice cuándo se le entrega."}
               </p>
-              <EnviarWhatsApp empresaId={eid} clave="estado_tramite" docRef={{ tipo: "tramite", id: tid }} etiqueta="Avisarle el estado por WhatsApp" />
+              <div className="ui-fila">
+                <EnviarWhatsApp empresaId={eid} clave="estado_tramite" docRef={{ tipo: "tramite", id: tid }} etiqueta="Avisarle el estado por WhatsApp" />
+                <EnviarWhatsApp empresaId={eid} clave="cronograma_tramite" docRef={{ tipo: "cronograma", id: tid }} etiqueta="Enviarle el cronograma por WhatsApp" />
+              </div>
+              <p className="sub" style={{ marginBottom: 0 }}>El cronograma es una página sin cuenta (vence a los 30 días y se retira en Mensajes predeterminados › Enlaces compartidos): ve los pasos, cuáles van hechos y cuándo se le entrega, sin notas ni documentos de trabajo. El documento final solo aparece después de enviado.</p>
             </Panel>
           )}
 

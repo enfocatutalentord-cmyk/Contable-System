@@ -1,5 +1,6 @@
 import { db, type Tx } from "./db.ts";
 import { sumarLaborables } from "./dias-laborables.ts";
+import { CLASES_LEGALES } from "./legales.ts";
 import { ponerDocumento } from "./tipos-solicitud.ts";
 import { pideDocumento, type PasoPlantilla } from "./tramites-pasos.ts";
 
@@ -90,6 +91,7 @@ export async function crearTramiteNuevo(tx: Tx, d: {
   esperaMotivo: string | null; esperaDias: number | null; responsable: string | null; pasos: PasoPlantilla[]; plantillaId: string | null; feriados: Set<string>;
   solicitudId?: string | null; // la solicitud de la que nace (entrega D)
   requisitos?: { texto: string; obligatorio: boolean }[]; numero?: string | null; // 6a: lo que se le pide al cliente y el n.º de volante
+  sinDefinitivo?: boolean; // 6b: este trámite no entrega documento al final
 }): Promise<string> {
   const plazo = sumarLaborables(d.fecha, d.dias, d.feriados);
   const espera = d.etapa === "en_espera" ? esperaDe(d.fecha, d.esperaMotivo, d.esperaDias, d.feriados) : null;
@@ -98,13 +100,16 @@ export async function crearTramiteNuevo(tx: Tx, d: {
   if (completado && (d.pasos.length || requisitos.some((r) => r.obligatorio))) {
     throw new ErrorTramite("Un trámite con pasos o requisitos no se registra ya completado: créalo y ciérralos uno por uno.");
   }
+  if (completado && !d.sinDefinitivo) {
+    throw new ErrorTramite("Un trámite que entrega documento no se registra ya completado: créalo y cárgale su definitivo, o marca que no entrega documento.");
+  }
   // Todo trámite nuevo va con las reglas de la 6a: pasos en orden y con su documento.
   const [{ id }] = await tx<{ id: string }[]>`
     INSERT INTO tramites (empresa_id, institucion, tipo, numero, fecha, plazo, responsable_id, creado_por, etapa, dias_estimados, plantilla_id,
-                          espera_motivo, espera_dias, espera_desde, espera_hasta, estado, cerrado_por, cerrado_en, solicitud_id, con_reglas)
+                          espera_motivo, espera_dias, espera_desde, espera_hasta, estado, cerrado_por, cerrado_en, solicitud_id, con_reglas, pide_definitivo)
     VALUES (${d.empresaId}, ${d.institucion}, ${d.nombre}, ${d.numero ?? null}, ${d.fecha}, ${plazo}, ${d.responsable}, ${d.usuarioId}, ${d.etapa}, ${d.dias}, ${d.plantillaId},
             ${espera?.motivo ?? null}, ${espera?.dias ?? null}, ${espera ? d.fecha : null}, ${espera?.hasta ?? null},
-            ${completado ? "cerrado" : "abierto"}, ${completado ? d.usuarioId : null}, ${completado ? new Date() : null}, ${d.solicitudId ?? null}, true)
+            ${completado ? "cerrado" : "abierto"}, ${completado ? d.usuarioId : null}, ${completado ? new Date() : null}, ${d.solicitudId ?? null}, true, ${!d.sinDefinitivo})
     RETURNING id`;
   let orden = 0;
   for (const p of d.pasos) {
@@ -204,6 +209,7 @@ export type RequisitoTramite = { id: string; texto: string; obligatorio: boolean
 export type DetalleTramite = Tramite & {
   etapa_avisada: Etapa | null; etapa: Etapa; espera_motivo: string | null; espera_hasta: string | null; dias_estimados: number | null; plantilla_id: string | null;
   solicitud_id: string | null; solicitud: string | null; entrega_documento_id: string | null; entrega_enviada: Date | null; con_reglas: boolean;
+  pide_definitivo: boolean; definitivo_clase: string | null;
   notas: NotaTramite[]; pendientes: PendienteTramite[]; requisitos: RequisitoTramite[];
 };
 
@@ -212,11 +218,12 @@ export async function detalleTramite(tx: Tx, id: string): Promise<DetalleTramite
     SELECT t.id, t.empresa_id, t.institucion, t.tipo, t.numero, t.descripcion, to_char(t.fecha, 'YYYY-MM-DD') AS fecha, to_char(t.plazo, 'YYYY-MM-DD') AS plazo,
            t.estado, t.respuesta, t.responsable_id, u.nombre AS responsable, t.cerrado_en, t.etapa, t.etapa_avisada, t.espera_motivo,
            to_char(t.espera_hasta, 'YYYY-MM-DD') AS espera_hasta, t.dias_estimados, t.plantilla_id, t.solicitud_id, t.entrega_documento_id, t.entrega_enviada, t.con_reglas,
+           t.pide_definitivo, (SELECT d.clase_legal FROM documentos d WHERE d.id = t.entrega_documento_id) AS definitivo_clase,
            (SELECT COALESCE(NULLIF(btrim(s.servicio), ''), left(s.descripcion, 80)) FROM solicitudes s WHERE s.id = t.solicitud_id) AS solicitud,
            COALESCE((SELECT json_agg(json_build_object('id', d.id, 'nombre', d.nombre, 'descripcion', d.descripcion) ORDER BY d.subido_en)
                        FROM documentos d
                       WHERE NOT d.eliminado AND ((d.entidad = 'tramite' AND d.entidad_id = t.id)
-                             OR d.id IN (SELECT p.documento_id FROM pendientes_tramite p WHERE p.tramite_id = t.id))), '[]') AS volantes
+                             OR d.id = t.entrega_documento_id OR d.id IN (SELECT p.documento_id FROM pendientes_tramite p WHERE p.tramite_id = t.id))), '[]') AS volantes
       FROM tramites t LEFT JOIN usuarios u ON u.id = t.responsable_id WHERE t.id = ${id}`;
   if (!t) return null;
   t.notas = await tx<NotaTramite[]>`
@@ -241,6 +248,32 @@ export async function marcarRequisitoTramite(tx: Tx, d: { tramiteId: string; req
   const r = await tx`UPDATE requisitos_tramite SET estado = ${d.estado}, recibido_en = ${recibido ? new Date() : null}, recibido_por = ${recibido ? d.usuarioId : null}
                       WHERE id = ${d.requisitoId} AND tramite_id = ${d.tramiteId}`;
   if (!r.count) throw new ErrorTramite("Ese requisito no existe.");
+}
+
+// 6b: el definitivo (el documento final, el que se le entrega). Si es un documento legal del cliente (estatutos, acta…), se marca y sale
+// además en «Documentos del cliente». Se escoge entre los del trámite y los de sus pasos.
+export async function ponerDefinitivo(tx: Tx, d: { tramiteId: string; documentoId: string | null; clase: string | null }) {
+  const documento = d.documentoId;
+  const clase = d.clase || null;
+  if (clase && !(clase in CLASES_LEGALES)) throw new ErrorTramite("Elige qué documento legal es.");
+  const r = await tx`
+    UPDATE tramites SET entrega_documento_id = ${documento} WHERE id = ${d.tramiteId}
+       AND (${documento}::uuid IS NULL OR EXISTS (SELECT 1 FROM documentos x WHERE x.id = ${documento}::uuid AND NOT x.eliminado
+              AND ((x.entidad = 'tramite' AND x.entidad_id = ${d.tramiteId}) OR x.id = tramites.entrega_documento_id
+                   OR x.id IN (SELECT p.documento_id FROM pendientes_tramite p WHERE p.tramite_id = ${d.tramiteId}))))`;
+  if (!r.count) throw new ErrorTramite("Ese documento no está en este trámite.");
+  if (!documento) return;
+  // Quitar la marca solo a lo que es del trámite: lo que ya estaba clasificado en el expediente se cambia desde «Documentos del cliente».
+  await tx`UPDATE documentos SET clase_legal = ${clase} WHERE id = ${documento} AND (${clase}::text IS NOT NULL OR entidad = 'tramite')`;
+}
+
+// 6b: hay trámites que al final no entregan nada. Lo decide quien autoriza y queda en la cronología.
+export async function quitarDefinitivo(tx: Tx, d: { tramiteId: string; usuarioId: string; hoy: string; autoriza: boolean }) {
+  if (!d.autoriza) throw new ErrorTramite("Solo quien autoriza puede decir que este trámite no entrega documento.");
+  const r = await tx`UPDATE tramites SET pide_definitivo = false WHERE id = ${d.tramiteId} AND pide_definitivo`;
+  if (!r.count) throw new ErrorTramite("Este trámite ya no pide definitivo.");
+  await tx`INSERT INTO notas_tramite (empresa_id, tramite_id, fecha, texto, creado_por)
+           SELECT empresa_id, id, ${d.hoy}, 'Este trámite no entrega documento: se completa sin definitivo.', ${d.usuarioId} FROM tramites WHERE id = ${d.tramiteId}`;
 }
 
 export type SolicitudDelTramite = "completada" | "sin_documento" | "requisitos" | "otros" | null;
@@ -278,3 +311,53 @@ export const resumenTramites = (tx: Tx, abiertos: boolean) => tx<FilaTramite[]>`
    WHERE (NOT ${abiertos} OR t.estado = 'abierto'
           OR (t.etapa = 'completado' AND t.entrega_enviada IS NULL AND (t.entrega_documento_id IS NOT NULL OR t.etapa_avisada IS DISTINCT FROM 'completado')))
    ORDER BY t.estado, t.plazo`;
+
+export type DocumentoDeTramite = {
+  tramite_id: string; tipo: string; estado: string; etapa: Etapa; entrega_enviada: Date | null; id: string; nombre: string; descripcion: string | null;
+  fecha: string; definitivo: boolean; clase_legal: string | null;
+};
+export type TramiteSinDefinitivo = { id: string; tipo: string; etapa: Etapa };
+
+// 6b: lo que se trabaja en los trámites de un cliente (volantes, documentos de los pasos y notas con archivo) y sus definitivos. Corre en conEmpresa.
+export async function documentosDeTramites(tx: Tx): Promise<{ documentos: DocumentoDeTramite[]; faltan: TramiteSinDefinitivo[] }> {
+  const documentos = await tx<DocumentoDeTramite[]>`
+    SELECT t.id AS tramite_id, t.tipo, t.estado, t.etapa, t.entrega_enviada, d.id, d.nombre, d.descripcion,
+           to_char(d.subido_en AT TIME ZONE 'America/Santo_Domingo', 'YYYY-MM-DD') AS fecha, (d.id = t.entrega_documento_id) AS definitivo, d.clase_legal
+      FROM tramites t
+      JOIN documentos d ON NOT d.eliminado AND ((d.entidad = 'tramite' AND d.entidad_id = t.id) OR d.id = t.entrega_documento_id
+                                                OR d.id IN (SELECT p.documento_id FROM pendientes_tramite p WHERE p.tramite_id = t.id))
+     ORDER BY d.subido_en DESC`;
+  const faltan = await tx<TramiteSinDefinitivo[]>`
+    SELECT id, tipo, etapa FROM tramites WHERE pide_definitivo AND entrega_documento_id IS NULL AND estado = 'abierto' ORDER BY plazo`;
+  return { documentos, faltan };
+}
+
+export type PasoCronograma = { texto: string; estado: "hecho" | "en_proceso" | "espera_cliente" | "pendiente"; fecha: string | null };
+export type CronogramaTramite = {
+  id: string; tipo: string; empresa: string; etapa: Etapa; estado: string; entrega: string | null; // fecha estimada de entrega
+  entregado: boolean; definitivoId: string | null; // el definitivo solo aparece cuando ya se le envió
+  pasos: PasoCronograma[]; detalle: string;
+};
+
+// 6b: lo que ve el cliente de su trámite: los pasos con su nombre (como están escritos en el tipo), cuáles van hechos y la fecha estimada de entrega.
+// Nunca lleva notas, documentos de trabajo ni nombres del equipo. El definitivo se da solo después de enviado. Corre en conEmpresa.
+export async function cronogramaDeTramite(tx: Tx, tramiteId: string, hoy: string): Promise<CronogramaTramite | null> {
+  const [t] = await tx<{ id: string; tipo: string; empresa: string; etapa: Etapa; estado: string; plazo: string; entrega_enviada: Date | null; entrega_documento_id: string | null;
+                          espera_motivo: string | null; espera_hasta: string | null; respuesta: string | null }[]>`
+    SELECT t.id, t.tipo, e.nombre AS empresa, t.etapa, t.estado, to_char(t.plazo, 'YYYY-MM-DD') AS plazo, t.entrega_enviada, t.entrega_documento_id,
+           t.espera_motivo, to_char(t.espera_hasta, 'YYYY-MM-DD') AS espera_hasta, t.respuesta
+      FROM tramites t JOIN empresas e ON e.id = t.empresa_id WHERE t.id = ${tramiteId}`;
+  if (!t) return null;
+  const pasos = await tx<PasoCronograma[]>`
+    SELECT texto, estado, to_char(vence, 'YYYY-MM-DD') AS fecha FROM pendientes_tramite WHERE tramite_id = ${tramiteId} AND estado <> 'no_aplica' ORDER BY orden, creado`;
+  const entregado = t.entrega_enviada !== null;
+  return {
+    id: t.id, tipo: t.tipo, empresa: t.empresa, etapa: t.etapa, estado: t.estado, entrega: !entregado && t.estado === "abierto" ? t.plazo : null,
+    entregado, definitivoId: entregado ? t.entrega_documento_id : null, pasos,
+    detalle: detalleParaCliente({ etapa: t.etapa, espera_motivo: t.espera_motivo, espera_hasta: t.espera_hasta, respuesta: t.respuesta, plazo: t.plazo >= hoy ? t.plazo : null }),
+  };
+}
+
+// Los trámites que el cliente ve en su aplicación: los abiertos y los que se le entregaron hace menos de dos meses.
+export const tramitesDelCliente = (tx: Tx) => tx<{ id: string }[]>`
+  SELECT id FROM tramites WHERE estado = 'abierto' OR entrega_enviada > now() - interval '60 days' ORDER BY (estado = 'abierto') DESC, plazo`;

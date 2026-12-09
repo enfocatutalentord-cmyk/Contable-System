@@ -35,7 +35,7 @@ const subir = async (empresa, nombre) => {
 };
 const nuevoTramite = (extra = {}) => leer(cliente, (tx) => tramites.crearTramiteNuevo(tx, {
   empresaId: cliente, usuarioId: ana, nombre: "Cambio de correo", institucion: "dgii", fecha: "2026-12-01", dias: 5, etapa: "en_proceso", esperaMotivo: null,
-  esperaDias: null, responsable: ana, pasos: leerPasos("Llamar al cliente (sin documento)\nDepositar la solicitud\nRetirar la respuesta"), plantillaId: null, feriados: new Set(), ...extra,
+  esperaDias: null, responsable: ana, pasos: leerPasos("Llamar al cliente (sin documento)\nDepositar la solicitud\nRetirar la respuesta"), plantillaId: null, feriados: new Set(), sinDefinitivo: true, ...extra,
 }));
 const detalle = (id) => leer(cliente, (tx) => tramites.detalleTramite(tx, id));
 const marcar = (tramiteId, pendienteId, estado, extra = {}) => leer(cliente, (tx) => tramites.cambiarPendiente(tx, { tramiteId, pendienteId, estado, usuarioId: ana, hoy: HOY, feriados: new Set(), ...extra }));

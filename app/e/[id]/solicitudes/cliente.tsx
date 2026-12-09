@@ -4,7 +4,9 @@ import { conEmpresa, db } from "@/lib/db";
 import { ESTADOS_FORMULARIO, ESTADOS_SOLICITUD, listarFormularios, listarSolicitudes, PRIORIDADES, serviciosDeLaFirma, TIPOS_FORMULARIO } from "@/lib/formularios";
 import { hoyISO, verFecha } from "@/lib/montos";
 import { GRUPOS_SERVICIO } from "@/lib/precios";
+import { ESTADO_PASO } from "@/lib/cronograma-vista";
 import { ESTADOS_REQUISITO } from "@/lib/trabajos";
+import { cronogramaDeTramite, ETAPAS, tramitesDelCliente } from "@/lib/tramites";
 import { llenarFormulario, pedirServicio } from "../cliente-acciones";
 
 // Para el cliente, «completada» es que ya está lista y se la van a mandar.
@@ -21,6 +23,7 @@ export async function SolicitudesCliente({ id, firmaId }: { id: string; firmaId:
       estado: (await tx<{ estado_cliente: string }[]>`SELECT estado_cliente FROM empresas WHERE id = ${id}`)[0].estado_cliente,
       requisitos: await tx<{ solicitud_id: string; texto: string; obligatorio: boolean; estado: string }[]>`
         SELECT solicitud_id, texto, obligatorio, estado FROM requisitos_solicitud ORDER BY orden, creado`,
+      tramites: (await Promise.all((await tramitesDelCliente(tx)).map((t) => cronogramaDeTramite(tx, t.id, hoyISO())))).flatMap((c) => (c ? [c] : [])),
     })),
     serviciosDeLaFirma(propia),
   ]);
@@ -115,6 +118,31 @@ export async function SolicitudesCliente({ id, firmaId }: { id: string; firmaId:
           </tbody>
         </table>
       </div>
+      )}
+
+      {datos.tramites.length > 0 && (
+        <>
+          <h2 style={{ fontSize: "1.05rem", margin: "16px 0 10px" }}>Mis trámites</h2>
+          <div className="ui-pila">
+            {datos.tramites.map((t) => (
+              <Panel key={t.id} titulo={t.tipo}>
+                <p style={{ marginTop: 0 }}><Chip tono={t.etapa === "completado" ? "ok" : t.etapa === "en_espera" ? "dorado" : "info"}>{ETAPAS[t.etapa]}</Chip> {t.detalle}</p>
+                {t.entrega && <p><strong>Fecha estimada de entrega:</strong> {verFecha(t.entrega)}</p>}
+                {t.definitivoId && <p><a className="ui-boton primario" href={`/e/${id}/mis-documentos/definitivo/${t.id}`} target="_blank" rel="noreferrer">Ver el documento final</a></p>}
+                {t.pasos.length > 0 && (
+                  <ol style={{ margin: 0, paddingLeft: 22, display: "grid", gap: 8 }}>
+                    {t.pasos.map((p, i) => (
+                      <li key={i}>
+                        <span style={{ marginRight: 8 }}>{p.texto}</span><Chip tono={ESTADO_PASO[p.estado].tono}>{ESTADO_PASO[p.estado].texto}</Chip>
+                        {p.estado !== "hecho" && p.fecha && <div className="sub" style={{ margin: 0 }}>Estimado: {verFecha(p.fecha)}</div>}
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </Panel>
+            ))}
+          </div>
+        </>
       )}
     </Pagina>
   );

@@ -42,7 +42,7 @@ test("crear con pasos: plazo y vencimientos en días laborables; espera y comple
   const feriados = new Set(["2026-11-09"]);
   const id = await enEmpresa((tx) => crearTramiteNuevo(tx, {
     empresaId: empresa, usuarioId: ana, nombre: "Cambio de correo", institucion: "dgii", fecha: "2026-11-06", dias: 5, etapa: "en_proceso",
-    esperaMotivo: null, esperaDias: null, responsable: ana, pasos: [{ texto: "Pedir el correo", dia: 1, documento: false }, { texto: "Depositar", dia: null, documento: false }], plantillaId: null, feriados,
+    esperaMotivo: null, esperaDias: null, responsable: ana, pasos: [{ texto: "Pedir el correo", dia: 1, documento: false }, { texto: "Depositar", dia: null, documento: false }], plantillaId: null, feriados, sinDefinitivo: true,
   }));
   const [t] = await sql`SELECT to_char(plazo, 'YYYY-MM-DD') AS plazo, etapa, estado FROM tramites WHERE id = ${id}`;
   assert.deepEqual({ ...t }, { plazo: "2026-11-16", etapa: "en_proceso", estado: "abierto" }, "5 laborables desde el viernes 6, sin el lunes 9");
