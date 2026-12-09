@@ -1592,8 +1592,8 @@ No se pasa a la siguiente sin su autorización expresa.
   **No probado:** WhatsApp real ni elegir el archivo del acuse a mano (se simuló). **Por confirmar:** que en cero también pida acuse;
   que en producción saldrá un aviso «falta confirmar sus impuestos» por cada cliente sin confirmar. Comprobado sin sesión al
   publicar: Vercel terminó bien, entrar, registro y recuperar abren, las pantallas piden entrar, alertas viene vacío y la tarea diaria y
-  la entrada de Vendario responden 401. **Falta:** revisarla con la cuenta real. Con esto la entrega 5 queda completa; sigue la 6
-  (presentarla primero).
+  la entrada de Vendario responden 401. Revisada después con la cuenta real el mismo 8-dic: «se ve bien». Con esto la entrega 5 queda
+  completa; sigue la 6 (presentarla primero).
 - **Nueva navegación** (aprobada por Joannie el 28-oct-2026, en 3 partes; dijo que la firma se llama **Empire Tax’N Legal**:
   lo cambia ella en Clientes de la firma › Datos de la firma, no se toca la base a mano). Parte 1 (marco único, Inicio de la
   firma, Actividad, Clientes) en `main` (`b328ea3`, 29-oct). Parte 2 (roles con pestañas, roles definidos, Facturación y menú
