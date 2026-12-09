@@ -1617,8 +1617,13 @@ No se pasa a la siguiente sin su autorización expresa.
   pueda marcar «No aplica» un requisito del cliente; que las plantillas guardadas antes (ahora tipos) pidan documento en cada paso.
   Siguen 6b (documentos del trámite y lo que ve el cliente) y 6c (empresa nueva), cada una con su «sí». Comprobado sin sesión al
   publicar: Vercel terminó bien, la dirección nueva existe y pide entrar (una inventada da 404), entrar abre, alertas viene vacío y la
-  tarea diaria y la entrada de Vendario responden 401. **Falta:** revisarla con la cuenta real; Patricia revisa los tipos que quedaron
+  tarea diaria y la entrada de Vendario responden 401. Revisada después con la cuenta real el mismo 8-dic: «se ve bien». **Falta:** que Patricia revise los tipos que quedaron
   (sus plantillas anteriores y «Creación de empresa») y crea los demás.
+  **6b presentada el 8-dic** (esperando el «sí»; sin desarrollar): pantalla «Documentos de los trámites» (en proceso y definitivos),
+  «Ver documentos del cliente» de solo consulta, definitivo que queda en el expediente, pedidos al cliente con recordatorio y cronograma
+  que ve el cliente. Recomendadas: el cliente lo ve en su aplicación y por enlace sin cuenta; ve pasos y fecha de entrega, y el definitivo
+  solo después de enviado; no se completa sin definitivo salvo los tipos que no entregan documento; recordatorio cada 3 días laborables,
+  también en solicitudes; las reglas nuevas solo para trámites nuevos.
 - **Nueva navegación** (aprobada por Joannie el 28-oct-2026, en 3 partes; dijo que la firma se llama **Empire Tax’N Legal**:
   lo cambia ella en Clientes de la firma › Datos de la firma, no se toca la base a mano). Parte 1 (marco único, Inicio de la
   firma, Actividad, Clientes) en `main` (`b328ea3`, 29-oct). Parte 2 (roles con pestañas, roles definidos, Facturación y menú
