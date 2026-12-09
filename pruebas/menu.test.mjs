@@ -27,7 +27,7 @@ test("cada menú despliega lo suyo: el chat no está en ninguno, la ficha va en 
   assert.deepEqual(nombresDe(m, "facturacion"), ["Catálogo de servicios", "Facturar", "Facturas emitidas", "Igualas", "Facturas recurrentes", "Propuestas", "Abonos y pagos"]);
   assert.deepEqual(nombresDe(m, "impuestos"), ["Impuestos del mes", "Calendario fiscal", "Reportes DGII", "Notificaciones y pago de impuestos", "Comprobantes NCF",
     "Perfil fiscal", "Firmantes de e-CF", "Tasas", "Retenciones"]);
-  assert.deepEqual(nombresDe(m, "documentos"), ["Trámites abiertos", "Documentos y plantillas", "Formularios"]);
+  assert.deepEqual(nombresDe(m, "documentos"), ["Trámites abiertos", "Tipos de trámite", "Documentos y plantillas", "Formularios"]);
   assert.equal(todos(m).some((x) => x.nombre === "Alertas"), false);
   assert.deepEqual(nombresDe(m, "reportes"), ["Estados financieros", "Análisis financiero"]);
   assert.equal(todos(m).some((x) => x.href.includes("/chat")), false);

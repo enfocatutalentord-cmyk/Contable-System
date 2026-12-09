@@ -1,21 +1,12 @@
 import { db, type Tx } from "./db.ts";
 import { sumarLaborables } from "./dias-laborables.ts";
-import type { PasoPlantilla } from "./tramites-pasos.ts";
+import { ponerDocumento } from "./tipos-solicitud.ts";
+import { pideDocumento, type PasoPlantilla } from "./tramites-pasos.ts";
 
 // Bloque 5, entrega 5a: trámites ante la DGII, la TSS, la Cámara de Comercio u ONAPI (Fase 2, sección 7) y la lista de pasos de
 // una empresa nueva (Documento maestro, sección 5).
 
 export const INSTITUCIONES: Record<string, string> = { dgii: "DGII", tss: "TSS", camara: "Cámara de Comercio", onapi: "ONAPI", otra: "Otra institución" };
-
-// Trámites que nombran los documentos de Empire; se puede escribir otro.
-export const TIPOS_TRAMITE: Record<string, string[]> = {
-  dgii: ["Declaración rectificativa", "Acuerdo de pago", "Cambio de datos", "Solicitud de comprobantes (NCF)", "Cambio de correo",
-    "Cambio de representante", "Cese de operaciones", "Descargo", "Solicitud de determinación de oficio"],
-  tss: ["Cambio de representante", "Registro de empleador", "Acuerdo de pago"],
-  camara: ["Registro mercantil", "Renovación del registro mercantil", "Modificación de estatutos"],
-  onapi: ["Registro de nombre comercial", "Renovación de nombre comercial"],
-  otra: [],
-};
 
 export const PLAZO_DIAS = 30; // si el volante no trae plazo
 export const AVISO_DIAS = 5;  // alerta antes de que venza
@@ -39,28 +30,6 @@ export const listarTramites = (tx: Tx, abiertos = false) => tx<Tramite[]>`
     FROM tramites t LEFT JOIN usuarios u ON u.id = t.responsable_id
    WHERE (NOT ${abiertos} OR t.estado = 'abierto')
    ORDER BY t.estado, t.plazo`;
-
-export function leerTramite(fd: FormData) {
-  const institucion = String(fd.get("institucion") ?? "");
-  const tipo = String(fd.get("tipo") ?? "").trim().replace(/\s+/g, " ");
-  const numero = String(fd.get("numero") ?? "").trim() || null;
-  const descripcion = String(fd.get("descripcion") ?? "").trim() || null;
-  const fecha = String(fd.get("fecha") ?? "");
-  const plazo = String(fd.get("plazo") ?? "").trim() || (/^\d{4}-\d{2}-\d{2}$/.test(fecha) ? sumarDias(fecha, PLAZO_DIAS) : "");
-  const responsable = String(fd.get("responsable") ?? "") || null;
-  if (!(institucion in INSTITUCIONES)) throw new ErrorTramite("Elige la institución.");
-  if (!tipo || tipo.length > 120) throw new ErrorTramite("Escribe el tipo de trámite.");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || !/^\d{4}-\d{2}-\d{2}$/.test(plazo)) throw new ErrorTramite("Revisa la fecha y el plazo.");
-  if (plazo < fecha) throw new ErrorTramite("El plazo no puede ser antes de la fecha del trámite.");
-  if ((numero?.length ?? 0) > 60 || (descripcion?.length ?? 0) > 1000) throw new ErrorTramite("El número o la descripción son muy largos.");
-  return { institucion, tipo, numero, descripcion, fecha, plazo, responsable };
-}
-
-export async function cerrarTramite(tx: Tx, id: string, respuesta: string | null, usuarioId: string) {
-  const r = await tx`UPDATE tramites SET estado = 'cerrado', respuesta = ${respuesta}, cerrado_por = ${usuarioId}, cerrado_en = now()
-                      WHERE id = ${id} AND estado = 'abierto'`;
-  if (!r.count) throw new ErrorTramite("Ese trámite ya está cerrado.");
-}
 
 // ───── Empresa nueva ─────
 export const PASOS: string[] = [
@@ -102,27 +71,13 @@ export const esEtapa = (v: string): v is Etapa => v in ETAPAS;
 
 export type { PasoPlantilla };
 // El estado de cada paso (entrega D) y, al marcarlo hecho, cuántos días laborables hay que esperar antes del siguiente.
-export const ESTADOS_PENDIENTE: Record<string, string> = { pendiente: "Pendiente", en_proceso: "En proceso", espera_cliente: "Esperando al cliente", hecho: "Hecho" };
-export type PlantillaTramite = { id: string; nombre: string; institucion: string; dias_estimados: number; pasos: PasoPlantilla[] };
+// «No aplica» (6a) solo lo pone quien autoriza, con su motivo; cuenta como cerrado.
+export const ESTADOS_PENDIENTE: Record<string, string> = { pendiente: "Pendiente", en_proceso: "En proceso", espera_cliente: "Esperando al cliente", hecho: "Hecho", no_aplica: "No aplica" };
 
 export { leerPasos, pasosATexto } from "./tramites-pasos.ts";
 
 export const feriadosDe = async (firmaId: string): Promise<Set<string>> =>
   new Set((await db()<{ f: string }[]>`SELECT to_char(fecha, 'YYYY-MM-DD') AS f FROM feriados WHERE firma_id = ${firmaId}`).map((r) => r.f));
-
-export const plantillasDe = (firmaId: string) => db()<PlantillaTramite[]>`
-  SELECT id, nombre, institucion, dias_estimados, pasos FROM plantillas_tramite WHERE firma_id = ${firmaId} ORDER BY nombre`;
-
-// La primera vez que se crea un trámite con un nombre se guarda como plantilla; «Guardar como plantilla» la pone al día.
-export async function guardarPlantilla(firmaId: string, usuarioId: string, p: { nombre: string; institucion: string; dias: number; pasos: PasoPlantilla[] }) {
-  const [r] = await db()<{ id: string }[]>`
-    INSERT INTO plantillas_tramite (firma_id, nombre, institucion, dias_estimados, pasos, creado_por)
-    VALUES (${firmaId}, ${p.nombre}, ${p.institucion}, ${p.dias}, ${db().json(p.pasos as never)}, ${usuarioId})
-    ON CONFLICT (firma_id, nombre) DO UPDATE SET institucion = EXCLUDED.institucion, dias_estimados = EXCLUDED.dias_estimados,
-                                                pasos = EXCLUDED.pasos, actualizado = now()
-    RETURNING id`;
-  return r.id;
-}
 
 function esperaDe(desde: string, motivo: string | null, dias: number | null, feriados: Set<string>) {
   if (!motivo || motivo.length < 3) throw new ErrorTramite("En espera: escribe el motivo (qué se espera y de quién).");
@@ -134,21 +89,31 @@ export async function crearTramiteNuevo(tx: Tx, d: {
   empresaId: string; usuarioId: string; nombre: string; institucion: string; fecha: string; dias: number; etapa: Etapa;
   esperaMotivo: string | null; esperaDias: number | null; responsable: string | null; pasos: PasoPlantilla[]; plantillaId: string | null; feriados: Set<string>;
   solicitudId?: string | null; // la solicitud de la que nace (entrega D)
+  requisitos?: { texto: string; obligatorio: boolean }[]; numero?: string | null; // 6a: lo que se le pide al cliente y el n.º de volante
 }): Promise<string> {
   const plazo = sumarLaborables(d.fecha, d.dias, d.feriados);
   const espera = d.etapa === "en_espera" ? esperaDe(d.fecha, d.esperaMotivo, d.esperaDias, d.feriados) : null;
   const completado = d.etapa === "completado";
+  const requisitos = d.requisitos ?? [];
+  if (completado && (d.pasos.length || requisitos.some((r) => r.obligatorio))) {
+    throw new ErrorTramite("Un trámite con pasos o requisitos no se registra ya completado: créalo y ciérralos uno por uno.");
+  }
+  // Todo trámite nuevo va con las reglas de la 6a: pasos en orden y con su documento.
   const [{ id }] = await tx<{ id: string }[]>`
-    INSERT INTO tramites (empresa_id, institucion, tipo, fecha, plazo, responsable_id, creado_por, etapa, dias_estimados, plantilla_id,
-                          espera_motivo, espera_dias, espera_desde, espera_hasta, estado, cerrado_por, cerrado_en, solicitud_id)
-    VALUES (${d.empresaId}, ${d.institucion}, ${d.nombre}, ${d.fecha}, ${plazo}, ${d.responsable}, ${d.usuarioId}, ${d.etapa}, ${d.dias}, ${d.plantillaId},
+    INSERT INTO tramites (empresa_id, institucion, tipo, numero, fecha, plazo, responsable_id, creado_por, etapa, dias_estimados, plantilla_id,
+                          espera_motivo, espera_dias, espera_desde, espera_hasta, estado, cerrado_por, cerrado_en, solicitud_id, con_reglas)
+    VALUES (${d.empresaId}, ${d.institucion}, ${d.nombre}, ${d.numero ?? null}, ${d.fecha}, ${plazo}, ${d.responsable}, ${d.usuarioId}, ${d.etapa}, ${d.dias}, ${d.plantillaId},
             ${espera?.motivo ?? null}, ${espera?.dias ?? null}, ${espera ? d.fecha : null}, ${espera?.hasta ?? null},
-            ${completado ? "cerrado" : "abierto"}, ${completado ? d.usuarioId : null}, ${completado ? new Date() : null}, ${d.solicitudId ?? null})
+            ${completado ? "cerrado" : "abierto"}, ${completado ? d.usuarioId : null}, ${completado ? new Date() : null}, ${d.solicitudId ?? null}, true)
     RETURNING id`;
   let orden = 0;
   for (const p of d.pasos) {
-    await tx`INSERT INTO pendientes_tramite (empresa_id, tramite_id, orden, texto, dia, vence, espera_dias, creado_por)
-             VALUES (${d.empresaId}, ${id}, ${orden++}, ${p.texto}, ${p.dia}, ${p.dia === null ? null : sumarLaborables(d.fecha, p.dia, d.feriados)}, ${p.espera ?? null}, ${d.usuarioId})`;
+    await tx`INSERT INTO pendientes_tramite (empresa_id, tramite_id, orden, texto, dia, vence, espera_dias, pide_documento, formato_id, creado_por)
+             VALUES (${d.empresaId}, ${id}, ${orden++}, ${p.texto}, ${p.dia}, ${p.dia === null ? null : sumarLaborables(d.fecha, p.dia, d.feriados)}, ${p.espera ?? null},
+                     ${pideDocumento(p)}, ${p.formato ?? null}, ${d.usuarioId})`;
+  }
+  for (const [i, r] of requisitos.entries()) {
+    await tx`INSERT INTO requisitos_tramite (empresa_id, tramite_id, texto, obligatorio, orden) VALUES (${d.empresaId}, ${id}, ${r.texto}, ${r.obligatorio}, ${i})`;
   }
   return id;
 }
@@ -173,16 +138,25 @@ export const porEntregar = (t: { etapa: string; etapa_avisada: string | null; en
   t.etapa === "completado" && !t.entrega_enviada && (!!t.entrega_documento_id || t.etapa_avisada !== "completado");
 
 // Cambiar el estado de un paso. Al marcarlo hecho, si tiene días de espera, el siguiente paso no toca antes de que pasen.
-export async function cambiarPendiente(tx: Tx, d: { tramiteId: string; pendienteId: string; estado: string; usuarioId: string; hoy: string; feriados: Set<string> }): Promise<{ siguiente: string; vence: string } | null> {
+export async function cambiarPendiente(tx: Tx, d: {
+  tramiteId: string; pendienteId: string; estado: string; usuarioId: string; hoy: string; feriados: Set<string>;
+  documentoId?: string | null; motivo?: string | null; autoriza?: boolean; // 6a: el documento del paso y, si no aplica, por qué
+}): Promise<{ siguiente: string; vence: string } | null> {
   if (!(d.estado in ESTADOS_PENDIENTE)) throw new ErrorTramite("Elige el estado del paso.");
   const [p] = await tx<{ estado: string; espera_dias: number | null; orden: number }[]>`
     SELECT estado, espera_dias, orden FROM pendientes_tramite WHERE id = ${d.pendienteId} AND tramite_id = ${d.tramiteId} FOR UPDATE`;
   if (!p) throw new ErrorTramite("Ese paso no existe.");
-  if (p.estado === d.estado) return null;
-  const hecho = d.estado === "hecho";
-  await tx`UPDATE pendientes_tramite SET estado = ${d.estado}, hecho = ${hecho}, hecho_por = ${hecho ? d.usuarioId : null}, hecho_en = ${hecho ? new Date() : null}
+  if (p.estado === d.estado) {
+    if (d.documentoId) await tx`UPDATE pendientes_tramite SET documento_id = ${d.documentoId} WHERE id = ${d.pendienteId}`;
+    return null;
+  }
+  const cerrado = d.estado === "hecho" || d.estado === "no_aplica";
+  // La base solo acepta «No aplica» si en esta transacción lo dice quien autoriza.
+  if (d.estado === "no_aplica" && d.autoriza) await tx`SELECT set_config('app.paso_no_aplica', '1', true)`;
+  await tx`UPDATE pendientes_tramite SET estado = ${d.estado}, hecho = ${cerrado}, hecho_por = ${cerrado ? d.usuarioId : null}, hecho_en = ${cerrado ? new Date() : null},
+                  documento_id = COALESCE(${d.documentoId ?? null}, documento_id), motivo = ${d.estado === "no_aplica" ? (d.motivo ?? "").trim().slice(0, 300) || null : null}
             WHERE id = ${d.pendienteId}`;
-  if (!hecho || !p.espera_dias) return null;
+  if (d.estado !== "hecho" || !p.espera_dias) return null;
   const desde = sumarLaborables(d.hoy, p.espera_dias, d.feriados);
   const [sig] = await tx<{ texto: string; vence: string }[]>`
     UPDATE pendientes_tramite SET vence = GREATEST(COALESCE(vence, ${desde}::date), ${desde}::date)
@@ -208,6 +182,11 @@ export async function cambiarEtapa(tx: Tx, d: {
                                  espera_motivo = ${espera?.motivo ?? null}, espera_dias = ${espera?.dias ?? null},
                                  espera_desde = ${espera ? d.hoy : null}, espera_hasta = ${espera?.hasta ?? null}
               WHERE id = ${d.id}`;
+    // Si se reabre, su solicitud deja de estar «por enviar» (lo ya entregado no se toca).
+    if (t.etapa === "completado") {
+      await tx`UPDATE solicitudes SET estado = 'en_proceso', completada_en = NULL
+                WHERE estado = 'completada' AND id = (SELECT solicitud_id FROM tramites WHERE id = ${d.id})`;
+    }
   }
   // Cada cambio de estado queda en la cronología del trámite.
   const fecha = (f: string) => f.split("-").reverse().join("/");
@@ -217,30 +196,66 @@ export async function cambiarEtapa(tx: Tx, d: {
 }
 
 export type NotaTramite = { id: string; fecha: string; texto: string; autor: string; creado: Date };
-export type PendienteTramite = { id: string; texto: string; dia: number | null; vence: string | null; hecho: boolean; quien: string | null; hecho_en: Date | null; estado: string; espera_dias: number | null };
+export type PendienteTramite = {
+  id: string; texto: string; dia: number | null; vence: string | null; hecho: boolean; quien: string | null; hecho_en: Date | null; estado: string; espera_dias: number | null;
+  pide_documento: boolean; documento_id: string | null; documento: string | null; formato_id: string | null; motivo: string | null;
+};
+export type RequisitoTramite = { id: string; texto: string; obligatorio: boolean; estado: "pendiente" | "recibido" | "no_aplica"; recibido_en: Date | null; quien: string | null };
 export type DetalleTramite = Tramite & {
   etapa_avisada: Etapa | null; etapa: Etapa; espera_motivo: string | null; espera_hasta: string | null; dias_estimados: number | null; plantilla_id: string | null;
-  solicitud_id: string | null; solicitud: string | null; entrega_documento_id: string | null; entrega_enviada: Date | null;
-  notas: NotaTramite[]; pendientes: PendienteTramite[];
+  solicitud_id: string | null; solicitud: string | null; entrega_documento_id: string | null; entrega_enviada: Date | null; con_reglas: boolean;
+  notas: NotaTramite[]; pendientes: PendienteTramite[]; requisitos: RequisitoTramite[];
 };
 
 export async function detalleTramite(tx: Tx, id: string): Promise<DetalleTramite | null> {
   const [t] = await tx<DetalleTramite[]>`
     SELECT t.id, t.empresa_id, t.institucion, t.tipo, t.numero, t.descripcion, to_char(t.fecha, 'YYYY-MM-DD') AS fecha, to_char(t.plazo, 'YYYY-MM-DD') AS plazo,
            t.estado, t.respuesta, t.responsable_id, u.nombre AS responsable, t.cerrado_en, t.etapa, t.etapa_avisada, t.espera_motivo,
-           to_char(t.espera_hasta, 'YYYY-MM-DD') AS espera_hasta, t.dias_estimados, t.plantilla_id, t.solicitud_id, t.entrega_documento_id, t.entrega_enviada,
+           to_char(t.espera_hasta, 'YYYY-MM-DD') AS espera_hasta, t.dias_estimados, t.plantilla_id, t.solicitud_id, t.entrega_documento_id, t.entrega_enviada, t.con_reglas,
            (SELECT COALESCE(NULLIF(btrim(s.servicio), ''), left(s.descripcion, 80)) FROM solicitudes s WHERE s.id = t.solicitud_id) AS solicitud,
            COALESCE((SELECT json_agg(json_build_object('id', d.id, 'nombre', d.nombre, 'descripcion', d.descripcion) ORDER BY d.subido_en)
-                       FROM documentos d WHERE d.entidad = 'tramite' AND d.entidad_id = t.id AND NOT d.eliminado), '[]') AS volantes
+                       FROM documentos d
+                      WHERE NOT d.eliminado AND ((d.entidad = 'tramite' AND d.entidad_id = t.id)
+                             OR d.id IN (SELECT p.documento_id FROM pendientes_tramite p WHERE p.tramite_id = t.id))), '[]') AS volantes
       FROM tramites t LEFT JOIN usuarios u ON u.id = t.responsable_id WHERE t.id = ${id}`;
   if (!t) return null;
   t.notas = await tx<NotaTramite[]>`
     SELECT n.id, to_char(n.fecha, 'YYYY-MM-DD') AS fecha, n.texto, u.nombre AS autor, n.creado
       FROM notas_tramite n JOIN usuarios u ON u.id = n.creado_por WHERE n.tramite_id = ${id} ORDER BY n.creado DESC`;
   t.pendientes = await tx<PendienteTramite[]>`
-    SELECT p.id, p.texto, p.dia, to_char(p.vence, 'YYYY-MM-DD') AS vence, p.hecho, u.nombre AS quien, p.hecho_en, p.estado, p.espera_dias
-      FROM pendientes_tramite p LEFT JOIN usuarios u ON u.id = p.hecho_por WHERE p.tramite_id = ${id} ORDER BY p.orden, p.creado`;
+    SELECT p.id, p.texto, p.dia, to_char(p.vence, 'YYYY-MM-DD') AS vence, p.hecho, u.nombre AS quien, p.hecho_en, p.estado, p.espera_dias,
+           p.pide_documento, d.id AS documento_id, d.nombre AS documento, p.formato_id, p.motivo
+      FROM pendientes_tramite p LEFT JOIN usuarios u ON u.id = p.hecho_por LEFT JOIN documentos d ON d.id = p.documento_id AND NOT d.eliminado
+     WHERE p.tramite_id = ${id} ORDER BY p.orden, p.creado`;
+  t.requisitos = await listarRequisitosTramite(tx, id);
   return t;
+}
+
+export const listarRequisitosTramite = (tx: Tx, tramiteId: string) => tx<RequisitoTramite[]>`
+  SELECT r.id, r.texto, r.obligatorio, r.estado, r.recibido_en, u.nombre AS quien
+    FROM requisitos_tramite r LEFT JOIN usuarios u ON u.id = r.recibido_por WHERE r.tramite_id = ${tramiteId} ORDER BY r.orden, r.creado`;
+
+export async function marcarRequisitoTramite(tx: Tx, d: { tramiteId: string; requisitoId: string; estado: string; usuarioId: string }) {
+  if (!["pendiente", "recibido", "no_aplica"].includes(d.estado)) throw new ErrorTramite("Elige si se recibió.");
+  const recibido = d.estado === "recibido";
+  const r = await tx`UPDATE requisitos_tramite SET estado = ${d.estado}, recibido_en = ${recibido ? new Date() : null}, recibido_por = ${recibido ? d.usuarioId : null}
+                      WHERE id = ${d.requisitoId} AND tramite_id = ${d.tramiteId}`;
+  if (!r.count) throw new ErrorTramite("Ese requisito no existe.");
+}
+
+export type SolicitudDelTramite = "completada" | "sin_documento" | "requisitos" | "otros" | null;
+
+// 6a: al terminar su último trámite, la solicitud queda «Completada, por enviar» con el documento que se entrega.
+export async function completarSolicitudDelTramite(tx: Tx, tramiteId: string): Promise<SolicitudDelTramite> {
+  const [t] = await tx<{ solicitud_id: string | null; entrega_documento_id: string | null; etapa: string; entrega_enviada: Date | null; estado: string | null }[]>`
+    SELECT t.solicitud_id, t.entrega_documento_id, t.etapa, t.entrega_enviada, s.estado
+      FROM tramites t LEFT JOIN solicitudes s ON s.id = t.solicitud_id WHERE t.id = ${tramiteId}`;
+  if (!t?.solicitud_id || t.etapa !== "completado" || t.entrega_enviada || !t.estado || t.estado === "entregada" || t.estado === "descartada") return null;
+  const [otro] = await tx`SELECT 1 FROM tramites WHERE solicitud_id = ${t.solicitud_id} AND id <> ${tramiteId} AND etapa <> 'completado'`;
+  if (otro) return "otros";
+  if (!t.entrega_documento_id) return "sin_documento";
+  const r = await ponerDocumento(tx, t.solicitud_id, t.entrega_documento_id);
+  return r.faltan ? "requisitos" : "completada";
 }
 
 export type FilaTramite = Tramite & {

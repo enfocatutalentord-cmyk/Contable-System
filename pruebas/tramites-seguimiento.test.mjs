@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import postgres from "postgres";
-import { cambiarEtapa, crearTramiteNuevo, leerPasos, pasosATexto } from "../lib/tramites.ts";
+import { cambiarEtapa, cambiarPendiente, crearTramiteNuevo, leerPasos, pasosATexto } from "../lib/tramites.ts";
 
 test("pasos escritos uno por línea con su día", () => {
   const p = leerPasos("Pedir la clave | 1\n\nDepositar | 3\nRetirar la respuesta");
@@ -42,7 +42,7 @@ test("crear con pasos: plazo y vencimientos en días laborables; espera y comple
   const feriados = new Set(["2026-11-09"]);
   const id = await enEmpresa((tx) => crearTramiteNuevo(tx, {
     empresaId: empresa, usuarioId: ana, nombre: "Cambio de correo", institucion: "dgii", fecha: "2026-11-06", dias: 5, etapa: "en_proceso",
-    esperaMotivo: null, esperaDias: null, responsable: ana, pasos: [{ texto: "Pedir el correo", dia: 1 }, { texto: "Depositar", dia: null }], plantillaId: null, feriados,
+    esperaMotivo: null, esperaDias: null, responsable: ana, pasos: [{ texto: "Pedir el correo", dia: 1, documento: false }, { texto: "Depositar", dia: null, documento: false }], plantillaId: null, feriados,
   }));
   const [t] = await sql`SELECT to_char(plazo, 'YYYY-MM-DD') AS plazo, etapa, estado FROM tramites WHERE id = ${id}`;
   assert.deepEqual({ ...t }, { plazo: "2026-11-16", etapa: "en_proceso", estado: "abierto" }, "5 laborables desde el viernes 6, sin el lunes 9");
@@ -53,7 +53,13 @@ test("crear con pasos: plazo y vencimientos en días laborables; espera y comple
   await enEmpresa((tx) => cambiarEtapa(tx, { id, etapa: "en_espera", esperaMotivo: "Falta la clave", esperaDias: 3, usuarioId: ana, hoy: "2026-11-10", feriados, respuesta: null }));
   const [e] = await sql`SELECT etapa, to_char(espera_hasta, 'YYYY-MM-DD') AS hasta FROM tramites WHERE id = ${id}`;
   assert.deepEqual({ ...e }, { etapa: "en_espera", hasta: "2026-11-13" });
-  await enEmpresa((tx) => cambiarEtapa(tx, { id, etapa: "completado", esperaMotivo: null, esperaDias: null, usuarioId: ana, hoy: "2026-11-13", feriados, respuesta: "Correo cambiado" }));
+  // Desde la 6a no se completa con pasos abiertos.
+  const completar = () => enEmpresa((tx) => cambiarEtapa(tx, { id, etapa: "completado", esperaMotivo: null, esperaDias: null, usuarioId: ana, hoy: "2026-11-13", feriados, respuesta: "Correo cambiado" }));
+  await assert.rejects(completar(), /faltan 2 pasos/);
+  for (const p of await sql`SELECT id FROM pendientes_tramite WHERE tramite_id = ${id} ORDER BY orden`) {
+    await enEmpresa((tx) => cambiarPendiente(tx, { tramiteId: id, pendienteId: p.id, estado: "hecho", usuarioId: ana, hoy: "2026-11-13", feriados }));
+  }
+  await completar();
   const [c] = await sql`SELECT etapa, estado, respuesta FROM tramites WHERE id = ${id}`;
   assert.deepEqual({ ...c }, { etapa: "completado", estado: "cerrado", respuesta: "Correo cambiado" });
   const notas = await sql`SELECT texto FROM notas_tramite WHERE tramite_id = ${id} ORDER BY creado`;

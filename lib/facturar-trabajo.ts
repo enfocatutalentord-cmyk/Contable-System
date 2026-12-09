@@ -281,6 +281,10 @@ export const AL_ENTREGAR = {
 } as const;
 export type AlEntregar = keyof typeof AL_ENTREGAR;
 
+// 6a: al enviar la entrega de un trámite, su solicitud queda entregada (lo hace la base); aquí se sabe cuál es para su factura.
+export const solicitudEntregada = async (tx: Tx, tramiteId: string): Promise<string | null> =>
+  (await tx<{ id: string }[]>`SELECT s.id FROM tramites t JOIN solicitudes s ON s.id = t.solicitud_id WHERE t.id = ${tramiteId} AND s.estado = 'entregada'`)[0]?.id ?? null;
+
 // Sola, al entregar. Ante cualquier duda de que ya esté cobrado (iguala o propuesta) no crea nada y dice qué hacer.
 // Marcado «aparte», la iguala del cliente no la detiene.
 export async function facturarAlEntregar(tx: Tx, en: En, d: DatosFactura): Promise<AlEntregar> {

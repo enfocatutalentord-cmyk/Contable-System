@@ -10,34 +10,40 @@ import { conEmpresa, db } from "@/lib/db";
 import { laborablesEntre } from "@/lib/dias-laborables";
 import { ESTADOS_FORMULARIO, serviciosDeLaFirma } from "@/lib/formularios";
 import { hoyISO, verFecha } from "@/lib/montos";
-import { empresasSuspendidas } from "@/lib/suspensiones";
+import { empresasSuspendidas, esQuienAutoriza } from "@/lib/suspensiones";
+import { plantillasDeFirma } from "@/lib/plantillas-documento";
 import { puede } from "@/lib/permisos";
 import { puedeVer } from "@/lib/pestanas";
-import { detalleTramite, ESTADOS_PENDIENTE, ETAPAS, feriadosDe, INSTITUCIONES, porEntregar } from "@/lib/tramites";
+import { detalleTramite, ETAPAS, feriadosDe, INSTITUCIONES, porEntregar } from "@/lib/tramites";
 import { cambiarEstadoSolicitud, crearFormulario } from "../../../../../e/[id]/solicitudes-acciones";
-import {
-  agregarNotaAccion, agregarPendienteAccion, cambiarEtapaAccion, cambiarPendienteAccion, elegirEntregaAccion, guardarComoPlantillaAccion, marcarEntregadaAccion,
-} from "../../../../tramites-acciones";
+import { agregarNotaAccion, cambiarEtapaAccion, elegirEntregaAccion, guardarComoTipoAccion, marcarEntregadaAccion } from "../../../../tramites-acciones";
+import { Pasos } from "./pasos";
+import { Requisitos } from "./requisitos";
 import { cobrarTramite } from "@/app/e/[id]/trabajo-acciones";
 
 export const metadata = { title: "Trámite · Empire Tax & Legal" };
 
 const fechaHora = (d: Date) => d.toLocaleString("es-DO", { timeZone: "America/Santo_Domingo", dateStyle: "short", timeStyle: "short" });
 
-// Un trámite (Prioridad 1.5 del prompt de Patricia; rediseño por menú, entrega D): estado, plazo en días laborables, cada paso con su estado
-// y sus días de espera, la entrega al cliente, la cronología de notas con fecha y los documentos. Todo el equipo con acceso al cliente lo ve.
+// Un trámite (Prioridad 1.5 del prompt de Patricia; rediseño por menú, entrega D; reconstrucción 6a): estado, plazo en días laborables, cada
+// paso con su documento y sus días de espera, lo que se le pide al cliente, la entrega al cliente, la cronología de notas con fecha y los documentos. Todo el equipo con acceso al cliente lo ve.
 export default async function Tramite({ params, searchParams }: {
-  params: Promise<{ fid: string; eid: string; tid: string }>; searchParams: Promise<{ creado?: string; cobro?: string }>;
+  params: Promise<{ fid: string; eid: string; tid: string }>; searchParams: Promise<{ creado?: string; cobro?: string; paso?: string; hecho?: string }>;
 }) {
   const { fid, eid, tid } = await params;
   const sp = await searchParams;
   if (!esUuid(eid) || !esUuid(tid)) notFound();
-  const { usuario } = await accesoFirma(fid, false);
+  const { usuario, firma } = await accesoFirma(fid, false);
   const { empresa, permisos, pestanas } = await accesoEmpresa(eid);
   const equipo = !(await soloCliente(fid, usuario.id));
   if (empresa.firma_id !== fid) notFound();
   const [d, feriados] = await Promise.all([conEmpresa(eid, async (tx) => ({
     t: await detalleTramite(tx, tid),
+    // Para ponerle documento a un paso: los de este trámite y los del expediente del cliente.
+    documentos: await tx<{ id: string; nombre: string; descripcion: string | null }[]>`
+      SELECT id, nombre, descripcion FROM documentos
+       WHERE NOT eliminado AND ((entidad = 'tramite' AND entidad_id = ${tid}) OR entidad = 'expediente' OR id = ${esUuid(sp.hecho ?? "") ? sp.hecho! : null})
+       ORDER BY (entidad = 'tramite') DESC, subido_en DESC LIMIT 60`,
     levantamiento: (await tx<{ id: string; estado: string }[]>`SELECT id, estado FROM formularios WHERE tipo = 'levantamiento' AND estado <> 'descartado' ORDER BY creado DESC LIMIT 1`)[0] ?? null,
     trabajo: (await tx<{ estado: string }[]>`SELECT s.estado FROM tramites tr JOIN solicitudes s ON s.id = tr.solicitud_id WHERE tr.id = ${tid}`)[0]?.estado ?? null,
   })), feriadosDe(fid)]);
@@ -52,13 +58,16 @@ export default async function Tramite({ params, searchParams }: {
   const edita = puede(permisos, "registrar");
   const veSolicitudes = puedeVer(pestanas, "/solicitudes");
   const envia = equipo && puede(permisos, "exportar");
+  const autoriza = equipo && edita && (await esQuienAutoriza(fid, usuario.id));
+  const formatos = t.pendientes.some((p) => p.formato_id) ? (await plantillasDeFirma(fid)).map((p) => ({ id: p.id, nombre: p.nombre })) : [];
+  const generado = esUuid(sp.paso ?? "") && esUuid(sp.hecho ?? "") ? { paso: sp.paso!, documento: sp.hecho! } : null;
   const n = laborablesEntre(hoy, t.plazo, feriados);
   const abierto = t.estado === "abierto";
   const hechos = t.pendientes.filter((p) => p.hecho).length;
   const documento = t.volantes.find((x) => x.id === t.entrega_documento_id);
   const opcionesEntrega = (
     <>
-      <option value="">{t.volantes.length ? "Sin documento" : "Adjunta primero el documento con una nota"}</option>
+      <option value="">{t.volantes.length ? "Sin documento" : "Carga primero el documento en un paso o con una nota"}</option>
       {t.volantes.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
     </>
   );
@@ -75,15 +84,11 @@ export default async function Tramite({ params, searchParams }: {
         {t.dias_estimados && ` · ${t.dias_estimados} días laborables`} · {t.responsable ? `responsable: ${t.responsable}` : "sin responsable"}
         {t.solicitud_id && veSolicitudes && <> · su solicitud: <Link href={`/e/${eid}/solicitudes/${t.solicitud_id}`}>{t.solicitud}</Link></>}
       </>}
-      acciones={edita ? <Formulario accion={guardarComoPlantillaAccion.bind(null, fid, eid, tid)} boton="Guardar como plantilla" className="fila"><></></Formulario> : undefined}
+      acciones={firma.administrador && edita ? <Formulario accion={guardarComoTipoAccion.bind(null, fid, eid, tid)} boton="Guardar como tipo de trámite" className="fila"><></></Formulario> : undefined}
     >
       {suspendido && <p className="ui-nota aviso">Cliente suspendido por falta de pago desde el {verFecha(suspendido)}: se suspenden sus trabajos.</p>}
       {sp.cobro === "pendiente" && <p className="ui-nota aviso" role="status">El trámite se creó, pero no se pudo dejar dicho cómo se cobra. Dilo aquí, en «Cobro».</p>}
-      {sp.creado && (
-        <p className="ui-nota ok" role="status">
-          Trámite creado.{sp.creado === "plantilla" && " Como es la primera vez con este nombre, quedó en la lista con sus pasos y tiempos: la próxima vez solo elígelo."}
-        </p>
-      )}
+      {sp.creado && <p className="ui-nota ok" role="status">Trámite creado.{t.requisitos.length > 0 && " Ahora pídele al cliente lo que falta: el mensaje está listo."}</p>}
 
       <Cifras>
         <Cifra etiqueta="Estado" valor={ETAPAS[t.etapa]} tono={tonoEtapa === "ok" ? "ok" : tonoEtapa === "aviso" ? "aviso" : "neutro"}
@@ -95,38 +100,9 @@ export default async function Tramite({ params, searchParams }: {
 
       <div className="ui-factura">
         <div className="ui-factura-contenido">
-          <Panel titulo="Pasos">
-            <ol style={{ listStyle: "none", padding: 0, margin: "0 0 12px", display: "grid", gap: 8 }}>
-              {t.pendientes.map((p) => (
-                <li key={p.id} style={{ border: "1px solid var(--borde)", borderRadius: "var(--radio)", padding: "10px 12px" }}>
-                  <div style={p.hecho ? { textDecoration: "line-through", color: "var(--suave)" } : p.vence && p.vence < hoy ? { color: "var(--peligro)" } : undefined}>
-                    <strong>{p.texto}</strong>
-                  </div>
-                  <div className="sub" style={{ margin: "2px 0 0" }}>
-                    {!p.hecho && p.estado === "espera_cliente" ? <Chip tono="dorado">{ESTADOS_PENDIENTE[p.estado]}</Chip> : <Chip tono={p.hecho ? "ok" : "neutro"}>{ESTADOS_PENDIENTE[p.estado]}</Chip>}
-                    {p.vence && ` · ${p.hecho ? "era para el" : "toca el"} ${verFecha(p.vence)}`}
-                    {p.espera_dias && ` · después, ${p.espera_dias} día${p.espera_dias > 1 ? "s" : ""} de espera antes del siguiente`}
-                    {p.hecho && p.quien && p.hecho_en && ` · lo hizo ${p.quien} el ${fechaHora(p.hecho_en)}`}
-                  </div>
-                  {edita && (
-                    <Formulario accion={cambiarPendienteAccion.bind(null, fid, eid, tid, p.id)} boton="Guardar" className="fila boton-chico">
-                      <select key={p.estado} name="estado" defaultValue={p.estado} aria-label={`Estado de ${p.texto}`}>
-                        {Object.entries(ESTADOS_PENDIENTE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-                      </select>
-                    </Formulario>
-                  )}
-                </li>
-              ))}
-              {t.pendientes.length === 0 && <li className="sub">Sin pasos.</li>}
-            </ol>
-            {edita && (
-              <Formulario accion={agregarPendienteAccion.bind(null, fid, eid, tid)} boton="Agregar paso" className="fila">
-                <label style={{ flex: "3 1 220px" }}>Paso<input name="texto" required maxLength={300} placeholder="Ej.: activar la clave en la DGII" /></label>
-                <label style={{ width: 130 }}>Día laborable (opcional)<input name="dia" type="number" min={0} max={365} /></label>
-                <label style={{ width: 170 }}>Espera antes del siguiente (días)<input name="espera" type="number" min={1} max={365} /></label>
-              </Formulario>
-            )}
-          </Panel>
+          <Pasos fid={fid} eid={eid} t={t} hoy={hoy} edita={edita} autoriza={autoriza} documentos={d.documentos.map((x) => ({ ...x }))} formatos={formatos} generado={generado} />
+
+          {(t.requisitos.length > 0 || (edita && t.etapa !== "completado")) && <Requisitos fid={fid} eid={eid} t={t} edita={edita} envia={envia} />}
 
           <Panel titulo="Cronología">
             {edita && (
@@ -237,7 +213,7 @@ export default async function Tramite({ params, searchParams }: {
           <Panel titulo="Documentos">
             <ul style={{ margin: 0, paddingLeft: 18 }}>
               {t.volantes.map((x) => <li key={x.id}><a href={`/e/${eid}/documentos/${x.id}`} target="_blank" rel="noreferrer">{x.nombre}</a>{x.descripcion && <span className="sub"> · {x.descripcion}</span>}</li>)}
-              {t.volantes.length === 0 && <li className="sub">Sin documentos. Se adjuntan con una nota.</li>}
+              {t.volantes.length === 0 && <li className="sub">Sin documentos. Se cargan en un paso o con una nota.</li>}
             </ul>
           </Panel>
 

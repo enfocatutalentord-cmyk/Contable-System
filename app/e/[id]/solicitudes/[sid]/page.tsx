@@ -52,7 +52,7 @@ export default async function TrabajoPantalla({ params, searchParams }: { params
 
   const tonoEstado: Tono = t.estado === "entregada" ? "ok" : t.estado === "descartada" ? "neutro" : t.estado === "recibida" || t.estado === "completada" ? "aviso" : "info";
   // «Completada» se alcanza con el documento; y una con tipo se entrega desde su documento, no con el botón general.
-  const botones = (PASOS_SOLICITUD[t.estado] ?? []).filter((e) => e !== "cotizada" && e !== "completada" && !(t.tipo_solicitud_id && e === "entregada"));
+  const botones = (PASOS_SOLICITUD[t.estado] ?? []).filter((e) => e !== "cotizada" && e !== "completada" && !((t.tipo_solicitud_id || t.documento_id) && e === "entregada"));
 
   return (
     <Pagina
@@ -106,7 +106,7 @@ export default async function TrabajoPantalla({ params, searchParams }: { params
         {pendientes > 0 && !cerrada && t.estado !== "completada" && <p className="ui-nota aviso">{pendientes === 1 ? "Falta 1 requisito obligatorio" : `Faltan ${pendientes} requisitos obligatorios`}: sin {pendientes === 1 ? "él" : "ellos"} el trabajo no se puede {t.tipo_solicitud_id ? "completar" : "entregar"}.</p>}
       </Panel>
 
-      {t.tipo_solicitud_id && deLaFirma && (
+      {(t.tipo_solicitud_id || t.documento_id) && deLaFirma && (
         <DocumentoTerminado empresaId={id} firmaId={empresa.firma_id} solicitudId={t.id} tipoId={t.tipo_solicitud_id} estado={t.estado} documentoId={t.documento_id}
           hecho={hecho && esUuid(hecho) ? hecho : null} faltan={pendientes} permisos={permisos} />
       )}

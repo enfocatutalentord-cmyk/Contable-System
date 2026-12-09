@@ -6,7 +6,7 @@ import postgres from "postgres";
 import { alertasDeEmpresa } from "../lib/alertas.ts";
 import { db } from "../lib/db.ts";
 import { EXCEL, guardarArchivos, listarExpediente, retirarDelExpediente, tipoDeArchivo, WORD } from "../lib/expediente.ts";
-import { abrirConstitucion, cerrarTramite, leerTramite, listarPasos, listarTramites } from "../lib/tramites.ts";
+import { abrirConstitucion, cambiarEtapa, listarPasos, listarTramites } from "../lib/tramites.ts";
 
 const PDF = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31]);
 const ZIP = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00]);
@@ -17,14 +17,6 @@ test("tipo de archivo por contenido: PDF, y Word o Excel solo si es un ZIP con e
   assert.equal(tipoDeArchivo(ZIP, "anexo.XLSX"), EXCEL);
   assert.equal(tipoDeArchivo(ZIP, "algo.zip"), null);
   assert.equal(tipoDeArchivo(new Uint8Array([1, 2, 3, 4]), "falso.docx"), null);
-});
-
-test("trámite: sin plazo quedan 30 días; el plazo no puede ser antes de la fecha", () => {
-  const fd = new FormData();
-  for (const [k, v] of Object.entries({ institucion: "dgii", tipo: "Declaración rectificativa", fecha: "2026-11-05" })) fd.set(k, v);
-  assert.equal(leerTramite(fd).plazo, "2026-12-05");
-  fd.set("plazo", "2026-11-01");
-  assert.throws(() => leerTramite(fd), /antes de la fecha/);
 });
 
 const url = process.env.DATABASE_URL;
@@ -85,9 +77,10 @@ test("trámite: queda en la bitácora, avisa 5 días antes y al vencer, y al cer
   const vencido = (await alertas("2026-11-20"))[0];
   assert.equal(vencido.nivel, "urgente");
   assert.match(vencido.texto, /venció sin respuesta el 19\/11\/2026/);
-  await leer((tx) => cerrarTramite(tx, id, "Acuerdo aprobado en 6 cuotas", ana));
+  const completar = (respuesta) => leer((tx) => cambiarEtapa(tx, { id, etapa: "completado", esperaMotivo: null, esperaDias: null, usuarioId: ana, hoy: "2026-11-20", feriados: new Set(), respuesta }));
+  await completar("Acuerdo aprobado en 6 cuotas");
   assert.equal((await alertas("2026-11-20")).length, 0);
-  await assert.rejects(leer((tx) => cerrarTramite(tx, id, null, ana)), /ya está cerrado/);
+  await assert.rejects(completar(null), /ya está «Completado»/);
   const g = await leer((tx) => tx`SELECT origen, descripcion FROM gestiones WHERE origen LIKE 'tramite%' ORDER BY origen`);
   assert.deepEqual(g.map((x) => x.descripcion), [
     "Trámite ante DGII: Acuerdo de pago (n.º V-123), respuesta a más tardar el 19/11/2026",

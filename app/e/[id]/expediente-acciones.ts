@@ -2,13 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { esUuid, exigirPermiso } from "@/lib/acceso";
-import { conEmpresa, db, mensajeError, permitirSuspendido } from "@/lib/db";
-import { esQuienAutoriza } from "@/lib/suspensiones";
+import { conEmpresa, db, mensajeError } from "@/lib/db";
 import { ErrorExpediente, esCarpeta, guardarArchivos, leerArchivos, retirarDelExpediente } from "@/lib/expediente";
-import { abrirConstitucion, cerrarTramite, ErrorTramite, ESTADOS_PASO, leerTramite, PASOS } from "@/lib/tramites";
+import { abrirConstitucion, ErrorTramite, ESTADOS_PASO, PASOS } from "@/lib/tramites";
 import type { Estado } from "../../acciones-cuenta";
 
-// Bloque 5, entrega 5a: subir y retirar documentos del expediente, trámites y pasos de la empresa nueva.
+// Bloque 5, entrega 5a: subir y retirar documentos del expediente y pasos de la empresa nueva. Los trámites van en «Trámites» (6a).
 
 const mensaje = (e: unknown) => (e instanceof ErrorExpediente || e instanceof ErrorTramite ? e.message : mensajeError(e));
 const ruta = (id: string) => revalidatePath(`/e/${id}/expediente`);
@@ -51,46 +50,6 @@ export async function retirarDocumento(empresaId: string, documentoId: string, v
   }
   ruta(empresaId);
   return { ok: volver ? "Documento devuelto al expediente." : "Documento retirado (se puede devolver desde «Ver retirados»)." };
-}
-
-export async function registrarTramite(empresaId: string, _: Estado, fd: FormData): Promise<Estado> {
-  const { usuario, empresa } = await exigirPermiso(empresaId, "registrar", "/expediente");
-  try {
-    const t = leerTramite(fd);
-    const responsable = await delEquipo(empresa.firma_id, t.responsable);
-    const archivos = await leerArchivos(fd, "volante", 3);
-    const autoriza = await esQuienAutoriza(empresa.firma_id, usuario.id);
-    await conEmpresa(empresaId, async (tx) => {
-      if (autoriza) await permitirSuspendido(tx);
-      const [{ id }] = await tx<{ id: string }[]>`
-        INSERT INTO tramites (empresa_id, institucion, tipo, numero, descripcion, fecha, plazo, responsable_id, creado_por)
-        VALUES (${empresaId}, ${t.institucion}, ${t.tipo}, ${t.numero}, ${t.descripcion}, ${t.fecha}, ${t.plazo}, ${responsable}, ${usuario.id}) RETURNING id`;
-      await guardarArchivos(tx, { empresaId, usuarioId: usuario.id, archivos, entidad: "tramite", entidadId: id, carpeta: null, anio: null, descripcion: "Volante de recepción" });
-    });
-  } catch (e) {
-    return { error: mensaje(e) };
-  }
-  ruta(empresaId);
-  revalidatePath(`/firma/${empresa.firma_id}/tramites`);
-  return { ok: "Trámite registrado: avisará antes de que venza el plazo." };
-}
-
-export async function cerrarTramiteAccion(empresaId: string, tramiteId: string, _: Estado, fd: FormData): Promise<Estado> {
-  const { usuario, empresa } = await exigirPermiso(empresaId, "registrar", "/expediente");
-  if (!esUuid(tramiteId)) return { error: "Ese trámite no existe." };
-  const respuesta = String(fd.get("respuesta") ?? "").trim().slice(0, 1000) || null;
-  try {
-    const archivos = await leerArchivos(fd, "documento", 3);
-    await conEmpresa(empresaId, async (tx) => {
-      await cerrarTramite(tx, tramiteId, respuesta, usuario.id);
-      await guardarArchivos(tx, { empresaId, usuarioId: usuario.id, archivos, entidad: "tramite", entidadId: tramiteId, carpeta: null, anio: null, descripcion: "Respuesta" });
-    });
-  } catch (e) {
-    return { error: mensaje(e) };
-  }
-  ruta(empresaId);
-  revalidatePath(`/firma/${empresa.firma_id}/tramites`);
-  return { ok: "Trámite cerrado." };
 }
 
 export async function abrirConstitucionAccion(empresaId: string): Promise<Estado> {

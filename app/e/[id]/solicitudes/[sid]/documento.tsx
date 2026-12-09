@@ -9,10 +9,10 @@ import { tipoDe } from "@/lib/tipos-solicitud";
 import { cambiarEstadoSolicitud } from "../../solicitudes-acciones";
 import { cargarDocumentoSolicitud, completarSolicitudAccion, usarDocumentoSolicitud } from "../../trabajo-acciones";
 
-// El documento terminado de una solicitud con tipo (reconstrucción 5b): se prepara con un formato o se carga, con él la solicitud queda
+// El documento terminado de una solicitud con tipo (reconstrucción 5b) o que lo trae de su trámite (6a): se prepara con un formato o se carga, con él la solicitud queda
 // completada y se le envía al cliente con un clic. Sin documento no se completa.
 export async function DocumentoTerminado({ empresaId, firmaId, solicitudId, tipoId, estado, documentoId, hecho, faltan, permisos }: {
-  empresaId: string; firmaId: string; solicitudId: string; tipoId: string; estado: string; documentoId: string | null; hecho: string | null; faltan: number; permisos: Permiso[];
+  empresaId: string; firmaId: string; solicitudId: string; tipoId: string | null; estado: string; documentoId: string | null; hecho: string | null; faltan: number; permisos: Permiso[];
 }) {
   const documentos = await conEmpresa(empresaId, (tx) => tx<{ id: string; nombre: string; descripcion: string | null }[]>`
     SELECT id, nombre, descripcion FROM documentos
@@ -24,7 +24,7 @@ export async function DocumentoTerminado({ empresaId, firmaId, solicitudId, tipo
   const abierta = !["completada", "entregada", "descartada"].includes(estado);
   const cambia = registra && !["entregada", "descartada"].includes(estado);
   const plantillas = cambia ? await plantillasDeFirma(firmaId) : [];
-  const tipo = await tipoDe(firmaId, tipoId);
+  const tipo = tipoId ? await tipoDe(firmaId, tipoId) : null;
   const bajar = (d: { id: string; nombre: string }) => <a href={`/e/${empresaId}/documentos/${d.id}`}>{d.nombre}</a>;
 
   return (

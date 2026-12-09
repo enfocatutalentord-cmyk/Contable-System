@@ -41,7 +41,7 @@ const NOMBRES: Record<string, [string, string]> = {
 // Son el detalle de otra cosa de la lista (las líneas de una factura, a qué se aplicó un cobro): impiden eliminar pero no se nombran aparte.
 const DETALLE = new Set([
   "lineas_asiento", "lineas_factura", "impuestos_linea_factura", "lineas_compra", "impuestos_linea_compra", "aplicaciones_cobro",
-  "aplicaciones_pago", "retenciones_cobro", "retenciones_pago",
+  "aplicaciones_pago", "retenciones_cobro", "retenciones_pago", "pendientes_tramite", "notas_tramite", "requisitos_tramite",
 ]);
 
 // Lo que Empire (la empresa que factura) tiene a nombre de este cliente. Su iguala o factura recurrente, sin nada emitido, se va con él.

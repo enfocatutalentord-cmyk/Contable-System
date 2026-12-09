@@ -8,13 +8,13 @@ import { CARPETAS, listarExpediente } from "@/lib/expediente";
 import { equipoDe } from "@/lib/firma";
 import { hoyISO, verFecha } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
-import { AVISO_DIAS, diasEntre, ESTADOS_PASO, INSTITUCIONES, listarPasos, listarTramites, PASOS, PLAZO_DIAS, sumarDias, TIPOS_TRAMITE } from "@/lib/tramites";
-import { abrirConstitucionAccion, cerrarTramiteAccion, guardarPaso, registrarTramite, retirarDocumento, subirExpediente } from "../expediente-acciones";
+import { AVISO_DIAS, diasEntre, ESTADOS_PASO, INSTITUCIONES, listarPasos, listarTramites, PASOS } from "@/lib/tramites";
+import { abrirConstitucionAccion, guardarPaso, retirarDocumento, subirExpediente } from "../expediente-acciones";
 
 export const metadata = { title: "Expediente · Empire Tax & Legal" };
 
 // Expediente digital del cliente (bloque 5a, Documento maestro, sección 5): las seis carpetas del Drive con lo que se sube y lo que el
-// sistema genera, los trámites ante instituciones con su plazo y, si es una empresa nueva, la lista de sus 9 pasos.
+// sistema genera, sus trámites ante instituciones con su plazo y, si es una empresa nueva, la lista de sus 9 pasos.
 export default async function Expediente({ params, searchParams }: {
   params: Promise<{ id: string }>; searchParams: Promise<{ ver?: string; carpeta?: string; anio?: string; q?: string; retirados?: string }>;
 }) {
@@ -125,28 +125,15 @@ export default async function Expediente({ params, searchParams }: {
         </>
       )}
 
+      {/* Los trámites se registran en un solo lugar (reconstrucción 6a): aquí se ven los de este cliente. */}
       {ver === "tramites" && (
         <>
-          {registra && (
-            <details className="ui-panel" style={{ marginBottom: 14 }} open={tramites.length === 0}>
-              <summary><strong>Registrar un trámite</strong></summary>
-              <div className="cuerpo">
-              <Formulario accion={registrarTramite.bind(null, id)} boton="Registrar" className="fila">
-                <label>Institución<select name="institucion" defaultValue="dgii">{Object.entries(INSTITUCIONES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-                <label style={{ flex: "1 1 240px" }}>Trámite
-                  <input name="tipo" list="tipos-tramite" required maxLength={120} placeholder="Ej.: Declaración rectificativa" />
-                  <datalist id="tipos-tramite">{[...new Set(Object.values(TIPOS_TRAMITE).flat())].map((t) => <option key={t} value={t} />)}</datalist>
-                </label>
-                <label style={{ width: 160 }}>N.º de volante<input name="numero" maxLength={60} /></label>
-                <label>Fecha<input type="date" name="fecha" defaultValue={hoy} required /></label>
-                <label>Respuesta a más tardar<input type="date" name="plazo" defaultValue={sumarDias(hoy, PLAZO_DIAS)} /></label>
-                <label>Responsable<select name="responsable" defaultValue={usuario.id}><option value="">—</option>{equipo.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}</select></label>
-                <label style={{ flex: "1 1 100%" }}>Descripción<input name="descripcion" maxLength={1000} /></label>
-                <label style={{ flex: "1 1 260px" }}>Volante de recepción (opcional)<input type="file" name="volante" multiple accept="application/pdf,image/jpeg,image/png" /></label>
-                <p className="sub" style={{ flexBasis: "100%", margin: 0 }}>Si el volante no dice plazo, quedan {PLAZO_DIAS} días. Avisa {AVISO_DIAS} días antes y el día que vence sin respuesta.</p>
-              </Formulario>
-              </div>
-            </details>
+          <p className="sub">
+            Los trámites se crean y se siguen en un solo lugar.
+            {deLaFirma && <> <Link href={`/firma/${empresa.firma_id}/tramites`}>Ver los de todos los clientes</Link>.</>}
+          </p>
+          {deLaFirma && registra && (
+            <p><Link className="ui-boton primario" href={`/firma/${empresa.firma_id}/tramites?${new URLSearchParams({ nuevo: "1", cliente: id })}`}>Nuevo trámite</Link></p>
           )}
           {tramites.length === 0 ? <Vacio icono="documento" titulo="Todavía no hay trámites" /> : (
           <div className="ui-tabla">
@@ -156,10 +143,11 @@ export default async function Expediente({ params, searchParams }: {
                 {tramites.map((t) => {
                   const faltan = diasEntre(hoy, t.plazo);
                   const urgente = t.estado === "abierto" && faltan <= AVISO_DIAS;
+                  const titulo = <strong>{t.institucion !== "otra" && `${INSTITUCIONES[t.institucion]} · `}{t.tipo}</strong>;
                   return (
                     <tr key={t.id} style={t.estado === "cerrado" ? { opacity: 0.65 } : undefined}>
                       <td>
-                        <strong>{INSTITUCIONES[t.institucion]} · {t.tipo}</strong>{t.numero && ` · n.º ${t.numero}`}
+                        {deLaFirma ? <Link href={`/firma/${empresa.firma_id}/tramites/${id}/${t.id}`}>{titulo}</Link> : titulo}{t.numero && ` · n.º ${t.numero}`}
                         {t.descripcion && <div className="sub" style={{ margin: 0 }}>{t.descripcion}</div>}
                         {t.volantes.map((v) => <div key={v.id}><a href={`/e/${id}/documentos/${v.id}`} target="_blank" rel="noreferrer">{v.descripcion ?? "Documento"}: {v.nombre}</a></div>)}
                       </td>
@@ -168,14 +156,7 @@ export default async function Expediente({ params, searchParams }: {
                         {verFecha(t.plazo)}{t.estado === "abierto" && <div className="sub" style={{ margin: 0, color: "inherit" }}>{faltan < 0 ? `venció hace ${-faltan} día${faltan === -1 ? "" : "s"}` : faltan === 0 ? "vence hoy" : `faltan ${faltan} día${faltan === 1 ? "" : "s"}`}</div>}
                       </td>
                       <td>{t.responsable ?? "—"}</td>
-                      <td style={{ minWidth: 220 }}>
-                        {t.estado === "cerrado" ? <><Chip tono="ok">Cerrado</Chip>{t.respuesta && ` ${t.respuesta}`}</> : registra ? (
-                          <Formulario accion={cerrarTramiteAccion.bind(null, id, t.id)} boton="Cerrar con la respuesta" className="fila">
-                            <input name="respuesta" maxLength={1000} placeholder="Qué respondieron" aria-label="Respuesta" />
-                            <input type="file" name="documento" accept="application/pdf,image/jpeg,image/png" aria-label="Documento de respuesta" />
-                          </Formulario>
-                        ) : <Chip tono="aviso">Abierto</Chip>}
-                      </td>
+                      <td>{t.estado === "cerrado" ? <><Chip tono="ok">Completado</Chip>{t.respuesta && ` ${t.respuesta}`}</> : <Chip tono="aviso">Abierto</Chip>}</td>
                     </tr>
                   );
                 })}

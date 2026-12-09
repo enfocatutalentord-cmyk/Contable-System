@@ -151,7 +151,7 @@ test("lo asignado y los recordatorios son tareas de su persona y se arrastran mi
 
 const nuevoTramite = (extra = {}) => leer(cliente, (tx) => tramites.crearTramiteNuevo(tx, {
   empresaId: cliente, usuarioId: ana, nombre: "Estado financiero", institucion: "otra", fecha: "2026-12-01", dias: 10, etapa: "en_proceso", esperaMotivo: null,
-  esperaDias: null, responsable: beto, pasos: leerPasos("Pedir los datos | 1 | 3\nPreparar el estado | 2\nRevisar"), plantillaId: null, feriados: new Set(), ...extra,
+  esperaDias: null, responsable: beto, pasos: leerPasos("Pedir los datos | 1 | 3 (sin documento)\nPreparar el estado | 2 (sin documento)\nRevisar (sin documento)"), plantillaId: null, feriados: new Set(), ...extra,
 }));
 
 test("al marcar hecho un paso con espera, el siguiente no toca antes de que pasen esos días laborables", conBase, async () => {
@@ -171,7 +171,7 @@ test("al marcar hecho un paso con espera, el siguiente no toca antes de que pase
 
 test("al terminar, la entrega avisa en el chat, cae como tarea y se envía con un clic", conBase, async () => {
   await comoFirma((tx) => resp.guardarResponsabilidades(tx, { firmaId: firma, personaId: beto, plantillas: [], entregas: true, hoy: "2026-12-01" }));
-  const id = await nuevoTramite({ nombre: "Carta bancaria" });
+  const id = await nuevoTramite({ nombre: "Carta bancaria", pasos: [] });
   const pdf = Buffer.from("%PDF-1.4 prueba");
   const [{ id: doc }] = await leer(cliente, (tx) => tx`
     INSERT INTO documentos (empresa_id, entidad, entidad_id, nombre, tipo, tamano, sha256, contenido, subido_por)

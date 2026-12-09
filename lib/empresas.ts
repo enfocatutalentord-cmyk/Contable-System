@@ -56,6 +56,7 @@ export async function crearFirma(tx: Tx, datos: { nombre: string; rnc: string | 
   await tx`SELECT crear_perfiles_firma(${id})`;
   await tx`SELECT crear_plantillas_tarea(${id})`; // cronograma del manual (bloque 3b)
   await tx`SELECT crear_calendario_fiscal(${id})`;
+  await tx`SELECT crear_tipos_tramite(${id})`; // «Creación de empresa» (reconstrucción 6a)
   await tx`SELECT crear_plantilla_levantamiento(${id})`; // calendario fiscal de la firma (entrega B)
   await tx`SELECT crear_plantillas_mensaje(${id})`; // mensajes de WhatsApp (bloque 3c)
   await tx`SELECT crear_plantillas_mensaje_extra(${id})`; // Solicitud de servicio (bloque 6a)

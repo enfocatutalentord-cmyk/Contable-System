@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { esUuid, exigirPermiso, misFirmas, soloCliente } from "@/lib/acceso";
 import { conEmpresa, conEmpresas, db, mensajeError } from "@/lib/db";
 import { urlApp } from "@/lib/enlaces";
-import { facturarAlEntregar } from "@/lib/facturar-trabajo";
+import { facturarAlEntregar, solicitudEntregada } from "@/lib/facturar-trabajo";
 import { hoyISO } from "@/lib/montos";
 import { CAMPOS, type Datos, faltantes } from "@/lib/mensajes";
 import {
@@ -75,11 +75,13 @@ export async function registrarMensaje(empresaId: string, d: {
     });
     revalidatePath(`/e/${empresaId}`, "layout");
     // Enviar lo terminado de una solicitud es entregarla: queda su factura en borrador, igual que al marcarla a mano (5b).
-    if (ref?.tipo === "entrega_solicitud" && !esPropia) {
+    // Lo mismo al enviar la entrega del trámite que la completó (6a).
+    const solicitudId = ref?.tipo === "entrega_solicitud" ? ref.id : ref?.tipo === "entrega" ? await conEmpresa(empresaId, (tx) => solicitudEntregada(tx, ref.id)) : null;
+    if (solicitudId && !esPropia) {
       const [f] = await db()<{ propia: string | null }[]>`SELECT empresa_propia_id AS propia FROM firmas WHERE id = ${empresa.firma_id}`;
       if (f?.propia) {
         const propia = f.propia;
-        await conEmpresas((tx, en) => facturarAlEntregar(tx, en, { empresaId, propiaId: propia, solicitudId: ref.id, usuarioId: usuario.id, hoy: hoyISO() })).catch((e) => console.error(e));
+        await conEmpresas((tx, en) => facturarAlEntregar(tx, en, { empresaId, propiaId: propia, solicitudId, usuarioId: usuario.id, hoy: hoyISO() })).catch((e) => console.error(e));
         revalidatePath(`/e/${propia}/facturas`);
       }
       revalidatePath(`/firma/${empresa.firma_id}/solicitudes`);

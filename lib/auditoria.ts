@@ -22,7 +22,7 @@ export const TABLAS: Record<string, string> = {
   facturas_subidas: "Factura subida", formularios: "Formulario en línea", gastos_pendientes: "Gasto pendiente", gestiones: "Gestión de la bitácora",
   importaciones_banco: "Importación del banco", lineas_propuesta: "Línea de propuesta", liquidaciones_socia: "Liquidación de la socia",
   mensajes_enviados: "Mensaje enviado", metas_ahorro: "Meta de ahorro", notas_cobro: "Nota de cobro", notas_tramite: "Nota de trámite", notificaciones_pago: "Notificación de pago",
-  pasos_constitucion: "Paso de constitución", pendientes_tramite: "Paso de trámite", plantillas_asiento: "Asiento frecuente", precios_servicio: "Precio del servicio",
+  pasos_constitucion: "Paso de constitución", pendientes_tramite: "Paso de trámite", requisitos_tramite: "Requisito de trámite", plantillas_asiento: "Asiento frecuente", precios_servicio: "Precio del servicio",
   presupuesto_categorias: "Categoría del presupuesto", presupuesto_montos: "Monto del presupuesto", propuestas: "Propuesta", proyecciones_fiscales: "Proyección fiscal",
   reportes_mensuales: "Reporte mensual", requisitos_servicio: "Requisito del servicio", requisitos_solicitud: "Requisito del trabajo",
   revisiones_compra: "Revisión de compra", saldos_registro: "Saldos del balance", salidas: "Salida de dinero", sociedad_ir2: "Datos de la sociedad (IR-2)",

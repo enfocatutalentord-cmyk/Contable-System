@@ -59,6 +59,9 @@ export async function generarDocumentoAccion(firmaId: string, empresaId: string,
   // Desde una solicitud se vuelve a ella, para dar el documento por terminado (5b).
   const solicitud = String(fd.get("solicitud") ?? "");
   if (fd.get("volver") === "solicitud" && esUuid(solicitud)) redirect(`/e/${empresaId}/solicitudes/${solicitud}?hecho=${resultado.documentoId}`);
+  // Desde un paso de un trámite se vuelve a él, con el documento escogido (6a).
+  const tramite = String(fd.get("tramite") ?? ""), paso = String(fd.get("paso") ?? "");
+  if (fd.get("volver") === "tramite" && esUuid(tramite) && esUuid(paso)) redirect(`/firma/${firmaId}/tramites/${empresaId}/${tramite}?paso=${paso}&hecho=${resultado.documentoId}#paso-${paso}`);
   const destino = fd.get("volver") === "cartas" ? "cartas" : "plantillas";
   redirect(`/firma/${firmaId}/${destino}?hecho=${resultado.documentoId}&e=${empresaId}&ref=${encodeURIComponent(resultado.referencia)}`);
 }

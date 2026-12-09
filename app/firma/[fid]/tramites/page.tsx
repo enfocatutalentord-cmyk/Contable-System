@@ -10,7 +10,8 @@ import { clientesDeFirma, equipoDe } from "@/lib/firma";
 import { serviciosDeLaFirma } from "@/lib/formularios";
 import { hoyISO, verFecha } from "@/lib/montos";
 import { empresasSuspendidas } from "@/lib/suspensiones";
-import { ETAPAS, feriadosDe, INSTITUCIONES, plantillasDe, porEntregar, resumenTramites } from "@/lib/tramites";
+import { tiposDeTramite } from "@/lib/tipos-tramite";
+import { ETAPAS, feriadosDe, INSTITUCIONES, porEntregar, resumenTramites } from "@/lib/tramites";
 import { agregarFeriadoAccion, crearTramiteAccion, quitarFeriadoAccion } from "../../tramites-acciones";
 import { NuevoTramite } from "./nuevo-tramite";
 
@@ -28,9 +29,9 @@ export default async function TramitesAbiertos({ params, searchParams }: {
   const hoy = hoyISO();
   const todos = sp.ver === "todos";
   const clientes = (await clientesDeFirma(fid, usuario.id, firma.administrador)).filter((c) => !c.propia);
-  const [filas, plantillas, equipo, feriados, listaFeriados] = await Promise.all([
+  const [filas, tipos, equipo, feriados, listaFeriados] = await Promise.all([
     Promise.all(clientes.map(async (c) => (await conEmpresa(c.id, (tx) => resumenTramites(tx, !todos))).map((t) => ({ c, t })))).then((x) => x.flat()),
-    plantillasDe(fid), equipoDe(fid), feriadosDe(fid),
+    tiposDeTramite(fid), equipoDe(fid), feriadosDe(fid),
     db()<{ fecha: string; nombre: string }[]>`SELECT to_char(fecha, 'YYYY-MM-DD') AS fecha, nombre FROM feriados WHERE firma_id = ${fid} AND fecha >= ${hoy}::date - 31 ORDER BY fecha`,
   ]);
   const suspendidos = await empresasSuspendidas(fid);
@@ -60,7 +61,10 @@ export default async function TramitesAbiertos({ params, searchParams }: {
       migas={[{ texto: "Documentos y trámites" }, { texto: "Trámites abiertos" }]}
       titulo="Trámites abiertos"
       descripcion="Cada trámite con su cliente, su tiempo en días laborables (lunes a viernes, sin feriados), su estado, sus pendientes y sus notas. Avisa en Alertas antes del plazo, cuando termina la espera y cuando toca un paso."
-      acciones={<a className="ui-boton primario" href="#nuevo-tramite"><Icono nombre="mas" />Nuevo trámite</a>}
+      acciones={<>
+        {firma.administrador && <Link className="ui-boton" href={`/firma/${fid}/tipos-tramite`}>Tipos de trámite</Link>}
+        <a className="ui-boton primario" href="#nuevo-tramite"><Icono nombre="mas" />Nuevo trámite</a>
+      </>}
     >
       <Cifras>
         <Cifra etiqueta="Abiertos" valor={abiertos.length} />
@@ -127,7 +131,7 @@ export default async function TramitesAbiertos({ params, searchParams }: {
       <details className="ui-panel" id="nuevo-tramite" style={{ marginTop: 14 }} open={sp.nuevo === "1" || undefined}>
         <summary><strong><Icono nombre="mas" /> Nuevo trámite</strong></summary>
         <div className="cuerpo">
-          <NuevoTramite accion={crearTramiteAccion.bind(null, fid)} plantillas={plantillas} clientes={clientes.map((c) => ({ id: c.id, nombre: c.nombre }))}
+          <NuevoTramite accion={crearTramiteAccion.bind(null, fid)} tipos={tipos.map((t) => ({ ...t }))} clientes={clientes.map((c) => ({ id: c.id, nombre: c.nombre }))}
             equipo={equipo} instituciones={INSTITUCIONES} etapas={ETAPAS} crearClientes={firma.crear_clientes} hoy={hoy} inicial={inicial} condiciones={condiciones} servicios={catalogo} />
         </div>
       </details>

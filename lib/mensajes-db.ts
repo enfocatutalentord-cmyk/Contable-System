@@ -7,7 +7,7 @@ import { puedeEnviarse, SIN_VERIFICAR } from "./igualas-db.ts";
 import { devolverReporte, marcarReporteEnviado, reporteDelCobro } from "./reporte-del-cobro.ts";
 import { fechaLarga, verHora } from "./agenda.ts";
 import { ponerEnlaceFirma } from "./firma-digital.ts";
-import { detalleParaCliente, ESTADO_PARA_CLIENTE } from "./tramites.ts";
+import { detalleParaCliente, ESTADO_PARA_CLIENTE, listarRequisitosTramite } from "./tramites.ts";
 import { listarRequisitos, textoRequisitos } from "./trabajos.ts";
 import { type Datos, HORAS_DESHACER, llenar, telefonoWa } from "./mensajes.ts";
 import { hoyISO, verFecha, verMonto } from "./montos.ts";
@@ -18,7 +18,7 @@ import { hoyISO, verFecha, verMonto } from "./montos.ts";
 export class ErrorMensaje extends Error {}
 
 export type Plantilla = { id: string; clave: string; orden: number; nombre: string; texto: string; editado_por: string | null; editado: string | null };
-export const TIPOS_REF = ["factura", "cobro", "propuesta", "notificacion", "reporte", "proyeccion", "expediente", "formulario", "diagnostico", "tramite", "cita", "firma", "entrega", "pedido", "entrega_solicitud"] as const;
+export const TIPOS_REF = ["factura", "cobro", "propuesta", "notificacion", "reporte", "proyeccion", "expediente", "formulario", "diagnostico", "tramite", "cita", "firma", "entrega", "pedido", "entrega_solicitud", "pedido_tramite"] as const;
 export type Ref = { tipo: (typeof TIPOS_REF)[number]; id: string };
 export type Destinatario = { nombre: string | null; empresa: string; telefono: string | null; grupo: string | null };
 
@@ -143,6 +143,19 @@ export async function datosDe(tx: Tx, empresaId: string, ref: Ref | null): Promi
       : [];
     const destinatario = (await contactoDeEmpresa(empresaId)) ?? { nombre: null, empresa: "", telefono: null, grupo: null };
     return { texto: t?.mensaje ?? null, destinatario, datos: { servicio: s.servicio ?? "su solicitud", requisitos }, enlace: null };
+  }
+  if (ref.tipo === "pedido_tramite") {
+    // Pedir los requisitos de un trámite (6a): lo que falta hoy y, si su tipo tiene mensaje propio, ese texto.
+    const [t] = await tx<{ tipo: string; plantilla_id: string | null }[]>`SELECT tipo, plantilla_id FROM tramites WHERE id = ${ref.id}`;
+    if (!t) throw new ErrorMensaje("Ese trámite no existe.");
+    const requisitos = textoRequisitos(await listarRequisitosTramite(tx, ref.id));
+    if (!requisitos) throw new ErrorMensaje("No falta ningún requisito por pedir.");
+    const [tipo] = t.plantilla_id
+      ? await db()<{ mensaje: string | null }[]>`SELECT mensaje FROM plantillas_tramite WHERE id = ${t.plantilla_id}
+          AND firma_id = (SELECT firma_id FROM empresas WHERE id = ${empresaId})`
+      : [];
+    const destinatario = (await contactoDeEmpresa(empresaId)) ?? { nombre: null, empresa: "", telefono: null, grupo: null };
+    return { texto: tipo?.mensaje ?? null, destinatario, datos: { servicio: t.tipo, requisitos }, enlace: null };
   }
   if (ref.tipo === "entrega_solicitud") {
     // Lo terminado de una solicitud (5b): el mensaje lleva el enlace seguro a su documento.
