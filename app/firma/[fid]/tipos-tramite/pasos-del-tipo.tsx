@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Icono } from "@/app/ui/icono";
+import { SelectorFormato } from "@/app/selector-formato";
 import type { PasoPlantilla } from "@/lib/tramites-pasos";
 
 type Fila = { clave: number; texto: string; dia: string; espera: string; documento: boolean; formato: string };
@@ -14,7 +15,7 @@ const filasDe = (pasos: PasoPlantilla[]): Fila[] =>
 
 // Los pasos de un tipo de trámite, uno por fila: qué se hace, cuándo toca, cuánto se espera, si pide documento y con qué formato.
 // Viajan juntos en el campo «pasos».
-export function PasosDelTipo({ pasos, formatos }: { pasos: PasoPlantilla[]; formatos: { id: string; nombre: string }[] }) {
+export function PasosDelTipo({ pasos, formatos, tiposDeFormato }: { pasos: PasoPlantilla[]; formatos: { id: string; nombre: string; tipoId: string | null }[]; tiposDeFormato: { id: string; nombre: string }[] }) {
   const [filas, setFilas] = useState<Fila[]>(() => filasDe(pasos));
   const caja = useRef<HTMLFieldSetElement>(null);
   const iniciales = useRef(pasos);
@@ -58,10 +59,7 @@ export function PasosDelTipo({ pasos, formatos }: { pasos: PasoPlantilla[]; form
               </label>
               {formatos.length > 0 && (
                 <label style={{ flex: "1 1 220px" }}>Se prepara con el formato
-                  <select value={x.formato} onChange={(e) => cambiar(i, { formato: e.target.value })}>
-                    <option value="">Ninguno</option>
-                    {formatos.map((f) => <option key={f.id} value={f.id}>{f.nombre}</option>)}
-                  </select>
+                  <SelectorFormato formatos={formatos} tipos={tiposDeFormato} inicial={x.formato} opcional alCambiar={(id) => cambiar(i, { formato: id })} />
                 </label>
               )}
               <div className="fila boton-chico" style={{ gap: 4 }}>

@@ -1,6 +1,6 @@
 import { strToU8, zipSync } from "fflate";
 import { aCentavos, verMonto } from "./montos.ts";
-import { guardarPlantilla, plantillasDeFirma, verRnc } from "./plantillas-documento.ts";
+import { guardarPlantilla, plantillasDeFirma, tipoIdPorNombre, verRnc } from "./plantillas-documento.ts";
 import { fechaConAnio } from "./plantillas-word.ts";
 import { antiguedad, verAntiguedad } from "./prestaciones.ts";
 
@@ -148,10 +148,11 @@ export const CARTAS: Carta[] = [
 export async function agregarCartasDeEjemplo(firmaId: string, usuarioId: string): Promise<string[]> {
   const ya = new Set((await plantillasDeFirma(firmaId)).map((p) => p.nombre.toLowerCase()));
   const agregadas: string[] = [];
+  const tipoId = await tipoIdPorNombre(firmaId, "Cartas laborales");
   for (const c of CARTAS) {
     if (ya.has(c.nombre.toLowerCase())) continue;
     await guardarPlantilla(firmaId, usuarioId, {
-      nombre: c.nombre, codigo: c.codigo, carpeta: "06", descripcion: c.descripcion,
+      nombre: c.nombre, codigo: c.codigo, carpeta: "06", descripcion: c.descripcion, tipoId,
       archivo: { nombre: `${c.nombre}.docx`, bytes: docxDeParrafos(c.parrafos) },
     });
     agregadas.push(c.nombre);

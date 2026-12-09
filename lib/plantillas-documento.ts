@@ -9,22 +9,24 @@ import { CLAVES_ESPACIOS, ErrorPlantilla, fechaConAnio, leerEspacios, llenarDocx
 
 export type Plantilla = {
   id: string; nombre: string; codigo: string; descripcion: string | null; carpeta: string; archivo_nombre: string; campos: string[]; tamano: number; creado: string;
+  tipo_id: string | null; tipo: string | null;
 };
 
 export const plantillasDeFirma = (firmaId: string) => db()<Plantilla[]>`
-  SELECT id, nombre, codigo, descripcion, carpeta, archivo_nombre, campos, octet_length(archivo)::int AS tamano,
-         to_char(creado AT TIME ZONE 'America/Santo_Domingo', 'DD/MM/YYYY') AS creado
-    FROM plantillas_documento WHERE firma_id = ${firmaId} AND activa ORDER BY nombre`;
+  SELECT p.id, p.nombre, p.codigo, p.descripcion, p.carpeta, p.archivo_nombre, p.campos, octet_length(p.archivo)::int AS tamano,
+         to_char(p.creado AT TIME ZONE 'America/Santo_Domingo', 'DD/MM/YYYY') AS creado, p.tipo_id, t.nombre AS tipo
+    FROM plantillas_documento p LEFT JOIN tipos_formato t ON t.id = p.tipo_id
+   WHERE p.firma_id = ${firmaId} AND p.activa ORDER BY p.nombre`;
 
 export async function plantillaDe(firmaId: string, id: string): Promise<(Plantilla & { archivo: Uint8Array }) | null> {
   const [p] = await db()<(Plantilla & { archivo: Buffer })[]>`
-    SELECT id, nombre, codigo, descripcion, carpeta, archivo_nombre, campos, octet_length(archivo)::int AS tamano, archivo,
-           to_char(creado AT TIME ZONE 'America/Santo_Domingo', 'DD/MM/YYYY') AS creado
-      FROM plantillas_documento WHERE id = ${id} AND firma_id = ${firmaId} AND activa`;
+    SELECT p.id, p.nombre, p.codigo, p.descripcion, p.carpeta, p.archivo_nombre, p.campos, octet_length(p.archivo)::int AS tamano, p.archivo,
+           to_char(p.creado AT TIME ZONE 'America/Santo_Domingo', 'DD/MM/YYYY') AS creado, p.tipo_id, t.nombre AS tipo
+      FROM plantillas_documento p LEFT JOIN tipos_formato t ON t.id = p.tipo_id WHERE p.id = ${id} AND p.firma_id = ${firmaId} AND p.activa`;
   return p ? { ...p, archivo: new Uint8Array(p.archivo) } : null;
 }
 
-export type DatosPlantilla = { nombre: string; codigo: string; carpeta: string; descripcion: string | null; archivo: { nombre: string; bytes: Uint8Array } | null };
+export type DatosPlantilla = { nombre: string; codigo: string; carpeta: string; descripcion: string | null; tipoId?: string | null; archivo: { nombre: string; bytes: Uint8Array } | null };
 
 export async function leerPlantilla(fd: FormData): Promise<DatosPlantilla> {
   const t = (c: string, max: number) => String(fd.get(c) ?? "").trim().replace(/\s+/g, " ").slice(0, max);
@@ -32,20 +34,24 @@ export async function leerPlantilla(fd: FormData): Promise<DatosPlantilla> {
   if (nombre.length < 3) throw new ErrorPlantilla("Escribe el nombre de la plantilla (por ejemplo, «Carta de ingresos»).");
   if (!/^[A-Z]{2,3}$/.test(codigo)) throw new ErrorPlantilla("El código son dos o tres letras (por ejemplo, CA para cartas): es el XX de la referencia ETL-XX-AAAA-NNNN.");
   if (!/^0[1-6]$/.test(carpeta)) throw new ErrorPlantilla("Elige la carpeta del expediente.");
+  const tipoId = t("tipo", 40) || null;
   const a = fd.get("archivo");
-  if (!(a instanceof File) || a.size === 0) return { nombre, codigo, carpeta, descripcion: descripcion || null, archivo: null };
+  if (!(a instanceof File) || a.size === 0) return { nombre, codigo, carpeta, descripcion: descripcion || null, tipoId, archivo: null };
   if (!/\.docx$/i.test(a.name)) throw new ErrorPlantilla("La plantilla tiene que ser un documento de Word guardado como .docx.");
   if (a.size > TAMANO_MAXIMO) throw new ErrorPlantilla("El archivo pasa de 4 MB.");
-  return { nombre, codigo, carpeta, descripcion: descripcion || null, archivo: { nombre: a.name, bytes: new Uint8Array(await a.arrayBuffer()) } };
+  return { nombre, codigo, carpeta, descripcion: descripcion || null, tipoId, archivo: { nombre: a.name, bytes: new Uint8Array(await a.arrayBuffer()) } };
 }
 
 // Guarda una plantilla nueva leyendo los espacios del archivo. Sin espacios, no sirve.
 export async function guardarPlantilla(firmaId: string, usuarioId: string, d: Omit<DatosPlantilla, "archivo"> & { archivo: { nombre: string; bytes: Uint8Array } }): Promise<{ id: string; campos: string[] }> {
   const campos = leerEspacios(d.archivo.bytes);
   if (!campos.length) throw new ErrorPlantilla("El documento no tiene ningún espacio para llenar. Escríbelos entre llaves dobles, por ejemplo {{nombre_empresa}}.");
+  // El tipo tiene que ser de esta firma; si no lo es (o no se dijo), la plantilla queda sin tipo.
+  const esId = !!d.tipoId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(d.tipoId);
+  const [tipo] = esId ? await db()<{ id: string }[]>`SELECT id FROM tipos_formato WHERE id = ${d.tipoId!} AND firma_id = ${firmaId}` : [];
   const [{ id }] = await db()<{ id: string }[]>`
-    INSERT INTO plantillas_documento (firma_id, nombre, codigo, descripcion, carpeta, archivo_nombre, archivo, campos, creado_por)
-    VALUES (${firmaId}, ${d.nombre}, ${d.codigo}, ${d.descripcion}, ${d.carpeta}, ${nombreSeguro(d.archivo.nombre)}, ${Buffer.from(d.archivo.bytes)}, ${campos}, ${usuarioId}) RETURNING id`;
+    INSERT INTO plantillas_documento (firma_id, nombre, codigo, descripcion, carpeta, archivo_nombre, archivo, campos, creado_por, tipo_id)
+    VALUES (${firmaId}, ${d.nombre}, ${d.codigo}, ${d.descripcion}, ${d.carpeta}, ${nombreSeguro(d.archivo.nombre)}, ${Buffer.from(d.archivo.bytes)}, ${campos}, ${usuarioId}, ${tipo?.id ?? null}) RETURNING id`;
   return { id, campos };
 }
 
@@ -114,3 +120,18 @@ export type Generado = { id: string; referencia: string; plantilla_nombre: strin
 export const generadosDe = (tx: Tx) => tx<Generado[]>`
   SELECT g.id, g.referencia, g.plantilla_nombre, g.documento_id, g.sin_llenar, to_char(g.creado AT TIME ZONE 'America/Santo_Domingo', 'DD/MM/YYYY HH24:MI') AS creado, u.nombre AS por
     FROM documentos_generados g LEFT JOIN usuarios u ON u.id = g.generado_por ORDER BY g.creado DESC`;
+
+// El tipo de la lista de la firma con ese nombre (por ejemplo, «Cartas laborales»), si lo tiene.
+export async function tipoIdPorNombre(firmaId: string, nombre: string): Promise<string | null> {
+  await db()`SELECT crear_tipos_formato(${firmaId})`;
+  const [t] = await db()<{ id: string }[]>`SELECT id FROM tipos_formato WHERE firma_id = ${firmaId} AND lower(nombre) = lower(${nombre})`;
+  return t?.id ?? null;
+}
+
+// Cambia el tipo de una plantilla (vacío = sin tipo).
+export async function cambiarTipoPlantilla(firmaId: string, id: string, tipoId: string | null) {
+  const [t] = tipoId ? await db()<{ id: string }[]>`SELECT id FROM tipos_formato WHERE id = ${tipoId} AND firma_id = ${firmaId}` : [];
+  if (tipoId && !t) throw new ErrorPlantilla("Ese tipo no existe.");
+  const r = await db()`UPDATE plantillas_documento SET tipo_id = ${t?.id ?? null} WHERE id = ${id} AND firma_id = ${firmaId} AND activa`;
+  if (!r.count) throw new ErrorPlantilla("Esa plantilla ya no está.");
+}

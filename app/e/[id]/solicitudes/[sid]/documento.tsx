@@ -3,7 +3,8 @@ import { Formulario } from "@/app/formulario";
 import { Panel } from "@/app/ui/componentes";
 import { EnviarWhatsApp } from "@/app/whatsapp";
 import { conEmpresa } from "@/lib/db";
-import { plantillasDeFirma } from "@/lib/plantillas-documento";
+import { formatosParaElegir } from "@/lib/formatos";
+import { SelectorFormato } from "@/app/selector-formato";
 import { puede, type Permiso } from "@/lib/permisos";
 import { tipoDe } from "@/lib/tipos-solicitud";
 import { cambiarEstadoSolicitud } from "../../solicitudes-acciones";
@@ -23,7 +24,7 @@ export async function DocumentoTerminado({ empresaId, firmaId, solicitudId, tipo
   const registra = puede(permisos, "registrar");
   const abierta = !["completada", "entregada", "descartada"].includes(estado);
   const cambia = registra && !["entregada", "descartada"].includes(estado);
-  const plantillas = cambia ? await plantillasDeFirma(firmaId) : [];
+  const { formatos: plantillas, tipos: tiposDeFormatos } = cambia ? await formatosParaElegir(firmaId) : { formatos: [], tipos: [] };
   const tipo = tipoId ? await tipoDe(firmaId, tipoId) : null;
   const bajar = (d: { id: string; nombre: string }) => <a href={`/e/${empresaId}/documentos/${d.id}`}>{d.nombre}</a>;
 
@@ -79,10 +80,7 @@ export async function DocumentoTerminado({ empresaId, firmaId, solicitudId, tipo
               <input type="hidden" name="empresa" value={empresaId} />
               <input type="hidden" name="solicitud" value={solicitudId} />
               <label style={{ flex: "2 1 280px" }}>O prepararlo con un formato, con los datos del cliente ya puestos
-                <select name="plantilla" required defaultValue={tipo?.plantilla_id ?? ""}>
-                  <option value="" disabled>Elige el formato…</option>
-                  {plantillas.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
-                </select>
+                <SelectorFormato name="plantilla" formatos={plantillas} tipos={tiposDeFormatos} inicial={tipo?.plantilla_id ?? ""} requerido />
               </label>
               <button type="submit" className="ui-boton">Abrir el formato</button>
             </form>

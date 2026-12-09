@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { accesoFirma, esUuid } from "@/lib/acceso";
 import { mensajeError } from "@/lib/db";
-import { devolverFormato, ErrorFormato, formatoComoPlantilla, guardarFormatos, quitarFormato } from "@/lib/formatos";
+import { agregarTipo, cambiarActivoTipo, devolverFormato, ErrorFormato, formatoComoPlantilla, guardarFormatos, quitarFormato, renombrarTipo } from "@/lib/formatos";
+import { cambiarTipoPlantilla } from "@/lib/plantillas-documento";
 import { ErrorPlantilla } from "@/lib/plantillas-word";
 import type { Estado } from "../acciones-cuenta";
 
@@ -19,7 +20,7 @@ export async function subirFormatos(firmaId: string, _: Estado, fd: FormData): P
   try {
     const archivos = await Promise.all(lista.map(async (a) => ({ nombre: a.name, bytes: new Uint8Array(await a.arrayBuffer()) })));
     const n = await guardarFormatos(firmaId, usuario.id, {
-      categoria: texto(fd, "categoria"), nombre: texto(fd, "nombre") || null, descripcion: texto(fd, "descripcion") || null, archivos,
+      tipoId: texto(fd, "tipo"), nombre: texto(fd, "nombre") || null, descripcion: texto(fd, "descripcion") || null, archivos,
     });
     alDia(firmaId);
     return { ok: n === 1 ? "Formato guardado." : `${n} formatos guardados.` };
@@ -62,4 +63,55 @@ export async function usarComoPlantilla(firmaId: string, id: string, _: Estado, 
   } catch (e) {
     return { error: msg(e) };
   }
+}
+
+// Los tipos de formato (8b): los agrega, renombra y esconde una administradora.
+export async function agregarTipoAccion(firmaId: string, _: Estado, fd: FormData): Promise<Estado> {
+  await accesoFirma(firmaId);
+  try {
+    await agregarTipo(firmaId, texto(fd, "nombre"));
+  } catch (e) {
+    return { error: msg(e) };
+  }
+  alDia(firmaId);
+  return { ok: "Tipo agregado." };
+}
+
+export async function renombrarTipoAccion(firmaId: string, id: string, _: Estado, fd: FormData): Promise<Estado> {
+  await accesoFirma(firmaId);
+  if (!esUuid(id)) return { error: "Ese tipo no existe." };
+  try {
+    await renombrarTipo(firmaId, id, texto(fd, "nombre"));
+  } catch (e) {
+    return { error: msg(e) };
+  }
+  alDia(firmaId);
+  return { ok: "Nombre cambiado." };
+}
+
+export async function cambiarActivoTipoAccion(firmaId: string, id: string, activo: boolean, _: Estado): Promise<Estado> {
+  await accesoFirma(firmaId);
+  if (!esUuid(id)) return { error: "Ese tipo no existe." };
+  try {
+    await cambiarActivoTipo(firmaId, id, activo);
+  } catch (e) {
+    return { error: msg(e) };
+  }
+  alDia(firmaId);
+  return { ok: activo ? "Tipo devuelto a la lista." : "Tipo escondido: los formatos que lo tienen lo conservan." };
+}
+
+// El tipo de una plantilla de Word (vacío = sin tipo).
+export async function cambiarTipoPlantillaAccion(firmaId: string, id: string, _: Estado, fd: FormData): Promise<Estado> {
+  await accesoFirma(firmaId);
+  if (!esUuid(id)) return { error: "Esa plantilla no existe." };
+  const tipo = texto(fd, "tipo");
+  if (tipo && !esUuid(tipo)) return { error: "Ese tipo no existe." };
+  try {
+    await cambiarTipoPlantilla(firmaId, id, tipo || null);
+  } catch (e) {
+    return { error: msg(e) };
+  }
+  alDia(firmaId);
+  return { ok: "Tipo guardado." };
 }

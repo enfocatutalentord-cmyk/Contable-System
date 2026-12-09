@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Formulario } from "@/app/formulario";
 import { Chip, Pagina, Panel, Vacio } from "@/app/ui/componentes";
 import { accesoFirma } from "@/lib/acceso";
-import { plantillasDeFirma } from "@/lib/plantillas-documento";
+import { formatosParaElegir } from "@/lib/formatos";
 import { requisitosEnTexto } from "@/lib/tipos-solicitud";
 import { tiposDeTramite, type TipoTramite } from "@/lib/tipos-tramite";
 import { pideDocumento } from "@/lib/tramites-pasos";
@@ -18,8 +18,7 @@ const cuantos = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? un
 export default async function TiposDeTramite({ params }: { params: Promise<{ fid: string }> }) {
   const { fid } = await params;
   await accesoFirma(fid);
-  const [tipos, plantillas] = await Promise.all([tiposDeTramite(fid, true), plantillasDeFirma(fid)]);
-  const formatos = plantillas.map((p) => ({ id: p.id, nombre: p.nombre }));
+  const [tipos, { formatos, tipos: tiposDeFormatos }] = await Promise.all([tiposDeTramite(fid, true), formatosParaElegir(fid)]);
   const activos = tipos.filter((t) => t.activo);
   const quitados = tipos.filter((t) => !t.activo);
 
@@ -32,7 +31,7 @@ export default async function TiposDeTramite({ params }: { params: Promise<{ fid
         </select>
       </label>
       <label style={{ width: 220 }}>Tiempo estimado (días laborables)<input name="dias" type="number" min={1} max={365} defaultValue={t?.dias_estimados ?? ""} /></label>
-      <PasosDelTipo pasos={t?.pasos ?? []} formatos={formatos} />
+      <PasosDelTipo pasos={t?.pasos ?? []} formatos={formatos} tiposDeFormato={tiposDeFormatos} />
       <label style={{ flex: "1 1 100%", flexDirection: "row", alignItems: "center", gap: 6 }}>
         <input type="checkbox" name="sin_definitivo" defaultChecked={t ? !t.entrega_documento : false} style={{ minHeight: 0 }} /> Al final no entrega documento (se completa sin definitivo)
       </label>

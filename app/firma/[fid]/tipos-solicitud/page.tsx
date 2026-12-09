@@ -5,7 +5,8 @@ import { accesoFirma } from "@/lib/acceso";
 import { db } from "@/lib/db";
 import { equipoDe } from "@/lib/firma";
 import { serviciosDeLaFirma } from "@/lib/formularios";
-import { plantillasDeFirma } from "@/lib/plantillas-documento";
+import { formatosParaElegir } from "@/lib/formatos";
+import { SelectorFormato } from "@/app/selector-formato";
 import { requisitosEnTexto, tiposDe, type TipoSolicitud } from "@/lib/tipos-solicitud";
 import { cambiarActivoTipoAccion, guardarTipoAccion } from "../../tipos-solicitud-acciones";
 
@@ -16,8 +17,8 @@ export default async function TiposDeSolicitud({ params }: { params: Promise<{ f
   const { fid } = await params;
   await accesoFirma(fid);
   const [{ propia }] = await db()<{ propia: string | null }[]>`SELECT empresa_propia_id AS propia FROM firmas WHERE id = ${fid}`;
-  const [tipos, equipo, plantillas, servicios] = await Promise.all([
-    tiposDe(fid, true), equipoDe(fid), plantillasDeFirma(fid), propia ? serviciosDeLaFirma(propia) : Promise.resolve([]),
+  const [tipos, equipo, { formatos: plantillas, tipos: tiposDeFormatos }, servicios] = await Promise.all([
+    tiposDe(fid, true), equipoDe(fid), formatosParaElegir(fid), propia ? serviciosDeLaFirma(propia) : Promise.resolve([]),
   ]);
   const activos = tipos.filter((t) => t.activo);
   const quitados = tipos.filter((t) => !t.activo);
@@ -38,10 +39,7 @@ export default async function TiposDeSolicitud({ params }: { params: Promise<{ f
         </select>
       </label>
       <label style={{ flex: "1 1 240px" }}>Formato de Word que se usa
-        <select name="plantilla" defaultValue={t?.plantilla_id ?? ""}>
-          <option value="">Ninguno</option>
-          {plantillas.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
-        </select>
+        <SelectorFormato name="plantilla" formatos={plantillas} tipos={tiposDeFormatos} inicial={t?.plantilla_id ?? ""} opcional />
       </label>
       <label style={{ flex: "1 1 100%" }}>Qué se le pide al cliente (uno por línea; agrega «(opcional)» al que no sea obligatorio)
         <textarea name="requisitos" rows={4} defaultValue={t ? requisitosEnTexto(t.requisitos) : ""} placeholder={"Cédula del solicitante\nÚltimos 3 estados de cuenta\nLogo de la empresa (opcional)"} />

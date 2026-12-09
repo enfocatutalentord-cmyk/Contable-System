@@ -5,9 +5,12 @@ import { Icono } from "@/app/ui/icono";
 import { accesoFirma, soloCliente } from "@/lib/acceso";
 import { CARPETAS } from "@/lib/expediente";
 import { clientesDeFirma } from "@/lib/firma";
+import { formatosParaElegir, tiposDeFormato } from "@/lib/formatos";
 import { plantillasDeFirma } from "@/lib/plantillas-documento";
 import { CLAVES_ESPACIOS, ESPACIOS } from "@/lib/plantillas-word";
 import { verTamano } from "@/lib/documentos";
+import { SelectorFormato } from "@/app/selector-formato";
+import { cambiarTipoPlantillaAccion } from "../../formatos-acciones";
 import { quitarPlantillaAccion, subirPlantilla } from "../../plantillas-acciones";
 import { DocumentoHecho } from "./documento-hecho";
 
@@ -21,6 +24,8 @@ export default async function DocumentosYPlantillas({ params, searchParams }: { 
   const { firma, usuario } = await accesoFirma(fid, false);
   if (await soloCliente(fid, usuario.id)) notFound(); // solo el equipo de la firma
   const plantillas = await plantillasDeFirma(fid);
+  const { formatos: opciones, tipos: tiposUsados } = await formatosParaElegir(fid);
+  const tipos = await tiposDeFormato(fid);
   const clientes = (await clientesDeFirma(fid, usuario.id, firma.administrador)).filter((c) => c.estado_cliente !== "retirado");
   const sinReferencia = plantillas.filter((p) => !p.campos.includes("referencia")).length;
   const grupos = [...new Set(ESPACIOS.map((e) => e.grupo))];
@@ -51,10 +56,7 @@ export default async function DocumentosYPlantillas({ params, searchParams }: { 
               </select>
             </label>
             <label style={{ flex: "2 1 260px" }}>Plantilla
-              <select name="plantilla" required defaultValue="">
-                <option value="" disabled>Elige la plantilla</option>
-                {plantillas.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
-              </select>
+              <SelectorFormato name="plantilla" formatos={opciones} tipos={tiposUsados} requerido vacio="Elige la plantilla" />
             </label>
             <button className="ui-boton primario" type="submit">Continuar<Icono nombre="flecha" /></button>
           </form>
@@ -67,7 +69,7 @@ export default async function DocumentosYPlantillas({ params, searchParams }: { 
       ) : (
         <div className="ui-tabla">
           <table>
-            <thead><tr><th>Plantilla</th><th>Espacios</th><th>Se guarda en</th>{firma.administrador && <th />}</tr></thead>
+            <thead><tr><th>Plantilla</th><th>Tipo</th><th>Espacios</th><th>Se guarda en</th>{firma.administrador && <th />}</tr></thead>
             <tbody>
               {plantillas.map((p) => (
                 <tr key={p.id}>
@@ -76,6 +78,17 @@ export default async function DocumentosYPlantillas({ params, searchParams }: { 
                     {p.descripcion && <div className="sub" style={{ margin: 0 }}>{p.descripcion}</div>}
                     <div className="sub" style={{ margin: 0 }}>{p.archivo_nombre} · {verTamano(p.tamano)} · subida el {p.creado}</div>
                     {!p.campos.includes("referencia") && <p className="ui-nota aviso" style={{ margin: "6px 0 0" }}>No lleva {"{{referencia}}"}: el documento saldrá sin su número.</p>}
+                  </td>
+                  <td>
+                    {firma.administrador ? (
+                      <Formulario accion={cambiarTipoPlantillaAccion.bind(null, fid, p.id)} boton="Guardar" className="fila boton-chico">
+                        <select name="tipo" defaultValue={p.tipo_id ?? ""} aria-label={`Tipo de ${p.nombre}`}>
+                          <option value="">Sin tipo</option>
+                          {tipos.map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}
+                          {p.tipo_id && !tipos.some((t) => t.id === p.tipo_id) && <option value={p.tipo_id}>{p.tipo}</option>}
+                        </select>
+                      </Formulario>
+                    ) : (p.tipo ?? "Sin tipo")}
                   </td>
                   <td>
                     <div className="chips-espacios">
@@ -106,6 +119,9 @@ export default async function DocumentosYPlantillas({ params, searchParams }: { 
               <label>Código (XX)<input name="codigo" required maxLength={3} placeholder="CA" style={{ width: 80, textTransform: "uppercase" }} /></label>
               <label>Se guarda en
                 <select name="carpeta" defaultValue="06">{Object.entries(CARPETAS).map(([k, v]) => <option key={k} value={k}>{k} · {v.nombre}</option>)}</select>
+              </label>
+              <label>Tipo
+                <select name="tipo" defaultValue=""><option value="">Sin tipo</option>{tipos.map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}</select>
               </label>
               <label style={{ flex: "1 1 100%" }}>Para qué sirve (opcional)<input name="descripcion" maxLength={500} /></label>
               <label style={{ flex: "1 1 100%" }}>Documento de Word (.docx, hasta 4 MB)<input type="file" name="archivo" accept=".docx" required /></label>
