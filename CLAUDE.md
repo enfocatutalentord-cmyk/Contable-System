@@ -1479,7 +1479,7 @@ No se pasa a la siguiente sin su autorización expresa.
   impuestos adelantados sin cobrar no impiden reactivar; quien deba recibir la alerta necesita en Empire la pestaña Cuentas por cobrar.
   Con las fechas de hoy la primera suspensión posible es en marzo de 2027. **Pendiente:** reporte de suspensiones y activaciones (entrega 9).
   Comprobado sin sesión al publicar: Vercel terminó bien, entrar abre, las pantallas piden entrar y la tarea diaria y la entrada de Vendario
-  responden 401 (la 3b no trae direcciones nuevas). **Falta:** revisarla con la cuenta real. Con esto la entrega 3 queda completa; sigue la 4
+  responden 401 (la 3b no trae direcciones nuevas). Revisada después con la cuenta real el mismo 9-dic: «se ve bien». Con esto la entrega 3 queda completa; sigue la 4
   (contabilidad de Empire y presupuesto) con su «sí».
 
   **Entrega 4 · Contabilidad de Empire y presupuesto**, presentada el 7-dic en tres partes: 4a nada se paga fuera del presupuesto; 4b deudas
