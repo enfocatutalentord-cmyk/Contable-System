@@ -317,7 +317,8 @@ export async function calcularIt1(tx: Tx, p: Periodo, manuales: Record<string, s
     SELECT c.id, c.tipo_comprobante AS tipo, c.tasa::text, c.itbis_al_costo AS al_costo,
            (SELECT COALESCE(sum(l.itbis) FILTER (WHERE l.clase = 'bien'), 0) FROM lineas_compra l WHERE l.compra_id = c.id)::text AS bienes,
            (SELECT COALESCE(sum(l.itbis) FILTER (WHERE l.clase = 'servicio'), 0) FROM lineas_compra l WHERE l.compra_id = c.id)::text AS servicios
-      FROM compras c WHERE c.estado = 'registrada' AND NOT c.anulada AND c.fecha BETWEEN ${p.inicio} AND ${p.fin}`;
+      FROM compras c WHERE c.estado = 'registrada' AND NOT c.anulada AND c.fecha BETWEEN ${p.inicio} AND ${p.fin}
+       AND NOT EXISTS (SELECT 1 FROM verificaciones_compra v WHERE v.compra_id = c.id AND v.fuera_606)`;
   for (const k of ["A45", "A46", "A47", "A49", "A50", "A51", "A53"]) for (const col of ["l", "s", "i"]) s[`${k}${col}`] = 0n;
   for (const cp of compras) {
     const tasa = tasaDeTexto(cp.tasa);

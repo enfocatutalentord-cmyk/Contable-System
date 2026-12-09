@@ -148,6 +148,7 @@ export async function formato606(tx: Tx, p: Periodo, empresa: Empresa): Promise<
            c.fecha < ${p.inicio}::date AS reenvio
       FROM compras c JOIN proveedores pr ON pr.id = c.proveedor_id LEFT JOIN compras o ON o.id = c.compra_origen_id
      WHERE c.estado = 'registrada' AND NOT c.anulada
+       AND NOT EXISTS (SELECT 1 FROM verificaciones_compra v WHERE v.compra_id = c.id AND v.fuera_606)
        AND (c.fecha BETWEEN ${p.inicio} AND ${p.fin}
             OR (c.fecha < ${p.inicio} AND EXISTS (
                  SELECT 1 FROM aplicaciones_pago a JOIN pagos pg ON pg.id = a.pago_id
@@ -208,6 +209,11 @@ export async function formato606(tx: Tx, p: Periodo, empresa: Empresa): Promise<
   if (filas.some((f) => f.reenvio)) {
     avisos.push({ nivel: "aviso", texto: "Incluye compras de meses anteriores que se pagaron este mes con retención: se reenvían con su fecha original para reportar la retención, como indica el instructivo." });
   }
+  // Entrega 7: las facturas que no pasaron la verificación de este mes quedan fuera hasta resolverse.
+  const [{ fuera }] = await tx<{ fuera: number }[]>`
+    SELECT count(*)::int AS fuera FROM verificaciones_compra v JOIN compras c ON c.id = v.compra_id
+     WHERE v.fuera_606 AND NOT c.anulada AND c.fecha BETWEEN ${p.inicio} AND ${p.fin}`;
+  if (fuera > 0) avisos.push({ nivel: "aviso", texto: `${fuera} factura${fuera === 1 ? "" : "s"} de gasto de este mes no pasó la verificación y quedó fuera del 606 hasta resolverse.`, enlace: "/dgii/fuera-606" });
   if (filas.length > LIMITE_REGISTROS["606"]) avisos.push({ nivel: "error", texto: `El 606 admite hasta ${LIMITE_REGISTROS["606"]} registros por archivo.` });
   return { filas, avisos };
 }

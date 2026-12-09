@@ -27,7 +27,7 @@ export type Grupo = { titulo?: string; enlaces: Enlace[] };
 export type SeccionMenu = { clave: string; titulo: string; grupos: Grupo[]; nota?: string };
 
 // Pantallas dentro de una pestaña que tienen su propio acceso en el menú.
-const SUBRUTAS = ["/cxc/pagar", "/cxc/lista", "/facturas/nueva", "/expediente/legales"];
+const SUBRUTAS = ["/cxc/pagar", "/cxc/lista", "/facturas/nueva", "/expediente/legales", "/dgii/fuera-606"];
 const RUTAS = [...PESTANAS_CLIENTE.flatMap((s) => s.enlaces.map(([r]) => r)), ...SUBRUTAS];
 const NOMBRES = new Map(PESTANAS_CLIENTE.flatMap((s) => s.enlaces));
 
@@ -79,7 +79,8 @@ export function armarMenus(d: DatosMenu): SeccionMenu[] {
     ]),
     seccion("facturas", "Facturas y documentos", [f("/facturas-subidas", "Facturas y documentos")]),
     seccion("impuestos", "Impuestos", [
-      f("/impuestos", "Impuestos del mes"), f("/calendario", "Calendario fiscal"), c("/dgii"), c("/notificaciones", "Notificaciones y pago de impuestos"), c("/comprobantes"),
+      f("/impuestos", "Impuestos del mes"), f("/calendario", "Calendario fiscal"), c("/dgii"), c("/dgii/fuera-606", "Facturas fuera del 606", "/dgii"), f("/consultas-dgii", "Consultas DGII"),
+      c("/notificaciones", "Notificaciones y pago de impuestos"), c("/comprobantes"),
       c("/fiscal"), f("/firmantes", "Firmantes de e-CF"), c("/fiscal/impuestos", "Tasas"), c("/fiscal/retenciones"),
     ]),
     seccion("reportes", "Reportes y análisis", [c("/estados"), f("/analisis", "Análisis financiero")]),

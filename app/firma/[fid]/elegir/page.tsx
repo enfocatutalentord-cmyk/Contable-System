@@ -13,7 +13,7 @@ export default async function Elegir({ params, searchParams }: { params: Promise
   const { firma, usuario } = await accesoFirma(fid, false);
   const clientes = (await clientesDeFirma(fid, usuario.id, firma.administrador)).filter((c) => !c.propia);
   // El resumen («») llega como «/» en la dirección.
-  const pestanas = [...PESTANAS_CLIENTE.flatMap((s) => s.enlaces).map(([r, n]) => [r || "/", n] as const), ["/expediente/legales", "Documentos del cliente"] as const];
+  const pestanas = [...PESTANAS_CLIENTE.flatMap((s) => s.enlaces).map(([r, n]) => [r || "/", n] as const), ["/expediente/legales", "Documentos del cliente"] as const, ["/dgii/fuera-606", "Facturas fuera del 606"] as const];
   const pestana = pestanas.find(([r]) => r === a);
   const ruta = pestana && pestana[0] !== "/" ? pestana[0] : "";
   const titulo = pestana ? pestana[1] : "Elige un cliente";

@@ -21,11 +21,11 @@ export const TIPOS_ALERTA: Record<string, string> = {
   tramite: "Trámites", solicitud: "Solicitudes y formularios", ecf: "Factura electrónica",
   vencimiento: "Documentos que vencen", cita: "Citas",
   reporte: "Reporte mensual", cobro: "Seguimiento de cobro", descuento: "Descuentos por autorizar",
-  suspension: "Clientes suspendidos", pedido: "Pedidos sin respuesta", deuda: "Cuotas de deudas", agenda: "Agenda", sin_impuestos: "Impuestos sin confirmar",
+  fuera_606: "Facturas fuera del 606", suspension: "Clientes suspendidos", pedido: "Pedidos sin respuesta", deuda: "Cuotas de deudas", agenda: "Agenda", sin_impuestos: "Impuestos sin confirmar",
 };
 // Las dos campanas de la barra de arriba (reconstrucción, entrega 1): «Impuestos del mes» (las declaraciones por presentar) y «Pendientes» (todo lo demás).
 export type GrupoAlerta = "impuestos" | "pendientes";
-export const grupoDeAlerta = (tipo: string): GrupoAlerta => (tipo === "declaracion" || tipo === "sin_impuestos" ? "impuestos" : "pendientes");
+export const grupoDeAlerta = (tipo: string): GrupoAlerta => (tipo === "declaracion" || tipo === "sin_impuestos" || tipo === "fuera_606" ? "impuestos" : "pendientes");
 // Días laborables que se espera la respuesta del cliente antes de volver a pedirle lo que falta (6b).
 export const DIAS_RECORDATORIO = 3;
 // Último plazo de la factura electrónica para micro, pequeños y no clasificados (Aviso DGII 14-25 + prórroga del Aviso 06-26).
@@ -248,6 +248,10 @@ export async function alertasDeEmpresa(tx: Tx, d: { empresaId: string; hoy: stri
   // Facturas que subió el cliente por la aplicación y esperan revisión (bloque 8b).
   const [{ subidas }] = await tx<{ subidas: number }[]>`SELECT count(*)::int AS subidas FROM facturas_subidas WHERE estado = 'recibida'`;
   if (subidas) poner("facturas_subidas", "aviso", `${subidas} ${subidas === 1 ? "factura subida" : "facturas subidas"} por el cliente esperando revisión`, `${base}/facturas-subidas`);
+  // Entrega 7: facturas de gasto que no pasaron la verificación y quedaron fuera del 606 hasta resolverse.
+  const [{ fuera }] = await tx<{ fuera: number }[]>`
+    SELECT count(*)::int AS fuera FROM verificaciones_compra v JOIN compras c ON c.id = v.compra_id WHERE v.fuera_606 AND NOT c.anulada AND v.gestion <> 'descartada'`;
+  if (fuera) poner("fuera_606", "aviso", `${fuera} ${fuera === 1 ? "factura de gasto fuera" : "facturas de gasto fuera"} del 606 por no pasar la verificación`, `${base}/dgii/fuera-606`);
   // Prospecto que se registró por la aplicación (bloque 8a): solo el seguimiento; lo demás empieza cuando pase a cliente.
   if (!d.propia && e?.estado_cliente === "prospecto") {
     poner("prospecto", "aviso", "Prospecto: dar seguimiento y, cuando firme el contrato, pasarlo a cliente", `${base}/solicitudes`);

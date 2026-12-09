@@ -7,6 +7,7 @@ import type { Tx } from "./db";
 import { aplicarTasa, COMPROBANTES, itbisDeFactura, leerPorcentaje, listarImpuestos, listarRetenciones } from "./fiscal.ts";
 import { aCentavos, deCentavos } from "./montos.ts";
 import { vigilarPresupuesto } from "./regla-presupuesto.ts";
+import { verificarCompra } from "./verificacion-606.ts";
 import { llevaContabilidad } from "./reportes.ts";
 import { MOTIVOS_608, tomarNcf, type TipoNcf } from "./ventas.ts";
 
@@ -286,6 +287,8 @@ export async function registrarCompra(
            registrada_por = ${d.usuarioId}, registrada_en = now()
      WHERE id = ${d.compraId}`;
   await bitacora(tx, d.empresaId, d.usuarioId, esNota ? "nota_credito_compra_registrada" : "compra_registrada", { ncf, total: c.total });
+  // Entrega 7: la factura del suplidor se verifica sola; si no es válida queda marcada y fuera del 606 hasta resolverla.
+  await verificarCompra(tx, d.empresaId, d.compraId);
   return { ncf, asiento: asiento?.numero ?? null };
 }
 
