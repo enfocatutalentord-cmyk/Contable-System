@@ -139,6 +139,15 @@ export async function listarExpediente(tx: Tx, empresaId: string, retirados = fa
     lista.push({ id: `definitivo-${t.id}`, carpeta: t.clase ? "01" : "06", titulo: `Definitivo: ${t.tipo}`, detalle: t.nombre, fecha: t.fecha,
       anio: Number(t.fecha.slice(0, 4)), enlace: `${base}/documentos/${t.doc}`, origen: "sistema", quien: null, documentoId: t.doc, tipo: null });
   }
+  // Lo que cada paso de la creación de una empresa carga como documento legal (ONAPI, estatutos, acta…) (6c): en «Documentos legales».
+  for (const d of await tx<{ id: string; tipo: string; nombre: string; descripcion: string | null; fecha: string }[]>`
+      SELECT d.id, t.tipo, d.nombre, d.descripcion, to_char(d.subido_en AT TIME ZONE 'America/Santo_Domingo', 'YYYY-MM-DD') AS fecha
+        FROM documentos d JOIN tramites t ON t.id = d.entidad_id
+       WHERE d.entidad = 'tramite' AND NOT d.eliminado AND d.clase_legal IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM tramites x WHERE x.entrega_documento_id = d.id) ORDER BY d.subido_en DESC`) {
+    lista.push({ id: `tramite-doc-${d.id}`, carpeta: "01", titulo: d.descripcion || d.nombre, detalle: `Trámite: ${d.tipo}`, fecha: d.fecha,
+      anio: Number(d.fecha.slice(0, 4)), enlace: `${base}/documentos/${d.id}`, origen: "sistema", quien: null, documentoId: d.id, tipo: null });
+  }
   lista.push(...(await deLaFirma(empresaId)));
   return lista.sort((a, b) => b.fecha.localeCompare(a.fecha));
 }

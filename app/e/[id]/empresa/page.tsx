@@ -118,8 +118,8 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
     >
       {d.nombre_provisional && (
         <p className="ui-nota aviso" style={{ marginBottom: 14 }}>
-          Empresa en constitución: el nombre es provisional y todavía no tiene RNC. Cuando ONAPI apruebe el nombre y la DGII dé el RNC, actualízalos aquí en Datos generales:
-          al guardar el RNC deja de ser provisional. El avance está en <Link href={`/e/${id}/expediente`}>Expediente</Link>.
+          Empresa en constitución: el nombre es provisional y todavía no tiene RNC. El nombre aprobado por ONAPI se carga en el trámite de creación de la empresa
+          (Documentos y trámites › Trámites abiertos); el RNC se escribe aquí en Datos generales cuando la DGII lo dé. El avance está en <Link href={`/e/${id}/expediente`}>Expediente</Link>.
         </p>
       )}
       <nav className="ui-filtros ui-pastillas" aria-label="Secciones de la ficha">

@@ -1,5 +1,6 @@
 import { db, type Tx } from "./db.ts";
 import { sumarLaborables } from "./dias-laborables.ts";
+import { cerrarCreacion, clasificarDocumentoDelPaso, reabrirCreacion } from "./empresa-nueva.ts";
 import { CLASES_LEGALES } from "./legales.ts";
 import { ponerDocumento } from "./tipos-solicitud.ts";
 import { pideDocumento, type PasoPlantilla } from "./tramites-pasos.ts";
@@ -92,6 +93,7 @@ export async function crearTramiteNuevo(tx: Tx, d: {
   solicitudId?: string | null; // la solicitud de la que nace (entrega D)
   requisitos?: { texto: string; obligatorio: boolean }[]; numero?: string | null; // 6a: lo que se le pide al cliente y el n.º de volante
   sinDefinitivo?: boolean; // 6b: este trámite no entrega documento al final
+  creaEmpresa?: boolean; // 6c: el trámite crea una empresa nueva (nombre provisional, nombre aprobado, cierre como cliente)
 }): Promise<string> {
   const plazo = sumarLaborables(d.fecha, d.dias, d.feriados);
   const espera = d.etapa === "en_espera" ? esperaDe(d.fecha, d.esperaMotivo, d.esperaDias, d.feriados) : null;
@@ -100,16 +102,19 @@ export async function crearTramiteNuevo(tx: Tx, d: {
   if (completado && (d.pasos.length || requisitos.some((r) => r.obligatorio))) {
     throw new ErrorTramite("Un trámite con pasos o requisitos no se registra ya completado: créalo y ciérralos uno por uno.");
   }
+  if (completado && d.creaEmpresa) {
+    throw new ErrorTramite("Un trámite que crea una empresa no se registra ya completado: créalo y ciérralo paso por paso.");
+  }
   if (completado && !d.sinDefinitivo) {
     throw new ErrorTramite("Un trámite que entrega documento no se registra ya completado: créalo y cárgale su definitivo, o marca que no entrega documento.");
   }
   // Todo trámite nuevo va con las reglas de la 6a: pasos en orden y con su documento.
   const [{ id }] = await tx<{ id: string }[]>`
     INSERT INTO tramites (empresa_id, institucion, tipo, numero, fecha, plazo, responsable_id, creado_por, etapa, dias_estimados, plantilla_id,
-                          espera_motivo, espera_dias, espera_desde, espera_hasta, estado, cerrado_por, cerrado_en, solicitud_id, con_reglas, pide_definitivo)
+                          espera_motivo, espera_dias, espera_desde, espera_hasta, estado, cerrado_por, cerrado_en, solicitud_id, con_reglas, pide_definitivo, crea_empresa)
     VALUES (${d.empresaId}, ${d.institucion}, ${d.nombre}, ${d.numero ?? null}, ${d.fecha}, ${plazo}, ${d.responsable}, ${d.usuarioId}, ${d.etapa}, ${d.dias}, ${d.plantillaId},
             ${espera?.motivo ?? null}, ${espera?.dias ?? null}, ${espera ? d.fecha : null}, ${espera?.hasta ?? null},
-            ${completado ? "cerrado" : "abierto"}, ${completado ? d.usuarioId : null}, ${completado ? new Date() : null}, ${d.solicitudId ?? null}, true, ${!d.sinDefinitivo})
+            ${completado ? "cerrado" : "abierto"}, ${completado ? d.usuarioId : null}, ${completado ? new Date() : null}, ${d.solicitudId ?? null}, true, ${!d.sinDefinitivo}, ${!!d.creaEmpresa})
     RETURNING id`;
   let orden = 0;
   for (const p of d.pasos) {
@@ -161,6 +166,8 @@ export async function cambiarPendiente(tx: Tx, d: {
   await tx`UPDATE pendientes_tramite SET estado = ${d.estado}, hecho = ${cerrado}, hecho_por = ${cerrado ? d.usuarioId : null}, hecho_en = ${cerrado ? new Date() : null},
                   documento_id = COALESCE(${d.documentoId ?? null}, documento_id), motivo = ${d.estado === "no_aplica" ? (d.motivo ?? "").trim().slice(0, 300) || null : null}
             WHERE id = ${d.pendienteId}`;
+  // 6c: en la creación de una empresa, el documento del paso sale en «Documentos del cliente» con su clase (ONAPI, estatutos, acta…).
+  if (d.estado === "hecho") await clasificarDocumentoDelPaso(tx, d.pendienteId);
   if (d.estado !== "hecho" || !p.espera_dias) return null;
   const desde = sumarLaborables(d.hoy, p.espera_dias, d.feriados);
   const [sig] = await tx<{ texto: string; vence: string }[]>`
@@ -174,7 +181,7 @@ export async function cambiarEtapa(tx: Tx, d: {
   id: string; etapa: Etapa; esperaMotivo: string | null; esperaDias: number | null; usuarioId: string; hoy: string; feriados: Set<string>; respuesta: string | null;
   entregaDocumento?: string | null; // al completar, el documento que se le entrega al cliente
 }) {
-  const [t] = await tx<{ estado: string; etapa: string }[]>`SELECT estado, etapa FROM tramites WHERE id = ${d.id} FOR UPDATE`;
+  const [t] = await tx<{ estado: string; etapa: string; crea_empresa: boolean; empresa_id: string }[]>`SELECT estado, etapa, crea_empresa, empresa_id FROM tramites WHERE id = ${d.id} FOR UPDATE`;
   if (!t) throw new ErrorTramite("Ese trámite no existe.");
   if (t.etapa === d.etapa && d.etapa !== "en_espera") throw new ErrorTramite(`El trámite ya está «${ETAPAS[d.etapa]}».`);
   const espera = d.etapa === "en_espera" ? esperaDe(d.hoy, d.esperaMotivo, d.esperaDias, d.feriados) : null;
@@ -193,6 +200,9 @@ export async function cambiarEtapa(tx: Tx, d: {
                 WHERE estado = 'completada' AND id = (SELECT solicitud_id FROM tramites WHERE id = ${d.id})`;
     }
   }
+  // 6c: completar el trámite que crea una empresa la deja como cliente por trabajo; reabrirlo la devuelve a «en constitución».
+  if (t.crea_empresa && d.etapa === "completado") await cerrarCreacion(tx, { empresaId: t.empresa_id, tramiteId: d.id, usuarioId: d.usuarioId, hoy: d.hoy });
+  else if (t.crea_empresa && t.etapa === "completado") await reabrirCreacion(tx, t.empresa_id);
   // Cada cambio de estado queda en la cronología del trámite.
   const fecha = (f: string) => f.split("-").reverse().join("/");
   const texto = `Estado: ${ETAPAS[d.etapa]}${espera ? ` · ${espera.motivo} (se espera hasta el ${fecha(espera.hasta)})` : ""}${d.respuesta ? ` · ${d.respuesta}` : ""}`;
@@ -209,7 +219,7 @@ export type RequisitoTramite = { id: string; texto: string; obligatorio: boolean
 export type DetalleTramite = Tramite & {
   etapa_avisada: Etapa | null; etapa: Etapa; espera_motivo: string | null; espera_hasta: string | null; dias_estimados: number | null; plantilla_id: string | null;
   solicitud_id: string | null; solicitud: string | null; entrega_documento_id: string | null; entrega_enviada: Date | null; con_reglas: boolean;
-  pide_definitivo: boolean; definitivo_clase: string | null;
+  pide_definitivo: boolean; definitivo_clase: string | null; crea_empresa: boolean;
   notas: NotaTramite[]; pendientes: PendienteTramite[]; requisitos: RequisitoTramite[];
 };
 
@@ -218,7 +228,7 @@ export async function detalleTramite(tx: Tx, id: string): Promise<DetalleTramite
     SELECT t.id, t.empresa_id, t.institucion, t.tipo, t.numero, t.descripcion, to_char(t.fecha, 'YYYY-MM-DD') AS fecha, to_char(t.plazo, 'YYYY-MM-DD') AS plazo,
            t.estado, t.respuesta, t.responsable_id, u.nombre AS responsable, t.cerrado_en, t.etapa, t.etapa_avisada, t.espera_motivo,
            to_char(t.espera_hasta, 'YYYY-MM-DD') AS espera_hasta, t.dias_estimados, t.plantilla_id, t.solicitud_id, t.entrega_documento_id, t.entrega_enviada, t.con_reglas,
-           t.pide_definitivo, (SELECT d.clase_legal FROM documentos d WHERE d.id = t.entrega_documento_id) AS definitivo_clase,
+           t.pide_definitivo, t.crea_empresa, (SELECT d.clase_legal FROM documentos d WHERE d.id = t.entrega_documento_id) AS definitivo_clase,
            (SELECT COALESCE(NULLIF(btrim(s.servicio), ''), left(s.descripcion, 80)) FROM solicitudes s WHERE s.id = t.solicitud_id) AS solicitud,
            COALESCE((SELECT json_agg(json_build_object('id', d.id, 'nombre', d.nombre, 'descripcion', d.descripcion) ORDER BY d.subido_en)
                        FROM documentos d

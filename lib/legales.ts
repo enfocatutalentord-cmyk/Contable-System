@@ -13,15 +13,16 @@ export const CLASES_LEGALES: Record<string, string> = {
 
 export type DocumentoLegal = {
   id: string; nombre: string; descripcion: string | null; clase_legal: string | null; tipo: string; tamano: number; fecha: string; quien: string | null;
-  tramite: string | null; // si es el definitivo de un trámite, cuál
+  tramite: string | null; // el trámite del que viene (el definitivo o un paso de la creación de una empresa)
+  definitivo: boolean;
 };
 
 export const documentosLegales = (tx: Tx, empresaId: string, retirados = false) => tx<DocumentoLegal[]>`
   SELECT d.id, d.nombre, d.descripcion, d.clase_legal, d.tipo, d.tamano, to_char(d.subido_en AT TIME ZONE 'America/Santo_Domingo', 'YYYY-MM-DD') AS fecha, u.nombre AS quien,
-         t.tipo AS tramite
+         t.tipo AS tramite, COALESCE(t.entrega_documento_id = d.id, false) AS definitivo
     FROM documentos d
     LEFT JOIN usuarios u ON u.id = d.subido_por
-    LEFT JOIN LATERAL (SELECT tipo FROM tramites WHERE entrega_documento_id = d.id AND empresa_id = d.empresa_id ORDER BY creado LIMIT 1) t ON true
+    LEFT JOIN LATERAL (SELECT tipo, entrega_documento_id FROM tramites WHERE empresa_id = d.empresa_id AND (entrega_documento_id = d.id OR (d.entidad = 'tramite' AND id = d.entidad_id)) ORDER BY (entrega_documento_id = d.id) DESC, creado LIMIT 1) t ON true
    WHERE d.empresa_id = ${empresaId} AND d.eliminado = ${retirados}
      AND ((d.entidad = 'expediente' AND (d.carpeta = ${CARPETA_LEGAL} OR d.clase_legal IS NOT NULL))
           OR (d.entidad = 'tramite' AND d.clase_legal IS NOT NULL AND t.tipo IS NOT NULL))

@@ -14,11 +14,12 @@ export type TipoTramite = {
   id: string; nombre: string; institucion: string; dias_estimados: number | null; pasos: PasoPlantilla[];
   requisitos: RequisitoTipo[]; mensaje: string | null; activo: boolean;
   entrega_documento: boolean; // 6b: al final entrega un documento (el definitivo)
+  crea_empresa: boolean; // 6c: el trámite crea una empresa nueva
 };
 
 export type DatosTipoTramite = {
   nombre: string; institucion: string; dias: number | null; pasos: PasoPlantilla[]; requisitos: RequisitoTipo[]; mensaje: string | null;
-  sinDefinitivo?: boolean;
+  sinDefinitivo?: boolean; creaEmpresa?: boolean;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -60,11 +61,11 @@ export function leerTipoTramite(fd: FormData): DatosTipoTramite {
   if (!(institucion in INSTITUCIONES)) throw new ErrorTipoTramite("Elige la institución.");
   const pasos = leerPasosDelTipo(t("pasos"));
   if (!pasos.length) throw new ErrorTipoTramite("Escribe al menos un paso.");
-  return { nombre, institucion, dias: entre(t("dias"), 1, 365), pasos, requisitos: leerRequisitos(t("requisitos")), mensaje: t("mensaje").slice(0, 2000) || null, sinDefinitivo: fd.get("sin_definitivo") === "on" };
+  return { nombre, institucion, dias: entre(t("dias"), 1, 365), pasos, requisitos: leerRequisitos(t("requisitos")), mensaje: t("mensaje").slice(0, 2000) || null, sinDefinitivo: fd.get("sin_definitivo") === "on", creaEmpresa: fd.get("crea_empresa") === "on" };
 }
 
 export const tiposDeTramite = (firmaId: string, quitados = false) => db()<TipoTramite[]>`
-  SELECT id, nombre, institucion, dias_estimados, pasos, requisitos, mensaje, activo, entrega_documento
+  SELECT id, nombre, institucion, dias_estimados, pasos, requisitos, mensaje, activo, entrega_documento, crea_empresa
     FROM plantillas_tramite WHERE firma_id = ${firmaId} AND (${quitados} OR activo) ORDER BY activo DESC, lower(nombre)`;
 
 // Un formato de otra firma no se guarda.
@@ -81,14 +82,14 @@ export async function guardarTipoTramite(firmaId: string, usuarioId: string, id:
     if (id) {
       const [r] = await db()<{ id: string }[]>`
         UPDATE plantillas_tramite SET nombre = ${d.nombre}, institucion = ${d.institucion}, dias_estimados = ${d.dias}, pasos = ${db().json(pasos as never)},
-               requisitos = ${db().json(d.requisitos as never)}, mensaje = ${d.mensaje}, entrega_documento = ${!d.sinDefinitivo}, actualizado = now()
+               requisitos = ${db().json(d.requisitos as never)}, mensaje = ${d.mensaje}, entrega_documento = ${!d.sinDefinitivo}, crea_empresa = ${!!d.creaEmpresa}, actualizado = now()
          WHERE id = ${id} AND firma_id = ${firmaId} RETURNING id`;
       if (!r) throw new ErrorTipoTramite("Ese tipo ya no está.");
       return r.id;
     }
     const [r] = await db()<{ id: string }[]>`
-      INSERT INTO plantillas_tramite (firma_id, nombre, institucion, dias_estimados, pasos, requisitos, mensaje, creado_por, entrega_documento)
-      VALUES (${firmaId}, ${d.nombre}, ${d.institucion}, ${d.dias}, ${db().json(pasos as never)}, ${db().json(d.requisitos as never)}, ${d.mensaje}, ${usuarioId}, ${!d.sinDefinitivo})
+      INSERT INTO plantillas_tramite (firma_id, nombre, institucion, dias_estimados, pasos, requisitos, mensaje, creado_por, entrega_documento, crea_empresa)
+      VALUES (${firmaId}, ${d.nombre}, ${d.institucion}, ${d.dias}, ${db().json(pasos as never)}, ${db().json(d.requisitos as never)}, ${d.mensaje}, ${usuarioId}, ${!d.sinDefinitivo}, ${!!d.creaEmpresa})
       RETURNING id`;
     return r.id;
   } catch (e) {
@@ -103,11 +104,11 @@ export async function cambiarActivoTipoTramite(firmaId: string, id: string, acti
 
 // «Guardar como tipo» desde un trámite: si el nombre ya existe, se ponen al día sus pasos y su tiempo; sus requisitos y mensaje quedan.
 export async function tipoDesdeTramite(firmaId: string, usuarioId: string, d: {
-  nombre: string; institucion: string; dias: number; pasos: PasoPlantilla[]; requisitos: RequisitoTipo[]; sinDefinitivo?: boolean;
+  nombre: string; institucion: string; dias: number; pasos: PasoPlantilla[]; requisitos: RequisitoTipo[]; sinDefinitivo?: boolean; creaEmpresa?: boolean;
 }): Promise<void> {
   await db()`
-    INSERT INTO plantillas_tramite (firma_id, nombre, institucion, dias_estimados, pasos, requisitos, creado_por, entrega_documento)
-    VALUES (${firmaId}, ${d.nombre}, ${d.institucion}, ${d.dias}, ${db().json(d.pasos as never)}, ${db().json(d.requisitos as never)}, ${usuarioId}, ${!d.sinDefinitivo})
+    INSERT INTO plantillas_tramite (firma_id, nombre, institucion, dias_estimados, pasos, requisitos, creado_por, entrega_documento, crea_empresa)
+    VALUES (${firmaId}, ${d.nombre}, ${d.institucion}, ${d.dias}, ${db().json(d.pasos as never)}, ${db().json(d.requisitos as never)}, ${usuarioId}, ${!d.sinDefinitivo}, ${!!d.creaEmpresa})
     ON CONFLICT (firma_id, nombre) DO UPDATE SET institucion = EXCLUDED.institucion, dias_estimados = EXCLUDED.dias_estimados,
-                                                pasos = EXCLUDED.pasos, entrega_documento = EXCLUDED.entrega_documento, activo = true, actualizado = now()`;
+                                                pasos = EXCLUDED.pasos, entrega_documento = EXCLUDED.entrega_documento, crea_empresa = EXCLUDED.crea_empresa, activo = true, actualizado = now()`;
 }

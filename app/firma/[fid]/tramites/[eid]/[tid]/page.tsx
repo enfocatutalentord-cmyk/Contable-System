@@ -18,6 +18,8 @@ import { CLASES_LEGALES } from "@/lib/legales";
 import { detalleTramite, ETAPAS, feriadosDe, INSTITUCIONES, porEntregar } from "@/lib/tramites";
 import { cambiarEstadoSolicitud, crearFormulario } from "../../../../../e/[id]/solicitudes-acciones";
 import { agregarNotaAccion, cambiarEtapaAccion, elegirEntregaAccion, guardarComoTipoAccion, marcarEntregadaAccion, quitarDefinitivoAccion } from "../../../../tramites-acciones";
+import { nombreDeEmpresa } from "@/lib/empresa-nueva";
+import { NombreEmpresa } from "./nombre-empresa";
 import { Pasos } from "./pasos";
 import { Requisitos } from "./requisitos";
 import { cobrarTramite } from "@/app/e/[id]/trabajo-acciones";
@@ -40,6 +42,7 @@ export default async function Tramite({ params, searchParams }: {
   if (empresa.firma_id !== fid) notFound();
   const [d, feriados] = await Promise.all([conEmpresa(eid, async (tx) => ({
     t: await detalleTramite(tx, tid),
+    nombre: await nombreDeEmpresa(tx, eid),
     // Para ponerle documento a un paso: los de este trámite y los del expediente del cliente.
     documentos: await tx<{ id: string; nombre: string; descripcion: string | null }[]>`
       SELECT id, nombre, descripcion FROM documentos
@@ -101,6 +104,8 @@ export default async function Tramite({ params, searchParams }: {
 
       <div className="ui-factura">
         <div className="ui-factura-contenido">
+          {t.crea_empresa && equipo && d.nombre && <NombreEmpresa fid={fid} eid={eid} tid={tid} n={d.nombre} edita={edita} completado={t.etapa === "completado"} administradora={firma.administrador} />}
+
           <Pasos fid={fid} eid={eid} t={t} hoy={hoy} edita={edita} autoriza={autoriza} documentos={d.documentos.map((x) => ({ ...x }))} formatos={formatos} generado={generado} />
 
           {(t.requisitos.length > 0 || (edita && t.etapa !== "completado")) && <Requisitos fid={fid} eid={eid} t={t} edita={edita} envia={envia} />}

@@ -42,7 +42,7 @@ export type Preparado = {
 export async function prepararCorreo(tx: Tx, empresaId: string, facturaId: string, plantilla: string): Promise<Preparado> {
   const p = await datosDe(tx, empresaId, { tipo: "factura", id: facturaId });
   const [f] = await tx<{ tipo_ncf: string; ncf: string; email: string | null; cliente: string }[]>`
-    SELECT f.tipo_ncf, f.ncf, c.email, c.nombre AS cliente FROM facturas f JOIN clientes c ON c.id = f.cliente_id WHERE f.id = ${facturaId}`;
+    SELECT f.tipo_ncf, f.ncf, c.email, COALESCE(f.cliente_nombre, c.nombre) AS cliente FROM facturas f JOIN clientes c ON c.id = f.cliente_id WHERE f.id = ${facturaId}`;
   const [e] = await tx<Emisor[]>`SELECT nombre, rnc, NULLIF(btrim(correo), '') AS correo FROM empresas WHERE id = ${empresaId}`;
   const esNota = f.tipo_ncf === "B04" || f.tipo_ncf === "E34";
   const documento = esNota ? "Nota de crédito" : "Factura";

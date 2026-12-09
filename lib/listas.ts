@@ -48,7 +48,7 @@ export function listarFacturas(tx: Tx, { mes, estado, q, hoy, servicio }: Filtro
   const abonada = tx`EXISTS (SELECT 1 FROM aplicaciones_cobro a JOIN cobros co ON co.id = a.cobro_id WHERE a.factura_id = f.id AND NOT co.anulado)`;
   return tx<FilaFactura[]>`
     SELECT f.id, f.estado, f.ncf, f.tipo_ncf, to_char(f.fecha, 'YYYY-MM-DD') AS fecha, to_char(f.vence, 'YYYY-MM-DD') AS vence,
-           c.nombre AS cliente, c.rnc, f.moneda, f.subtotal::text, f.itbis::text, f.otros_impuestos::text AS otros, f.total::text,
+           COALESCE(f.cliente_nombre, c.nombre) AS cliente, c.rnc, f.moneda, f.subtotal::text, f.itbis::text, f.otros_impuestos::text AS otros, f.total::text,
            s.saldo::text, f.anulada, o.ncf AS origen, ${abonada} AS abonada
       FROM facturas f JOIN clientes c ON c.id = f.cliente_id
       LEFT JOIN saldos_factura s ON s.factura_id = f.id

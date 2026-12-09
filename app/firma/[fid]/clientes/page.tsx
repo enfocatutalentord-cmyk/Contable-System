@@ -7,7 +7,7 @@ import { accesoFirma } from "@/lib/acceso";
 import { urlApp } from "@/lib/enlaces";
 import { db } from "@/lib/db";
 import { CATEGORIAS, COMO_LLEGO, ESTADOS_CLIENTE, MODALIDADES, ORIGENES, TIPOS_CLIENTE } from "@/lib/ficha";
-import { clientesDeFirma, resumenCliente, type ClienteFirma } from "@/lib/firma";
+import { clientesDeFirma, resumenCliente, textoRnc, type ClienteFirma } from "@/lib/firma";
 import { tieneIgualaActiva } from "@/lib/condiciones";
 import { clientesEliminados } from "@/lib/eliminar-cliente";
 import { filtrarClientes, leerFiltrosLista, resumenLista } from "@/lib/lista-maestra";
@@ -81,7 +81,7 @@ export default async function Clientes({ params, searchParams }: {
       </Cifras>
 
       <dl className="ui-datos">
-        <dt>RNC</dt><dd>{elegido.nombre_provisional ? "Nombre provisional · en constitución" : (elegido.rnc ?? "Sin RNC")}</dd>
+        <dt>RNC</dt><dd>{textoRnc(elegido)}</dd>
         <dt>Categoría</dt><dd>{elegido.categoria ? CATEGORIAS[elegido.categoria] : "—"}</dd>
         <dt>Tipo de cliente</dt><dd>{elegido.tipo_cliente ? TIPOS_CLIENTE[elegido.tipo_cliente] : "—"}</dd>
         <dt>Cómo llegó</dt><dd>{elegido.como_llego ? COMO_LLEGO[elegido.como_llego] : "—"}{elegido.referido_por && ` · por ${elegido.referido_por}`}</dd>
@@ -193,7 +193,7 @@ export default async function Clientes({ params, searchParams }: {
               {lista.map((c) => (
                 <Link key={c.id} role="listitem" href={enlace({ c: c.id })} className={`ui-item${c.activa ? "" : " apagado"}`} aria-current={elegido?.id === c.id ? "true" : undefined}>
                   <span className="nombre">{c.nombre}</span>
-                  <span className="sub-item">{c.nombre_provisional ? "Nombre provisional · en constitución" : (c.rnc ?? "Sin RNC")}{c.responsable ? ` · ${c.responsable}` : ""}</span>
+                  <span className="sub-item">{textoRnc(c)}{c.responsable ? ` · ${c.responsable}` : ""}</span>
                   <span className="chips">
                     <Chip tono={TONO_ESTADO[estadoDe(c)] ?? "neutro"}>{etiquetaEstado(c)}</Chip>
                     {suspendidos.has(c.id) && <Chip tono="peligro">Suspendido</Chip>}

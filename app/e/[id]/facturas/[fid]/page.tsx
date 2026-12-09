@@ -55,7 +55,7 @@ export default async function VerFactura({ params, searchParams }: {
     const [f] = await tx<Factura[]>`
       SELECT f.id, f.estado, f.tipo_ncf, f.ncf, to_char(f.ncf_vence, 'YYYY-MM-DD') AS ncf_vence, f.ncf_externo, to_char(f.fecha, 'YYYY-MM-DD') AS fecha,
              to_char(f.vence, 'YYYY-MM-DD') AS vence, f.moneda, f.tasa::text, f.subtotal::text, f.itbis::text, f.otros_impuestos::text,
-             f.total::text, f.notas, f.anulada, f.motivo_anulacion, a.numero AS asiento, a.id AS asiento_id, c.nombre AS cliente, c.rnc,
+             f.total::text, f.notas, f.anulada, f.motivo_anulacion, a.numero AS asiento, a.id AS asiento_id, COALESCE(f.cliente_nombre, c.nombre) AS cliente, c.rnc,
              c.direccion, o.id AS origen_id, o.ncf AS origen_ncf, f.creado_por AS creado_por_id, u.nombre AS creado_por,
              ue.nombre AS emitida_por, f.emitida_en, s.saldo::text, f.acuerdo_id,
              f.ecf_codigo, to_char(f.ecf_firmada, 'DD/MM/YYYY HH24:MI') AS ecf_firmada, f.vendario_evento_id IS NOT NULL AS de_vendario,

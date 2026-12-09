@@ -47,7 +47,7 @@ export async function tablaFactura(tx: Tx, id: string, base: Base): Promise<[str
   const [f] = await tx<{ ncf: string | null; tipo_ncf: TipoNcf; fecha: string; vence: string; moneda: string; subtotal: string; itbis: string;
     otros_impuestos: string; total: string; saldo: string | null; anulada: boolean; estado: string; cliente: string; rnc: string | null; notas: string | null }[]>`
     SELECT f.ncf, f.tipo_ncf, to_char(f.fecha, 'YYYY-MM-DD') AS fecha, to_char(f.vence, 'YYYY-MM-DD') AS vence, f.moneda, f.subtotal::text,
-           f.itbis::text, f.otros_impuestos::text, f.total::text, s.saldo::text, f.anulada, f.estado, c.nombre AS cliente, c.rnc, f.notas
+           f.itbis::text, f.otros_impuestos::text, f.total::text, s.saldo::text, f.anulada, f.estado, COALESCE(f.cliente_nombre, c.nombre) AS cliente, c.rnc, f.notas
       FROM facturas f JOIN clientes c ON c.id = f.cliente_id LEFT JOIN saldos_factura s ON s.factura_id = f.id
      WHERE f.id = ${id}`;
   if (!f || f.estado !== "emitida") return null;

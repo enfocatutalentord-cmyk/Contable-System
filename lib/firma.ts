@@ -11,7 +11,7 @@ export type ClienteFirma = {
   propia: boolean; // una empresa de la dueña: va en Contabilidad, no es un cliente (Prioridad 1.1)
   empire: boolean; // la propia que factura a los clientes de la firma (bloque 1b)
   // Lista maestra (ficha del cliente, bloque 1a).
-  categoria: string | null; tipo_cliente: string | null; estado_cliente: string; modalidad: string | null; origen: "vendario" | "aplicacion" | "manual"; nombre_provisional: boolean;
+  categoria: string | null; tipo_cliente: string | null; estado_cliente: string; modalidad: string | null; origen: "vendario" | "aplicacion" | "manual"; nombre_provisional: boolean; en_constitucion: boolean;
   fecha_inicio_contrato: string | null; formalizado: boolean; creada: string;
   como_llego: string | null; referido_por: string | null;
 };
@@ -33,7 +33,7 @@ export async function clientesDeFirma(firmaId: string, usuarioId: string, admini
     SELECT e.id, e.nombre, e.rnc, e.activa, to_char(e.fecha_bloqueo, 'YYYY-MM-DD') AS fecha_bloqueo, e.responsable_id, r.nombre AS responsable,
            e.contabilidad_propia AS propia, e.id IS NOT DISTINCT FROM f.empresa_propia_id AS empire, e.categoria, e.tipo_cliente, e.estado_cliente, e.modalidad, e.como_llego, e.referido_por,
            CASE WHEN EXISTS (SELECT 1 FROM vendario_clientes v WHERE v.empresa_id = e.id) THEN 'vendario' WHEN e.alta_app IS NOT NULL THEN 'aplicacion' ELSE 'manual' END AS origen,
-           e.nombre_provisional, to_char(e.fecha_inicio_contrato, 'YYYY-MM-DD') AS fecha_inicio_contrato,
+           e.nombre_provisional, e.en_constitucion, to_char(e.fecha_inicio_contrato, 'YYYY-MM-DD') AS fecha_inicio_contrato,
            (e.ficha_firmada IS NOT NULL AND e.hoja_firmada IS NOT NULL AND e.contrato_firmado IS NOT NULL) AS formalizado,
            to_char(e.creada AT TIME ZONE 'America/Santo_Domingo', 'YYYY-MM-DD') AS creada
       FROM empresas e
@@ -188,3 +188,7 @@ export function hace(fecha: Date): string {
   if (min < 24 * 60) return `hace ${Math.round(min / 60)} h`;
   return fecha.toLocaleDateString("es-DO", { timeZone: "America/Santo_Domingo", day: "numeric", month: "short" });
 }
+
+// Lo que se muestra donde va el RNC: una empresa que se está creando todavía no lo tiene (6c: provisional hasta que ONAPI apruebe el nombre).
+export const textoRnc = (c: { nombre_provisional: boolean; en_constitucion: boolean; rnc: string | null }) =>
+  c.nombre_provisional ? "Nombre provisional · en constitución" : c.en_constitucion && !c.rnc ? "Nombre aprobado · RNC en trámite" : (c.rnc ?? "Sin RNC");

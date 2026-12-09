@@ -147,3 +147,22 @@ test("si la empresa lleva contabilidad, un documento sin asiento se rechaza", co
     await tx`UPDATE empresas SET lleva_contabilidad = false WHERE id = ${empresa}`;
   });
 });
+
+// Reconstrucción 6c: al aprobarse el nombre de una empresa nueva, el cliente de la facturación toma el nombre nuevo: lo ya emitido se queda como salió.
+test("la factura emitida conserva el nombre del cliente con que salió", conBase, async () => {
+  const antes = await nuevaFactura("2026-10-08");
+  const borrador = await nuevaFactura("2026-10-10");
+  await leer((tx) => emitir(tx, { empresaId: empresa, usuarioId: ana, facturaId: antes }));
+  await leer((tx) => tx`UPDATE clientes SET nombre = 'Cliente Aprobado SRL' WHERE id = ${cliente}`);
+  const despues = await nuevaFactura("2026-10-09");
+  await leer((tx) => emitir(tx, { empresaId: empresa, usuarioId: ana, facturaId: despues }));
+  const nombres = async () => Object.fromEntries((await leer((tx) => tx`
+    SELECT f.id, COALESCE(f.cliente_nombre, c.nombre) AS cliente FROM facturas f JOIN clientes c ON c.id = f.cliente_id WHERE f.id IN ${tx([antes, despues, borrador])}`))
+    .map((r) => [r.id, r.cliente]));
+  assert.deepEqual(await nombres(), { [antes]: "Cliente SRL", [despues]: "Cliente Aprobado SRL", [borrador]: "Cliente Aprobado SRL" });
+  const [b] = await leer((tx) => tx`SELECT cliente_nombre FROM facturas WHERE id = ${borrador}`);
+  assert.equal(b.cliente_nombre, null, "el borrador no guarda nada: toma el nombre del cliente al emitirse");
+  // Anular no cambia lo que se guardó.
+  await leer((tx) => anularFactura(tx, { empresaId: empresa, usuarioId: ana, facturaId: antes, motivo: "04" }));
+  assert.equal((await nombres())[antes], "Cliente SRL");
+});

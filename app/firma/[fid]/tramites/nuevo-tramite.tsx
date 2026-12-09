@@ -11,7 +11,7 @@ import { pideDocumento } from "@/lib/tramites-pasos";
 
 type Tipo = {
   id: string; nombre: string; institucion: string; dias_estimados: number | null;
-  pasos: { texto: string; dia: number | null; documento?: boolean }[]; requisitos: { texto: string; obligatorio: boolean }[]; entrega_documento: boolean;
+  pasos: { texto: string; dia: number | null; documento?: boolean }[]; requisitos: { texto: string; obligatorio: boolean }[]; entrega_documento: boolean; crea_empresa?: boolean;
 };
 
 // «+ Nuevo trámite» (Prioridad 1.5 del prompt de Patricia): nombre, cliente (o alta rápida), tiempo en días laborables y estado. Al elegir su
@@ -108,6 +108,7 @@ export function NuevoTramite({ accion, tipos, clientes, equipo, instituciones, e
           </ol>
           {tipo.requisitos.length > 0 && <p className="sub">Se le pide al cliente: {tipo.requisitos.map((r) => r.texto).join("; ")}.</p>}
           <p className="sub">{tipo.entrega_documento ? "Se completa al cargar su definitivo." : "No entrega documento al final."}</p>
+          {tipo.crea_empresa && <p className="sub">Crea una empresa nueva: si el cliente es nuevo queda en constitución, con nombre provisional hasta que ONAPI apruebe el nombre.</p>}
         </div>
       ) : (
         <label>Pasos, uno por línea: «paso | día laborable desde el inicio | días de espera antes del siguiente» (los números son opcionales). Cada paso pide su documento; agrega «(sin documento)» al que no lo lleve

@@ -109,7 +109,7 @@ export async function datosDeFactura(tx: Tx, facturaId: string, encf: string, ve
     cliente: string; rnc: string | null; origen_ncf: string | null; origen_fecha: string | null; origen_total: string | null; notas: string | null;
   }[]>`
     SELECT f.tipo_ncf, to_char(f.fecha, 'YYYY-MM-DD') AS fecha, to_char(f.vence, 'YYYY-MM-DD') AS vence, f.moneda, f.total::text,
-           f.otros_impuestos::text, f.tipo_ingreso, c.nombre AS cliente, c.rnc, o.ncf AS origen_ncf, to_char(o.fecha, 'YYYY-MM-DD') AS origen_fecha,
+           f.otros_impuestos::text, f.tipo_ingreso, COALESCE(f.cliente_nombre, c.nombre) AS cliente, c.rnc, o.ncf AS origen_ncf, to_char(o.fecha, 'YYYY-MM-DD') AS origen_fecha,
            o.total::text AS origen_total, f.notas
       FROM facturas f JOIN clientes c ON c.id = f.cliente_id LEFT JOIN facturas o ON o.id = f.factura_origen_id
      WHERE f.id = ${facturaId}`;

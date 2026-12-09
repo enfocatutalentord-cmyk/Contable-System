@@ -7,6 +7,7 @@ import { conEmpresa, conEmpresas, db, mensajeError, permitirSuspendido } from "@
 import { empresasSuspendidas, esQuienAutoriza } from "@/lib/suspensiones";
 import { AL_ENTREGAR, facturarAlEntregar, marcarCobro, solicitudDeTramite, solicitudEntregada, type Cobro } from "@/lib/facturar-trabajo";
 import { ErrorTrabajo, leerRequisito } from "@/lib/trabajos";
+import { aprobarNombre, cambiarNombreProvisional, ErrorEmpresaNueva } from "@/lib/empresa-nueva";
 import { tipoDesdeTramite, tiposDeTramite } from "@/lib/tipos-tramite";
 import { serviciosDeLaFirma } from "@/lib/formularios";
 import { puede } from "@/lib/permisos";
@@ -26,7 +27,7 @@ import type { Estado } from "../acciones-cuenta";
 // expediente del cliente, como los trámites de antes.
 
 const texto = (fd: FormData, c: string) => String(fd.get(c) ?? "").trim();
-const mensaje = (e: unknown) => (e instanceof ErrorTramite || e instanceof ErrorExpediente || e instanceof ErrorTrabajo ? e.message : mensajeError(e));
+const mensaje = (e: unknown) => (e instanceof ErrorTramite || e instanceof ErrorExpediente || e instanceof ErrorTrabajo || e instanceof ErrorEmpresaNueva ? e.message : mensajeError(e));
 const entero = (v: string) => (/^\d{1,3}$/.test(v) ? Number(v) : null);
 const ruta = (firmaId: string, empresaId: string, tramiteId: string) => `/firma/${firmaId}/tramites/${empresaId}/${tramiteId}`;
 
@@ -76,6 +77,8 @@ export async function crearTramiteAccion(firmaId: string, _: Estado, fd: FormDat
     const cobro = !solicitud && ["aparte", "iguala"].includes(texto(fd, "cobro")) ? (texto(fd, "cobro") as Cobro) : null;
     const servicioId = texto(fd, "cobro_servicio");
     if (cobro === "aparte" && !esUuid(servicioId)) throw new ErrorTramite("Elige el servicio del catálogo que se va a cobrar.");
+    // 6c: un trámite que crea una empresa, con un cliente nuevo, lo deja en constitución (nombre provisional y sin RNC hasta que lo dé la DGII).
+    if (tipo?.crea_empresa && texto(fd, "empresa") === "nuevo") fd.set(fd.get("cliente_completo") === "on" ? "cli_en_constitucion" : "cliente_constitucion", "on");
     // El cliente elegido o, si es nuevo, un alta rápida con su nombre (y el RNC o cédula si lo tiene): `clienteDeFormulario`, compartido (P2c.2).
     const { id: empresaId, nuevo } = await clienteDeFormulario(firmaId, fd);
     const acceso = await exigirPermiso(empresaId, "registrar", "/expediente");
@@ -94,7 +97,7 @@ export async function crearTramiteAccion(firmaId: string, _: Estado, fd: FormDat
       if (autoriza) await permitirSuspendido(tx);
       const nuevoId = await crearTramiteNuevo(tx, {
         empresaId, usuarioId: usuario.id, nombre, institucion, fecha, dias, etapa, esperaMotivo: texto(fd, "espera_motivo") || null,
-        esperaDias: entero(texto(fd, "espera_dias")), responsable, pasos, requisitos, numero, plantillaId: tipo?.id ?? null, feriados, solicitudId, sinDefinitivo,
+        esperaDias: entero(texto(fd, "espera_dias")), responsable, pasos, requisitos, numero, plantillaId: tipo?.id ?? null, feriados, solicitudId, sinDefinitivo, creaEmpresa: !!tipo?.crea_empresa,
       });
       await guardarArchivos(tx, { empresaId, usuarioId: usuario.id, archivos: volante, entidad: "tramite", entidadId: nuevoId, carpeta: null, anio: null, descripcion: "Volante de recepción" });
       return nuevoId;
@@ -298,8 +301,8 @@ export async function guardarComoTipoAccion(firmaId: string, empresaId: string, 
   try {
     await delTramite(firmaId, empresaId, tramiteId);
     const datos = await conEmpresa(empresaId, async (tx) => {
-      const [t] = await tx<{ tipo: string; institucion: string; dias: number | null; fecha: string; plazo: string; con_reglas: boolean; pide_definitivo: boolean }[]>`
-        SELECT tipo, institucion, dias_estimados AS dias, to_char(fecha, 'YYYY-MM-DD') AS fecha, to_char(plazo, 'YYYY-MM-DD') AS plazo, con_reglas, pide_definitivo FROM tramites WHERE id = ${tramiteId}`;
+      const [t] = await tx<{ tipo: string; institucion: string; dias: number | null; fecha: string; plazo: string; con_reglas: boolean; pide_definitivo: boolean; crea_empresa: boolean }[]>`
+        SELECT tipo, institucion, dias_estimados AS dias, to_char(fecha, 'YYYY-MM-DD') AS fecha, to_char(plazo, 'YYYY-MM-DD') AS plazo, con_reglas, pide_definitivo, crea_empresa FROM tramites WHERE id = ${tramiteId}`;
       const pasos = await tx<{ texto: string; dia: number | null; espera: number | null; pide_documento: boolean; formato_id: string | null }[]>`
         SELECT texto, dia, espera_dias AS espera, pide_documento, formato_id FROM pendientes_tramite WHERE tramite_id = ${tramiteId} ORDER BY orden, creado`;
       const requisitos = await tx<{ texto: string; obligatorio: boolean }[]>`SELECT texto, obligatorio FROM requisitos_tramite WHERE tramite_id = ${tramiteId} ORDER BY orden, creado`;
@@ -314,7 +317,7 @@ export async function guardarComoTipoAccion(firmaId: string, empresaId: string, 
     }));
     await tipoDesdeTramite(firmaId, usuario.id, {
       nombre: datos.t.tipo, institucion: datos.t.institucion, dias, pasos, requisitos: datos.requisitos.map((r) => ({ texto: r.texto, obligatorio: r.obligatorio })),
-      sinDefinitivo: datos.t.con_reglas && !datos.t.pide_definitivo,
+      sinDefinitivo: datos.t.con_reglas && !datos.t.pide_definitivo, creaEmpresa: datos.t.crea_empresa,
     });
     revalidatePath(`/firma/${firmaId}/tipos-tramite`);
   } catch (e) {
@@ -378,3 +381,42 @@ export async function quitarFeriadoAccion(firmaId: string, fecha: string): Promi
   return { ok: "Feriado quitado." };
 }
 
+
+// 6c: el nombre de la empresa que crea el trámite. Mientras ONAPI no responda, el propuesto se cambia (queda su historia); al cargar el
+// nombre aprobado con su certificado pasa a ser el formal.
+export async function cambiarNombreAccion(firmaId: string, empresaId: string, tramiteId: string, _: Estado, fd: FormData): Promise<Estado> {
+  try {
+    const { usuario } = await delTramite(firmaId, empresaId, tramiteId);
+    await conEmpresa(empresaId, (tx) => cambiarNombreProvisional(tx, { empresaId, tramiteId, usuarioId: usuario.id, hoy: hoyISO(), nombre: texto(fd, "nombre") }));
+    revalidatePath(`/firma/${firmaId}`, "layout");
+  } catch (e) {
+    return { error: mensaje(e) };
+  }
+  return listo(firmaId, empresaId, tramiteId, "Nombre propuesto cambiado. Queda en la historia de nombres.");
+}
+
+export async function aprobarNombreAccion(firmaId: string, empresaId: string, tramiteId: string, _: Estado, fd: FormData): Promise<Estado> {
+  let aviso = "Nombre aprobado guardado: ya es el nombre formal de la empresa.";
+  try {
+    const { usuario } = await delTramite(firmaId, empresaId, tramiteId);
+    const [certificado] = await leerArchivos(fd, "certificado", 1);
+    const feriados = await feriadosDe(firmaId);
+    const autoriza = await esQuienAutoriza(firmaId, usuario.id);
+    const hoy = hoyISO();
+    await conEmpresa(empresaId, async (tx) => {
+      const { pasoId } = await aprobarNombre(tx, { empresaId, tramiteId, usuarioId: usuario.id, hoy, nombre: texto(fd, "nombre"), certificado });
+      // El paso del nombre comercial queda hecho con ese certificado si le toca (si hay un paso anterior abierto, se cierra en su orden).
+      if (!pasoId) return;
+      const [antes] = await tx`
+        SELECT 1 FROM pendientes_tramite p, pendientes_tramite este
+         WHERE este.id = ${pasoId} AND p.tramite_id = este.tramite_id AND NOT p.hecho AND p.id <> este.id AND (p.orden, p.creado) < (este.orden, este.creado)`;
+      if (antes) return;
+      await cambiarPendiente(tx, { tramiteId, pendienteId: pasoId, estado: "hecho", usuarioId: usuario.id, hoy, feriados, autoriza });
+      aviso += " El paso del nombre comercial quedó hecho.";
+    });
+    revalidatePath(`/firma/${firmaId}`, "layout");
+  } catch (e) {
+    return { error: mensaje(e) };
+  }
+  return listo(firmaId, empresaId, tramiteId, aviso);
+}

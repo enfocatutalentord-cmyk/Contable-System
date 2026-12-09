@@ -24,12 +24,17 @@ export default async function Expediente({ params, searchParams }: {
   const ver = ["tramites", "empresa-nueva"].includes(sp.ver ?? "") ? sp.ver! : "carpetas";
   const retirados = sp.retirados === "1";
   const hoy = hoyISO();
-  const { elementos, tramites, pasos, enConstitucion, recibidos } = await conEmpresa(id, async (tx) => ({
+  const { elementos, tramites, pasos, enConstitucion, recibidos, creacion } = await conEmpresa(id, async (tx) => ({
     elementos: await listarExpediente(tx, id, retirados),
     tramites: await listarTramites(tx),
     pasos: await listarPasos(tx),
     enConstitucion: (await tx<{ en: boolean }[]>`SELECT en_constitucion AS en FROM empresas WHERE id = ${id}`)[0]?.en ?? false,
     recibidos: (await tx<{ n: number }[]>`SELECT count(*)::int AS n FROM recepciones`)[0].n,
+    // 6c: si la empresa se crea desde un trámite, ese trámite es la única lista de pasos.
+    creacion: (await tx<{ id: string; tipo: string; hechos: number; total: number }[]>`
+      SELECT t.id, t.tipo, (SELECT count(*)::int FROM pendientes_tramite p WHERE p.tramite_id = t.id AND p.hecho) AS hechos,
+             (SELECT count(*)::int FROM pendientes_tramite p WHERE p.tramite_id = t.id) AS total
+        FROM tramites t WHERE t.crea_empresa ORDER BY t.creado DESC LIMIT 1`)[0] ?? null,
   }));
   const equipo = await equipoDe(empresa.firma_id);
   const deLaFirma = !(await soloCliente(empresa.firma_id, usuario.id));
@@ -167,8 +172,17 @@ export default async function Expediente({ params, searchParams }: {
         </>
       )}
 
+      {ver === "empresa-nueva" && creacion && (
+        <Panel titulo="Esta empresa se crea desde un trámite">
+          <p style={{ marginTop: 0 }}>
+            Los pasos, el nombre y los papeles de la creación se llevan en el trámite «{creacion.tipo}»: {creacion.hechos} de {creacion.total} pasos hechos.
+            {deLaFirma && <> <Link href={`/firma/${empresa.firma_id}/tramites/${id}/${creacion.id}`}>Abrir el trámite</Link>.</>}
+          </p>
+          <p className="sub" style={{ marginBottom: 0 }}>Lo que cada paso carga sale en <Link href={`/e/${id}/expediente/legales`}>Documentos del cliente</Link>. La lista de 9 pasos de antes queda abajo, solo para consultarla.</p>
+        </Panel>
+      )}
       {ver === "empresa-nueva" && (
-        !enConstitucion ? (
+        !enConstitucion && creacion ? null : !enConstitucion ? (
           <Panel titulo="Empresa en constitución">
             <p style={{ marginTop: 0 }}>Si {empresa.nombre} es una empresa en constitución, abre la lista de los 9 pasos del manual: cada uno con estado, fecha, responsable y documento.</p>
             {registra && <Formulario accion={abrirConstitucionAccion.bind(null, id)} boton="Abrir la lista de pasos" className="fila"><span /></Formulario>}
@@ -191,7 +205,7 @@ export default async function Expediente({ params, searchParams }: {
                         {p.documento_id && <div><a href={`/e/${id}/documentos/${p.documento_id}`} target="_blank" rel="noreferrer">{p.documento}</a></div>}
                       </td>
                       <td>
-                        {registra ? (
+                        {registra && !creacion ? (
                           <Formulario accion={guardarPaso.bind(null, id, p.paso)} boton="Guardar" className="fila">
                             <select name="estado" defaultValue={p.estado} aria-label="Estado">{Object.entries(ESTADOS_PASO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
                             <input type="date" name="fecha" defaultValue={p.fecha ?? ""} aria-label="Fecha" />
@@ -199,7 +213,7 @@ export default async function Expediente({ params, searchParams }: {
                             <input name="nota" defaultValue={p.nota ?? ""} maxLength={500} placeholder="Nota" aria-label="Nota" />
                             <input type="file" name="documento" accept="application/pdf,image/jpeg,image/png,.docx" aria-label="Documento" />
                           </Formulario>
-                        ) : p.nota}
+                        ) : <>{p.nota}</>}
                       </td>
                     </tr>
                   ))}

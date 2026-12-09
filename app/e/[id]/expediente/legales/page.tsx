@@ -67,7 +67,7 @@ export default async function DocumentosDelCliente({ params, searchParams }: {
                         <tr key={d.id}>
                           <td>
                             <a href={`/e/${id}/documentos/${d.id}`} target="_blank" rel="noreferrer">{d.descripcion || d.nombre}</a>
-                            <div className="sub" style={{ margin: 0 }}>{d.descripcion ? `${d.nombre} · ` : ""}{verTamano(d.tamano)}{d.tramite && ` · definitivo del trámite «${d.tramite}»`}</div>
+                            <div className="sub" style={{ margin: 0 }}>{d.descripcion ? `${d.nombre} · ` : ""}{verTamano(d.tamano)}{d.tramite && ` · ${d.definitivo ? "definitivo" : "del trámite"} «${d.tramite}»`}</div>
                           </td>
                           <td>{verFecha(d.fecha)}{d.quien && <div className="sub" style={{ margin: 0 }}>{d.quien}</div>}</td>
                           {registra && (
