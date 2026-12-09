@@ -1594,6 +1594,14 @@ No se pasa a la siguiente sin su autorización expresa.
   publicar: Vercel terminó bien, entrar, registro y recuperar abren, las pantallas piden entrar, alertas viene vacío y la tarea diaria y
   la entrada de Vendario responden 401. Revisada después con la cuenta real el mismo 8-dic: «se ve bien». Con esto la entrega 5 queda
   completa; sigue la 6 (presentarla primero).
+  **Entrega 6 · Trámites, presentada el 8-dic** (esperando el «sí»; sin desarrollar). 6a tipos de trámite que crea la firma (pasos con
+  tiempos, documento por paso y formato; requisitos con su mensaje), pasos en orden que no se cierran sin documento, registro de trámites
+  en un solo lugar (hoy también se registran en el Expediente) y que el trámite actualice su solicitud; 6b documentos del trámite (en
+  proceso y definitivo), ver los del cliente solo para consulta, pedidos al cliente con recordatorio y cronograma que ve el cliente; 6c
+  empresa nueva (nombre provisional, nombre aprobado y cierre como cliente por trabajo). La recopilación dice que Trámites «se rediseña en
+  detalle en el siguiente paso»: preguntar si existe ese documento. Recomendadas: pide documento cada paso salvo los que el tipo marque;
+  nadie salta pasos (solo quien autoriza marca «no aplica» con motivo); los trámites ya abiertos siguen como están; el cliente ve pasos
+  y fecha de entrega, sin notas internas; los tipos los crean las administradoras; «Creación de empresa» arranca con los 9 pasos del manual.
 - **Nueva navegación** (aprobada por Joannie el 28-oct-2026, en 3 partes; dijo que la firma se llama **Empire Tax’N Legal**:
   lo cambia ella en Clientes de la firma › Datos de la firma, no se toca la base a mano). Parte 1 (marco único, Inicio de la
   firma, Actividad, Clientes) en `main` (`b328ea3`, 29-oct). Parte 2 (roles con pestañas, roles definidos, Facturación y menú
