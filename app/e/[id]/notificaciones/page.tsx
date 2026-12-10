@@ -61,7 +61,7 @@ export default async function Notificaciones({ params }: { params: Promise<{ id:
               <label style={{ width: 150 }}>Monto<input name="monto" inputMode="decimal" required /></label>
               <label>Fecha límite<input type="date" name="fecha_limite" required /></label>
               <label style={{ flex: "2 1 220px" }}>Concepto<input name="concepto" maxLength={200} placeholder="Ej.: Seguridad social de octubre" /></label>
-              <label style={{ flex: "1 1 240px" }}>Notificación (PDF, JPG o PNG)<input type="file" name="archivo" accept="application/pdf,image/jpeg,image/png" /></label>
+              <label style={{ flex: "1 1 240px" }}>Notificación (PDF, JPG o PNG)<input type="file" data-grande name="archivo" accept="application/pdf,image/jpeg,image/png" /></label>
             </Formulario>
           </div>
         </details>
@@ -119,7 +119,7 @@ export default async function Notificaciones({ params }: { params: Promise<{ id:
                               <select name="cuenta_pago" defaultValue=""><option value="">—</option>{bancos.map((c) => <option key={c.id} value={c.id}>{c.codigo} · {c.nombre}</option>)}</select>
                             </label>
                             <label style={{ flex: "1 1 160px" }}>Referencia<input name="referencia" maxLength={100} placeholder="N.º de transacción" /></label>
-                            <label style={{ flex: "1 1 240px" }}>Comprobante del pago (PDF, JPG o PNG)<input type="file" name="comprobante" accept="application/pdf,image/jpeg,image/png" required /></label>
+                            <label style={{ flex: "1 1 240px" }}>Comprobante del pago (PDF, JPG o PNG)<input type="file" data-grande name="comprobante" accept="application/pdf,image/jpeg,image/png" required /></label>
                           </Formulario>
                           <p className="sub">Si lo adelantó Empire, queda un cargo por cobrar al cliente en las cuentas por cobrar de Empire, sin comprobante fiscal.</p>
                         </details>

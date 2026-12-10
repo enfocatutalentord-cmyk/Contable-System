@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
+import { MAXIMO_ARCHIVO } from "./limites.ts";
 
-export const TAMANO_MAXIMO = 4 * 1024 * 1024; // límite de Vercel por solicitud
+export const TAMANO_MAXIMO = MAXIMO_ARCHIVO; // documentos: suben por partes
+export const TAMANO_DIRECTO = 4 * 1024 * 1024; // lo que viaja en un solo envío (límite de Vercel): estados de banco, plantillas y normas
 export const TIPOS: Record<string, string> = { "application/pdf": "PDF", "image/jpeg": "JPG", "image/png": "PNG" };
 
 // Reconoce el tipo por el contenido (no por el nombre), para que no se cuele otro tipo de archivo.

@@ -69,8 +69,8 @@ export default async function Recepcion({ params, searchParams }: {
         {sube && (
           <Panel titulo="Subir documentos">
             <Formulario accion={subirDocumentos.bind(null, id)} boton="Subir" className="ui-form-grilla">
-              <label className="completo">Archivos (PDF, JPG o PNG, hasta 4 MB cada uno; desde el celular puedes tomar la foto; los estados bancarios también en Excel, CSV u OFX)
-                <input type="file" name="archivos" accept="application/pdf,image/jpeg,image/png,.xlsx,.csv,.ofx" multiple required />
+              <label className="completo">Archivos (PDF, JPG o PNG, hasta 25 MB cada uno; desde el celular puedes tomar la foto; los estados bancarios también en Excel, CSV u OFX)
+                <input type="file" data-grande name="archivos" accept="application/pdf,image/jpeg,image/png,.xlsx,.csv,.ofx" multiple required />
               </label>
               <label>Qué es
                 <select name="categoria" defaultValue="gasto">

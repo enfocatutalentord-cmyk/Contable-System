@@ -1,5 +1,6 @@
 "use server";
 
+import { traerSubidas } from "@/lib/subidas";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { esUuid, exigirPermiso } from "@/lib/acceso";
@@ -32,6 +33,7 @@ export async function registrarPagoVoucher(empresaId: string, clienteId: string,
     if (!esUuid(id) || v === null || aCentavos(v) <= 0n) return { error: "Revisa la retención y su monto." };
     retenciones.push({ retencionId: id, monto: aCentavos(v) });
   }
+  await traerSubidas(fd);
   const archivo = fd.get("voucher");
   const voucher = archivo instanceof File && archivo.size > 0 ? { nombre: archivo.name, bytes: new Uint8Array(await archivo.arrayBuffer()) } : null;
   let numero: number;

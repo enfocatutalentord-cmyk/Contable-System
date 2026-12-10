@@ -1,4 +1,5 @@
 import { db } from "./db.ts";
+import { MAXIMO_ENVIO } from "./limites.ts";
 import { huella, nombreSeguro, TAMANO_MAXIMO, tipoPorContenido } from "./documentos.ts";
 import { guardarPlantilla, plantillasDeFirma } from "./plantillas-documento.ts";
 import { leerEspacios } from "./plantillas-word.ts";
@@ -104,7 +105,8 @@ export async function guardarFormatos(firmaId: string, usuarioId: string, d: {
   if (!tipo) throw new ErrorFormato("Elige el tipo del formato.");
   if (!d.archivos.length) throw new ErrorFormato("Elige el archivo.");
   if (d.archivos.length > 10) throw new ErrorFormato("Sube hasta 10 archivos a la vez.");
-  if (d.archivos.reduce((s, a) => s + a.bytes.length, 0) > TAMANO_MAXIMO) throw new ErrorFormato("Entre todos pasan de 4 MB: súbelos en varias veces.");
+  if (d.archivos.some((a) => a.bytes.length > TAMANO_MAXIMO)) throw new ErrorFormato("Cada archivo puede pesar hasta 25 MB.");
+  if (d.archivos.reduce((s, a) => s + a.bytes.length, 0) > MAXIMO_ENVIO) throw new ErrorFormato("Entre todos pasan de 60 MB: súbelos en varias veces.");
   const listos = d.archivos.map((a) => {
     const tipo = tipoDeFormato(a.bytes, a.nombre);
     if (!tipo) throw new ErrorFormato(`«${a.nombre}» no se puede guardar aquí: sube Word, Excel, PowerPoint, PDF, imágenes o texto.`);

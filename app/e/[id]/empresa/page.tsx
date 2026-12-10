@@ -92,7 +92,7 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
         : <p className="sub">Sin logo todavía. Lo usan las cartas, las actas y los estados financieros del cliente.</p>}
       {editable && (
         <Formulario accion={subirLogo.bind(null, id)} boton={logo ? "Cambiar el logo" : "Subir logo"} className="fila">
-          <label>Imagen PNG o JPG (hasta 1 MB)<input name="logo" type="file" accept="image/png,image/jpeg" required /></label>
+          <label>Imagen PNG o JPG<input name="logo" type="file" data-logo accept="image/png,image/jpeg" required /></label>
         </Formulario>
       )}
     </div>

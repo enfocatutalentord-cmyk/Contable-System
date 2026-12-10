@@ -138,8 +138,8 @@ export default async function FacturasYDocumentos({ params, searchParams }: {
               <div>
                 <h3>Varios archivos u otro documento</h3>
                 <Formulario key={`d-${uno.id}`} accion={subirDocumentos.bind(null, uno.id)} boton="Subir" className="fila">
-                  <label style={{ flex: "2 1 280px" }}>Archivos (PDF, JPG o PNG, hasta 4 MB cada uno; los estados bancarios también en Excel, CSV u OFX)
-                    <input type="file" name="archivos" accept="application/pdf,image/jpeg,image/png,.xlsx,.csv,.ofx" multiple required />
+                  <label style={{ flex: "2 1 280px" }}>Archivos (PDF, JPG o PNG, hasta 25 MB cada uno; los estados bancarios también en Excel, CSV u OFX)
+                    <input type="file" data-grande name="archivos" accept="application/pdf,image/jpeg,image/png,.xlsx,.csv,.ofx" multiple required />
                   </label>
                   <label style={{ flex: "1 1 200px" }}>Qué es
                     <select name="categoria" defaultValue="gasto">{Object.entries(CATEGORIAS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>

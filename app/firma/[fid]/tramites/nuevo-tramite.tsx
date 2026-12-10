@@ -97,7 +97,7 @@ export function NuevoTramite({ accion, tipos, clientes, equipo, instituciones, e
         <summary>Volante de recepción (si ya lo tienes)</summary>
         <div className="fila">
           <label style={{ width: 200 }}>N.º de volante<input name="numero" maxLength={60} /></label>
-          <label style={{ flex: "2 1 260px" }}>Archivo (PDF o foto)<input type="file" name="volante" multiple accept="application/pdf,image/jpeg,image/png" /></label>
+          <label style={{ flex: "2 1 260px" }}>Archivo (PDF o foto)<input type="file" data-grande name="volante" multiple accept="application/pdf,image/jpeg,image/png" /></label>
         </div>
       </details>
       {tipo ? (

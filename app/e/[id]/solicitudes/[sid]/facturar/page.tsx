@@ -144,7 +144,7 @@ export default async function FacturarTrabajo({ params, searchParams }: { params
                       </label>
                       <label style={{ flex: "1 1 160px" }}>Referencia<input name="abono_referencia" maxLength={60} /></label>
                     </div>
-                    <label>Comprobante del abono (foto o PDF, hasta 4 MB)<input type="file" name="voucher" accept="image/jpeg,image/png,application/pdf" required /></label>
+                    <label>Comprobante del abono (foto o PDF, hasta 25 MB)<input type="file" data-grande name="voucher" accept="image/jpeg,image/png,application/pdf" required /></label>
                   </>
                 )}
               </Formulario>

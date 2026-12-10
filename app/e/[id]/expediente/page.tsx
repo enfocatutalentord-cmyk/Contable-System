@@ -85,8 +85,8 @@ export default async function Expediente({ params, searchParams }: {
                 </label>
                 <label style={{ width: 110 }}>Año<input name="anio" inputMode="numeric" maxLength={4} placeholder={hoy.slice(0, 4)} /></label>
                 <label style={{ flex: "1 1 240px" }}>Descripción<input name="descripcion" maxLength={300} placeholder="Ej.: Hoja de acuerdo firmada" /></label>
-                <label style={{ flex: "1 1 260px" }}>Archivos (PDF, JPG, PNG, Word o Excel; hasta 10 y 4 MB en total)
-                  <input type="file" name="archivos" multiple required accept="application/pdf,image/jpeg,image/png,.docx,.xlsx" />
+                <label style={{ flex: "1 1 260px" }}>Archivos (PDF, JPG, PNG, Word o Excel; hasta 10 archivos, 25 MB cada uno)
+                  <input type="file" data-grande name="archivos" multiple required accept="application/pdf,image/jpeg,image/png,.docx,.xlsx" />
                 </label>
                 <label style={{ flex: "1 1 100%", flexDirection: "row", alignItems: "center", gap: 6 }}>
                   <input type="checkbox" name="visible" value="1" style={{ minHeight: 0 }} /> Que el cliente lo vea en «Mis documentos» (si no, queda interno)
@@ -224,7 +224,7 @@ export default async function Expediente({ params, searchParams }: {
                             <input type="date" name="fecha" defaultValue={p.fecha ?? ""} aria-label="Fecha" />
                             <select name="responsable" defaultValue={p.responsable_id ?? ""} aria-label="Responsable"><option value="">—</option>{equipo.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}</select>
                             <input name="nota" defaultValue={p.nota ?? ""} maxLength={500} placeholder="Nota" aria-label="Nota" />
-                            <input type="file" name="documento" accept="application/pdf,image/jpeg,image/png,.docx" aria-label="Documento" />
+                            <input type="file" data-grande name="documento" accept="application/pdf,image/jpeg,image/png,.docx" aria-label="Documento" />
                           </Formulario>
                         ) : <>{p.nota}</>}
                       </td>

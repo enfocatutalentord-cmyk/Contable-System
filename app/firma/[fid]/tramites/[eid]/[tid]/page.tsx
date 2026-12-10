@@ -117,7 +117,7 @@ export default async function Tramite({ params, searchParams }: {
                   <label style={{ flex: "3 1 220px" }}>Nota<input name="texto" required maxLength={1000} placeholder="Ej.: falta el correo del representante" /></label>
                   <label>Fecha<input type="date" name="fecha" defaultValue={hoy} /></label>
                 </div>
-                <label>Adjuntar (opcional, hasta 3: PDF, foto, Word o Excel)<input type="file" name="archivo" multiple /></label>
+                <label>Adjuntar (opcional, hasta 3: PDF, foto, Word o Excel)<input type="file" data-grande name="archivo" multiple /></label>
               </Formulario>
             )}
             <ol style={{ listStyle: "none", padding: 0, margin: "12px 0 0", display: "grid", gap: 10 }}>
@@ -179,7 +179,7 @@ export default async function Tramite({ params, searchParams }: {
                 )}
                 {edita && (
                   <Formulario accion={elegirEntregaAccion.bind(null, fid, eid, tid)} boton={documento ? "Cambiar el definitivo" : "Guardar el definitivo"} className="fila">
-                    <label style={{ flex: "2 1 240px" }}>Cargar el definitivo (PDF, foto, Word o Excel)<input type="file" name="definitivo" accept="application/pdf,image/jpeg,image/png,.docx,.xlsx" /></label>
+                    <label style={{ flex: "2 1 240px" }}>Cargar el definitivo (PDF, foto, Word o Excel)<input type="file" data-grande name="definitivo" accept="application/pdf,image/jpeg,image/png,.docx,.xlsx" /></label>
                     <label style={{ flex: "2 1 220px" }}>…o elegir uno de este trámite<select key={t.entrega_documento_id ?? "sin"} name="entrega" defaultValue={t.entrega_documento_id ?? ""}>{opcionesEntrega}</select></label>
                     <label style={{ flex: "1 1 200px" }}>Si es un documento legal del cliente
                       <select key={t.definitivo_clase ?? "no"} name="clase" defaultValue={t.definitivo_clase ?? ""}>

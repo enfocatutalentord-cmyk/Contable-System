@@ -1,5 +1,6 @@
 "use server";
 
+import { traerSubidas } from "@/lib/subidas";
 import { revalidatePath } from "next/cache";
 import { accesoFirma, esUuid } from "@/lib/acceso";
 import { mensajeError } from "@/lib/db";
@@ -16,6 +17,7 @@ const alDia = (fid: string) => { revalidatePath(`/firma/${fid}/formatos`); reval
 
 export async function subirFormatos(firmaId: string, _: Estado, fd: FormData): Promise<Estado> {
   const { usuario } = await accesoFirma(firmaId);
+  await traerSubidas(fd);
   const lista = fd.getAll("archivos").filter((a): a is File => a instanceof File && a.size > 0);
   try {
     const archivos = await Promise.all(lista.map(async (a) => ({ nombre: a.name, bytes: new Uint8Array(await a.arrayBuffer()) })));

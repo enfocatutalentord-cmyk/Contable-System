@@ -1,3 +1,4 @@
+import { enPartes } from "@/lib/descarga";
 import { accesoEmpresa, esUuid } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
 import { puede } from "@/lib/permisos";
@@ -12,7 +13,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
        -- 8c: quien entra como cliente solo baja lo suyo y lo que el equipo marcó como visible; el resto del expediente es interno.
        AND (${!paraClientes} OR entidad IN ('empresa', 'notificacion', 'factura_subida', 'formulario', 'pago_impuesto') OR (entidad = 'expediente' AND visible_cliente))`);
   if (!d) return new Response("No encontrado", { status: 404 });
-  return new Response(new Uint8Array(d.contenido), {
+  return new Response(enPartes(d.contenido), {
     headers: {
       "Content-Type": d.tipo,
       "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(d.nombre)}`,

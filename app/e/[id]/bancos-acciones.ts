@@ -8,7 +8,7 @@ import { ErrorContable } from "@/lib/asientos";
 import { confirmarImportacion, deshacerImportacion } from "@/lib/bancos";
 import { conciliar, desconciliar, excluir, REGLAS_SUGERIDAS, registrarDesdeMovimiento, reincluir } from "@/lib/conciliacion";
 import { autorizaPresupuesto, conEmpresa, mensajeError, type Tx } from "@/lib/db";
-import { huella, nombreSeguro, TAMANO_MAXIMO } from "@/lib/documentos";
+import { huella, nombreSeguro, TAMANO_DIRECTO } from "@/lib/documentos";
 import { leerMonto } from "@/lib/montos";
 import { esUsoBanco } from "@/lib/uso-banco";
 import { cerrarConciliacion, reabrirConciliacion } from "@/lib/reporte-conciliacion";
@@ -67,7 +67,7 @@ export async function guardarCuentaBancaria(empresaId: string, cuentaBancariaId:
 async function leerArchivo(fd: FormData): Promise<{ nombre: string; tipo: TipoArchivo; bytes: Uint8Array } | string> {
   const a = fd.get("archivo");
   if (!(a instanceof File) || a.size === 0) return "Elige el archivo del estado de cuenta.";
-  if (a.size > TAMANO_MAXIMO) return "El archivo pasa de 4 MB. Descarga un período más corto.";
+  if (a.size > TAMANO_DIRECTO) return "El archivo pasa de 4 MB. Descarga un período más corto.";
   const bytes = new Uint8Array(await a.arrayBuffer());
   const tipo = tipoEstadoCuenta(bytes);
   if (tipo === "xls") return MENSAJE_XLS;

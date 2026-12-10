@@ -1,3 +1,4 @@
+import { enPartes } from "@/lib/descarga";
 import { accesoEmpresa, esUuid } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
 import { TIPOS } from "@/lib/documentos";
@@ -11,7 +12,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   const [d] = await conEmpresa(id, (tx) => tx<{ nombre: string; tipo: string; contenido: Buffer }[]>`
     SELECT nombre, tipo, contenido FROM recepciones WHERE id = ${rid}`);
   if (!d) return new Response("No encontrado", { status: 404 });
-  return new Response(new Uint8Array(d.contenido), {
+  return new Response(enPartes(d.contenido), {
     headers: {
       "Content-Type": d.tipo,
       // PDF e imágenes se abren en el navegador; los estados de cuenta en Excel, CSV u OFX se descargan.

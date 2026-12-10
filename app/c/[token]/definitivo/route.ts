@@ -1,3 +1,4 @@
+import { enPartes } from "@/lib/descarga";
 import { conEmpresa } from "@/lib/db";
 import { enlaceVigente } from "@/lib/mensajes-db";
 
@@ -13,5 +14,5 @@ export async function GET(_: Request, { params }: { params: Promise<{ token: str
      WHERE t.id = ${e.ref_id} AND t.entrega_enviada IS NOT NULL`)[0] ?? null);
   if (!d) return new Response("El documento todavía no se ha entregado.", { status: 404, headers: CABECERAS });
   const nombre = d.nombre.normalize("NFD").replace(/[^A-Za-z0-9 ._-]/g, "").slice(0, 100) || "documento.pdf";
-  return new Response(new Uint8Array(d.contenido), { headers: { ...CABECERAS, "Content-Type": d.tipo, "Content-Disposition": `inline; filename="${nombre}"` } });
+  return new Response(enPartes(d.contenido), { headers: { ...CABECERAS, "Content-Type": d.tipo, "Content-Disposition": `inline; filename="${nombre}"` } });
 }

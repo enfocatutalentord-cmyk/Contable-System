@@ -70,7 +70,7 @@ export function CamposHallazgo({ pasos, valores, conArchivos = true }: {
           <textarea name={c.clave} rows={3} maxLength={3000} defaultValue={v?.[c.clave] ?? ""} />
         </label>
       ))}
-      {conArchivos && <label>Fotos o archivos de prueba (opcional, hasta 5 y 4 MB en total: foto, PDF, Word o Excel)<input type="file" name="archivo" multiple accept="image/*,.pdf,.docx,.xlsx" /></label>}
+      {conArchivos && <label>Fotos o archivos de prueba (opcional, hasta 5 archivos de 25 MB: foto, PDF, Word o Excel)<input type="file" data-grande name="archivo" multiple accept="image/*,.pdf,.docx,.xlsx" /></label>}
     </>
   );
 }

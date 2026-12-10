@@ -1,5 +1,6 @@
 "use server";
 
+import { traerSubidas } from "@/lib/subidas";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { esUuid, exigirPermiso, pideAprobacion } from "@/lib/acceso";
@@ -115,6 +116,7 @@ export async function generarFacturaTrabajo(empresaId: string, sid: string, _: E
     if (monto === null) return { error: "El abono no es un número válido." };
     if (aCentavos(monto) > 0n) {
       await exigirPermiso(propia, "contabilizar", "/cobros");
+      await traerSubidas(fd);
       const archivo = fd.get("voucher");
       const cuenta = v("abono_cuenta");
       if (cuenta && !esUuid(cuenta)) return { error: "Elige la cuenta donde entró el abono." };

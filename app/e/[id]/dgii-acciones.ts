@@ -1,5 +1,6 @@
 "use server";
 
+import { traerSubidas } from "@/lib/subidas";
 import { revalidatePath } from "next/cache";
 import { exigirPermiso } from "@/lib/acceso";
 import { conEmpresa, mensajeError } from "@/lib/db";
@@ -26,6 +27,7 @@ export async function marcarEnviado(empresaId: string, formato: string, periodo:
   if (!esFormato(formato) || !p) return { error: "Formato o período no válido." };
   const referencia = String(fd.get("referencia") ?? "").trim().slice(0, 60) || null;
   try {
+    await traerSubidas(fd);
     const constancia = await leerConstancia(fd.get("constancia"));
     await conEmpresa(empresaId, async (tx) => {
       const a = await armarFormato(tx, formato, p);
@@ -62,6 +64,7 @@ export async function cargarAcuse(empresaId: string, formato: string, periodo: s
   const { usuario } = await exigirPermiso(empresaId, "adjuntar", "/dgii");
   if (!(esFormato(formato) || esFormulario(formato)) || !periodoDe(periodo)) return { error: "Formato o período no válido." };
   try {
+    await traerSubidas(fd);
     const constancia = await leerConstancia(fd.get("constancia"));
     await conEmpresa(empresaId, (tx) => guardarAcuse(tx, { empresaId, usuarioId: usuario.id, formato, periodo, constancia }));
   } catch (e) {
@@ -111,6 +114,7 @@ export async function presentarDeclaracion(empresaId: string, formulario: string
   if (montoTexto && monto === null) return { error: "El monto a pagar no es válido." };
   if (fechaLimite && !fechaValida(fechaLimite)) return { error: "La fecha límite no es válida." };
   try {
+    await traerSubidas(fd);
     const constancia = await leerConstancia(fd.get("constancia"));
     await conEmpresa(empresaId, async (tx) => {
       const r = await calcularDeclaracion(tx, formulario, p);

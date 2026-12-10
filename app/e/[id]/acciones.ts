@@ -1,5 +1,6 @@
 "use server";
 
+import { traerSubidas } from "@/lib/subidas";
 import { esCasillaIr2 } from "@/lib/ir2";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -187,9 +188,10 @@ const ENTIDADES = {
 
 export async function adjuntarDocumento(empresaId: string, entidad: keyof typeof ENTIDADES, entidadId: string, _: Estado, fd: FormData): Promise<Estado> {
   const { usuario } = await exigirPermiso(empresaId, "adjuntar");
+  await traerSubidas(fd);
   const archivo = fd.get("archivo");
   if (!(archivo instanceof File) || archivo.size === 0) return { error: "Elige el archivo." };
-  if (archivo.size > TAMANO_MAXIMO) return { error: "El archivo pasa de 4 MB. Comprímelo o divídelo." };
+  if (archivo.size > TAMANO_MAXIMO) return { error: "El archivo pasa de 25 MB. Comprímelo o divídelo." };
   const bytes = new Uint8Array(await archivo.arrayBuffer());
   const tipo = tipoPorContenido(bytes);
   if (!tipo) return { error: "Solo se aceptan PDF, JPG y PNG." };

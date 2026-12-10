@@ -84,7 +84,7 @@ test("se guardan uno o varios, sin repetir el mismo archivo, y cada firma ve los
   await assert.rejects(guardar({ tipoId: "nada", archivos: [{ nombre: "a.pdf", bytes: PDF }] }), /Elige el tipo/);
   await assert.rejects(guardar({ archivos: [] }), /Elige el archivo/);
   await assert.rejects(guardar({ archivos: [{ nombre: "x.exe", bytes: new Uint8Array([0x4d, 0x5a, 0]) }] }), /no se puede guardar/);
-  await assert.rejects(guardar({ archivos: [{ nombre: "grande.pdf", bytes: new Uint8Array(4 * 1024 * 1024 + 1).fill(37) }] }), /4 MB/);
+  await assert.rejects(guardar({ archivos: [{ nombre: "grande.pdf", bytes: new Uint8Array(25 * 1024 * 1024 + 1).fill(37) }] }), /25 MB/);
 
   const todos = await formatosDeFirma(firma);
   assert.deepEqual(todos.map((f) => [f.tipo_nombre, f.nombre, f.espacios]), [["Estados financieros", "balance 2026", 0], ["Estados financieros", "lista", 0], ["Cartas", "Carta de ingresos", 2]]);

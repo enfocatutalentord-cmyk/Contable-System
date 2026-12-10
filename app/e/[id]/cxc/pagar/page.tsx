@@ -91,7 +91,7 @@ export default async function PagarConVoucher({ params, searchParams }: {
                 </label>
                 <label style={{ flex: "1 1 180px" }}>Referencia<input name="referencia" maxLength={60} placeholder="N.º de transferencia o cheque" /></label>
               </div>
-              <label>Voucher (foto o PDF, hasta 4 MB)<input type="file" name="voucher" accept="image/jpeg,image/png,application/pdf" required /></label>
+              <label>Voucher (foto o PDF, hasta 25 MB)<input type="file" data-grande name="voucher" accept="image/jpeg,image/png,application/pdf" required /></label>
               {retencion(1)}
               {retencion(2)}
               <p className="sub" style={{ margin: 0 }}>Lo que se abona a las facturas es lo que entró más lo retenido.</p>

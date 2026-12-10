@@ -1,4 +1,6 @@
 import { db, type Tx } from "./db.ts";
+import { MAXIMO_ENVIO } from "./limites.ts";
+import { traerSubidas } from "./subidas.ts";
 import { huella, nombreSeguro, TAMANO_MAXIMO, tipoPorContenido } from "./documentos.ts";
 import { esPeriodo, nombrePeriodo } from "./igualas.ts";
 
@@ -35,10 +37,12 @@ export class ErrorExpediente extends Error {}
 export type Archivo = { nombre: string; bytes: Uint8Array };
 
 export async function leerArchivos(fd: FormData, campo = "archivos", maximo = 10): Promise<Archivo[]> {
+  await traerSubidas(fd);
   const lista = fd.getAll(campo).filter((a): a is File => a instanceof File && a.size > 0);
   if (lista.length > maximo) throw new ErrorExpediente(`Sube hasta ${maximo} archivos a la vez.`);
   const total = lista.reduce((s, a) => s + a.size, 0);
-  if (total > TAMANO_MAXIMO) throw new ErrorExpediente("Entre todos los archivos pasan de 4 MB: súbelos en varias veces.");
+  if (lista.some((a) => a.size > TAMANO_MAXIMO)) throw new ErrorExpediente("Cada archivo puede pesar hasta 25 MB.");
+  if (total > MAXIMO_ENVIO) throw new ErrorExpediente("Entre todos los archivos pasan de 60 MB: súbelos en varias veces.");
   return Promise.all(lista.map(async (a) => ({ nombre: a.name, bytes: new Uint8Array(await a.arrayBuffer()) })));
 }
 

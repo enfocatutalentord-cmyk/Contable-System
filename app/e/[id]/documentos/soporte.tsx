@@ -38,8 +38,8 @@ export async function DocumentosSoporte({ empresaId, entidad, entidadId, puedeAd
       ) : <p className="sub" style={{ marginTop: 0 }}>Sin documentos adjuntos.</p>}
       {puedeAdjuntar && (
         <Formulario accion={adjuntarDocumento.bind(null, empresaId, entidad, entidadId)} boton="Adjuntar" className="fila">
-          <label style={{ flex: "1 1 260px" }}>Archivo (PDF, JPG o PNG, hasta 4 MB)
-            <input type="file" name="archivo" accept="application/pdf,image/jpeg,image/png" required />
+          <label style={{ flex: "1 1 260px" }}>Archivo (PDF, JPG o PNG, hasta 25 MB)
+            <input type="file" data-grande name="archivo" accept="application/pdf,image/jpeg,image/png" required />
           </label>
           <label style={{ flex: "1 1 220px" }}>Descripción (opcional)<input name="descripcion" placeholder="Orden de compra, contrato, comprobante de pago…" /></label>
         </Formulario>

@@ -161,7 +161,7 @@ function Seccion({ id, a, periodo, envio, puedeMarcar, puedeAdjuntar }: { id: st
               <p className="ui-nota aviso">Falta el acuse de recibo: la alerta de este formato sigue hasta cargarlo.</p>
               {puedeAdjuntar && (
                 <Formulario accion={cargarAcuse.bind(null, id, a.formato, periodo)} boton="Guardar el acuse" className="fila">
-                  <label style={{ flex: "1 1 240px" }}>Acuse de recibo (PDF, JPG o PNG)<input type="file" name="constancia" required accept="application/pdf,image/jpeg,image/png" /></label>
+                  <label style={{ flex: "1 1 240px" }}>Acuse de recibo (PDF, JPG o PNG)<input type="file" data-grande name="constancia" required accept="application/pdf,image/jpeg,image/png" /></label>
                 </Formulario>
               )}
             </>
@@ -172,7 +172,7 @@ function Seccion({ id, a, periodo, envio, puedeMarcar, puedeAdjuntar }: { id: st
       ) : puedeMarcar && errores.length === 0 && (
         <Formulario accion={marcarEnviado.bind(null, id, a.formato, periodo)} boton={sinDatos ? "Marcar enviado en cero" : "Marcar como enviado"} className="fila">
           <label style={{ flex: "1 1 260px" }}>Referencia de la Oficina Virtual (opcional)<input name="referencia" maxLength={60} /></label>
-          <label style={{ flex: "1 1 240px" }}>Acuse de recibo (opcional)<input type="file" name="constancia" accept="application/pdf,image/jpeg,image/png" /></label>
+          <label style={{ flex: "1 1 240px" }}>Acuse de recibo (opcional)<input type="file" data-grande name="constancia" accept="application/pdf,image/jpeg,image/png" /></label>
         </Formulario>
       )}
       {a.detalle.length > 0 && (

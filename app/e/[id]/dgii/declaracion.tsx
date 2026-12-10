@@ -98,7 +98,7 @@ export async function Declaracion({ id, formulario, mes, incrustada }: { id: str
               <p className="ui-nota aviso">Falta el acuse o la notificación de la DGII: la alerta de este formulario sigue hasta cargarlo.</p>
               {puede(permisos, "adjuntar") && (
                 <Formulario accion={cargarAcuse.bind(null, id, formulario, p.periodo)} boton="Guardar el acuse" className="fila">
-                  <label style={{ flex: "1 1 240px" }}>Acuse (PDF, JPG o PNG)<input type="file" name="constancia" required accept="application/pdf,image/jpeg,image/png" /></label>
+                  <label style={{ flex: "1 1 240px" }}>Acuse (PDF, JPG o PNG)<input type="file" data-grande name="constancia" required accept="application/pdf,image/jpeg,image/png" /></label>
                 </Formulario>
               )}
             </>
@@ -141,7 +141,7 @@ export async function Declaracion({ id, formulario, mes, incrustada }: { id: str
           <label>Referencia de la Oficina Virtual (opcional)<input name="referencia" maxLength={60} /></label>
           <label>Monto a pagar (RD$)<input name="monto_pagar" inputMode="decimal" defaultValue={montoSugerido(formulario, r.valores)} /></label>
           <label>Fecha límite de pago<input type="date" name="fecha_limite" defaultValue={vence} /></label>
-          <label>Constancia (PDF, JPG o PNG; opcional)<input type="file" name="constancia" accept="application/pdf,image/jpeg,image/png" /></label>
+          <label>Constancia (PDF, JPG o PNG; opcional)<input type="file" data-grande name="constancia" accept="application/pdf,image/jpeg,image/png" /></label>
           <p className="sub completo" style={{ margin: 0 }}>Si hay monto a pagar, se crea la notificación de pago de la DGII con esta constancia, para enviarla al cliente por WhatsApp.</p>
         </Formulario>
         </Panel>

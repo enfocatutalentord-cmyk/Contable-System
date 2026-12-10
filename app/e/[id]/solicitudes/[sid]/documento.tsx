@@ -62,7 +62,7 @@ export async function DocumentoTerminado({ empresaId, firmaId, solicitudId, tipo
           <summary><strong>{documento ? "Cambiar el documento" : "Cargarlo o prepararlo"}</strong></summary>
           {puede(permisos, "adjuntar") && (
             <Formulario accion={cargarDocumentoSolicitud.bind(null, empresaId, solicitudId)} boton="Cargar el documento" className="fila">
-              <label style={{ flex: "2 1 280px" }}>Archivo terminado (PDF, imagen, Word o Excel, hasta 4 MB)<input type="file" name="archivo" required accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx" /></label>
+              <label style={{ flex: "2 1 280px" }}>Archivo terminado (PDF, imagen, Word o Excel, hasta 25 MB)<input type="file" data-grande name="archivo" required accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx" /></label>
             </Formulario>
           )}
           {documentos.some((d) => d.id !== documentoId) && (

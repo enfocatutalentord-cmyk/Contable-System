@@ -1,5 +1,6 @@
 "use server";
 
+import { traerSubidas } from "@/lib/subidas";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { esUuid, exigirPermiso } from "@/lib/acceso";
@@ -43,10 +44,11 @@ export async function subirFacturaAccion(empresaId: string, _: Estado, fd: FormD
   const subtotal = monto(texto(fd, "subtotal")), itbis = monto(texto(fd, "itbis"));
   const total = monto(texto(fd, "total") || qr?.total || "");
   if (subtotal === undefined || itbis === undefined || total === undefined) return { error: "Revisa los montos." };
+  await traerSubidas(fd);
   const archivo = fd.get("archivo");
   let doc: { nombre: string; tipo: string; bytes: Uint8Array } | null = null;
   if (archivo instanceof File && archivo.size > 0) {
-    if (archivo.size > TAMANO_MAXIMO) return { error: "El archivo pasa de 4 MB. Toma la foto de nuevo o comprime el PDF." };
+    if (archivo.size > TAMANO_MAXIMO) return { error: "El archivo pasa de 25 MB. Toma la foto de nuevo o comprime el PDF." };
     const bytes = new Uint8Array(await archivo.arrayBuffer());
     const t = tipoPorContenido(bytes);
     if (!t) return { error: "Solo se aceptan fotos (JPG o PNG) y PDF." };

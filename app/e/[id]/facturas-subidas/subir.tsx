@@ -71,7 +71,7 @@ export function SubirFactura({ accion, equipo = false }: { accion: (e: Estado, f
       </fieldset>
       <div className="fila">
         <label style={{ flex: "1 1 240px" }}>Foto o PDF de la factura
-          <input type="file" name="archivo" accept="image/jpeg,image/png,application/pdf" capture="environment" />
+          <input type="file" data-grande name="archivo" accept="image/jpeg,image/png,application/pdf" capture="environment" />
         </label>
         <label style={{ flex: "1 1 240px" }}>¿Es electrónica? Toma una foto del código QR
           <input type="file" accept="image/*" capture="environment" aria-label="Foto del código QR"

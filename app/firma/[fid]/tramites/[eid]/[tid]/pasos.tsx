@@ -36,7 +36,7 @@ export function Pasos({ fid, eid, t, hoy, edita, autoriza, documentos, formatos,
               {!autoriza && p.estado === "no_aplica" && <option value="no_aplica">{ESTADOS_PENDIENTE.no_aplica}</option>}
             </select>
           </label>
-          <label style={{ flex: "1 1 200px" }}>Cargar su documento<input type="file" name="archivo" accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx" /></label>
+          <label style={{ flex: "1 1 200px" }}>Cargar su documento<input type="file" data-grande name="archivo" accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx" /></label>
           {documentos.length > 0 && (
             <label style={{ flex: "1 1 200px" }}>O uno que ya está
               <select name="documento" defaultValue={recien ?? ""}>

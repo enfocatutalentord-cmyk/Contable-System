@@ -122,8 +122,8 @@ export default async function Formatos({ params, searchParams }: {
                 </select>
               </label>
               <label style={{ flex: "2 1 260px" }}>Nombre (si subes uno solo; opcional)<input name="nombre" maxLength={150} /></label>
-              <label style={{ flex: "1 1 100%" }}>Archivos (Word, Excel, PowerPoint, PDF, imágenes o texto; hasta 10 y 4 MB entre todos)
-                <input type="file" name="archivos" multiple required accept={TERMINACIONES_FORMATO.map((t) => `.${t}`).join(",")} />
+              <label style={{ flex: "1 1 100%" }}>Archivos (Word, Excel, PowerPoint, PDF, imágenes o texto; hasta 10 archivos, 25 MB cada uno)
+                <input type="file" data-grande name="archivos" multiple required accept={TERMINACIONES_FORMATO.map((t) => `.${t}`).join(",")} />
               </label>
               <label style={{ flex: "1 1 100%" }}>Para qué sirve (opcional)<input name="descripcion" maxLength={500} /></label>
             </Formulario>

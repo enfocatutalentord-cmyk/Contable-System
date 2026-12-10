@@ -30,7 +30,7 @@ export type Voucher = { nombre: string; bytes: Uint8Array };
 
 export function revisarVoucher(v: Voucher | null): string {
   if (!v || !v.bytes.length) throw new ErrorContable("Sube el voucher del pago (foto o PDF).");
-  if (v.bytes.length > TAMANO_MAXIMO) throw new ErrorContable("El voucher pasa de 4 MB. Toma la foto con menos calidad o comprímelo.");
+  if (v.bytes.length > TAMANO_MAXIMO) throw new ErrorContable("El voucher pasa de 25 MB. Toma la foto con menos calidad o comprímelo.");
   const tipo = tipoPorContenido(v.bytes);
   if (!tipo) throw new ErrorContable("El voucher debe ser una foto (JPG o PNG) o un PDF.");
   return tipo;

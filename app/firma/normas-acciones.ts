@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { accesoFirma, esUuid } from "@/lib/acceso";
 import { conEmpresa, db, mensajeError } from "@/lib/db";
-import { TAMANO_MAXIMO, tipoPorContenido } from "@/lib/documentos";
+import { TAMANO_DIRECTO, tipoPorContenido } from "@/lib/documentos";
 import { leerPorcentaje, porcentajeTexto } from "@/lib/fiscal";
 import { anotar, cargarTasaNueva, empresasDeFirma, FORMATOS_CALENDARIO, FORMATOS_SIN_DIA, NOMBRE_FORMATO, TEXTO_RESULTADO, type Clase, type Resultado } from "@/lib/normas";
 import { fechaValida } from "@/lib/reportes";
@@ -136,7 +136,7 @@ export async function registrarRevision(firmaId: string, _: Estado, fd: FormData
   const archivo = fd.get("archivo");
   let nombre: string | null = null, tipo: string | null = null, bytes: Uint8Array | null = null;
   if (archivo instanceof File && archivo.size > 0) {
-    if (archivo.size > TAMANO_MAXIMO) return { error: "El documento pasa de 4 MB." };
+    if (archivo.size > TAMANO_DIRECTO) return { error: "El documento pasa de 4 MB." };
     bytes = new Uint8Array(await archivo.arrayBuffer());
     tipo = tipoPorContenido(bytes);
     if (!tipo) return { error: "El documento debe ser PDF, JPG o PNG." };

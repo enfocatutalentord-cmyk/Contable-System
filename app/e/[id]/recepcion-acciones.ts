@@ -1,5 +1,6 @@
 "use server";
 
+import { traerSubidas } from "@/lib/subidas";
 import { revalidatePath } from "next/cache";
 import { esUuid, exigirPermiso, soloCliente } from "@/lib/acceso";
 import { ErrorContable } from "@/lib/asientos";
@@ -18,13 +19,14 @@ export async function subirDocumentos(empresaId: string, _: Estado, fd: FormData
   const { usuario, empresa } = await exigirPermiso(empresaId, "adjuntar", "/recepcion");
   const categoria = texto(fd, "categoria");
   if (!CATEGORIAS[categoria]) return { error: "Elige qué tipo de documento es." };
+  await traerSubidas(fd);
   const archivos = fd.getAll("archivos").filter((a): a is File => a instanceof File && a.size > 0);
   if (archivos.length === 0) return { error: "Elige al menos un archivo." };
   if (archivos.length > 10) return { error: "Sube hasta 10 archivos a la vez." };
   const nota = texto(fd, "nota").slice(0, 500) || null;
   const leidos: { nombre: string; tipo: string; bytes: Uint8Array }[] = [];
   for (const a of archivos) {
-    if (a.size > TAMANO_MAXIMO) return { error: `«${a.name}» pasa de 4 MB. Tómale la foto con menos resolución o divide el PDF.` };
+    if (a.size > TAMANO_MAXIMO) return { error: `«${a.name}» pasa de 25 MB. Tómale la foto con menos resolución o divide el PDF.` };
     const bytes = new Uint8Array(await a.arrayBuffer());
     let tipo = tipoPorContenido(bytes);
     // Los estados bancarios también pueden venir en Excel, CSV u OFX, para importarlos en Bancos.

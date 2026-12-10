@@ -123,10 +123,10 @@ export class ErrorImpuestos extends Error {}
 
 export type Constancia = { nombre: string; bytes: Uint8Array } | null;
 
-// Lee el archivo de la constancia (PDF, JPG o PNG de hasta 4 MB), comprobando el tipo por su contenido.
+// Lee el archivo de la constancia (PDF, JPG o PNG de hasta 25 MB), comprobando el tipo por su contenido.
 export async function leerConstancia(archivo: FormDataEntryValue | null): Promise<Constancia> {
   if (!(archivo instanceof File) || archivo.size === 0) return null;
-  if (archivo.size > TAMANO_MAXIMO) throw new ErrorImpuestos("La constancia pasa de 4 MB.");
+  if (archivo.size > TAMANO_MAXIMO) throw new ErrorImpuestos("La constancia pasa de 25 MB.");
   const bytes = new Uint8Array(await archivo.arrayBuffer());
   if (!tipoPorContenido(bytes)) throw new ErrorImpuestos("La constancia debe ser PDF, JPG o PNG.");
   return { nombre: archivo.name, bytes };

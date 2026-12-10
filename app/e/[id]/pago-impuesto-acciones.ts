@@ -1,5 +1,6 @@
 "use server";
 
+import { traerSubidas } from "@/lib/subidas";
 import { revalidatePath } from "next/cache";
 import { esUuid, exigirPermiso } from "@/lib/acceso";
 import { ErrorContable } from "@/lib/asientos";
@@ -25,9 +26,10 @@ export async function registrarPagoImpuesto(empresaId: string, notificacionId: s
   } catch (e) {
     return error(e);
   }
+  await traerSubidas(fd);
   const archivo = fd.get("comprobante");
   if (!(archivo instanceof File) || archivo.size === 0) return { error: "Sube el comprobante del pago (PDF, JPG o PNG)." };
-  if (archivo.size > TAMANO_MAXIMO) return { error: "El comprobante pasa de 4 MB." };
+  if (archivo.size > TAMANO_MAXIMO) return { error: "El comprobante pasa de 25 MB." };
   const bytes = new Uint8Array(await archivo.arrayBuffer());
   const tipo = tipoPorContenido(bytes);
   if (!tipo) return { error: "El comprobante debe ser PDF, JPG o PNG." };

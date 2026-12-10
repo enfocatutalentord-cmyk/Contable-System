@@ -73,7 +73,7 @@ export default async function Bitacora({ params, searchParams }: {
                 {Object.entries(ESTADOS_GESTION).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select>
             </label>
-            <label>Soporte (PDF, JPG o PNG)<input type="file" name="archivo" accept="application/pdf,image/jpeg,image/png" /></label>
+            <label>Soporte (PDF, JPG o PNG)<input type="file" data-grande name="archivo" accept="application/pdf,image/jpeg,image/png" /></label>
           </Formulario>
           </Panel>
         )}

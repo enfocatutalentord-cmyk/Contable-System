@@ -1,7 +1,7 @@
 import { db, type Tx } from "./db.ts";
 import { WORD } from "./expediente.ts";
 import { leerFicha } from "./ficha.ts";
-import { huella, nombreSeguro, TAMANO_MAXIMO } from "./documentos.ts";
+import { huella, nombreSeguro, TAMANO_DIRECTO } from "./documentos.ts";
 import { verMonto } from "./montos.ts";
 import type { Membrete } from "./membrete.ts";
 import { CLAVES_ESPACIOS, ErrorPlantilla, fechaConAnio, leerEspacios, llenarDocx, nombreDelMes, ponerMembrete } from "./plantillas-word.ts";
@@ -39,12 +39,13 @@ export async function leerPlantilla(fd: FormData): Promise<DatosPlantilla> {
   const a = fd.get("archivo");
   if (!(a instanceof File) || a.size === 0) return { nombre, codigo, carpeta, descripcion: descripcion || null, tipoId, archivo: null };
   if (!/\.docx$/i.test(a.name)) throw new ErrorPlantilla("La plantilla tiene que ser un documento de Word guardado como .docx.");
-  if (a.size > TAMANO_MAXIMO) throw new ErrorPlantilla("El archivo pasa de 4 MB.");
+  if (a.size > TAMANO_DIRECTO) throw new ErrorPlantilla("El archivo pasa de 4 MB.");
   return { nombre, codigo, carpeta, descripcion: descripcion || null, tipoId, archivo: { nombre: a.name, bytes: new Uint8Array(await a.arrayBuffer()) } };
 }
 
 // Guarda una plantilla nueva leyendo los espacios del archivo. Sin espacios, no sirve.
 export async function guardarPlantilla(firmaId: string, usuarioId: string, d: Omit<DatosPlantilla, "archivo"> & { archivo: { nombre: string; bytes: Uint8Array } }): Promise<{ id: string; campos: string[] }> {
+  if (d.archivo.bytes.length > TAMANO_DIRECTO) throw new ErrorPlantilla("Una plantilla no puede pasar de 4 MB.");
   const campos = leerEspacios(d.archivo.bytes);
   if (!campos.length) throw new ErrorPlantilla("El documento no tiene ningún espacio para llenar. Escríbelos entre llaves dobles, por ejemplo {{nombre_empresa}}.");
   // El tipo tiene que ser de esta firma; si no lo es (o no se dijo), la plantilla queda sin tipo.

@@ -1,5 +1,6 @@
 "use server";
 
+import { traerSubidas } from "@/lib/subidas";
 import { revalidatePath } from "next/cache";
 import { esUuid, exigirPermiso } from "@/lib/acceso";
 import { cambiarNotificacion, ErrorBitacora, ESTADOS_GESTION, leerGestion, leerNotificacion } from "@/lib/bitacora";
@@ -15,7 +16,7 @@ const error = (e: unknown): Estado => ({ error: e instanceof ErrorBitacora ? e.m
 // Adjunta un PDF, JPG o PNG (opcional) a una gestión o notificación.
 async function adjuntar(tx: Tx, empresaId: string, entidad: "gestion" | "notificacion", entidadId: string, archivo: FormDataEntryValue | null, usuarioId: string) {
   if (!(archivo instanceof File) || archivo.size === 0) return;
-  if (archivo.size > TAMANO_MAXIMO) throw new ErrorBitacora("El archivo pasa de 4 MB.");
+  if (archivo.size > TAMANO_MAXIMO) throw new ErrorBitacora("El archivo pasa de 25 MB.");
   const bytes = new Uint8Array(await archivo.arrayBuffer());
   const tipo = tipoPorContenido(bytes);
   if (!tipo) throw new ErrorBitacora("Solo se aceptan PDF, JPG y PNG.");
@@ -32,6 +33,7 @@ export async function anotarGestion(empresaId: string, _: Estado, fd: FormData):
         INSERT INTO gestiones (empresa_id, fecha, tipo, descripcion, responsable_id, entrega, estado, minutos, creado_por)
         VALUES (${empresaId}, ${g.fecha}, ${g.tipo}, ${g.descripcion}, ${g.responsableId ?? usuario.id}, ${g.entrega}, ${g.estado}, ${g.minutos}, ${usuario.id})
         RETURNING id`;
+      await traerSubidas(fd);
       await adjuntar(tx, empresaId, "gestion", id, fd.get("archivo"), usuario.id);
     });
   } catch (e) {
@@ -67,6 +69,7 @@ export async function registrarNotificacion(empresaId: string, _: Estado, fd: Fo
       const [{ id }] = await tx<{ id: string }[]>`
         INSERT INTO notificaciones_pago (empresa_id, tipo, periodo, concepto, monto, fecha_limite, creado_por)
         VALUES (${empresaId}, ${n.tipo}, ${n.periodo}, ${n.concepto}, ${n.monto}, ${n.fechaLimite}, ${usuario.id}) RETURNING id`;
+      await traerSubidas(fd);
       await adjuntar(tx, empresaId, "notificacion", id, fd.get("archivo"), usuario.id);
     });
   } catch (e) {

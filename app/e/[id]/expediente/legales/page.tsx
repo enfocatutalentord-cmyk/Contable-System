@@ -45,8 +45,8 @@ export default async function DocumentosDelCliente({ params, searchParams }: {
                 </select>
               </label>
               <label>Nombre del documento<input name="nombre" maxLength={300} placeholder="Ej.: Cédula de Juan Pérez, socio" /></label>
-              <label className="completo">Archivos (PDF, JPG, PNG, Word o Excel; cada uno hasta 4 MB, y hasta 10 y 4 MB por envío). Si subes varios a la vez, cada uno queda con el nombre de su archivo.
-                <input type="file" name="archivos" multiple required accept="application/pdf,image/jpeg,image/png,.docx,.xlsx" />
+              <label className="completo">Archivos (PDF, JPG, PNG, Word o Excel; cada uno hasta 25 MB, y hasta 10 y 60 MB por envío). Si subes varios a la vez, cada uno queda con el nombre de su archivo.
+                <input type="file" data-grande name="archivos" multiple required accept="application/pdf,image/jpeg,image/png,.docx,.xlsx" />
               </label>
               <label className="completo" style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                 <input type="checkbox" name="visible" value="1" style={{ minHeight: 0 }} /> Que el cliente lo vea en «Mis documentos» (si no, queda interno)

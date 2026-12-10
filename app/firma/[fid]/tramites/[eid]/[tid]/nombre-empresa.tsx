@@ -28,7 +28,7 @@ export function NombreEmpresa({ fid, eid, tid, n, edita, completado, administrad
           </Formulario>
           <Formulario accion={aprobarNombreAccion.bind(null, fid, eid, tid)} boton="Cargar el nombre aprobado" className="fila">
             <label style={{ flex: "2 1 260px" }}>Nombre aprobado por ONAPI<input name="nombre" required minLength={2} maxLength={200} defaultValue={n.nombre} /></label>
-            <label style={{ flex: "2 1 260px" }}>Certificado de ONAPI (PDF o foto)<input type="file" name="certificado" required accept="application/pdf,image/jpeg,image/png" /></label>
+            <label style={{ flex: "2 1 260px" }}>Certificado de ONAPI (PDF o foto)<input type="file" data-grande name="certificado" required accept="application/pdf,image/jpeg,image/png" /></label>
           </Formulario>
           <p className="sub" style={{ margin: 0 }}>Al cargarlo, ese pasa a ser el nombre formal, el certificado queda en Documentos del cliente y el trámite sigue con los pasos que faltan.</p>
         </div>

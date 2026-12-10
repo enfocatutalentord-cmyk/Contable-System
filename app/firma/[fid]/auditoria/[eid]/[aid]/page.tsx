@@ -203,7 +203,7 @@ export default async function Auditoria({ params, searchParams }: {
                 <details style={{ marginTop: 6 }}>
                   <summary><strong>Agregar fotos o archivos de prueba</strong></summary>
                   <Formulario accion={agregarPruebasHallazgoAccion.bind(null, fid, eid, aid, h.id)} boton="Subir">
-                    <label>Archivos (hasta 5 y 4 MB en total)<input type="file" name="archivo" multiple required accept="image/*,.pdf,.docx,.xlsx" /></label>
+                    <label>Archivos (hasta 5 archivos de 25 MB)<input type="file" data-grande name="archivo" multiple required accept="image/*,.pdf,.docx,.xlsx" /></label>
                     <label>Qué muestran (opcional)<input name="descripcion" maxLength={120} /></label>
                   </Formulario>
                 </details>
@@ -228,7 +228,7 @@ export default async function Auditoria({ params, searchParams }: {
         {a.evidencias.length === 0 && <p className="sub">Sin archivos.</p>}
         {adjunta && (
           <Formulario accion={agregarPruebasAccion.bind(null, fid, eid, aid)} boton="Subir">
-            <label>Archivos (hasta 5 y 4 MB en total)<input type="file" name="archivo" multiple required accept="image/*,.pdf,.docx,.xlsx" /></label>
+            <label>Archivos (hasta 5 archivos de 25 MB)<input type="file" data-grande name="archivo" multiple required accept="image/*,.pdf,.docx,.xlsx" /></label>
             <label>Qué son (opcional)<input name="descripcion" maxLength={120} /></label>
           </Formulario>
         )}

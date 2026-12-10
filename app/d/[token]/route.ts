@@ -1,3 +1,4 @@
+import { enPartes } from "@/lib/descarga";
 import { conEmpresa } from "@/lib/db";
 import { aPdf } from "@/lib/exportar";
 import { tablaEstadoCuenta } from "@/lib/estado-cuenta-cliente";
@@ -83,7 +84,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ token: str
     return armado ? { nombre: `${armado[0]}.pdf`, tipo: "application/pdf", datos: new Uint8Array(await aPdf(armado[1])) } : null;
   });
   if (!archivo) return aviso(404, "El documento ya no está disponible. Pida que se lo envíen de nuevo.");
-  return new Response(archivo.datos, {
+  return new Response(enPartes(new Uint8Array(archivo.datos)), {
     headers: { ...CABECERAS, "Content-Type": archivo.tipo, "Content-Disposition": `inline; filename="${nombreSeguro(archivo.nombre)}"` },
   });
 }

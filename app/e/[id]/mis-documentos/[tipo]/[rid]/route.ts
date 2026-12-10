@@ -1,3 +1,4 @@
+import { enPartes } from "@/lib/descarga";
 import { accesoEmpresa, esUuid } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
 import { aPdf } from "@/lib/exportar";
@@ -47,5 +48,5 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   });
   if (!archivo) return new Response("Ese documento no está disponible.", { status: 404 });
   const nombre = archivo.nombre.normalize("NFD").replace(/[^A-Za-z0-9 ._-]/g, "").slice(0, 100) || "documento.pdf";
-  return new Response(archivo.datos, { headers: { ...CABECERAS, "Content-Type": archivo.tipo, "Content-Disposition": `inline; filename="${nombre}"` } });
+  return new Response(enPartes(new Uint8Array(archivo.datos)), { headers: { ...CABECERAS, "Content-Type": archivo.tipo, "Content-Disposition": `inline; filename="${nombre}"` } });
 }
