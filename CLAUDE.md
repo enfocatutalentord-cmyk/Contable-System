@@ -1648,7 +1648,7 @@ No se pasa a la siguiente sin su autorización expresa.
   de gasto (la contadora puede preferir activo fijo). No se cargó ningún monto del Excel.
   **Entrega 9a · Reportes del negocio: dinero e ingresos** («Sí, empieza la 9a» el 9-dic; sin migración; `lib/negocio.ts`,
   `lib/negocio-reportes.ts`, `app/ui/graficas.tsx`, pantallas `/firma/[fid]/negocio` (Resumen), `/gastos`, `/ingresos`, `/descuentos` y
-  descargas `/negocio/archivo`; menú Reportes y análisis › «Reportes del negocio»; **en `main` y producción el 9-dic-2026**, «Copia hecha, publica» de ese día, `64b97a5`; la copia de Neon no se vio desde aquí; comprobado sin sesión: las pantallas nuevas piden entrar (una inventada da 404), entrar, registro y recuperar abren y la tarea diaria y la entrada de Vendario responden 401. **Falta:** revisarla con la cuenta real). Solo
+  descargas `/negocio/archivo`; menú Reportes y análisis › «Reportes del negocio»; **en `main` y producción el 9-dic-2026**, «Copia hecha, publica» de ese día, `64b97a5`; la copia de Neon no se vio desde aquí; comprobado sin sesión: las pantallas nuevas piden entrar (una inventada da 404), entrar, registro y recuperar abren y la tarea diaria y la entrada de Vendario responden 401. Revisada después con la cuenta real el mismo 9-dic: «se ve bien»). Solo
   quien ve el negocio (administradora sin «sin negocio»). Período por mes, trimestre o año, contra el período anterior y el mismo del año
   pasado; filtros por cliente y tipo en Ingresos y Descuentos (los gastos de la oficina no son por cliente); Excel y PDF. Gráficas propias
   en HTML y CSS, claro y oscuro, cada una con sus números. Ingresos = lo cobrado y gastos = lo pagado, las mismas cifras del presupuesto;
