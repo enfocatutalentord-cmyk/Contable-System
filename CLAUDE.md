@@ -1682,7 +1682,7 @@ No se pasa a la siguiente sin su autorización expresa.
   lista o crear uno nuevo. La ficha sin RNC toma el de Vendario. 805 pruebas (las dos de Vendario comparten la marca de firma receptora y
   a veces chocan en paralelo; en serie pasan). Probado en local, también a 375 px.
   **10c · Chat del cliente y bienvenida** («Sí, empieza la 10c» el 9-dic; migración 114, `lib/chat-cliente.ts`, `lib/bienvenida.ts`;
-  **en `main` y producción el 9-dic-2026**, «Copia hecha, publica» de ese día, `a377750`, migración 114; la copia de Neon no se vio desde aquí; comprobado sin sesión: las pantallas nuevas piden entrar; falta revisarla con la cuenta real). Cada cliente tiene su chat aparte (`/e/[id]/chat`; el equipo los ve en Clientes › Chat
+  **en `main` y producción el 9-dic-2026**, «Copia hecha, publica» de ese día, `a377750`, migración 114; la copia de Neon no se vio desde aquí; comprobado sin sesión: las pantallas nuevas piden entrar; revisada después con la cuenta real el mismo 9-dic: «se ve bien»). Cada cliente tiene su chat aparte (`/e/[id]/chat`; el equipo los ve en Clientes › Chat
   con clientes y en las alertas «Mensajes de clientes» mientras el último sea del cliente; sin correo ni WhatsApp; no se borran). La
   bienvenida (Clientes › Bienvenida del cliente, solo administradoras) es la lista de documentos que ve en su inicio el prospecto y el
   cliente en sus primeros 60 días. El acceso «solo información» no necesitó nada nuevo: es el rol «Cliente · Con aplicación». 810 pruebas;
