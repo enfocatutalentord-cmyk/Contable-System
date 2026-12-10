@@ -8,13 +8,14 @@ import type { Ref } from "@/lib/mensajes-db";
 // «Enviar por WhatsApp» (bloque 3c, Documento maestro, sección 10): arma el mensaje predeterminado con los datos del cliente y,
 // si el documento tiene PDF, un enlace seguro de 30 días. La persona lo revisa, abre WhatsApp (el chat del contacto o el que
 // elija, como el grupo de contabilidad) y el envío queda en la bitácora, con un deshacer.
-export function EnviarWhatsApp({ empresaId, clave, opciones, docRef = null, extra, etiqueta = "Enviar por WhatsApp" }: {
+export function EnviarWhatsApp({ empresaId, clave, opciones, docRef = null, extra, etiqueta = "Enviar por WhatsApp", conCorreo = false }: {
   empresaId: string;
   clave?: string;
   opciones?: { clave: string; nombre: string }[]; // para elegir el mensaje (en la bitácora)
   docRef?: Ref | null;
   extra?: Record<string, string>;
   etiqueta?: string;
+  conCorreo?: boolean; // en la bandeja de envíos también se puede mandar por correo
 }) {
   const [elegida, setElegida] = useState(clave ?? opciones?.[0]?.clave ?? "");
   const [p, setP] = useState<Preparacion | null>(null);
@@ -22,6 +23,7 @@ export function EnviarWhatsApp({ empresaId, clave, opciones, docRef = null, extr
   const [cargando, setCargando] = useState(false);
   const [enviado, setEnviado] = useState<{ id: string; hora: string } | null>(null);
   const [error, setError] = useState("");
+  const [mandando, setMandando] = useState(false);
 
   async function preparar() {
     setCargando(true);
@@ -35,10 +37,13 @@ export function EnviarWhatsApp({ empresaId, clave, opciones, docRef = null, extr
   }
 
   // Se llama al tocar el enlace de WhatsApp (el enlace abre WhatsApp de inmediato; esto corre al mismo tiempo).
-  async function registrar(destino: "contacto" | "elegir") {
-    if (!p || enviado) return;
+  async function registrar(destino: "contacto" | "elegir" | "correo") {
+    if (!p || enviado || mandando) return;
+    setError("");
+    setMandando(true);
     const r = await registrarMensaje(empresaId, { clave: p.clave!, texto, destino, ref: docRef, token: p.token ?? null });
-    if (r.error) return setError(`WhatsApp se abrió, pero no se pudo anotar el envío: ${r.error}`);
+    setMandando(false);
+    if (r.error) return setError(destino === "correo" ? `No se envió el correo: ${r.error}` : `WhatsApp se abrió, pero no se pudo anotar el envío: ${r.error}`);
     setEnviado({ id: r.id!, hora: new Date().toLocaleTimeString("es-DO", { hour: "numeric", minute: "2-digit" }) });
   }
 
@@ -101,9 +106,15 @@ export function EnviarWhatsApp({ empresaId, clave, opciones, docRef = null, extr
             <a className={`boton${p.telefono ? "" : " boton-whatsapp"}`} href={urlWhatsApp(texto)} target="_blank" rel="noreferrer" onClick={() => registrar("elegir")}>
               {p.grupo ? "Elegir el grupo u otro chat" : "Elegir el chat"}
             </a>
+            {conCorreo && p.correo && (
+              <button type="button" onClick={() => registrar("correo")} disabled={mandando || falta.length > 0}>
+                {mandando ? "Enviando…" : `Enviar por correo a ${p.correo}`}
+              </button>
+            )}
             <button type="button" onClick={cerrar}>Cancelar</button>
           </div>
         )}
+        {conCorreo && !p.correo && !enviado && <p className="sub" style={{ margin: "8px 0 0" }}>Para enviarlo por correo, anota el correo del cliente en su ficha.</p>}
         {error && <p className="error" role="alert">{error}</p>}
       </div>
     </div>

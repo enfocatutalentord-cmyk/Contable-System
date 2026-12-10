@@ -2,13 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { esUuid, exigirPermiso, misFirmas, soloCliente } from "@/lib/acceso";
+import { enviarConDetalle } from "@/lib/correo";
 import { conEmpresa, conEmpresas, db, mensajeError } from "@/lib/db";
 import { urlApp } from "@/lib/enlaces";
 import { facturarAlEntregar, solicitudEntregada } from "@/lib/facturar-trabajo";
 import { hoyISO } from "@/lib/montos";
 import { CAMPOS, type Datos, faltantes } from "@/lib/mensajes";
 import {
-  armarTexto, datosDe, deshacerEnvio, ErrorMensaje, nuevoToken, plantillasDe, type Ref, registrarEnvio, TIPOS_REF,
+  armarTexto, correoDe, datosDe, deshacerEnvio, ErrorMensaje, nuevoToken, plantillasDe, type Ref, registrarEnvio, TIPOS_REF,
 } from "@/lib/mensajes-db";
 
 // Bloque 3, entrega 3c: «Enviar por WhatsApp». Se arma el mensaje, la persona lo revisa y abre WhatsApp; al abrirlo queda en la
@@ -35,7 +36,7 @@ function leerExtra(extra: Record<string, string> | undefined): Datos {
 
 export type Preparacion = {
   error?: string; clave?: string; nombre?: string; texto?: string; faltan?: string[]; telefono?: string | null; contacto?: string | null;
-  grupo?: string | null; token?: string | null; enlace?: string | null;
+  grupo?: string | null; token?: string | null; enlace?: string | null; correo?: string | null;
 };
 
 export async function prepararMensaje(empresaId: string, clave: string, refEntrada: Ref | null, extra?: Record<string, string>): Promise<Preparacion> {
@@ -44,13 +45,13 @@ export async function prepararMensaje(empresaId: string, clave: string, refEntra
     const ref = leerRef(refEntrada);
     const plantilla = (await plantillasDe(empresa.firma_id)).find((p) => p.clave === clave);
     if (!plantilla) return { error: "Ese mensaje no está en la configuración de la firma." };
-    const p = await conEmpresa(empresaId, (tx) => datosDe(tx, empresaId, ref));
+    const { p, correo } = await conEmpresa(empresaId, async (tx) => ({ p: await datosDe(tx, empresaId, ref), correo: await correoDe(tx, empresaId, ref) }));
     const token = p.enlace ? nuevoToken() : null;
     const url = token ? `${await urlApp()}/${p.enlace?.tipo === "formulario" ? "f" : p.enlace?.tipo === "firma" ? "firmar" : p.enlace?.tipo === "cronograma" ? "c" : "d"}/${token}` : null;
     const texto = armarTexto(plantilla.texto, p, url, leerExtra(extra));
     return {
       clave, nombre: plantilla.nombre, texto, faltan: faltantes(texto), telefono: p.destinatario.telefono, contacto: p.destinatario.nombre,
-      grupo: p.destinatario.grupo, token, enlace: p.enlace?.titulo ?? null,
+      grupo: p.destinatario.grupo, token, enlace: p.enlace?.titulo ?? null, correo,
     };
   } catch (e) {
     return { error: e instanceof ErrorMensaje ? e.message : mensajeError(e) };
@@ -58,7 +59,7 @@ export async function prepararMensaje(empresaId: string, clave: string, refEntra
 }
 
 export async function registrarMensaje(empresaId: string, d: {
-  clave: string; texto: string; destino: "contacto" | "elegir"; ref: Ref | null; token: string | null;
+  clave: string; texto: string; destino: "contacto" | "elegir" | "correo"; ref: Ref | null; token: string | null;
 }): Promise<{ id?: string; error?: string }> {
   const { empresa, usuario, propia: esPropia } = await acceso(empresaId); // fuera del try: si no tiene permiso, lleva a otra pantalla
   try {
@@ -68,10 +69,23 @@ export async function registrarMensaje(empresaId: string, d: {
     if (d.token !== null && !/^[A-Za-z0-9_-]{20,64}$/.test(d.token)) return { error: "Enlace no válido." };
     const id = await conEmpresa(empresaId, async (tx) => {
       const p = await datosDe(tx, empresaId, ref); // lo que se comparte se vuelve a leer aquí, no se toma de la pantalla
-      return registrarEnvio(tx, {
-        empresaId, usuarioId: usuario.id, clave: plantilla.clave, nombre: plantilla.nombre, texto: d.texto, destino: d.destino === "contacto" ? "contacto" : "elegir",
-        telefono: p.destinatario.telefono, ref, enlace: p.enlace, token: d.token,
+      const destino = d.destino === "contacto" || d.destino === "correo" ? d.destino : "elegir";
+      const correo = destino === "correo" ? await correoDe(tx, empresaId, ref) : null;
+      if (destino === "correo" && !correo) throw new ErrorMensaje("El cliente no tiene correo en su ficha.");
+      const envio = await registrarEnvio(tx, {
+        empresaId, usuarioId: usuario.id, clave: plantilla.clave, nombre: plantilla.nombre, texto: d.texto, destino,
+        telefono: p.destinatario.telefono, correo, ref, enlace: p.enlace, token: d.token,
       });
+      // El correo sale dentro de la misma operación: si no sale, no queda anotado ni cambia nada.
+      if (correo) {
+        const enlace = d.token ? d.texto.match(/https?:\/\/\S+/g)?.find((u) => u.includes(d.token!)) : undefined;
+        const r = await enviarConDetalle({
+          para: correo, asunto: `${plantilla.nombre} · Empire Tax & Legal`, titulo: plantilla.nombre, parrafos: d.texto.trim().split(/\n+/),
+          boton: enlace ? { texto: "Abrir el documento", url: enlace.replace(/[.,;)]+$/, "") } : undefined, remitente: "Empire Tax & Legal",
+        });
+        if (!r.ok) throw new ErrorMensaje(r.error);
+      }
+      return envio;
     });
     revalidatePath(`/e/${empresaId}`, "layout");
     // Enviar lo terminado de una solicitud es entregarla: queda su factura en borrador, igual que al marcarla a mano (5b).

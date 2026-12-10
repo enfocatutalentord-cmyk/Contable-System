@@ -55,6 +55,27 @@ async function deCliente(tx: Tx, clienteId: string): Promise<Destinatario> {
 
 export type Preparado = { texto?: string | null; datos: Datos; destinatario: Destinatario; enlace: { tipo: "factura" | "iguala" | "propuesta" | "documento" | "reporte" | "proyeccion" | "formulario" | "diagnostico" | "firma" | "cronograma"; refId: string; titulo: string } | null };
 
+// El correo al que se le escribe: el del cliente en la facturación para sus facturas; si no, el del contacto principal o el de la ficha.
+export async function correoDe(tx: Tx, empresaId: string, ref: Ref | null): Promise<string | null> {
+  let empresa = empresaId;
+  if (ref && (ref.tipo === "factura" || ref.tipo === "cobro" || ref.tipo === "propuesta")) {
+    const tabla = ref.tipo === "factura" ? "facturas" : ref.tipo === "cobro" ? "cobros" : "propuestas";
+    const [c] = await tx<{ email: string | null; vinculada: string | null }[]>`
+      SELECT c.email, c.empresa_vinculada_id AS vinculada FROM ${tx(tabla)} x JOIN clientes c ON c.id = x.cliente_id WHERE x.id = ${ref.id}`;
+    if (c?.email?.trim()) return c.email.trim();
+    if (!c?.vinculada) return null;
+    empresa = c.vinculada;
+  }
+  const [f] = await db().begin(async (sql) => {
+    await sql`SELECT set_config('app.empresa_id', ${empresa}, true)`;
+    return sql<{ correo: string | null }[]>`
+      SELECT COALESCE((SELECT NULLIF(btrim(correo), '') FROM contactos_empresa WHERE empresa_id = e.id AND NULLIF(btrim(correo), '') IS NOT NULL
+                        ORDER BY array_position(ARRAY['principal', 'alterno', 'representante', 'gerente'], rol) LIMIT 1), NULLIF(btrim(e.correo), '')) AS correo
+        FROM empresas e WHERE e.id = ${empresa}`;
+  });
+  return f?.correo ?? null;
+}
+
 // Datos del documento para llenar el mensaje y, si lleva PDF, qué se comparte por el enlace seguro. Corre en conEmpresa.
 export async function datosDe(tx: Tx, empresaId: string, ref: Ref | null): Promise<Preparado> {
   if (!ref) {
@@ -246,7 +267,7 @@ export function armarTexto(plantilla: string, p: Preparado, url: string | null, 
 // Registra el envío: guarda el enlace (solo su hash) si el mensaje lleva uno y deja la gestión en la bitácora (trigger).
 // Si es una notificación de pago pendiente, queda «enviada».
 export async function registrarEnvio(tx: Tx, d: {
-  empresaId: string; usuarioId: string; clave: string; nombre: string; texto: string; destino: "contacto" | "elegir"; telefono: string | null;
+  empresaId: string; usuarioId: string; clave: string; nombre: string; texto: string; destino: "contacto" | "elegir" | "correo"; telefono: string | null; correo?: string | null;
   ref: Ref | null; enlace: Preparado["enlace"]; token: string | null;
 }): Promise<string> {
   const texto = d.texto.trim();
@@ -262,8 +283,8 @@ export async function registrarEnvio(tx: Tx, d: {
       VALUES (${d.empresaId}, ${hashToken(d.token)}, ${d.enlace.tipo}, ${d.enlace.refId}, ${d.enlace.titulo}, ${d.usuarioId}) RETURNING id`;
   }
   const [{ id }] = await tx<{ id: string }[]>`
-    INSERT INTO mensajes_enviados (empresa_id, clave, nombre, texto, destino, telefono, ref_tipo, ref_id, enlace_id, enviado_por)
-    VALUES (${d.empresaId}, ${d.clave}, ${d.nombre}, ${texto}, ${d.destino}, ${d.destino === "contacto" ? d.telefono : null},
+    INSERT INTO mensajes_enviados (empresa_id, clave, nombre, texto, destino, telefono, correo, ref_tipo, ref_id, enlace_id, enviado_por)
+    VALUES (${d.empresaId}, ${d.clave}, ${d.nombre}, ${texto}, ${d.destino}, ${d.destino === "contacto" ? d.telefono : null}, ${d.destino === "correo" ? d.correo ?? null : null},
             ${d.ref?.tipo ?? null}, ${d.ref?.id ?? null}, ${enlaceId}, ${d.usuarioId}) RETURNING id`;
   // El cobro de la iguala lleva el reporte aprobado de ese mes: queda como enviado.
   if (d.ref?.tipo === "factura" && d.enlace?.tipo === "iguala" && enlaceId) {

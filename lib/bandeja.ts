@@ -1,0 +1,121 @@
+import { DIAS_RECORDATORIO } from "./alertas.ts";
+import { arranqueDeEmpresa } from "./arranque.ts";
+import type { Tx } from "./db";
+import { sumarLaborables } from "./dias-laborables.ts";
+import type { Ref } from "./mensajes-db.ts";
+import { verFecha, verMonto } from "./montos.ts";
+
+// Reconstrucción 10a: la bandeja de envíos. Todo lo que ya está terminado y falta mandarle al cliente. No guarda nada: cada cosa
+// sale de la lista cuando se envía (por la misma marca que usan sus propias pantallas).
+
+export const GRUPOS_ENVIO = {
+  cobro: "Cobros", pago: "Notificaciones de pago", entrega: "Documentos terminados", reporte: "Reportes del mes", firma: "Documentos para firmar",
+  pedido: "Pedidos de información",
+} as const;
+export type GrupoEnvio = keyof typeof GRUPOS_ENVIO;
+
+export type PorEnviar = { grupo: GrupoEnvio; texto: string; detalle: string; desde: string; enlace: string; clave: string; ref: Ref; cliente?: string };
+
+const FECHA = (columna: string) => `to_char(${columna} AT TIME ZONE 'America/Santo_Domingo', 'YYYY-MM-DD')`;
+
+// Lo de una empresa. «propia» es la que factura: ahí están los cobros de las igualas, que se muestran con el nombre de su cliente.
+// Corre dentro de conEmpresa.
+export async function porEnviarDe(tx: Tx, d: { empresaId: string; firmaId: string; hoy: string; propia: boolean }): Promise<PorEnviar[]> {
+  const id = d.empresaId;
+  const base = `/e/${id}`;
+  const l: PorEnviar[] = [];
+
+  if (d.propia) {
+    const arranque = await arranqueDeEmpresa(tx);
+    // Igualas verificadas, con saldo, que no han salido por WhatsApp ni por correo.
+    for (const f of await tx<{ id: string; ncf: string; saldo: string; fecha: string; cliente: string }[]>`
+        SELECT f.id, f.ncf, s.saldo::text, to_char(f.fecha, 'YYYY-MM-DD') AS fecha, c.nombre AS cliente
+          FROM facturas f
+          JOIN saldos_factura s ON s.factura_id = f.id AND s.saldo > 0
+          JOIN clientes c ON c.id = f.cliente_id
+          JOIN verificaciones_iguala v ON v.factura_id = f.id AND v.total = f.total
+         WHERE f.empresa_id = ${id} AND f.estado = 'emitida' AND NOT f.anulada AND (f.acuerdo_id IS NOT NULL OR f.mensualidad_id IS NOT NULL)
+           AND f.fecha >= COALESCE(${arranque}::date, f.fecha)
+           AND NOT EXISTS (SELECT 1 FROM mensajes_enviados m WHERE m.ref_tipo = 'factura' AND m.ref_id = f.id)
+           AND NOT EXISTS (SELECT 1 FROM correos_enviados e WHERE e.ref_id = f.id AND e.estado = 'enviado')
+         ORDER BY f.fecha`) {
+      l.push({ grupo: "cobro", cliente: f.cliente, texto: `Cobro de la factura ${f.ncf}`, detalle: `Debe RD$${verMonto(f.saldo)}`, desde: f.fecha,
+        enlace: `${base}/facturas/${f.id}`, clave: "cobro_iguala", ref: { tipo: "factura", id: f.id } });
+    }
+  }
+
+  for (const n of await tx<{ id: string; tipo: string; concepto: string | null; monto: string; limite: string; creado: string }[]>`
+      SELECT id, tipo, concepto, monto::text, to_char(fecha_limite, 'YYYY-MM-DD') AS limite, ${tx.unsafe(FECHA("creado"))} AS creado
+        FROM notificaciones_pago WHERE empresa_id = ${id} AND estado = 'pendiente' ORDER BY fecha_limite`) {
+    l.push({ grupo: "pago", texto: n.concepto ?? (n.tipo === "tss" ? "Notificación de la TSS" : "Pago a la DGII"),
+      detalle: `RD$${verMonto(n.monto)} · se paga hasta el ${verFecha(n.limite)}`, desde: n.creado,
+      enlace: `${base}/notificaciones`, clave: n.tipo === "tss" ? "notificacion_tss" : "constancia", ref: { tipo: "notificacion", id: n.id } });
+  }
+
+  const tramites = await tx<{ id: string; tipo: string; listo: string; solicitud_id: string | null }[]>`
+    SELECT t.id, t.tipo, ${tx.unsafe(FECHA("COALESCE(t.cerrado_en, t.creado)"))} AS listo, t.solicitud_id
+      FROM tramites t JOIN documentos x ON x.id = t.entrega_documento_id AND NOT x.eliminado
+     WHERE t.empresa_id = ${id} AND t.etapa = 'completado' AND t.entrega_enviada IS NULL ORDER BY t.cerrado_en`;
+  for (const t of tramites) {
+    l.push({ grupo: "entrega", texto: t.tipo, detalle: "Trámite terminado", desde: t.listo,
+      enlace: `/firma/${d.firmaId}/tramites/${id}/${t.id}`, clave: "entrega_tramite", ref: { tipo: "entrega", id: t.id } });
+  }
+  // Una solicitud que se completó por su trámite se envía una sola vez: sale por el trámite.
+  const porTramite = new Set(tramites.map((t) => t.solicitud_id));
+  for (const s of await tx<{ id: string; nombre: string; listo: string }[]>`
+      SELECT s.id, COALESCE(NULLIF(s.servicio, ''), left(s.descripcion, 80)) AS nombre, ${tx.unsafe(FECHA("COALESCE(s.completada_en, s.creado)"))} AS listo
+        FROM solicitudes s JOIN documentos x ON x.id = s.documento_id AND NOT x.eliminado
+       WHERE s.empresa_id = ${id} AND s.estado = 'completada' ORDER BY s.completada_en`) {
+    if (porTramite.has(s.id)) continue;
+    l.push({ grupo: "entrega", texto: s.nombre, detalle: "Solicitud terminada", desde: s.listo,
+      enlace: `${base}/solicitudes/${s.id}`, clave: "entrega_solicitud", ref: { tipo: "entrega_solicitud", id: s.id } });
+  }
+
+  for (const r of await tx<{ id: string; periodo: string; aprobado: string }[]>`
+      SELECT id, periodo, ${tx.unsafe(FECHA("COALESCE(aprobado_en, preparado_en)"))} AS aprobado
+        FROM reportes_mensuales WHERE empresa_id = ${id} AND estado = 'aprobado' ORDER BY periodo`) {
+    const mes = `${r.periodo.slice(0, 4)}-${r.periodo.slice(4)}`;
+    l.push({ grupo: "reporte", texto: `Reporte de ${r.periodo.slice(4)}/${r.periodo.slice(0, 4)}`, detalle: "Aprobado", desde: r.aprobado,
+      enlace: `${base}/bitacora/reporte?mes=${mes}`, clave: "reporte_mensual", ref: { tipo: "reporte", id: r.id } });
+  }
+
+  for (const f of await tx<{ id: string; titulo: string; creado: string }[]>`
+      SELECT id, titulo, ${tx.unsafe(FECHA("creado"))} AS creado FROM solicitudes_firma
+       WHERE empresa_id = ${id} AND estado = 'pendiente' AND token_hash IS NULL ORDER BY creado`) {
+    l.push({ grupo: "firma", texto: f.titulo, detalle: "Falta mandarle el enlace para firmar", desde: f.creado,
+      enlace: `/firma/${d.firmaId}/firmas`, clave: "firma_documento", ref: { tipo: "firma", id: f.id } });
+  }
+
+  // Pedidos: lo que falta que el cliente entregue y nunca se le pidió, o se le pidió hace 3 días laborables sin respuesta.
+  const feriados = new Set((await tx<{ f: string }[]>`SELECT to_char(fecha, 'YYYY-MM-DD') AS f FROM feriados WHERE firma_id = ${d.firmaId}`).map((r) => r.f));
+  const pedidos = await tx<{ tipo: "pedido" | "pedido_tramite"; id: string; nombre: string; faltan: number; creado: string; ultimo: string | null }[]>`
+    SELECT 'pedido' AS tipo, s.id, COALESCE(NULLIF(s.servicio, ''), left(s.descripcion, 80)) AS nombre, count(*)::int AS faltan,
+           ${tx.unsafe(FECHA("s.creado"))} AS creado,
+           (SELECT ${tx.unsafe(FECHA("max(m.enviado_en)"))} FROM mensajes_enviados m WHERE m.ref_tipo = 'pedido' AND m.ref_id = s.id) AS ultimo
+      FROM solicitudes s JOIN requisitos_solicitud r ON r.solicitud_id = s.id AND r.obligatorio AND r.estado = 'pendiente'
+     WHERE s.empresa_id = ${id} AND s.estado NOT IN ('completada', 'entregada', 'descartada') GROUP BY s.id
+    UNION ALL
+    SELECT 'pedido_tramite', t.id, t.tipo, count(*)::int, ${tx.unsafe(FECHA("t.creado"))},
+           (SELECT ${tx.unsafe(FECHA("max(m.enviado_en)"))} FROM mensajes_enviados m WHERE m.ref_tipo = 'pedido_tramite' AND m.ref_id = t.id)
+      FROM tramites t JOIN requisitos_tramite r ON r.tramite_id = t.id AND r.obligatorio AND r.estado = 'pendiente'
+     WHERE t.empresa_id = ${id} AND t.estado = 'abierto' GROUP BY t.id`;
+  for (const p of pedidos) {
+    if (p.ultimo && sumarLaborables(p.ultimo, DIAS_RECORDATORIO, feriados) > d.hoy) continue;
+    const faltan = p.faltan === 1 ? "Falta 1 requisito" : `Faltan ${p.faltan} requisitos`;
+    l.push({ grupo: "pedido", texto: p.nombre, detalle: p.ultimo ? `${faltan} · se le pidió el ${verFecha(p.ultimo)} y no ha respondido` : `${faltan} · todavía no se le ha pedido`,
+      desde: p.ultimo ?? p.creado, enlace: p.tipo === "pedido" ? `${base}/solicitudes/${p.id}` : `/firma/${d.firmaId}/tramites/${id}/${p.id}`,
+      clave: "requisitos_servicio", ref: { tipo: p.tipo, id: p.id } });
+  }
+  return l;
+}
+
+export type EnviadoHoy = { id: string; empresa_id: string; cliente: string; nombre: string; destino: string; hora: string; quien: string; mio: boolean };
+
+// Lo enviado hoy desde esas empresas, para confirmarlo o deshacerlo. Corre con la conexión dueña: filtra por las empresas.
+export const enviadosHoy = (sql: Tx, empresas: string[], usuarioId: string, hoy: string) => sql<EnviadoHoy[]>`
+  SELECT m.id, m.empresa_id, COALESCE(c.nombre, e.nombre) AS cliente, m.nombre, m.destino,
+         to_char(m.enviado_en AT TIME ZONE 'America/Santo_Domingo', 'HH12:MI AM') AS hora, u.nombre AS quien, m.enviado_por = ${usuarioId} AS mio
+    FROM mensajes_enviados m JOIN empresas e ON e.id = m.empresa_id JOIN usuarios u ON u.id = m.enviado_por
+    LEFT JOIN facturas f ON m.ref_tipo = 'factura' AND f.id = m.ref_id LEFT JOIN clientes c ON c.id = f.cliente_id
+   WHERE m.empresa_id = ANY (${empresas}::uuid[]) AND (m.enviado_en AT TIME ZONE 'America/Santo_Domingo')::date = ${hoy}
+   ORDER BY m.enviado_en DESC LIMIT 50`;
