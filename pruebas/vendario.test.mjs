@@ -174,6 +174,14 @@ test("evento de un cliente no aceptado: se guarda, sin contabilizar y sin descar
   assert.deepEqual([x.estado, x.tipo, x.total, x.seq], ["esperando", "sale.posted", "1180.00", 1]);
 });
 
+test("si ya hay un cliente con ese RNC, no se crea otro", conBase, async () => {
+  const [{ id }] = await sql`INSERT INTO empresas (nombre, rnc, firma_id) VALUES ('La misma ferretería', '1-33-83396-4', ${firma}) RETURNING id`;
+  const c = await cliente();
+  assert.deepEqual((await v.empresasConRnc(firma, c.rnc)).map((e) => e.id), [id]);
+  await assert.rejects(v.aceptar({ firmaId: firma, clienteId: c.id, usuarioId: ana, responsableId: ana, empresaId: null }), /Ya existe un cliente con ese RNC: La misma ferretería/);
+  await sql`DELETE FROM empresas WHERE id = ${id}`;
+});
+
 test("vista, pedir información y aceptar: cada paso va a Vendario con el contable", conBase, async () => {
   const c = await cliente();
   assert.equal(await v.registrarVista(firma, c.id, ana), true);
@@ -234,4 +242,17 @@ test("baja: manda «finalizada» y lo que llega después no se contabiliza", con
   await assert.rejects(v.cambiarEstado({ firmaId: firma, clienteId: c.id, usuarioId: ana, estado: "en_proceso", periodo: "2026-11" }), /terminó/);
   await v.enviarPendientes({ pedir: vendarioSimulado() });
   assert.equal(recibidos.at(-1).cuerpo.data.status, "finalizada");
+});
+
+test("si el RNC no aparece se enlaza con un cliente que ya existe, y su ficha toma el RNC", conBase, async () => {
+  const org = `${ORG}-otro`;
+  const alta = { ...ALTA, id: randomUUID(), org: { vendario_id: org, rnc: "101010101" }, data: { ...ALTA.data, company: { ...ALTA.data.company, rnc: "101010101" } } };
+  await recibir(alta);
+  const [c] = await sql`SELECT id FROM vendario_clientes WHERE org_id = ${org}`;
+  const [{ id }] = await sql`INSERT INTO empresas (nombre, firma_id) VALUES ('Cliente sin RNC', ${firma}) RETURNING id`;
+  assert.ok((await v.empresasParaEnlazar(firma)).some((e) => e.id === id));
+  assert.equal(await v.aceptar({ firmaId: firma, clienteId: c.id, usuarioId: ana, responsableId: ana, empresaId: id }), id);
+  const [e] = await sql`SELECT rnc FROM empresas WHERE id = ${id}`;
+  assert.equal(e.rnc, "101010101");
+  assert.ok(!(await v.empresasParaEnlazar(firma)).some((x) => x.id === id), "ya enlazada, no se ofrece otra vez");
 });

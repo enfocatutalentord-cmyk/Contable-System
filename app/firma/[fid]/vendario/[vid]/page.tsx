@@ -7,7 +7,7 @@ import { accesoFirma, esUuid, soloCliente } from "@/lib/acceso";
 import { db } from "@/lib/db";
 import { equipoDe } from "@/lib/firma";
 import { hoyISO, verFecha, verMonto } from "@/lib/montos";
-import { empresasConRnc, enviarPendientes, registrarVista } from "@/lib/vendario";
+import { empresasConRnc, empresasParaEnlazar, enviarPendientes, registrarVista } from "@/lib/vendario";
 import { ESTADO_CLIENTE, ESTADOS, PEDIDOS_SUGERIDOS, SERVICIOS } from "@/lib/vendario-sobre";
 import { CUENTAS_NEUTRALES, SUGERIDAS } from "@/lib/vendario-contable";
 import { cuentasUsadas, mapeoDe } from "@/lib/vendario-registro";
@@ -61,6 +61,7 @@ export default async function SolicitudVendario({ params }: { params: Promise<{ 
   const neutrales = [...new Set([...Object.keys(CUENTAS_NEUTRALES).filter((k) => !k.startsWith("RETENCION") || usadas.includes(k)), ...usadas])];
   const sinMapear = usadas.filter((k) => !m?.mapeo[k]);
   const mismas = c.empresa_id ? [] : await empresasConRnc(fid, c.rnc);
+  const mias = c.empresa_id || mismas.length ? [] : await empresasParaEnlazar(fid);
   const e = c.empresa_datos as Record<string, string | null>;
   const abierta = c.estado !== "finalizada";
   const porAceptar = c.estado === "solicitud" || (c.estado === "necesita_info" && !c.aceptada_en);
@@ -138,10 +139,20 @@ export default async function SolicitudVendario({ params }: { params: Promise<{ 
                   {equipo.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
                 </select>
               </label>
-              <label style={{ flex: "2 1 320px" }}>Empresa en Empire
-                <select name="empresa" defaultValue={mismas[0]?.id ?? "nueva"}>
+              <label style={{ flex: "2 1 320px" }}>{mismas.length ? "Cliente en Empire" : "¿Es un cliente que ya tienes?"}
+                <select name="empresa" defaultValue={mismas[0]?.id ?? ""} required>
                   {mismas.map((m) => <option key={m.id} value={m.id}>Enlazar con {m.nombre} (mismo RNC)</option>)}
-                  <option value="nueva">Crearla con los datos del alta</option>
+                  {!mismas.length && (
+                    <>
+                      <option value="" disabled>Elige una opción</option>
+                      <option value="nueva">No, crear un cliente nuevo</option>
+                      {mias.length > 0 && (
+                        <optgroup label="Sí, enlazar con">
+                          {mias.map((m) => <option key={m.id} value={m.id}>{m.nombre}{m.rnc ? ` · RNC ${m.rnc}` : " · sin RNC"}</option>)}
+                        </optgroup>
+                      )}
+                    </>
+                  )}
                 </select>
               </label>
             </Formulario>

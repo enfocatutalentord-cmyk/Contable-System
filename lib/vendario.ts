@@ -258,8 +258,16 @@ export async function registrarVista(firmaId: string, clienteId: string, usuario
 export async function empresasConRnc(firmaId: string, rnc: string | null) {
   const r = limpiarRnc(rnc);
   if (!r) return [];
-  return db()<{ id: string; nombre: string }[]>`SELECT id, nombre FROM empresas WHERE firma_id = ${firmaId} AND rnc = ${r} ORDER BY nombre`;
+  return db()<{ id: string; nombre: string }[]>`
+    SELECT id, nombre FROM empresas WHERE firma_id = ${firmaId} AND regexp_replace(coalesce(rnc, ''), '\\D', '', 'g') = ${r} ORDER BY nombre`;
 }
+
+// Los clientes que se pueden elegir cuando el RNC no aparece (10b): ni las empresas propias ni las ya enlazadas con otra cuenta.
+export const empresasParaEnlazar = (firmaId: string) => db()<{ id: string; nombre: string; rnc: string | null }[]>`
+  SELECT e.id, e.nombre, e.rnc FROM empresas e
+   WHERE e.firma_id = ${firmaId} AND NOT e.contabilidad_propia
+     AND NOT EXISTS (SELECT 1 FROM vendario_clientes v WHERE v.empresa_id = e.id AND v.estado <> 'finalizada')
+   ORDER BY e.nombre`;
 
 // Aceptar: se enlaza la empresa que ya está en Empire con ese RNC o se crea con los datos del alta, con su responsable.
 export async function aceptar(d: { firmaId: string; clienteId: string; usuarioId: string; responsableId: string; empresaId: string | null }) {
@@ -270,14 +278,21 @@ export async function aceptar(d: { firmaId: string; clienteId: string; usuarioId
       SELECT u.nombre FROM miembros_firma mf JOIN usuarios u ON u.id = mf.usuario_id WHERE mf.firma_id = ${d.firmaId} AND mf.usuario_id = ${d.responsableId}`;
     if (!resp) throw new ErrorVendario("Elige el responsable entre el equipo de la firma");
     let empresaId = d.empresaId;
+    const rncAlta = limpiarRnc(c.rnc ?? c.empresa_datos.rnc ?? null) || null;
     if (empresaId) {
       const [e] = await tx<{ id: string }[]>`SELECT id FROM empresas WHERE id = ${empresaId} AND firma_id = ${d.firmaId}`;
       if (!e) throw new ErrorVendario("Esa empresa no es de la firma");
       const [otro] = await tx`SELECT 1 FROM vendario_clientes WHERE empresa_id = ${empresaId} AND id <> ${c.id} AND estado <> 'finalizada'`;
       if (otro) throw new ErrorVendario("Esa empresa ya está enlazada con otra cuenta de Vendario");
+      // Si la ficha no tenía RNC, toma el del alta: así se le reconoce la próxima vez.
+      if (rncAlta) await tx`UPDATE empresas SET rnc = ${rncAlta} WHERE id = ${empresaId} AND coalesce(btrim(rnc), '') = ''`;
     } else {
       const e = c.empresa_datos;
-      const rnc = limpiarRnc(c.rnc ?? e.rnc ?? null) || null;
+      const rnc = rncAlta;
+      // Un cliente nunca aparece dos veces (10b).
+      const [ya] = rnc ? await tx<{ nombre: string }[]>`
+        SELECT nombre FROM empresas WHERE firma_id = ${d.firmaId} AND regexp_replace(coalesce(rnc, ''), '\\D', '', 'g') = ${rnc} LIMIT 1` : [];
+      if (ya) throw new ErrorVendario(`Ya existe un cliente con ese RNC: ${ya.nombre}. Enlázalo en vez de crear otro.`);
       empresaId = await crearEmpresa({
         firmaId: d.firmaId, usuarioId: d.usuarioId,
         ficha: {

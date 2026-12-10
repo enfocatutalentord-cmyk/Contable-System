@@ -25,10 +25,10 @@ const revalidar = (firmaId: string) => revalidatePath(`/firma/${firmaId}/vendari
 export async function aceptarSolicitud(firmaId: string, clienteId: string, _: Estado, fd: FormData): Promise<Estado> {
   const { usuario } = await equipo(firmaId);
   const responsableId = String(fd.get("responsable") ?? "");
-  const empresa = String(fd.get("empresa") ?? "nueva");
+  const empresa = String(fd.get("empresa") ?? "");
   if (!esUuid(clienteId)) return { error: "La solicitud no existe." };
   if (!(await equipoDe(firmaId)).some((p) => p.id === responsableId)) return { error: "Elige el responsable entre el equipo de la firma." };
-  if (empresa !== "nueva" && !esUuid(empresa)) return { error: "Elige la empresa." };
+  if (empresa !== "nueva" && !esUuid(empresa)) return { error: "Elige si es un cliente que ya tienes o uno nuevo." };
   try {
     await aceptar({ firmaId, clienteId, usuarioId: usuario.id, responsableId, empresaId: empresa === "nueva" ? null : empresa });
   } catch (e) {
