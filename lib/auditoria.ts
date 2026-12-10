@@ -14,7 +14,7 @@ export const TABLAS: Record<string, string> = {
   impuestos_linea_factura: "Impuesto de línea", retenciones_cobro: "Retención del cobro", proveedores: "Proveedor", compras: "Compra",
   lineas_compra: "Línea de compra", impuestos_linea_compra: "Impuesto de línea de compra", pagos: "Pago", aplicaciones_pago: "Aplicación de pago",
   retenciones_pago: "Retención del pago", recepciones: "Documento recibido", envios_dgii: "Envío a la DGII",
-  acuerdos_cliente: "Acuerdo de iguala", aumentos_iguala: "Aumento de iguala", cobros_ir2: "IR-2 cobrado", mensualidades_sistema: "Mensualidad del sistema", analisis_datos: "Datos del análisis financiero", analisis_observaciones: "Observaciones del análisis",
+  estados_manuales: "Estados financieros a mano", acuerdos_cliente: "Acuerdo de iguala", aumentos_iguala: "Aumento de iguala", cobros_ir2: "IR-2 cobrado", mensualidades_sistema: "Mensualidad del sistema", analisis_datos: "Datos del análisis financiero", analisis_observaciones: "Observaciones del análisis",
   anticipos: "Anticipo", aprobaciones: "Solicitud de aprobación", auditoria_hallazgos: "Hallazgo de auditoría", auditoria_pasos: "Paso de auditoría",
   auditorias: "Auditoría", cargos_cliente: "Cargo al cliente", contactos_empresa: "Contacto", conteos_inventario: "Conteo de inventario",
   correos_enviados: "Correo enviado", cuentas_bancarias: "Cuenta bancaria", declaraciones: "Declaración", deudas_presupuesto: "Deuda del presupuesto",

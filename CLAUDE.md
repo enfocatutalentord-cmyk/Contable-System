@@ -1706,6 +1706,10 @@ No se pasa a la siguiente sin su autorización expresa.
   `data-grande`) y se descargan por partes (`lib/descarga.ts`). El logo se achica solo en el navegador (`data-logo`). Siguen en 4 MB: formularios
   públicos del cliente, plantillas de Word, estados del banco, firma digital y normas. 816 pruebas; en local subió y bajó un PDF de 12 MB y un logo
   de 20 MB. **No probado en Vercel.** Ojo: los archivos viven en la base de Neon (crece su tamaño y costo).
+  **D · Estados financieros a mano** («Sí, empieza la D» el 10-dic; **migración 116**; `lib/estados-manuales.ts`, `/firma/[fid]/estados-manuales`,
+  menú Reportes y análisis; en `reconstruccion`, sin publicar). Se escriben todos los montos por cliente y período (resultados y situación
+  financiera), dice por cuánto no cuadra y, cuadrado, sale en PDF o Excel con el logo del cliente o se guarda en el expediente (05). No toca los
+  estados calculados. Sin comparativo, flujo de efectivo ni cambios en el patrimonio. Líneas elegidas sin un modelo de Patricia. 819 pruebas.
 - **Nueva navegación** (aprobada por Joannie el 28-oct-2026, en 3 partes; dijo que la firma se llama **Empire Tax’N Legal**:
   lo cambia ella en Clientes de la firma › Datos de la firma, no se toca la base a mano). Parte 1 (marco único, Inicio de la
   firma, Actividad, Clientes) en `main` (`b328ea3`, 29-oct). Parte 2 (roles con pestañas, roles definidos, Facturación y menú

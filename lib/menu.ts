@@ -90,7 +90,7 @@ export function armarMenus(d: DatosMenu): SeccionMenu[] {
       c("/notificaciones", "Notificaciones y pago de impuestos"), c("/comprobantes"),
       c("/fiscal"), f("/firmantes", "Firmantes de e-CF"), c("/fiscal/impuestos", "Tasas"), c("/fiscal/retenciones"),
     ]),
-    seccion("reportes", "Reportes y análisis", [c("/estados"), f("/analisis", "Análisis financiero")]),
+    seccion("reportes", "Reportes y análisis", [c("/estados"), f("/estados-manuales", "Estados financieros a mano"), f("/analisis", "Análisis financiero")]),
     seccion("documentos", "Documentos y trámites", [f("/tramites", "Trámites abiertos"), f("/documentos-tramites", "Documentos de los trámites"), f("/documentos-cliente", "Ver documentos del cliente"), ...si(d.admin, f("/tipos-tramite", "Tipos de trámite")), f("/plantillas", "Documentos y plantillas"), c("/solicitudes", "Formularios")]),
     seccion("laboral", "Laboral", [f("/empleados", "Empleados por cliente"), f("/laboral", "Prestaciones laborales"), f("/nomina", "Nómina y archivo TSS"), f("/cartas", "Cartas de trabajo")]),
     seccion("formatos", "Cargar formatos", [f("/formatos", "Formatos guardados"), f("/plantillas", "Plantillas en Word")]),
