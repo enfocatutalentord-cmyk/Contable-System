@@ -1658,7 +1658,7 @@ No se pasa a la siguiente sin su autorización expresa.
   (trabajo del equipo), cada una con su «sí».
   **Entrega 9b · Reportes del negocio: cobros y clientes** («Sí, empieza la 9b» el 9-dic; sin migración; `lib/negocio-clientes.ts`,
   pestañas «Cobros», «Clientes» y «Cómo llegan» en `/firma/[fid]/negocio/…`, con Excel y PDF; **en `main` y producción el 9-dic-2026**, «Copia hecha, publica» de ese día, `967bf2c`; la copia de Neon no se vio desde aquí;
-  comprobado sin sesión: las pantallas nuevas piden entrar. **Falta:** revisarla con la cuenta real). Cobros: facturado, cobrado a facturas, pendiente hoy, días en pagar, veces que se cobró cada factura, promesas
+  comprobado sin sesión: las pantallas nuevas piden entrar. Revisada después con la cuenta real el mismo 9-dic: «se ve bien»). Cobros: facturado, cobrado a facturas, pendiente hoy, días en pagar, veces que se cobró cada factura, promesas
   incumplidas, suspensiones y activaciones. Clientes: activos por tipo, nuevos (desde el inicio del contrato o el alta), los que pasaron
   a fijo o quedaron inactivos (del historial de cambios), suspendidos e inactivos. Cómo llegan: clientes y facturado por vía y quién ha
   referido más. 792 pruebas; probado en pantalla local (escritorio, 375 px, descargas). Falta la 9c (trabajo del equipo).
