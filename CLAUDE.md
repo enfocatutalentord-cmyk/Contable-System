@@ -1665,7 +1665,7 @@ No se pasa a la siguiente sin su autorización expresa.
   **Entrega 9c · Reportes del negocio: trabajo del equipo** («Sí, empieza la 9c» el 9-dic; sin migración; `lib/negocio-equipo.ts`,
   `app/firma/[fid]/negocio/[equipo]/page.tsx`, pestañas «Solicitudes y trámites», «Agenda», «Mensajes», «Impuestos» y «Por cliente»,
   con Excel y PDF; **en `main` y producción el 9-dic-2026**, «Copia hecha, publica» de ese día, `ed7f052`; la copia de Neon no se vio desde aquí;
-  comprobado sin sesión: las pantallas nuevas piden entrar. **Falta:** revisarla con la cuenta real. Con esto la entrega 9 queda completa). Atrasado = pasó su fecha sin terminar (sin fecha no cuenta); una
+  comprobado sin sesión: las pantallas nuevas piden entrar. Revisada después con la cuenta real el mismo 9-dic: «se ve bien». Con esto la entrega 9 queda completa). Atrasado = pasó su fecha sin terminar (sin fecha no cuenta); una
   declaración va a tiempo si se marcó presentada en la fecha límite del calendario de la firma (con prórrogas) o antes; la agenda no
   cuenta las tareas del cronograma. 797 pruebas; probado en pantalla local (escritorio, 375 px, descargas).
 - **Nueva navegación** (aprobada por Joannie el 28-oct-2026, en 3 partes; dijo que la firma se llama **Empire Tax’N Legal**:
