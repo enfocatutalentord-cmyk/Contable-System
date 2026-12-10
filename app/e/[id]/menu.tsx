@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { armarMenus, enlaceActivo, seccionActual, type DatosMenu } from "@/lib/menu";
+import { accesosDirectos, armarMenus, enlaceActivo, seccionActual, type DatosMenu } from "@/lib/menu";
 import { PESTANAS_CLIENTE, puedeVer, FUERA_DEL_MENU } from "@/lib/pestanas";
 
 // Cómo se llaman las pestañas para el cliente en su aplicación (bloque 8a).
@@ -46,21 +46,23 @@ export function Menu({ soloCliente, ...datos }: DatosMenu & { soloCliente: boole
             })}
           </div>
         ))}
-        <div className="subgrupo">
-          <Link href={`${base}/chat`} aria-current={ruta === `${base}/chat` ? "page" : undefined}>Chat con Empire</Link>
-        </div>
       </>
     );
   }
 
   const secciones = armarMenus(datos);
   const activos = enlaceActivo(secciones, ruta);
+  const directos = accesosDirectos(datos.firmaId);
+  const aqui = enlaceActivo([{ clave: "directos", titulo: "", grupos: [{ enlaces: directos }] }], ruta);
   const enContabilidad = datos.propias.some((p) => p.id === datos.empresaId) || ruta.startsWith(`/firma/${datos.firmaId}/empire`)
     || ruta.startsWith(`/firma/${datos.firmaId}/contabilidad`);
   const actual = seccionActual(secciones, activos, enContabilidad);
 
   return (
     <>
+      <div className="subgrupo">
+        {directos.map((x) => <Link key={x.href} href={x.href} aria-current={aqui.has(x.href) ? "page" : undefined}>{x.nombre}</Link>)}
+      </div>
       {secciones.map((s) => (
         <details key={s.clave} className="seccion" open={abierto === s.clave} onToggle={(ev) => alternar(s.clave, (ev.currentTarget as HTMLDetailsElement).open)}>
           <summary aria-current={actual === s.clave ? "true" : undefined}>{s.titulo}</summary>

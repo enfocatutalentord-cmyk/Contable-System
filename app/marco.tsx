@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Usuario } from "@/lib/auth";
-import { armarMenus } from "@/lib/menu";
+import { accesosDirectos, armarMenus } from "@/lib/menu";
 import { salir } from "./acciones-cuenta";
 import { AlertasBarra } from "./alertas-barra";
 import { BotonMenu } from "./boton-menu";
@@ -9,6 +9,7 @@ import { Menu } from "./e/[id]/menu";
 import { MenuUsuario } from "./menu-usuario";
 import { SelectorCliente } from "./selector-cliente";
 import { EnPanel } from "./panel-formulario";
+import { veAlertas } from "@/lib/alertas-resumen";
 import { nombreCorto } from "@/lib/nombre-corto";
 import { Icono } from "./ui/icono";
 
@@ -36,7 +37,8 @@ export function Marco({ firma, clientes, actual, usuario, perfil, admin, crearCl
   const propias = soloCliente ? [] : clientes.filter((c) => c.propia).map((p) => ({ id: p.id, nombre: nombreCorto(p.nombre), empire: !!p.empire }));
   const datosMenu = { firmaId: firma.id, empresaId: actual, admin, crearClientes, auditoria, pestanas, propias, pestanasPropia, sinNegocio };
   // Las pantallas del menú también se buscan desde el buscador de arriba.
-  const pantallas = soloCliente ? [] : armarMenus(datosMenu).flatMap((m) => m.grupos.flatMap((g) => g.enlaces.map((x) => ({ nombre: x.nombre, href: x.href, seccion: m.titulo }))));
+  const pantallas = soloCliente ? [] : [...accesosDirectos(firma.id).map((x) => ({ ...x, seccion: "A la vista" })),
+    ...armarMenus(datosMenu).flatMap((m) => m.grupos.flatMap((g) => g.enlaces.map((x) => ({ nombre: x.nombre, href: x.href, seccion: m.titulo }))))];
   return (
     <>
       <EnPanel />
@@ -57,7 +59,7 @@ export function Marco({ firma, clientes, actual, usuario, perfil, admin, crearCl
               {chatSinLeer > 0 && <span className="contador-barra">{chatSinLeer}</span>}
             </Link>
           )}
-          {!soloCliente && <AlertasBarra firmaId={firma.id} />}
+          {!soloCliente && veAlertas({ administrador: admin, sin_negocio: sinNegocio }) && <AlertasBarra firmaId={firma.id} />}
           <MenuUsuario nombre={usuario.nombre} perfil={perfil} firma={firma.nombre}
             salir={<form action={salir}><button className="opcion">Salir</button></form>} />
         </div>

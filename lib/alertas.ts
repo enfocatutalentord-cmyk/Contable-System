@@ -1,6 +1,5 @@
 import { verHora } from "./agenda.ts";
 import { antesDelArranque, arranqueDeEmpresa } from "./arranque.ts";
-import { ultimoDelChat } from "./chat-cliente.ts";
 import { porVencer } from "./bitacora.ts";
 import type { Tx } from "./db";
 import { avisosDe, ir2PorCobrar, listarAcuerdos, listarMensualidades } from "./igualas-db.ts";
@@ -22,7 +21,7 @@ export const TIPOS_ALERTA: Record<string, string> = {
   tramite: "Trámites", solicitud: "Solicitudes y formularios", ecf: "Factura electrónica",
   vencimiento: "Documentos que vencen", cita: "Citas",
   reporte: "Reporte mensual", cobro: "Seguimiento de cobro", descuento: "Descuentos por autorizar",
-  fuera_606: "Facturas fuera del 606", suspension: "Clientes suspendidos", pedido: "Pedidos sin respuesta", deuda: "Cuotas de deudas", agenda: "Agenda", sin_impuestos: "Impuestos sin confirmar", chat: "Mensajes de clientes",
+  fuera_606: "Facturas fuera del 606", suspension: "Clientes suspendidos", pedido: "Pedidos sin respuesta", deuda: "Cuotas de deudas", agenda: "Agenda", sin_impuestos: "Impuestos sin confirmar",
 };
 // Las dos campanas de la barra de arriba (reconstrucción, entrega 1): «Impuestos del mes» (las declaraciones por presentar) y «Pendientes» (todo lo demás).
 export type GrupoAlerta = "impuestos" | "pendientes";
@@ -223,10 +222,6 @@ export async function alertasDeEmpresa(tx: Tx, d: { empresaId: string; hoy: stri
         c.avisada ? undefined : { clave: "cita", ref: { tipo: "cita", id: c.id } });
     }
   }
-
-  // El chat del cliente (10c): si lo último lo escribió el cliente, está esperando respuesta.
-  const ultimo = await ultimoDelChat(tx, id);
-  if (ultimo && !ultimo.de_equipo) poner("chat", "aviso", `El cliente escribió en el chat y espera respuesta: «${ultimo.texto.slice(0, 80)}»`, `${base}/chat`);
 
   // Solicitudes del cliente con su fecha pasada y formularios en línea recibidos sin revisar (bloque 6a).
   for (const s of await tx<{ descripcion: string; servicio: string | null; fecha: string }[]>`

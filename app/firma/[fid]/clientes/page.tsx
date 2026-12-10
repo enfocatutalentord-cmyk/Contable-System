@@ -13,7 +13,7 @@ import { clientesEliminados } from "@/lib/eliminar-cliente";
 import { filtrarClientes, leerFiltrosLista, resumenLista } from "@/lib/lista-maestra";
 import { hoyISO } from "@/lib/montos";
 import { empresasSuspendidas } from "@/lib/suspensiones";
-import { asignarResponsable, cambiarActivoCliente, guardarFirma } from "../../acciones";
+import { asignarResponsable, cambiarActivoCliente, cambiarTipoCliente, guardarFirma } from "../../acciones";
 
 export const metadata = { title: "Clientes · Empire Tax & Legal" };
 
@@ -45,6 +45,10 @@ export default async function Clientes({ params, searchParams }: {
   const lista = filtrarClientes(todos.filter((c) => !c.propia), f);
   const r = resumenLista(todos, hoyISO());
   const propias = todos.filter((c) => c.propia);
+  // Los clientes de hoy (sin los inactivos ni retirados) divididos por tipo.
+  const actuales = todos.filter((x) => !x.propia && x.activa && x.estado_cliente !== "retirado");
+  const porTipo: [string, string, number][] = [...Object.entries(TIPOS_CLIENTE), ["ninguno", "Sin tipo"]]
+    .map(([k, v]) => [k, v, actuales.filter((x) => (x.tipo_cliente ?? "ninguno") === k).length]);
   const elegido = lista.find((c) => c.id === sp.c) ?? null;
   const resumen = elegido ? await resumenCliente(elegido.id) : null;
   const conIguala = elegido ? await tieneIgualaActiva(firma.empresa_propia_id, elegido.id) : false;
@@ -83,7 +87,15 @@ export default async function Clientes({ params, searchParams }: {
       <dl className="ui-datos">
         <dt>RNC</dt><dd>{textoRnc(elegido)}</dd>
         <dt>Categoría</dt><dd>{elegido.categoria ? CATEGORIAS[elegido.categoria] : "—"}</dd>
-        <dt>Tipo de cliente</dt><dd>{elegido.tipo_cliente ? TIPOS_CLIENTE[elegido.tipo_cliente] : "—"}</dd>
+        <dt>Tipo de cliente</dt>
+        <dd>
+          <Formulario key={`${elegido.id}:${elegido.tipo_cliente}`} accion={cambiarTipoCliente.bind(null, fid, elegido.id)} boton="Guardar" className="ui-fila">
+            <select name="tipo" defaultValue={elegido.tipo_cliente ?? ""} aria-label={`Tipo de cliente de ${elegido.nombre}`}>
+              <option value="">Sin tipo</option>
+              {opciones(TIPOS_CLIENTE)}
+            </select>
+          </Formulario>
+        </dd>
         <dt>Cómo llegó</dt><dd>{elegido.como_llego ? COMO_LLEGO[elegido.como_llego] : "—"}{elegido.referido_por && ` · por ${elegido.referido_por}`}</dd>
         <dt>Modalidad</dt><dd>{elegido.modalidad ? MODALIDADES[elegido.modalidad].replace(/^\d · /, "") : "—"}</dd>
         <dt>Inicio del contrato</dt><dd>{elegido.fecha_inicio_contrato ?? "—"}</dd>
@@ -149,10 +161,18 @@ export default async function Clientes({ params, searchParams }: {
         {r.prospectos > 0 && <Cifra etiqueta="Prospectos" valor={r.prospectos} tono="aviso" href={enlace({ estado: "prospecto", c: null })} activa={f.estado === "prospecto"} />}
       </Cifras>
 
+      <nav className="ui-pastillas" aria-label="Clientes por tipo" style={{ marginBottom: 12 }}>
+        {porTipo.map(([valor, texto, n]) => (
+          <Link key={valor} className="ui-pastilla" href={enlace({ tipo: f.tipo === valor ? null : valor, c: null })} aria-current={f.tipo === valor ? "true" : undefined}>{texto} ({n})</Link>
+        ))}
+        {!firma.sin_negocio && <Link href={`/firma/${fid}/negocio/clientes`}>Ver el reporte por tipo</Link>}
+      </nav>
+
       <form className="ui-filtros" aria-label="Buscar clientes">
         {f.categoria && <input type="hidden" name="categoria" value={f.categoria} />}
         <input type="search" name="buscar" defaultValue={f.buscar} placeholder="Buscar por nombre o RNC" aria-label="Buscar por nombre o RNC" />
         {f.estado && <input type="hidden" name="estado" value={f.estado} />}
+        {f.tipo && <input type="hidden" name="tipo" value={f.tipo} />}
         <button className="ui-boton"><Icono nombre="buscar" />Buscar</button>
         <nav className="ui-pastillas" aria-label="Estado">
           {PASTILLAS.map(([valor, texto]) => (

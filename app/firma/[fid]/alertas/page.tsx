@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Chip, Cifra, Cifras, Pagina, Panel, Vacio } from "@/app/ui/componentes";
 import { accesoFirma } from "@/lib/acceso";
 import { grupoDeAlerta, TIPOS_ALERTA } from "@/lib/alertas";
+import { veAlertas } from "@/lib/alertas-resumen";
 import { avisosDeCobro, avisosDeDeudas, avisosDeFacturacion, avisosDeMiAgenda } from "@/lib/cobranza-acceso";
 import { alertasDeFirma, clientesDeFirma } from "@/lib/firma";
 import { hoyISO } from "@/lib/montos";
@@ -17,9 +19,9 @@ export default async function Alertas({ params, searchParams }: {
 }) {
   const { fid } = await params;
   const { tipo, grupo } = await searchParams;
-  // Las alertas las ven las administradoras y la auxiliar (documento de Patricia, 3-dic-2026); cada quien, las de los clientes que ve. Los
-  // usuarios de clientes no llegan aquí: el menú de la firma los lleva a su empresa.
+  // Las alertas son solo de la dueña (lista de pendientes del 10-dic-2026). El equipo trabaja con su agenda y la bandeja de envíos.
   const { firma, usuario } = await accesoFirma(fid, false);
+  if (!veAlertas(firma)) redirect(`/firma/${fid}?sin_permiso=1`);
   const clientes = (await clientesDeFirma(fid, usuario.id, firma.administrador)).filter((c) => !c.propia);
   const [deClientes, normas, cobros, facturacion, deudas, mia] = await Promise.all([alertasDeFirma(clientes, hoyISO()), avisosNormasDeFirma(fid, hoyISO(), usuario.id, firma.administrador),
     avisosDeCobro(fid, usuario.id, firma.administrador, hoyISO()), avisosDeFacturacion(fid, usuario.id, firma.administrador, hoyISO()), avisosDeDeudas(fid, usuario.id, hoyISO()), avisosDeMiAgenda(fid, usuario.id, hoyISO())]);

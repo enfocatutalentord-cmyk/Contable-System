@@ -9,6 +9,9 @@ export type ResumenAlertas = { impuestos: GrupoResumen; pendientes: GrupoResumen
 
 export const MAX_ITEMS = 8;
 
+// Las alertas son solo de la dueña: administradora que ve el negocio (lista de pendientes del 10-dic-2026).
+export const veAlertas = (f: { administrador: boolean; sin_negocio: boolean }) => f.administrador && !f.sin_negocio;
+
 // Arma el resumen a partir de alertas ya calculadas (pura, para probarla).
 export function resumir(alertas: { tipo: string; nivel: "urgente" | "aviso"; texto: string; enlace: string; cliente: string }[]): ResumenAlertas {
   const vacio = (): GrupoResumen => ({ total: 0, urgentes: 0, items: [] });
@@ -18,10 +21,10 @@ export function resumir(alertas: { tipo: string; nivel: "urgente" | "aviso"; tex
     g.total++;
     if (a.nivel === "urgente") g.urgentes++;
   }
-  // Primero la agenda de la propia persona (5a); después lo urgente. Dentro de cada nivel se respeta el orden en que llegan.
+  // Primero las citas y la agenda de la propia persona; después lo urgente. Dentro de cada nivel se respeta el orden en que llegan.
   for (const k of ["impuestos", "pendientes"] as const) {
     r[k].items = [...alertas.filter((a) => grupoDeAlerta(a.tipo) === k)]
-      .sort((x, y) => Number(y.tipo === "agenda") - Number(x.tipo === "agenda") || Number(y.nivel === "urgente") - Number(x.nivel === "urgente"))
+      .sort((x, y) => Number(y.tipo === "cita") - Number(x.tipo === "cita") || Number(y.tipo === "agenda") - Number(x.tipo === "agenda") || Number(y.nivel === "urgente") - Number(x.nivel === "urgente"))
       .slice(0, MAX_ITEMS).map((a) => ({ cliente: a.cliente, texto: a.texto, enlace: a.enlace, urgente: a.nivel === "urgente" }));
   }
   return r;

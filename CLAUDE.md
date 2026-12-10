@@ -1687,6 +1687,15 @@ No se pasa a la siguiente sin su autorización expresa.
   bienvenida (Clientes › Bienvenida del cliente, solo administradoras) es la lista de documentos que ve en su inicio el prospecto y el
   cliente en sus primeros 60 días. El acceso «solo información» no necesitó nada nuevo: es el rol «Cliente · Con aplicación». 810 pruebas;
   probado en local con una cuenta de cliente (375 px) y la 114 sobre la copia del respaldo del 6-dic (44 empresas y 174 documentos).
+  **Lista «Pendientes y observaciones»** (PDF de Patricia, 10-dic-2026). Plan en 5 entregas: A menú y orden, B logo y datos del cliente en
+  Nómina y Cartas, C archivos sin los topes de hoy, D estados financieros con montos a mano, E dictamen y respaldo (faltan sus formatos).
+  Varias cosas «que faltan» (presupuesto, igualas, cuentas por cobrar, 10 %) ya existen y no se ven si Empire no está elegida en Contabilidad ›
+  Agregar o quitar empresas. Pendiente de confirmar: Manaury y «Demo Vendario», y eliminar Mora, Rojas y el JCR EDEN repetido.
+  **A · Menú y orden** («Sí, empieza la A»; sin migración; en `reconstruccion`, sin publicar): sin «Del día a día» en Contabilidad; se quitó el
+  chat con clientes (los mensajes quedan en la base); Agenda de la auxiliar y Bandeja de envíos fuera del menú Firma, siempre a la vista;
+  Reportes del negocio en Contabilidad; «Facturación al cliente» y «Pago de impuestos del cliente» en Clientes; el tipo de cliente se cambia en
+  la lista (con conteo por tipo; «Por trabajo» ahora dice «Por facturación»); alertas solo para administradora sin «sin negocio»; la cita de
+  hoy o mañana sale arriba en su Inicio. 808 pruebas.
 - **Nueva navegación** (aprobada por Joannie el 28-oct-2026, en 3 partes; dijo que la firma se llama **Empire Tax’N Legal**:
   lo cambia ella en Clientes de la firma › Datos de la firma, no se toca la base a mano). Parte 1 (marco único, Inicio de la
   firma, Actividad, Clientes) en `main` (`b328ea3`, 29-oct). Parte 2 (roles con pestañas, roles definidos, Facturación y menú

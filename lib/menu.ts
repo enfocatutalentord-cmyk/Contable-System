@@ -31,6 +31,12 @@ const SUBRUTAS = ["/cxc/pagar", "/cxc/lista", "/facturas/nueva", "/expediente/le
 const RUTAS = [...PESTANAS_CLIENTE.flatMap((s) => s.enlaces.map(([r]) => r)), ...SUBRUTAS];
 const NOMBRES = new Map(PESTANAS_CLIENTE.flatMap((s) => s.enlaces));
 
+// A la vista, sin abrir ningún menú: lo que la secretaria usa todo el día.
+export const accesosDirectos = (firmaId: string): Enlace[] => [
+  { href: `/firma/${firmaId}/auxiliar`, nombre: "Agenda de la auxiliar" },
+  { href: `/firma/${firmaId}/envios`, nombre: "Bandeja de envíos" },
+];
+
 export function armarMenus(d: DatosMenu): SeccionMenu[] {
   const firma = `/firma/${d.firmaId}`;
   const propia = d.propias.find((p) => p.id === d.empresaId) ?? null;
@@ -60,7 +66,7 @@ export function armarMenus(d: DatosMenu): SeccionMenu[] {
 
   const secciones: SeccionMenu[] = [
     seccion("firma", "Firma", [
-      f("", "Inicio de la firma"), f("/solicitudes", "Solicitudes"), ...si(d.admin, f("/tipos-solicitud", "Tipos de solicitud")), f("/aprobaciones", "Por aprobar"), f("/envios", "Bandeja de envíos"), f("/agenda", "Agenda de citas"), f("/auxiliar", "Agenda de la auxiliar"),
+      f("", "Inicio de la firma"), f("/solicitudes", "Solicitudes"), ...si(d.admin, f("/tipos-solicitud", "Tipos de solicitud")), f("/aprobaciones", "Por aprobar"), f("/agenda", "Agenda de citas"),
       f("/tareas", "Tareas del mes"), f("/reportes", "Reportes del mes"), f("/bitacora", "Bitácora de la firma"), f("/mensajes", "Mensajes predeterminados"),
       ...si(d.admin && !d.sinNegocio, f("/rentabilidad", "Rentabilidad por cliente")),
     ]),
@@ -68,9 +74,10 @@ export function armarMenus(d: DatosMenu): SeccionMenu[] {
       c("", "Resumen del cliente"), c("/empresa", "Ficha del cliente"), c("/expediente/legales", "Documentos del cliente", "/expediente"),
       ...si(d.crearClientes, f("/clientes/nuevo", "Nuevo cliente")), ...si(d.admin, f("/clientes", "Modificar, activar o inactivar")),
       e("/cxc/lista", "Lista de cobros", "/cxc"), e("/cxc", "Cuentas por cobrar"),
+      e("/facturas/nueva", "Facturación al cliente", "/facturas"), c("/notificaciones", "Pago de impuestos del cliente"),
       // Registrar un pago pide ver los cobros y, como se abre desde Cuentas por cobrar, también esa pantalla.
       d.pestanasPropia !== false && puedeVer(d.pestanasPropia, "/cxc") ? e("/cxc/pagar", "Pagos de clientes", "/cobros") : null,
-      f("/chat-clientes", "Chat con clientes"), ...si(d.admin, f("/bienvenida", "Bienvenida del cliente")), f("/firmas", "Firma digital"), c("/expediente"), c("/bitacora", "Bitácora del cliente"),
+      ...si(d.admin, f("/bienvenida", "Bienvenida del cliente")), f("/firmas", "Firma digital"), c("/expediente"), c("/bitacora", "Bitácora del cliente"),
     ]),
     // Lo que Empire le factura a sus clientes (no su contabilidad): el catálogo de servicios, facturar, las facturas emitidas, las igualas y los abonos.
     seccion("facturacion", "Facturación", [
@@ -83,7 +90,7 @@ export function armarMenus(d: DatosMenu): SeccionMenu[] {
       c("/notificaciones", "Notificaciones y pago de impuestos"), c("/comprobantes"),
       c("/fiscal"), f("/firmantes", "Firmantes de e-CF"), c("/fiscal/impuestos", "Tasas"), c("/fiscal/retenciones"),
     ]),
-    seccion("reportes", "Reportes y análisis", [...si(d.admin && !d.sinNegocio, f("/negocio", "Reportes del negocio")), c("/estados"), f("/analisis", "Análisis financiero")]),
+    seccion("reportes", "Reportes y análisis", [c("/estados"), f("/analisis", "Análisis financiero")]),
     seccion("documentos", "Documentos y trámites", [f("/tramites", "Trámites abiertos"), f("/documentos-tramites", "Documentos de los trámites"), f("/documentos-cliente", "Ver documentos del cliente"), ...si(d.admin, f("/tipos-tramite", "Tipos de trámite")), f("/plantillas", "Documentos y plantillas"), c("/solicitudes", "Formularios")]),
     seccion("laboral", "Laboral", [f("/empleados", "Empleados por cliente"), f("/laboral", "Prestaciones laborales"), f("/nomina", "Nómina y archivo TSS"), f("/cartas", "Cartas de trabajo")]),
     seccion("formatos", "Cargar formatos", [f("/formatos", "Formatos guardados"), f("/plantillas", "Plantillas en Word")]),
@@ -120,15 +127,20 @@ function contabilidad(d: DatosMenu, firma: string, empire: Propia | null, e: (ru
   // Las pestañas de una empresa de la dueña, con sus grupos.
   const pestanasDe = (empresa: Propia, ve: string[] | null, conResumen: boolean) => {
     for (const s of PESTANAS_CLIENTE) {
-      agregar(s.grupo === "Cliente elegido" ? "Del día a día" : s.grupo === "Configuración del cliente" ? "Configuración" : s.grupo === GRUPO_PRIVADO ? "Salidas de dinero" : s.grupo,
+      // Lo del día a día de un cliente (documentos, expediente, solicitudes, bitácora) no es de una empresa propia.
+      if (s.grupo === "Cliente elegido") continue;
+      agregar(s.grupo === "Configuración del cliente" ? "Configuración" : s.grupo === GRUPO_PRIVADO ? "Salidas de dinero" : s.grupo,
         s.enlaces.filter(([r]) => (conResumen || r !== "") && !FUERA_DEL_MENU.includes(r) && puedeVer(ve, r)
           && (empresa.empire || !PESTANAS_SOLO_PROPIA.includes(r)) && (r !== "/historial" || d.empresaId !== empresa.id || d.auditoria))
           .map(([r, n]) => ({ href: `/e/${empresa.id}${r}`, nombre: r === "" ? "Resumen" : n, base: `/e/${empresa.id}`, ruta: r })));
     }
   };
+  // Los reportes del negocio son de Empire, así que van aquí (esta sección no sale a quien no ve el negocio).
+  const negocio = d.admin ? { href: `${firma}/negocio`, nombre: "Reportes del negocio" } : null;
+  if (!(empire && d.pestanasPropia !== false)) agregar(undefined, [negocio]);
   if (empire && d.pestanasPropia !== false) {
     agregar(empire.nombre, [e("", "Resumen de Empire"), d.admin ? { href: `${firma}/empire/presupuesto`, nombre: "Presupuesto" } : null,
-      d.admin ? { href: `${firma}/empire/reportes`, nombre: "Reportes de Empire" } : null]);
+      d.admin ? { href: `${firma}/empire/reportes`, nombre: "Reportes de Empire" } : null, negocio]);
     agregar("Cobros de Empire", [
       { href: `${firma}/empire/tareas`, nombre: "Tareas de cobro" }, { href: `${firma}/empire/mensajes`, nombre: "Mensajes de cobro" },
       d.admin ? { href: `${firma}/empire/cargo-aplicacion`, nombre: "Cargo por la aplicación" } : null,

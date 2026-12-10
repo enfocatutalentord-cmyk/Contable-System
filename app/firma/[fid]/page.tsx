@@ -4,7 +4,9 @@ import { Icono } from "@/app/ui/icono";
 import { accesoEmpresa, accesoFirma, soloCliente } from "@/lib/acceso";
 import { listarAprobaciones } from "@/lib/aprobaciones";
 import { conEmpresa, conUsuario, db } from "@/lib/db";
-import { hoyISO } from "@/lib/montos";
+import { hoyISO, verFecha } from "@/lib/montos";
+import { veAlertas } from "@/lib/alertas-resumen";
+import { citasCercanas } from "@/lib/citas-cercanas";
 import { generarTareas, misPendientes } from "@/lib/tareas";
 import { puede } from "@/lib/permisos";
 import { clientesDeFirma, impuestosDeFirma, resumenCliente } from "@/lib/firma";
@@ -46,6 +48,8 @@ export default async function InicioFirma({ params, searchParams }: {
     clientes.filter((c) => c.activa && c.estado_cliente !== "prospecto"), declarado.replace("-", ""), hoy))
     .flatMap((f) => f.declaraciones.filter((d) => d.formato === "IT-1"));
   const itbisFaltan = delItbis.filter((d) => d.estado === "pendiente" || d.estado === "vencida");
+  // Las citas de hoy y de mañana, a la vista de la dueña.
+  const citas = veAlertas(firma) ? await citasCercanas(clientes, hoy) : [];
   // Solicitudes nuevas de Vendario (aviso al equipo contable, acuerdo §11).
   const [vendario] = await soloCliente(fid, usuario.id) ? [{ n: 0 }] : await db()<{ n: number }[]>`
     SELECT count(*)::int AS n FROM vendario_clientes WHERE firma_id = ${fid} AND estado = 'solicitud'`;
@@ -66,6 +70,12 @@ export default async function InicioFirma({ params, searchParams }: {
       acciones={firma.crear_clientes && <Link className="ui-boton primario" href={`/firma/${fid}/clientes/nuevo`}><Icono nombre="mas" />Nuevo cliente</Link>}
     >
       <div className="ui-avisos">
+        {citas.map((c) => (
+          <p key={c.id} className="ui-nota aviso">
+            Tienes cita {c.fecha === hoy ? "hoy" : `mañana (${verFecha(c.fecha)})`} a las {c.hora} con <strong>{c.cliente}</strong>: {c.titulo}.{" "}
+            <Link href={`/firma/${fid}/agenda?dia=${c.fecha}`}>Ver la agenda</Link>
+          </p>
+        ))}
         {sp.bienvenida && <p className="ui-nota ok">Listo, tu contraseña quedó guardada. Desde ahora entras con tu correo y esa contraseña.</p>}
         {sp.sin_permiso && <p className="ui-nota aviso">Esa sección es solo para administradores de la firma.</p>}
         {firma.administrador && !firma.rnc && (

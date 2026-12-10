@@ -1,5 +1,6 @@
 "use server";
 
+import { TIPOS_CLIENTE } from "@/lib/ficha";
 import { revalidatePath } from "next/cache";
 import { accesoFirma, esUuid, exigirPermiso } from "@/lib/acceso";
 import { ErrorContable } from "@/lib/asientos";
@@ -129,6 +130,24 @@ export async function cambiarActivoCliente(firmaId: string, empresaId: string, a
   revalidatePath(`/firma/${firmaId}`, "layout");
   revalidatePath(`/e/${empresaId}`, "layout");
   return { ok: activar ? "Activado." : "Inactivado." };
+}
+
+// El tipo de cliente se cambia desde la misma lista. Solo administradoras: quitar «Fijo» detiene su iguala.
+export async function cambiarTipoCliente(firmaId: string, empresaId: string, _: Estado, fd: FormData): Promise<Estado> {
+  await accesoFirma(firmaId);
+  if (!esUuid(empresaId)) return { error: "Cliente no válido." };
+  const { empresa } = await exigirPermiso(empresaId, "empresa");
+  if (empresa.firma_id !== firmaId) return { error: "Ese cliente no es de esta firma." };
+  const tipo = String(fd.get("tipo") ?? "");
+  if (tipo && !(tipo in TIPOS_CLIENTE)) return { error: "Tipo de cliente no válido." };
+  try {
+    await conEmpresa(empresaId, (tx) => tx`UPDATE empresas SET tipo_cliente = ${tipo || null} WHERE id = ${empresaId} AND NOT contabilidad_propia`);
+  } catch (e) {
+    return { error: mensajeError(e) };
+  }
+  revalidatePath(`/firma/${firmaId}`, "layout");
+  revalidatePath(`/e/${empresaId}`, "layout");
+  return { ok: "Tipo de cliente guardado." };
 }
 
 // «Responsable de» (entrega D): qué renglones del cronograma le tocan a una persona y si envía las entregas de los trámites.
