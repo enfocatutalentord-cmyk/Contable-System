@@ -8,6 +8,7 @@ import { crearEmpresa, crearFirma, leerFicha } from "../lib/empresas.ts";
 import { aXlsx } from "../lib/exportar.ts";
 import { generarYCobrar } from "../lib/facturar-trabajo.ts";
 import { reporteClientes, reporteCobros, reporteOrigen, tablaClientes, tablaCobros, tablaOrigen } from "../lib/negocio-clientes.ts";
+import { REPORTES_EQUIPO, reporteEquipo, tablaEquipo } from "../lib/negocio-equipo.ts";
 import { aConsulta, cambio, comparaciones, lasPrimeras, leerConsulta, moverPeriodo, periodoDe, ultimosDoce } from "../lib/negocio.ts";
 import {
   ingresosConRentabilidad, reporteDescuentos, reporteGastos, reporteResumen, tablaDescuentos, tablaGastos, tablaIngresos, tablaResumen,
@@ -273,6 +274,75 @@ test("cobros, clientes y cómo llegan se bajan en Excel", conBase, async () => {
   ];
   for (const t of tablas) {
     assert.ok(t.filas.every((f) => f.length === t.columnas.length), t.titulo);
+    assert.ok((await aXlsx(t)).length > 1000);
+  }
+});
+
+// ---------- Entrega 9c: el trabajo del equipo ----------
+
+const hoyReal = async () => (await sql`SELECT to_char(now() AT TIME ZONE 'America/Santo_Domingo', 'YYYY-MM-DD') AS d`)[0].d;
+const equipo = async (reporte, filtro = sinFiltro) => {
+  const h = await hoyReal();
+  return reporteEquipo(reporte, {
+    firmaId: firma, propiaId: propia, periodo: periodoDe("mes", h.slice(0, 7)), filtro, hoy: h, empresas: await empresasDeLaFirma(),
+    facturacion: await en(propia, (tx) => tx`SELECT id, nombre, empresa_vinculada_id AS empresa_id FROM clientes`),
+  });
+};
+const cifra = (v, etiqueta) => v.cifras.find((c) => c.etiqueta === etiqueta).valor;
+const tabla = (v, titulo) => v.tablas.find((x) => x.titulo === titulo);
+
+test("solicitudes y trámites: cuántos, cuáles se atrasaron y en qué paso", conBase, async () => {
+  await en(pagaMedio, async (tx) => {
+    const [{ id }] = await tx`INSERT INTO tramites (empresa_id, institucion, tipo, fecha, plazo, creado_por)
+      VALUES (${pagaMedio}, 'dgii', 'Cambio de domicilio', '2020-01-01', '2020-02-01', ${ana}) RETURNING id`;
+    await tx`INSERT INTO pendientes_tramite (empresa_id, tramite_id, orden, texto, creado_por) VALUES (${pagaMedio}, ${id}, 1, 'Depositar en la DGII', ${ana})`;
+  });
+  const v = await equipo("solicitudes");
+  assert.equal(cifra(v, "Solicitudes"), 2);
+  assert.equal(cifra(v, "Solicitudes atrasadas"), 0, "sin fecha pedida no hay atraso");
+  assert.equal(cifra(v, "Trámites atrasados"), 1);
+  assert.deepEqual(tabla(v, "Trámites atrasados").filas, [["Cliente Medio SRL", "Cambio de domicilio", "01/02/2020", "Depositar en la DGII"]]);
+});
+
+test("agenda: lo realizado, lo pendiente y lo que está en espera", conBase, async () => {
+  const h = await hoyReal();
+  const poner = (titulo, estado, extra = false) => sql`INSERT INTO tareas (firma_id, titulo, desde, hasta, periodo, tipo, estado, responsable_id, hecha_por, hecha_en, creado_por)
+    VALUES (${firma}, ${titulo}, ${h}, ${h}, ${h.slice(0, 7)}, 'asignada', ${estado}, ${ana}, ${extra ? ana : null}, ${extra ? new Date() : null}, ${ana})`;
+  await poner("Llamar", "hecha", true);
+  await poner("Enviar acta", "pendiente");
+  await poner("Esperar firma", "en_espera");
+  const v = await equipo("agenda");
+  assert.deepEqual([cifra(v, "Realizado"), cifra(v, "Pendiente"), cifra(v, "En espera")], [1, 1, 1]);
+  assert.deepEqual(tabla(v, "Por persona").filas, [["Ana", 1, 1, 1]]);
+});
+
+test("mensajes e impuestos: por cliente, y presentada a tiempo o tarde", conBase, async () => {
+  const [{ id: factura }] = await en(propia, async (tx) => tx`SELECT f.id FROM facturas f JOIN clientes c ON c.id = f.cliente_id WHERE c.empresa_vinculada_id = ${pagaTodo}`);
+  await en(propia, (tx) => tx`INSERT INTO mensajes_enviados (empresa_id, clave, nombre, texto, destino, enviado_por, ref_tipo, ref_id)
+    VALUES (${propia}, 'envio_factura', 'Envío de factura', 'Hola', 'elegir', ${ana}, 'factura', ${factura})`);
+  const m = await equipo("mensajes");
+  assert.equal(cifra(m, "Mensajes enviados"), 1);
+  assert.deepEqual(tabla(m, "Por cliente").filas[0], ["Cliente Todo SRL", 1]);
+
+  await en(pagaTodo, (tx) => tx`INSERT INTO envios_dgii (empresa_id, formato, periodo, en_cero, huella, registros, enviado_por)
+    VALUES (${pagaTodo}, '606', '202001', true, 'x', 0, ${ana})`);
+  const i = await equipo("impuestos");
+  assert.deepEqual([cifra(i, "Declaraciones presentadas"), cifra(i, "Tarde")], [1, 1]);
+});
+
+test("por cliente: todo lo que se le hizo, y el detalle al elegirlo", conBase, async () => {
+  const v = await equipo("trabajo");
+  const fila = tabla(v, "Cliente por cliente").filas.find((f) => f[0] === "Cliente Todo SRL");
+  assert.deepEqual(fila.slice(4, 6), [1, 1], "una declaración y un mensaje");
+  const uno = await equipo("trabajo", { clienteId: await deFacturacion(pagaTodo), tipoCliente: null });
+  assert.equal(tabla(uno, "Cliente por cliente").filas.length, 1);
+  assert.ok(tabla(uno, "Lo que se le hizo a Cliente Todo SRL"));
+});
+
+test("los cinco reportes del equipo se bajan en Excel", conBase, async () => {
+  for (const r of Object.keys(REPORTES_EQUIPO)) {
+    const t = tablaEquipo(r, await equipo(r), { empresa: "Empire", detalle: "mes", generado: "Ana" });
+    assert.ok(t.filas.every((f) => f.length === t.columnas.length), r);
     assert.ok((await aXlsx(t)).length > 1000);
   }
 });

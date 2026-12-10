@@ -12,6 +12,8 @@ import {
 export const REPORTES = {
   resumen: ["", "Resumen"], gastos: ["/gastos", "Ingresos y gastos"], ingresos: ["/ingresos", "Ingresos"], descuentos: ["/descuentos", "Descuentos"],
   cobros: ["/cobros", "Cobros"], clientes: ["/clientes", "Clientes"], origen: ["/origen", "Cómo llegan"],
+  solicitudes: ["/solicitudes", "Solicitudes y trámites"], agenda: ["/agenda", "Agenda"], mensajes: ["/mensajes", "Mensajes"], impuestos: ["/impuestos", "Impuestos"],
+  trabajo: ["/trabajo", "Por cliente"],
 } as const;
 export type Reporte = keyof typeof REPORTES;
 

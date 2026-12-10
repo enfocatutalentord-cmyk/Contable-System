@@ -101,7 +101,7 @@ export async function reporteCobros(tx: Tx, p: PeriodoNegocio, filtro: Filtro, h
 }
 
 // Las empresas cliente que pasan los filtros de la pantalla, que se eligen sobre los clientes de la facturación.
-function filtrar(empresas: EmpresaCliente[], filtro: Filtro, facturacion: { id: string; empresa_id: string | null }[]): EmpresaCliente[] {
+export function filtrar(empresas: EmpresaCliente[], filtro: Filtro, facturacion: { id: string; empresa_id: string | null }[]): EmpresaCliente[] {
   const elegida = filtro.clienteId ? facturacion.find((c) => c.id === filtro.clienteId)?.empresa_id ?? "" : null;
   return empresas.filter((c) => !c.propia && (elegida === null || c.id === elegida) && (!filtro.tipoCliente || (c.tipo_cliente ?? SIN_TIPO) === filtro.tipoCliente));
 }
