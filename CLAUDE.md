@@ -1673,7 +1673,7 @@ No se pasa a la siguiente sin su autorización expresa.
   información»), 10d correos del dominio (falta saber quién lo administra).
   **10a · Bandeja de envíos** («Sí, empieza la 10a» el 9-dic; migración 113, `lib/bandeja.ts`, `/firma/[fid]/envios`, menú Firma;
   **en `main` y producción el 9-dic-2026**, «Copia hecha, publica» de ese día, `70c24fc`, migración 113;
-  la copia de Neon no se vio desde aquí; comprobado sin sesión: la pantalla pide entrar. **Falta:** revisarla con la cuenta real). Junta cobros de iguala verificados sin enviar, notificaciones de pago, trámites y
+  la copia de Neon no se vio desde aquí; comprobado sin sesión: la pantalla pide entrar. Revisada después con la cuenta real el mismo 9-dic: «se ve bien»). Junta cobros de iguala verificados sin enviar, notificaciones de pago, trámites y
   solicitudes terminados, reportes aprobados, firmas sin enlace y pedidos sin enviar o sin respuesta en 3 días laborables. Ve lo de un
   cliente quien tiene «exportar». Se envía por su chat, el grupo o (nuevo) correo desde la cuenta de Gmail; el correo no se deshace.
   803 pruebas; probado en local con un correo de prueba (no se envió ninguno real) y a 375 px. La 113 se ensayó sobre la copia del respaldo del 6-dic (44 empresas, 174 documentos y 1 factura antes y después).
