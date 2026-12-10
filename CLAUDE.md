@@ -1692,7 +1692,7 @@ No se pasa a la siguiente sin su autorización expresa.
   Nómina y Cartas, C archivos sin los topes de hoy, D estados financieros con montos a mano, E dictamen y respaldo (faltan sus formatos).
   Varias cosas «que faltan» (presupuesto, igualas, cuentas por cobrar, 10 %) ya existen y no se ven si Empire no está elegida en Contabilidad ›
   Agregar o quitar empresas. Pendiente de confirmar: Manaury y «Demo Vendario», y eliminar Mora, Rojas y el JCR EDEN repetido.
-  **A · Menú y orden** («Sí, empieza la A»; sin migración; **en `main` y producción el 10-dic-2026**, «Copia hecha, publica», `6194945`; la copia de Neon no se vio desde aquí; comprobado sin sesión; falta revisarla con la cuenta real): sin «Del día a día» en Contabilidad; se quitó el
+  **A · Menú y orden** («Sí, empieza la A»; sin migración; **en `main` y producción el 10-dic-2026**, «Copia hecha, publica», `6194945`; la copia de Neon no se vio desde aquí; comprobado sin sesión; revisada con la cuenta real el mismo 10-dic: «se ve bien»): sin «Del día a día» en Contabilidad; se quitó el
   chat con clientes (los mensajes quedan en la base); Agenda de la auxiliar y Bandeja de envíos fuera del menú Firma, siempre a la vista;
   Reportes del negocio en Contabilidad; «Facturación al cliente» y «Pago de impuestos del cliente» en Clientes; el tipo de cliente se cambia en
   la lista (con conteo por tipo; «Por trabajo» ahora dice «Por facturación»); alertas solo para administradora sin «sin negocio»; la cita de
