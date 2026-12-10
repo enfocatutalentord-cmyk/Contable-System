@@ -1707,7 +1707,7 @@ No se pasa a la siguiente sin su autorización expresa.
   públicos del cliente, plantillas de Word, estados del banco, firma digital y normas. 816 pruebas; en local subió y bajó un PDF de 12 MB y un logo
   de 20 MB. **No probado en Vercel.** Ojo: los archivos viven en la base de Neon (crece su tamaño y costo).
   **D · Estados financieros a mano** («Sí, empieza la D» el 10-dic; **migración 116**; `lib/estados-manuales.ts`, `/firma/[fid]/estados-manuales`,
-  menú Reportes y análisis; **en `main` y producción el 10-dic-2026**, «Copia hecha, publica», `96cfb18`; la copia de Neon no se vio desde aquí; comprobado sin sesión; falta revisarla con la cuenta real). Se escriben todos los montos por cliente y período (resultados y situación
+  menú Reportes y análisis; **en `main` y producción el 10-dic-2026**, «Copia hecha, publica», `96cfb18`; la copia de Neon no se vio desde aquí; comprobado sin sesión; revisada con la cuenta real el mismo 10-dic: «se ve bien»). Se escriben todos los montos por cliente y período (resultados y situación
   financiera), dice por cuánto no cuadra y, cuadrado, sale en PDF o Excel con el logo del cliente o se guarda en el expediente (05). No toca los
   estados calculados. Sin comparativo, flujo de efectivo ni cambios en el patrimonio. Líneas elegidas sin un modelo de Patricia. 819 pruebas.
 - **Nueva navegación** (aprobada por Joannie el 28-oct-2026, en 3 partes; dijo que la firma se llama **Empire Tax’N Legal**:
