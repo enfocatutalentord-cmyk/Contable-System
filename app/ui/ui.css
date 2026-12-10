@@ -218,3 +218,58 @@ label.ui-casilla input { min-height: 0; margin-top: 4px; }
 .ui-partidas summary { cursor: pointer; }
 .ui-partidas summary .sub, .ui-partida-fija .sub { margin: 0; }
 .ui-partidas details > div { padding: 4px 2px 12px; }
+
+/* Gráficas (reportes del negocio). Los dos colores de serie se comprobaron para daltonismo y contraste en claro y en oscuro. */
+:root { --gf-1: #1b6b3a; --gf-2: #b88a40; }
+:root[data-theme="dark"] { --gf-1: #168a5a; --gf-2: #c28f35; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --gf-1: #168a5a; --gf-2: #c28f35; } }
+.gf { margin: 0; }
+.gf-leyenda { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 0.82rem; color: var(--suave); margin-bottom: 14px; }
+.gf-leyenda span, .gf-globo span { display: flex; align-items: center; gap: 6px; }
+.gf i.gf-s1, .gf i.gf-s2 { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex: none; }
+.gf .gf-s1 { background: var(--gf-1); }
+.gf .gf-s2 { background: var(--gf-2); }
+.gf-area { display: grid; grid-template-columns: 46px minmax(0, 1fr); grid-template-rows: 200px auto; column-gap: 8px; }
+.gf-eje { position: relative; font-size: 0.72rem; color: var(--suave); font-variant-numeric: tabular-nums; }
+.gf-eje span { position: absolute; right: 0; transform: translateY(50%); white-space: nowrap; }
+.gf-lienzo { position: relative; border-bottom: 1px solid var(--suave); }
+.gf-guia { position: absolute; left: 0; right: 0; height: 1px; background: var(--borde); }
+.gf-columnas { position: absolute; inset: 0; display: flex; }
+.gf-grupo { flex: 1 1 0; min-width: 0; position: relative; display: flex; justify-content: center; align-items: flex-end; border-radius: 4px 4px 0 0; }
+.gf-grupo:hover, .gf-grupo:focus-visible { background: var(--fila-alterna); text-decoration: none; }
+.gf-grupo:focus-visible { outline: 2px solid var(--dorado); outline-offset: -2px; }
+.gf-barras { display: flex; align-items: flex-end; justify-content: center; gap: 2px; width: 100%; height: 100%; padding: 0 2px; }
+.gf-columna { flex: 0 1 18px; min-width: 3px; border-radius: 4px 4px 0 0; }
+.gf-globo { position: absolute; bottom: calc(100% - 40px); left: 50%; transform: translateX(-50%); z-index: 5; display: none; flex-direction: column; gap: 2px;
+  background: var(--superficie); color: var(--texto); border: 1px solid var(--borde); border-radius: 8px; box-shadow: 0 6px 18px rgb(0 0 0 / 0.18); padding: 8px 10px;
+  font-size: 0.78rem; white-space: nowrap; pointer-events: none; }
+.gf-globo strong { text-transform: capitalize; }
+.gf-globo b { margin-left: auto; padding-left: 10px; font-variant-numeric: tabular-nums; }
+.gf-grupo:hover .gf-globo, .gf-grupo:focus-visible .gf-globo { display: flex; }
+.gf-grupo:nth-child(-n+3) .gf-globo { left: 0; transform: none; }
+.gf-grupo:nth-last-child(-n+3) .gf-globo { left: auto; right: 0; transform: none; }
+.gf-meses { grid-column: 2; display: flex; font-size: 0.72rem; color: var(--suave); padding-top: 4px; }
+.gf-meses span { flex: 1 1 0; min-width: 0; text-align: center; overflow: hidden; }
+.gf-meses span.marcado { color: var(--texto); font-weight: 700; }
+.gf-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.gf-lista li { display: grid; grid-template-columns: minmax(0, 14em) minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; font-size: 0.9rem; }
+.gf-nombre { overflow-wrap: anywhere; }
+.gf-pista { height: 14px; display: block; }
+.gf-pista .gf-barra { display: block; height: 100%; background: var(--gf-1); border-radius: 0 4px 4px 0; }
+.gf-valor { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gf-medidor { position: relative; display: block; height: 10px; min-width: 90px; background: var(--fila-alterna); border: 1px solid var(--borde); border-radius: 999px; }
+.gf-medidor .gf-barra { display: block; height: 100%; background: var(--gf-1); border-radius: 999px; }
+.gf-medidor .gf-barra.pasado { background: var(--peligro); }
+.gf-medidor .gf-barra.sin { opacity: .3; }
+.gf-medidor i { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--texto); }
+.gf-rejilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 14px; align-items: start; }
+.gf-rejilla > .ui-panel + .ui-panel { margin-top: 0; }
+@media (max-width: 560px) {
+  .gf-area { grid-template-columns: 38px minmax(0, 1fr); column-gap: 6px; grid-template-rows: 170px auto; }
+  .gf-meses { font-size: 0.62rem; }
+  .gf-lista li { grid-template-columns: minmax(0, 1fr) auto; }
+  .gf-pista { grid-column: 1 / -1; grid-row: 2; height: 10px; }
+  /* Los montos caben enteros en dos columnas, también los de millones. */
+  .gf-reporte .ui-cifra { padding: 12px 10px; }
+  .gf-reporte .ui-cifra .val { font-size: 1.1rem; overflow-wrap: anywhere; }
+}

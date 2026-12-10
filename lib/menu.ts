@@ -4,8 +4,8 @@ import { FUERA_DEL_MENU, GRUPO_PRIVADO, PESTANAS_CLIENTE, PESTANAS_CONTABLES, PE
 // aparte que despliega solo lo suyo. Ya no hay selector de cliente arriba: las pantallas de un cliente piden elegirlo dentro de la pestaña
 // (o siguen con el cliente que está abierto). Una misma pantalla puede tener dos accesos, pero nunca hay dos registros.
 // Reconstrucción, entrega 1 (documento «Sistema Empire · Recopilación general», 3-dic-2026): 16 menús, cada uno un desplegable aparte. Las alertas ya no
-// están en el menú: van en los dos íconos de la barra de arriba. Lo que el documento nombra y todavía no existe (Tipos de solicitud, Consultas DGII,
-// Reportes del negocio, Laboratorio de Imperios) llega en su entrega y por ahora no se ofrece.
+// están en el menú: van en los dos íconos de la barra de arriba. Lo que el documento nombra y todavía no existe (Laboratorio de Imperios) llega en su
+// entrega y por ahora no se ofrece.
 
 export type Propia = { id: string; nombre: string; empire: boolean };
 
@@ -83,7 +83,7 @@ export function armarMenus(d: DatosMenu): SeccionMenu[] {
       c("/notificaciones", "Notificaciones y pago de impuestos"), c("/comprobantes"),
       c("/fiscal"), f("/firmantes", "Firmantes de e-CF"), c("/fiscal/impuestos", "Tasas"), c("/fiscal/retenciones"),
     ]),
-    seccion("reportes", "Reportes y análisis", [c("/estados"), f("/analisis", "Análisis financiero")]),
+    seccion("reportes", "Reportes y análisis", [...si(d.admin && !d.sinNegocio, f("/negocio", "Reportes del negocio")), c("/estados"), f("/analisis", "Análisis financiero")]),
     seccion("documentos", "Documentos y trámites", [f("/tramites", "Trámites abiertos"), f("/documentos-tramites", "Documentos de los trámites"), f("/documentos-cliente", "Ver documentos del cliente"), ...si(d.admin, f("/tipos-tramite", "Tipos de trámite")), f("/plantillas", "Documentos y plantillas"), c("/solicitudes", "Formularios")]),
     seccion("laboral", "Laboral", [f("/empleados", "Empleados por cliente"), f("/laboral", "Prestaciones laborales"), f("/nomina", "Nómina y archivo TSS"), f("/cartas", "Cartas de trabajo")]),
     seccion("formatos", "Cargar formatos", [f("/formatos", "Formatos guardados"), f("/plantillas", "Plantillas en Word")]),

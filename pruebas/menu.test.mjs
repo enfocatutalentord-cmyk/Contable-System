@@ -29,7 +29,7 @@ test("cada menú despliega lo suyo: el chat no está en ninguno, la ficha va en 
     "Perfil fiscal", "Firmantes de e-CF", "Tasas", "Retenciones"]);
   assert.deepEqual(nombresDe(m, "documentos"), ["Trámites abiertos", "Documentos de los trámites", "Ver documentos del cliente", "Tipos de trámite", "Documentos y plantillas", "Formularios"]);
   assert.equal(todos(m).some((x) => x.nombre === "Alertas"), false);
-  assert.deepEqual(nombresDe(m, "reportes"), ["Estados financieros", "Análisis financiero"]);
+  assert.deepEqual(nombresDe(m, "reportes"), ["Reportes del negocio", "Estados financieros", "Análisis financiero"]);
   assert.equal(todos(m).some((x) => x.href.includes("/chat")), false);
   assert.equal(nombresDe(m, "administracion").includes("Ficha del cliente"), false);
   assert.ok(nombresDe(m, "administracion").includes("Mi cuenta"));
@@ -38,6 +38,7 @@ test("cada menú despliega lo suyo: el chat no está en ninguno, la ficha va en 
 
 test("sin ser administradora no salen Rentabilidad, la lista de clientes ni lo de administrar la firma", () => {
   const m = armarMenus({ ...admin, admin: false, crearClientes: false, pestanasPropia: false });
+  assert.equal(todos(m).some((x) => x.nombre === "Reportes del negocio"), false);
   assert.equal(nombresDe(m, "firma").some((n) => n === "Rentabilidad por cliente"), false);
   assert.deepEqual(nombresDe(m, "clientes"), ["Resumen del cliente", "Ficha del cliente", "Documentos del cliente", "Firma digital", "Expediente", "Bitácora del cliente"]);
   assert.equal(armarMenus({ ...admin, admin: false, pestanasPropia: false }).some((s) => s.clave === "facturacion"), false, "sin acceso a Empire no hay Facturación");
@@ -78,6 +79,7 @@ test("quien lleva la marca «sin negocio» conserva la facturación de Empire pe
   const m = armarMenus({ ...admin, sinNegocio: true, pestanasPropia: ["/facturas", "/servicios", "/igualas", "/cobros", "/cxc"] });
   assert.deepEqual(m.filter((s) => ["contabilidad", "laboratorio"].includes(s.clave)), []);
   assert.equal(nombresDe(m, "firma").includes("Rentabilidad por cliente"), false);
+  assert.equal(nombresDe(m, "reportes").includes("Reportes del negocio"), false);
   assert.ok(nombresDe(m, "facturacion").includes("Facturar") && nombresDe(m, "facturacion").includes("Igualas"));
   assert.equal(todos(m).some((x) => x.href.includes("/empire/presupuesto")), false);
 });
