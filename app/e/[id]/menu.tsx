@@ -46,6 +46,9 @@ export function Menu({ soloCliente, ...datos }: DatosMenu & { soloCliente: boole
             })}
           </div>
         ))}
+        <div className="subgrupo">
+          <Link href={`${base}/chat`} aria-current={ruta === `${base}/chat` ? "page" : undefined}>Chat con Empire</Link>
+        </div>
       </>
     );
   }

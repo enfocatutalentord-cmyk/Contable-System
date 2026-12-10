@@ -23,7 +23,7 @@ export default async function InicioEmpresa({ params, searchParams }: {
   const { sin_permiso, sin_pestana, solo_empire, sin_contabilidad } = await searchParams;
   const { empresa, permisos, pestanas, usuario, paraClientes, propia: deLaDuena, adminFirma } = await accesoEmpresa(id);
   // Los usuarios de los clientes ven la pantalla de inicio de la aplicación (bloque 8a; todos los roles de clientes desde el rediseño R3).
-  if (paraClientes) return <InicioClienteApp id={id} nombre={empresa.nombre} usuario={usuario.nombre} />;
+  if (paraClientes) return <InicioClienteApp id={id} nombre={empresa.nombre} usuario={usuario.nombre} usuarioId={usuario.id} firmaId={empresa.firma_id} />;
   const ve = (r: string) => puedeVer(pestanas, r);
   const hoy = hoyISO();
   const inicioAnio = `${hoy.slice(0, 4)}-01-01`;

@@ -70,7 +70,7 @@ export function armarMenus(d: DatosMenu): SeccionMenu[] {
       e("/cxc/lista", "Lista de cobros", "/cxc"), e("/cxc", "Cuentas por cobrar"),
       // Registrar un pago pide ver los cobros y, como se abre desde Cuentas por cobrar, también esa pantalla.
       d.pestanasPropia !== false && puedeVer(d.pestanasPropia, "/cxc") ? e("/cxc/pagar", "Pagos de clientes", "/cobros") : null,
-      f("/firmas", "Firma digital"), c("/expediente"), c("/bitacora", "Bitácora del cliente"),
+      f("/chat-clientes", "Chat con clientes"), ...si(d.admin, f("/bienvenida", "Bienvenida del cliente")), f("/firmas", "Firma digital"), c("/expediente"), c("/bitacora", "Bitácora del cliente"),
     ]),
     // Lo que Empire le factura a sus clientes (no su contabilidad): el catálogo de servicios, facturar, las facturas emitidas, las igualas y los abonos.
     seccion("facturacion", "Facturación", [

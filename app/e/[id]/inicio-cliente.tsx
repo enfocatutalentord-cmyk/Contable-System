@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { Cifra, Cifras, Panel, Vacio } from "@/app/ui/componentes";
+import { documentosDeBienvenida } from "@/lib/bienvenida";
+import { sinLeerCliente } from "@/lib/chat-cliente";
 import { conEmpresa } from "@/lib/db";
 import { inicioCliente } from "@/lib/inicio-cliente";
 import { nombreMes } from "@/lib/bitacora";
@@ -9,10 +11,12 @@ import { Instalar } from "./instalar";
 const mes = (p: string) => nombreMes(`${p.slice(0, 4)}-${p.slice(4)}`);
 
 // Pantalla de inicio del cliente en la aplicación (bloque 8a): lo suyo del mes, para el celular.
-export async function InicioClienteApp({ id, nombre, usuario }: { id: string; nombre: string; usuario: string }) {
+export async function InicioClienteApp({ id, nombre, usuario, usuarioId, firmaId }: { id: string; nombre: string; usuario: string; usuarioId: string; firmaId: string }) {
   const hoy = hoyISO();
   const base = `/e/${id}`;
   const d = await conEmpresa(id, (tx) => inicioCliente(tx, id, hoy, base));
+  const nuevos = await conEmpresa(id, (tx) => sinLeerCliente(tx, id, usuarioId, false));
+  const pedir = await documentosDeBienvenida(firmaId, id, hoy);
   const prospecto = d.estado === "prospecto";
   const descargar = (tipo: string, rid: string) => `${base}/mis-documentos/${tipo}/${rid}`;
 
@@ -24,6 +28,17 @@ export async function InicioClienteApp({ id, nombre, usuario }: { id: string; no
       {!prospecto && <p><Link className="ui-boton primario" href={`${base}/facturas-subidas`}>Subir una factura</Link></p>}
 
       <div className="ui-pila">
+      <p style={{ margin: 0 }}>
+        <Link className={`ui-boton${nuevos ? " primario" : ""}`} href={`${base}/chat`}>
+          {nuevos ? `Empire te escribió (${nuevos} sin leer)` : "Escribirle a Empire"}
+        </Link>
+      </p>
+      {pedir.length > 0 && (
+        <Panel titulo="Documentos que necesitamos de ti">
+          <ul style={{ marginTop: 0, paddingLeft: 20 }}>{pedir.map((x) => <li key={x}>{x}</li>)}</ul>
+          <Link className="ui-boton" href={`${base}/recepcion`}>Subir documentos</Link>
+        </Panel>
+      )}
       {prospecto ? (
         <Panel titulo="Bienvenido a Empire">
           <p style={{ marginTop: 0 }}>Desde aquí puedes pedir servicios, llenar tus formularios y subir tus documentos. Cuando firmes el contrato, en esta misma pantalla verás

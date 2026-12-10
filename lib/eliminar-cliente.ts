@@ -31,7 +31,8 @@ const NOMBRES: Record<string, [string, string]> = {
   tramites: ["trámite", "trámites"], solicitudes: ["solicitud de servicio", "solicitudes de servicio"], formularios: ["formulario", "formularios"],
   citas: ["cita", "citas"], tareas: ["tarea hecha o asignada", "tareas hechas o asignadas"], gestiones: ["gestión en la bitácora", "gestiones en la bitácora"],
   mensajes_enviados: ["mensaje enviado", "mensajes enviados"], correos_enviados: ["correo enviado", "correos enviados"],
-  chat_mensajes: ["mensaje en el chat", "mensajes en el chat"], pasos_constitucion: ["paso de constitución avanzado", "pasos de constitución avanzados"],
+  chat_mensajes: ["mensaje en el chat", "mensajes en el chat"], chat_cliente: ["mensaje en su chat", "mensajes en su chat"],
+  pasos_constitucion: ["paso de constitución avanzado", "pasos de constitución avanzados"],
   vendario_clientes: ["conexión con Vendario", "conexiones con Vendario"], asientos: ["asiento", "asientos"],
   proveedores: ["proveedor", "proveedores"], clientes: ["cliente de su facturación", "clientes de su facturación"],
   certificados_ecf: ["certificado de firma", "certificados de firma"], ecf_envios: ["comprobante electrónico", "comprobantes electrónicos"],
@@ -41,7 +42,7 @@ const NOMBRES: Record<string, [string, string]> = {
 // Son el detalle de otra cosa de la lista (las líneas de una factura, a qué se aplicó un cobro): impiden eliminar pero no se nombran aparte.
 const DETALLE = new Set([
   "lineas_asiento", "lineas_factura", "impuestos_linea_factura", "lineas_compra", "impuestos_linea_compra", "aplicaciones_cobro",
-  "aplicaciones_pago", "retenciones_cobro", "retenciones_pago", "pendientes_tramite", "notas_tramite", "requisitos_tramite",
+  "aplicaciones_pago", "retenciones_cobro", "retenciones_pago", "pendientes_tramite", "notas_tramite", "requisitos_tramite", "chat_cliente_lecturas",
 ]);
 
 // Lo que Empire (la empresa que factura) tiene a nombre de este cliente. Su iguala o factura recurrente, sin nada emitido, se va con él.
