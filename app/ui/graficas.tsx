@@ -28,16 +28,17 @@ export type PuntoMes = {
   href: string;
 };
 
-// Ingresos y gastos, mes por mes: dos columnas por mes sobre un mismo eje.
-export function ColumnasPorMes({ puntos }: { puntos: PuntoMes[] }) {
+// Dos montos mes por mes, dos columnas sobre un mismo eje. Sin «nombres», son ingresos y gastos (y su diferencia, la utilidad).
+export function ColumnasPorMes({ puntos, nombres = ["Ingresos", "Gastos", "Utilidad"] }: { puntos: PuntoMes[]; nombres?: [string, string, string] }) {
+  const [uno, dos, resto] = nombres;
   const mayor = Math.max(0, ...puntos.flatMap((p) => [Number(p.ingresos), Number(p.gastos)])) / 100;
   const tope = topeRedondo(mayor);
   const alto = (c: bigint) => `${Math.max(0, (Number(c) / 100 / tope) * 100)}%`;
   return (
     <figure className="gf">
       <figcaption className="gf-leyenda">
-        <span><i className="gf-s1" aria-hidden="true" />Ingresos</span>
-        <span><i className="gf-s2" aria-hidden="true" />Gastos</span>
+        <span><i className="gf-s1" aria-hidden="true" />{uno}</span>
+        <span><i className="gf-s2" aria-hidden="true" />{dos}</span>
       </figcaption>
       <div className="gf-area">
         <div className="gf-eje" aria-hidden="true">{[1, 0.75, 0.5, 0.25, 0].map((f) => <span key={f} style={{ bottom: `${f * 100}%` }}>{corto(tope * f)}</span>)}</div>
@@ -46,16 +47,16 @@ export function ColumnasPorMes({ puntos }: { puntos: PuntoMes[] }) {
           <div className="gf-columnas">
             {puntos.map((p) => (
               <Link key={p.clave} href={p.href} className={`gf-grupo${p.marcado ? " marcado" : ""}`}
-                aria-label={`${p.largo}: ingresos ${rd(p.ingresos)}, gastos ${rd(p.gastos)}, utilidad ${rd(p.ingresos - p.gastos)}`}>
+                aria-label={`${p.largo}: ${uno.toLowerCase()} ${rd(p.ingresos)}, ${dos.toLowerCase()} ${rd(p.gastos)}, ${resto.toLowerCase()} ${rd(p.ingresos - p.gastos)}`}>
                 <span className="gf-barras" aria-hidden="true">
                   <span className="gf-columna gf-s1" style={{ height: alto(p.ingresos) }} />
                   <span className="gf-columna gf-s2" style={{ height: alto(p.gastos) }} />
                 </span>
                 <span className="gf-globo" aria-hidden="true">
                   <strong>{p.largo}</strong>
-                  <span><i className="gf-s1" />Ingresos <b>{rd(p.ingresos)}</b></span>
-                  <span><i className="gf-s2" />Gastos <b>{rd(p.gastos)}</b></span>
-                  <span>Utilidad <b>{rd(p.ingresos - p.gastos)}</b></span>
+                  <span><i className="gf-s1" />{uno} <b>{rd(p.ingresos)}</b></span>
+                  <span><i className="gf-s2" />{dos} <b>{rd(p.gastos)}</b></span>
+                  <span>{resto} <b>{rd(p.ingresos - p.gastos)}</b></span>
                 </span>
               </Link>
             ))}
@@ -70,7 +71,9 @@ export function ColumnasPorMes({ puntos }: { puntos: PuntoMes[] }) {
 export type Barra = { clave: string; nombre: string; monto: bigint; href?: string };
 
 // Cuánto de cada uno, de mayor a menor: una barra por renglón con su monto al lado.
-export function Barras({ barras, vacio = "No hay nada en este período." }: { barras: Barra[]; vacio?: string }) {
+// Con «cuenta», el número es una cantidad (clientes), no dinero.
+export function Barras({ barras, vacio = "No hay nada en este período.", cuenta = false }: { barras: Barra[]; vacio?: string; cuenta?: boolean }) {
+  const ver = (v: bigint) => (cuenta ? String(v) : rd(v));
   if (!barras.length) return <p className="sub" style={{ margin: 0 }}>{vacio}</p>;
   const mayor = barras.reduce((m, b) => (b.monto > m ? b.monto : m), 0n);
   const total = barras.reduce((s, b) => s + b.monto, 0n);
@@ -80,10 +83,10 @@ export function Barras({ barras, vacio = "No hay nada en este período." }: { ba
         const ancho = mayor > 0n && b.monto > 0n ? Math.max(0.5, Number((b.monto * 1000n) / mayor) / 10) : 0;
         const parte = total > 0n && b.monto > 0n ? `${Number((b.monto * 1000n) / total) / 10} % del total` : "";
         return (
-          <li key={b.clave} title={[b.nombre, rd(b.monto), parte].filter(Boolean).join(" · ")}>
+          <li key={b.clave} title={[b.nombre, ver(b.monto), parte].filter(Boolean).join(" · ")}>
             <span className="gf-nombre">{b.href ? <Link href={b.href}>{b.nombre}</Link> : b.nombre}</span>
             <span className="gf-pista" aria-hidden="true"><span className="gf-barra" style={{ width: `${ancho}%` }} /></span>
-            <span className="gf-valor">{rd(b.monto)}</span>
+            <span className="gf-valor">{ver(b.monto)}</span>
           </li>
         );
       })}

@@ -7,6 +7,7 @@ import { conEmpresas, db } from "../lib/db.ts";
 import { crearEmpresa, crearFirma, leerFicha } from "../lib/empresas.ts";
 import { aXlsx } from "../lib/exportar.ts";
 import { generarYCobrar } from "../lib/facturar-trabajo.ts";
+import { reporteClientes, reporteCobros, reporteOrigen, tablaClientes, tablaCobros, tablaOrigen } from "../lib/negocio-clientes.ts";
 import { aConsulta, cambio, comparaciones, lasPrimeras, leerConsulta, moverPeriodo, periodoDe, ultimosDoce } from "../lib/negocio.ts";
 import {
   ingresosConRentabilidad, reporteDescuentos, reporteGastos, reporteResumen, tablaDescuentos, tablaGastos, tablaIngresos, tablaResumen,
@@ -196,6 +197,82 @@ test("los cuatro reportes se bajan en Excel", conBase, async () => {
   ];
   for (const t of tablas) {
     assert.ok(t.filas.every((f) => f.length === t.columnas.length), `${t.titulo}: cada fila con todas sus columnas`);
+    assert.ok((await aXlsx(t)).length > 1000);
+  }
+});
+
+// ---------- Entrega 9b: cobros, clientes y cómo llegan ----------
+
+const sinFiltro = { clienteId: null, tipoCliente: null };
+const empresasDeLaFirma = () => sql`
+  SELECT id, nombre, activa, estado_cliente, tipo_cliente, como_llego, referido_por, id = ${propia} AS propia,
+         to_char(creada AT TIME ZONE 'America/Santo_Domingo', 'YYYY-MM-DD') AS creada, to_char(fecha_inicio_contrato, 'YYYY-MM-DD') AS fecha_inicio_contrato
+    FROM empresas WHERE firma_id = ${firma}`;
+
+test("cobros: facturado, cobrado, pendiente y cuánto tarda cada uno", conBase, async () => {
+  const activas = new Set([pagaMedio, pagaTodo, noPaga]);
+  const r = await en(propia, (tx) => reporteCobros(tx, diciembre, sinFiltro, hoy, activas));
+  assert.deepEqual([r.facturado, r.cobrado, r.pendiente], [224200n, 156200n, 68000n]);
+  assert.deepEqual(r.filas.map((f) => [f.cliente, f.facturado, f.cobrado, f.pendiente, f.promedio]), [
+    ["Cliente Medio SRL", 118000n, 50000n, 68000n, null],
+    ["Cliente Todo SRL", 106200n, 106200n, 0n, 0],
+    ["Cliente Cero SRL", 0n, 0n, 0n, null],
+  ]);
+  assert.deepEqual([r.facturas.length, r.promesas.length, r.suspensiones.length, r.promedio], [2, 0, 0, 0]);
+  assert.equal(r.meses.at(-1).facturado, r.facturado);
+  const medio = await deFacturacion(pagaMedio);
+  const uno = await en(propia, (tx) => reporteCobros(tx, diciembre, { clienteId: medio, tipoCliente: null }, hoy, activas));
+  assert.deepEqual([uno.facturado, uno.filas.length], [118000n, 1]);
+});
+
+test("cobros: una promesa que no se cumplió sale con las veces que se cobró", conBase, async () => {
+  const medio = await deFacturacion(pagaMedio);
+  await en(propia, (tx) => tx`INSERT INTO notas_cobro (empresa_id, cliente_id, fecha, nota, seguimiento, promesa, creado_por)
+    VALUES (${propia}, ${medio}, '2026-12-08', 'Paga el viernes', '2026-12-11', true, ${ana})`);
+  const r = await en(propia, (tx) => reporteCobros(tx, diciembre, sinFiltro, "2026-12-20", new Set()));
+  assert.deepEqual(r.promesas, [{ cliente: "Cliente Medio SRL", fecha: "2026-12-11", nota: "Paga el viernes" }]);
+  assert.equal(r.filas.find((f) => f.clienteId === medio).incumplidas, 1);
+  assert.equal(r.facturas[0].veces, 1);
+});
+
+test("clientes: por tipo, nuevos, los que pasaron a fijo y los que se fueron", conBase, async () => {
+  await sql`UPDATE empresas SET tipo_cliente = 'iguala' WHERE id = ${pagaTodo}`;
+  await sql`UPDATE empresas SET activa = false WHERE id = ${noPaga}`;
+  await sql`UPDATE empresas SET fecha_inicio_contrato = '2026-12-02' WHERE id = ${pagaMedio}`;
+  const [{ mes }] = await sql`SELECT to_char(now() AT TIME ZONE 'America/Santo_Domingo', 'YYYY-MM') AS mes`;
+  const pedir = async (periodo) => reporteClientes({
+    periodo, filtro: sinFiltro, empresas: await empresasDeLaFirma(), suspendidas: new Map(), facturacion: await en(propia, (tx) => tx`SELECT id, nombre, empresa_vinculada_id AS empresa_id FROM clientes`),
+  });
+  // Los cambios quedan en el historial con la fecha de hoy de la computadora.
+  const r = await pedir(periodoDe("mes", mes));
+  assert.equal(r.activos, 2);
+  assert.deepEqual(r.porTipo.filter((t) => t.cuantos).map((t) => [t.clave, t.cuantos]), [["iguala", 1], ["esporadico", 1]]);
+  assert.deepEqual(r.pasaronAFijo.map((c) => c.id), [pagaTodo]);
+  assert.deepEqual(r.salieron.map((c) => c.id), [noPaga]);
+  assert.deepEqual(r.inactivos.map((c) => c.id), [noPaga]);
+  assert.ok((await pedir(diciembre)).nuevos.some((c) => c.id === pagaMedio && c.fecha === "2026-12-02"));
+  assert.equal((await pedir(periodoDe("mes", "2020-01"))).pasaronAFijo.length, 0);
+});
+
+test("cómo llegan: por vía, quién refirió y cuánto factura cada una", conBase, async () => {
+  await sql`UPDATE empresas SET como_llego = 'referido', referido_por = 'Juan  Pérez' WHERE id = ${pagaTodo}`;
+  await sql`UPDATE empresas SET como_llego = 'referido', referido_por = 'juan pérez' WHERE id = ${pagaMedio}`;
+  const empresas = await empresasDeLaFirma();
+  const r = await en(propia, (tx) => reporteOrigen(tx, diciembre, sinFiltro, empresas));
+  assert.deepEqual(r.vias.map((v) => [v.clave, v.clientes, v.facturado]), [["referido", 2, 224200n], ["sin", 1, 0n]]);
+  assert.deepEqual([r.referidores.length, r.referidores[0].clientes.length, r.referidores[0].facturado], [1, 2, 224200n]);
+});
+
+test("cobros, clientes y cómo llegan se bajan en Excel", conBase, async () => {
+  const enc = { empresa: "Empire", detalle: "diciembre", generado: "Ana" };
+  const empresas = await empresasDeLaFirma();
+  const tablas = [
+    tablaCobros(await en(propia, (tx) => reporteCobros(tx, diciembre, sinFiltro, hoy, new Set())), enc),
+    tablaClientes(await reporteClientes({ periodo: diciembre, filtro: sinFiltro, empresas, suspendidas: new Map(), facturacion: [] }), enc),
+    tablaOrigen(await en(propia, (tx) => reporteOrigen(tx, diciembre, sinFiltro, empresas)), enc),
+  ];
+  for (const t of tablas) {
+    assert.ok(t.filas.every((f) => f.length === t.columnas.length), t.titulo);
     assert.ok((await aXlsx(t)).length > 1000);
   }
 });

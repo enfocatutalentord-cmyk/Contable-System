@@ -7,9 +7,12 @@ import {
   aConsulta, cambio, leerConsulta, moverPeriodo, periodoDe, SIN_TIPO, TIPOS_PERIODO, type Consulta, type Filtro, type PeriodoNegocio, type TipoPeriodo,
 } from "@/lib/negocio";
 
-// Lo que comparten las cuatro pantallas de «Reportes del negocio»: quién entra, las pestañas, el período, los filtros y las descargas.
+// Lo que comparten las pantallas de «Reportes del negocio»: quién entra, las pestañas, el período, los filtros y las descargas.
 
-const REPORTES = { resumen: ["", "Resumen"], gastos: ["/gastos", "Ingresos y gastos"], ingresos: ["/ingresos", "Ingresos"], descuentos: ["/descuentos", "Descuentos"] } as const;
+export const REPORTES = {
+  resumen: ["", "Resumen"], gastos: ["/gastos", "Ingresos y gastos"], ingresos: ["/ingresos", "Ingresos"], descuentos: ["/descuentos", "Descuentos"],
+  cobros: ["/cobros", "Cobros"], clientes: ["/clientes", "Clientes"], origen: ["/origen", "Cómo llegan"],
+} as const;
 export type Reporte = keyof typeof REPORTES;
 
 // Solo quien ve el negocio: administradora de la firma sin la marca «sin negocio».

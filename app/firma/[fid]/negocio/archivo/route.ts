@@ -5,6 +5,8 @@ import { clientesDeFirma } from "@/lib/firma";
 import { hoyISO, verFecha } from "@/lib/montos";
 import { clientesDeLaFacturacion, leerConsulta, nombreTipoCliente, SIN_TIPO } from "@/lib/negocio";
 import { ingresosConRentabilidad, reporteDescuentos, reporteGastos, reporteResumen, tablaDescuentos, tablaGastos, tablaIngresos, tablaResumen } from "@/lib/negocio-reportes";
+import { reporteClientes, reporteCobros, reporteOrigen, tablaClientes, tablaCobros, tablaOrigen } from "@/lib/negocio-clientes";
+import { empresasSuspendidas } from "@/lib/suspensiones";
 
 // Los reportes del negocio en Excel o PDF, con el mismo período y filtros de la pantalla. Solo quien ve el negocio.
 export async function GET(req: Request, { params }: { params: Promise<{ fid: string }> }) {
@@ -13,11 +15,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ fid: str
   const { firma, usuario } = await accesoFirma(fid, true, true);
   const propia = firma.empresa_propia_id;
   if (!propia) return new Response("Primero elige la empresa que factura en Contabilidad.", { status: 409 });
-  const reporte = (["resumen", "gastos", "ingresos", "descuentos"] as const).find((r) => r === sp.r);
+  const reporte = (["resumen", "gastos", "ingresos", "descuentos", "cobros", "clientes", "origen"] as const).find((r) => r === sp.r);
   if (!reporte) return new Response("Ese reporte no existe.", { status: 404 });
   const hoy = hoyISO();
   const { periodo, filtro } = leerConsulta(sp, hoy);
-  const conFiltro = reporte === "ingresos" || reporte === "descuentos";
+  const conFiltro = reporte !== "resumen" && reporte !== "gastos";
 
   const { empresa, cliente } = await conEmpresa(propia, async (tx) => {
     const [e] = await tx<{ nombre: string; rnc: string | null }[]>`SELECT nombre, rnc FROM empresas WHERE id = ${propia}`;
@@ -37,6 +39,17 @@ export async function GET(req: Request, { params }: { params: Promise<{ fid: str
   if (reporte === "ingresos") {
     const r = await ingresosConRentabilidad({ firmaId: fid, propiaId: propia, periodo, filtro, empresas: await clientesDeFirma(fid, usuario.id, true, true) });
     tabla = tablaIngresos(r, encabezado, r.rentabilidad);
+  } else if (reporte === "cobros" || reporte === "clientes" || reporte === "origen") {
+    const empresas = await clientesDeFirma(fid, usuario.id, true, true);
+    if (reporte === "clientes") {
+      const facturacion = await conEmpresa(propia, async (tx) => [...await clientesDeLaFacturacion(tx)]);
+      tabla = tablaClientes(await reporteClientes({ periodo, filtro, empresas, suspendidas: await empresasSuspendidas(fid), facturacion }), encabezado);
+    } else {
+      const activas = new Set(empresas.filter((c) => !c.propia && c.activa && c.estado_cliente !== "retirado" && c.estado_cliente !== "prospecto").map((c) => c.id));
+      tabla = await conEmpresa(propia, async (tx) =>
+        reporte === "cobros" ? tablaCobros(await reporteCobros(tx, periodo, filtro, hoy, activas), encabezado)
+          : tablaOrigen(await reporteOrigen(tx, periodo, filtro, empresas), encabezado));
+    }
   } else {
     tabla = await conEmpresa(propia, async (tx) =>
       reporte === "resumen" ? tablaResumen(await reporteResumen(tx, periodo), encabezado)
