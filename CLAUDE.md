@@ -1701,7 +1701,7 @@ No se pasa a la siguiente sin su autorización expresa.
   `lib/plantillas-word.ts`; **en `main` y producción el 10-dic-2026**, «Copia hecha, publica», `557a5d9`; la copia de Neon no se vio desde aquí; revisada con la cuenta real el mismo 10-dic: «se ve bien»). La hoja de la nómina (PDF, Excel y la que se guarda) lleva el logo de la ficha,
   dirección, teléfono y correo. Al generar un documento de Word hay una casilla «Poner arriba el logo y los datos de contacto del cliente»
   (marcada en las cartas de trabajo). Sin logo en la ficha sale solo con los datos. 812 pruebas; carta abierta en Word y nómina revisada en local.
-  **C · Archivos grandes** («Sí, empieza la C» el 10-dic; **migración 115**; en `reconstruccion`, sin publicar). Los documentos aceptan 25 MB por
+  **C · Archivos grandes** («Sí, empieza la C» el 10-dic; **migración 115**; **en `main` y producción el 10-dic-2026**, «Copia hecha, publica», `75cc4f4`; la copia de Neon no se vio desde aquí; comprobado sin sesión; falta revisarla con la cuenta real). Los documentos aceptan 25 MB por
   archivo (60 MB por envío): como Vercel corta en 4.5 MB, suben por partes (`app/enviar.ts` → `/api/subidas`, `lib/subidas.ts`; solo los campos con
   `data-grande`) y se descargan por partes (`lib/descarga.ts`). El logo se achica solo en el navegador (`data-logo`). Siguen en 4 MB: formularios
   públicos del cliente, plantillas de Word, estados del banco, firma digital y normas. 816 pruebas; en local subió y bajó un PDF de 12 MB y un logo
