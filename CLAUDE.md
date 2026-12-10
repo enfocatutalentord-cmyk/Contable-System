@@ -1698,7 +1698,7 @@ No se pasa a la siguiente sin su autorización expresa.
   la lista (con conteo por tipo; «Por trabajo» ahora dice «Por facturación»); alertas solo para administradora sin «sin negocio»; la cita de
   hoy o mañana sale arriba en su Inicio. 808 pruebas.
   **B · Logo y datos del cliente en Nómina y Cartas** («Sí, empieza la B» el 10-dic; sin migración; `lib/membrete.ts`, `ponerMembrete` en
-  `lib/plantillas-word.ts`; en `reconstruccion`, sin publicar). La hoja de la nómina (PDF, Excel y la que se guarda) lleva el logo de la ficha,
+  `lib/plantillas-word.ts`; **en `main` y producción el 10-dic-2026**, «Copia hecha, publica», `557a5d9`; la copia de Neon no se vio desde aquí; falta revisarla con la cuenta real). La hoja de la nómina (PDF, Excel y la que se guarda) lleva el logo de la ficha,
   dirección, teléfono y correo. Al generar un documento de Word hay una casilla «Poner arriba el logo y los datos de contacto del cliente»
   (marcada en las cartas de trabajo). Sin logo en la ficha sale solo con los datos. 812 pruebas; carta abierta en Word y nómina revisada en local.
 - **Nueva navegación** (aprobada por Joannie el 28-oct-2026, en 3 partes; dijo que la firma se llama **Empire Tax’N Legal**:
