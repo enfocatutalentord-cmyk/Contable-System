@@ -1635,8 +1635,8 @@ No se pasa a la siguiente sin su autorización expresa.
   pantalla `/firma/[fid]/empire/presupuesto/configuracion`; **en `main` y producción el 9-dic-2026**, «sí» de ese día («Copia hecha,
   publica»), `2ed6176`; se avisó que la copia de Neon estaba hecha, no se vio desde aquí; comprobado sin sesión: la dirección nueva pide
   entrar (una inventada da 404), entrar, registro y recuperar abren, alertas y buscador responden y la tarea diaria y la entrada de
-  Vendario responden 401; la migración corre en la publicación y no se pudo ver desde aquí. **Falta:** que Patricia la revise con su
-  cuenta real y cree sus partidas). Patricia mandó el Excel
+  Vendario responden 401; la migración corre en la publicación y no se pudo ver desde aquí. Revisada después con la cuenta real el
+  mismo 9-dic: «se ve bien». **Falta:** que Patricia cree sus partidas y cargue sus montos). Patricia mandó el Excel
   `Presupuesto_Empire_12_meses.xlsx` («este es el modelo») y dos notas de voz: quiere una pestaña donde crear ella los nombres de todo lo
   que lleva el presupuesto, que al elegir algo se vaya a contabilidad, ella carga los datos, y **los gastos personales no van en el
   presupuesto** (confirmado). El presupuesto tiene dos pestañas, «El mes» y «Configuración». En Configuración se crean gastos de oficina e
