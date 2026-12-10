@@ -36,3 +36,25 @@ export function imagenLegible(tipo: string, b: Uint8Array): boolean {
   } catch { return false; }
   return false;
 }
+
+// Ancho y alto en píxeles de un PNG o JPG ya comprobado.
+export function medidasImagen(tipo: string, b: Uint8Array): { ancho: number; alto: number } | null {
+  const dos = (i: number) => (b[i] << 8) | b[i + 1];
+  if (tipo === "image/png") {
+    if (b.length < 24) return null;
+    const ancho = dos(16) * 65536 + dos(18), alto = dos(20) * 65536 + dos(22);
+    return ancho && alto ? { ancho, alto } : null;
+  }
+  let pos = 2;
+  while (pos + 9 <= b.length) {
+    if (b[pos] !== 0xff) return null;
+    const marca = b[pos + 1];
+    if (marca === 0xd8 || marca === 0x01 || (marca >= 0xd0 && marca <= 0xd7)) { pos += 2; continue; }
+    if (marca >= 0xc0 && marca <= 0xcf && marca !== 0xc4 && marca !== 0xc8 && marca !== 0xcc) {
+      const alto = dos(pos + 5), ancho = dos(pos + 7);
+      return ancho && alto ? { ancho, alto } : null;
+    }
+    pos += 2 + dos(pos + 2);
+  }
+  return null;
+}

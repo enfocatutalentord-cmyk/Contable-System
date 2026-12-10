@@ -1,4 +1,5 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { ajustar, type Membrete } from "./membrete.ts";
 
 // Prioridad 3 · P3d: plantillas de Word con espacios {{nombre}}. Se sube cualquier documento de Word (carta, acta, nómina de socios…) con espacios escritos
 // entre llaves dobles y el sistema los llena con los datos del cliente. Este archivo no toca la base: lee los espacios de un .docx y los reemplaza.
@@ -167,4 +168,33 @@ export function llenarDocx(bytes: Uint8Array, valores: Record<string, string>): 
     sinValor.push(...r.sinValor);
   }
   return { bytes: zipSync(partes, { level: 6 }), llenados: unicos(llenados), sinValor: unicos(sinValor).filter((n) => !llenados.includes(n)) };
+}
+
+// Pone arriba del documento el logo del cliente y sus datos de contacto. Sin logo ni datos, el documento queda igual.
+export function ponerMembrete(bytes: Uint8Array, { logo, datos }: Membrete): Uint8Array {
+  if (!logo && !datos.length) return bytes;
+  const partes = abrirDocx(bytes);
+  const centrado = (contenido: string, despues: number) => `<w:p><w:pPr><w:spacing w:before="0" w:after="${despues}"/><w:jc w:val="center"/></w:pPr>${contenido}</w:p>`;
+  let arriba = "";
+  if (logo) {
+    const ext = logo.tipo === "image/png" ? "png" : "jpeg";
+    const archivo = `media/membrete.${ext}`, id = "rIdMembrete";
+    partes[`word/${archivo}`] = logo.bytes;
+    const RELS = "word/_rels/document.xml.rels";
+    const rels = partes[RELS] ? strFromU8(partes[RELS]) : '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>';
+    const rel = `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="${archivo}"/>`;
+    partes[RELS] = strToU8(rels.includes("</Relationships>") ? rels.replace("</Relationships>", `${rel}</Relationships>`) : rels.replace(/<Relationships([^>]*?)\/>/, `<Relationships$1>${rel}</Relationships>`));
+    const tipos = strFromU8(partes["[Content_Types].xml"]);
+    if (!new RegExp(`Extension="${ext}"`, "i").test(tipos)) partes["[Content_Types].xml"] = strToU8(tipos.replace("</Types>", `<Default Extension="${ext}" ContentType="${logo.tipo}"/></Types>`));
+    const m = ajustar(logo, 170, 75); // en puntos de pantalla; Word mide en EMU (9525 por punto de pantalla)
+    const cx = m.ancho * 9525, cy = m.alto * 9525;
+    arriba += centrado(`<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="9001" name="Logo"/>`
+      + `<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">`
+      + `<pic:nvPicPr><pic:cNvPr id="9001" name="membrete.${ext}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="${id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>`
+      + `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`, 60);
+  }
+  for (const d of datos) arriba += centrado(`<w:r><w:rPr><w:color w:val="555555"/><w:sz w:val="18"/></w:rPr><w:t xml:space="preserve">${escapar(d)}</w:t></w:r>`, 0);
+  const xml = strFromU8(partes["word/document.xml"]);
+  partes["word/document.xml"] = strToU8(xml.replace(/<w:body>/, () => `<w:body>${arriba}`));
+  return zipSync(partes, { level: 6 });
 }

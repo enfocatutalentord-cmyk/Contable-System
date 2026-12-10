@@ -6,6 +6,7 @@ import { esCartaDeTrabajo, valoresDeEmpleado, type EmpleadoFicha } from "@/lib/c
 import { conEmpresa } from "@/lib/db";
 import { CARPETAS } from "@/lib/expediente";
 import { clientesDeFirma } from "@/lib/firma";
+import { membreteDe } from "@/lib/membrete";
 import { hoyISO } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
 import { plantillaDe, valoresDeCliente } from "@/lib/plantillas-documento";
@@ -29,7 +30,8 @@ export async function FormularioDocumento({ firma, usuario, empresaId, plantilla
   const { permisos } = await exigirPermiso(cliente.id, "ver");
   // Cartas de trabajo (P3i): si la plantilla usa espacios del empleado, se elige al empleado de la ficha (con sueldos: solo quien puede editar la ficha los ve).
   const conEmpleado = esCartaDeTrabajo(plantilla.campos), puedeVerEmpleados = puede(permisos, "empresa");
-  const { sabidosCliente, empleados } = await conEmpresa(cliente.id, async (tx) => ({
+  const { sabidosCliente, empleados, membrete } = await conEmpresa(cliente.id, async (tx) => ({
+    membrete: await membreteDe(tx, cliente.id),
     sabidosCliente: await valoresDeCliente(tx, cliente.id, { firmaNombre: firma.nombre, firmaRnc: firma.rnc, usuarioNombre: usuario.nombre, hoy }),
     empleados: conEmpleado && puedeVerEmpleados
       ? await tx<(EmpleadoFicha & { id: string })[]>`SELECT id, nombre, cedula, cargo, to_char(fecha_ingreso, 'YYYY-MM-DD') AS fecha_ingreso, sueldo::text AS sueldo FROM empleados_empresa ORDER BY orden`
@@ -66,6 +68,15 @@ export async function FormularioDocumento({ firma, usuario, empresaId, plantilla
         <input type="hidden" name="volver" value={volver} />
         {solicitudId && <input type="hidden" name="solicitud" value={solicitudId} />}
         {tramite && <><input type="hidden" name="tramite" value={tramite.id} /><input type="hidden" name="paso" value={tramite.paso} /></>}
+        <label className="casilla">
+          <input type="checkbox" name="membrete" value="si" defaultChecked={conEmpleado} />
+          Poner arriba el logo y los datos de contacto del cliente
+        </label>
+        {!membrete.logo && (
+          <p className="sub">
+            Este cliente no tiene logo en su ficha. <a href={`/e/${cliente.id}/empresa`}>Subirlo</a>
+          </p>
+        )}
         <div className="fila">
           {campos.map((c) => {
             const largo = c === "socios" || (sabidos[c] ?? "").length > 90;

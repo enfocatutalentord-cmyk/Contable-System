@@ -1,6 +1,8 @@
 import { accesoFirma, esUuid, exigirPermiso, soloCliente } from "@/lib/acceso";
+import { conEmpresa } from "@/lib/db";
 import { aPdf, aXlsx } from "@/lib/exportar";
 import { calcularNomina, leerNomina, tablaNomina } from "@/lib/nomina";
+import { membreteDe } from "@/lib/membrete";
 
 // La hoja de la nómina en Excel o PDF. Llega por POST (con los datos del formulario) para que los sueldos no queden en la dirección; se vuelve a calcular aquí.
 // Pide ver el cliente y poder descargar.
@@ -16,9 +18,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ fid: st
   const entrada = leerNomina(fd, empresa.rnc ?? "");
   if (typeof entrada === "string") return new Response(entrada, { status: 400 });
   const ahora = new Date().toLocaleString("es-DO", { timeZone: "America/Santo_Domingo" });
+  const membrete = await conEmpresa(empresaId, (tx) => membreteDe(tx, empresaId));
   const tabla = tablaNomina(entrada, calcularNomina(entrada), empresa.nombre + (empresa.rnc ? ` · RNC ${empresa.rnc}` : ""), `Generado por ${usuario.nombre} el ${ahora}`);
   const pdf = String(fd.get("formato")) === "pdf";
-  const cuerpo = pdf ? await aPdf(tabla) : await aXlsx(tabla);
+  const cuerpo = pdf ? await aPdf({ ...tabla, membrete }) : await aXlsx({ ...tabla, membrete });
   const nombre = `Nomina_${entrada.periodo.replace("-", "")}_${empresa.rnc ?? "cliente"}.${pdf ? "pdf" : "xlsx"}`;
   return new Response(new Uint8Array(cuerpo), {
     headers: {

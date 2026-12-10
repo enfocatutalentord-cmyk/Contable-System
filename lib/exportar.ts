@@ -1,5 +1,6 @@
 import ExcelJS from "exceljs";
 import { verMonto } from "./montos.ts";
+import { ajustar, dataUrl, type Membrete } from "./membrete.ts";
 
 // Modelo común de los reportes descargables: un encabezado y una tabla.
 export type Columna = { titulo: string; num?: boolean; ancho?: number };
@@ -16,6 +17,7 @@ export type Tabla = {
   negritas?: number[]; // filas que van en negrita (títulos y totales de los estados financieros)
   firmas?: { rol: string; nombre: string; detalle?: string }[]; // línea de firmas al pie
   sinMarca?: boolean; // documento de un cliente (su factura): sin los colores ni el nombre de Empire
+  membrete?: Membrete; // logo y datos de contacto del cliente, arriba del documento
 };
 
 // Colores de la marca Empire Tax & Legal (manual de identidad 1.0).
@@ -28,7 +30,15 @@ export async function aXlsx(t: Tabla): Promise<Buffer> {
   const libro = new ExcelJS.Workbook();
   libro.creator = PRODUCTO;
   const hoja = libro.addWorksheet(t.titulo.slice(0, 31), { pageSetup: { orientation: t.horizontal ? "landscape" : "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
+  const logo = t.membrete?.logo;
+  if (logo) {
+    const { ancho, alto } = ajustar(logo, 180, 60);
+    const imagen = libro.addImage({ base64: dataUrl(logo), extension: logo.tipo === "image/png" ? "png" : "jpeg" });
+    hoja.addImage(imagen, { tl: { col: 0, row: 0 }, ext: { width: ancho, height: alto } });
+    for (let i = 0; i < 3; i++) hoja.addRow([""]); // sitio para el logo
+  }
   hoja.addRow([t.empresa]).font = { bold: true, size: 13 };
+  for (const d of t.membrete?.datos ?? []) hoja.addRow([d]).font = { color: { argb: "FF555555" } };
   hoja.addRow([t.titulo]).font = { bold: true, size: 12, color: { argb: "FF" + VERDE } };
   hoja.addRow([t.detalle]);
   hoja.addRow([t.generado]).font = { italic: true, color: { argb: "FF666666" } };
@@ -107,7 +117,10 @@ export async function aPdf(t: Tabla): Promise<Buffer> {
     defaultStyle: { font: "Helvetica", fontSize: 8 },
     info: { title: `${t.titulo} · ${t.empresa}`, creator: t.sinMarca ? t.empresa : PRODUCTO },
     content: [
+      ...(t.membrete?.logo ? [{ image: dataUrl(t.membrete.logo), fit: [130, 55], margin: [0, 0, 0, 6] }] : []),
       { text: t.empresa, bold: true, fontSize: 12 },
+      ...(t.membrete?.datos ?? []).map((d) => ({ text: d, color: "#555555", margin: [0, 3, 0, 0] })),
+      ...(t.membrete?.datos.length ? [{ text: "", margin: [0, 0, 0, 5] }] : []),
       { text: t.titulo, bold: true, fontSize: 11, color: `#${principal}`, margin: [0, 2, 0, 0] },
       { text: t.detalle, margin: [0, 2, 0, 0] },
       { text: t.generado, italics: true, color: "#666666", margin: [0, 2, 0, 10] },

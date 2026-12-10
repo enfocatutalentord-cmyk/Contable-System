@@ -6,6 +6,7 @@ import { aPdf } from "@/lib/exportar";
 import { ErrorExpediente, guardarArchivos } from "@/lib/expediente";
 import { deCentavos } from "@/lib/montos";
 import { calcularNomina, CARPETA_NOMINA, descripcionNomina, leerNomina, tablaNomina } from "@/lib/nomina";
+import { membreteDe } from "@/lib/membrete";
 import { puede } from "@/lib/permisos";
 import { revalidatePath } from "next/cache";
 import type { Estado } from "../acciones-cuenta";
@@ -59,7 +60,8 @@ export async function guardarNominaEnExpediente(firmaId: string, empresaId: stri
   try {
     const ahora = new Date().toLocaleString("es-DO", { timeZone: "America/Santo_Domingo" });
     const tabla = tablaNomina(entrada, resultado, empresa.nombre + (empresa.rnc ? ` · RNC ${empresa.rnc}` : ""), `Generado por ${usuario.nombre} el ${ahora}`);
-    const bytes = new Uint8Array(await aPdf(tabla));
+    const membrete = await conEmpresa(empresaId, (tx) => membreteDe(tx, empresaId));
+    const bytes = new Uint8Array(await aPdf({ ...tabla, membrete }));
     await conEmpresa(empresaId, (tx) => guardarArchivos(tx, {
       empresaId, usuarioId: usuario.id, archivos: [{ nombre: `Nomina_${entrada.periodo.replace("-", "")}_${empresa.rnc ?? "cliente"}.pdf`, bytes }], carpeta: CARPETA_NOMINA,
       anio: Number(entrada.periodo.slice(0, 4)), descripcion: descripcionNomina(entrada.periodo, resultado.filas.length),

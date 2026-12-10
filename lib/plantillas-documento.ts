@@ -3,7 +3,8 @@ import { WORD } from "./expediente.ts";
 import { leerFicha } from "./ficha.ts";
 import { huella, nombreSeguro, TAMANO_MAXIMO } from "./documentos.ts";
 import { verMonto } from "./montos.ts";
-import { CLAVES_ESPACIOS, ErrorPlantilla, fechaConAnio, leerEspacios, llenarDocx, nombreDelMes } from "./plantillas-word.ts";
+import type { Membrete } from "./membrete.ts";
+import { CLAVES_ESPACIOS, ErrorPlantilla, fechaConAnio, leerEspacios, llenarDocx, nombreDelMes, ponerMembrete } from "./plantillas-word.ts";
 
 // Prioridad 3 · P3d: plantillas de Word de la firma y los documentos que se generan con ellas para cada cliente.
 
@@ -97,12 +98,14 @@ export const esEspacioConocido = (campo: string) => CLAVES_ESPACIOS.has(campo);
 export async function generarDocumento(tx: Tx, d: {
   empresaId: string; usuarioId: string; hoy: string; nombreCliente: string;
   plantilla: { id: string; nombre: string; codigo: string; carpeta: string; archivo: Uint8Array }; valores: Record<string, string>;
+  membrete?: Membrete;
 }): Promise<{ documentoId: string; referencia: string; sinLlenar: string[]; llenados: string[]; nombre: string }> {
   const anio = Number(d.hoy.slice(0, 4));
   const [{ n }] = await tx<{ n: number }[]>`SELECT siguiente_referencia_documento(${d.plantilla.codigo}, ${anio}) AS n`;
   const referencia = `ETL-${d.plantilla.codigo}-${anio}-${String(n).padStart(4, "0")}`;
   const valores = { ...d.valores, referencia };
   const r = llenarDocx(d.plantilla.archivo, valores);
+  if (d.membrete) r.bytes = ponerMembrete(r.bytes, d.membrete);
   const nombre = nombreSeguro(`${referencia} ${d.plantilla.nombre} - ${d.nombreCliente}.docx`);
   const [{ id: documentoId }] = await tx<{ id: string }[]>`
     INSERT INTO documentos (empresa_id, entidad, entidad_id, nombre, tipo, tamano, sha256, contenido, descripcion, subido_por, carpeta, anio)

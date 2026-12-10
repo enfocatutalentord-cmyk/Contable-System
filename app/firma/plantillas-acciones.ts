@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { accesoFirma, esUuid, exigirPermiso, soloCliente } from "@/lib/acceso";
 import { conEmpresa, mensajeError } from "@/lib/db";
 import { agregarCartasDeEjemplo } from "@/lib/cartas-trabajo";
+import { membreteDe } from "@/lib/membrete";
 import { hoyISO } from "@/lib/montos";
 import { generarDocumento, guardarPlantilla, leerPlantilla, plantillaDe, quitarPlantilla } from "@/lib/plantillas-documento";
 import { ErrorPlantilla } from "@/lib/plantillas-word";
@@ -49,7 +50,8 @@ export async function generarDocumentoAccion(firmaId: string, empresaId: string,
     for (const campo of plantilla.campos) valores[campo] = String(fd.get(`v_${campo}`) ?? "").replace(/\r\n?/g, "\n").trim().slice(0, 4000);
     const hoy = hoyISO();
     resultado = await conEmpresa(empresaId, async (tx) => {
-      return generarDocumento(tx, { empresaId, usuarioId: usuario.id, hoy, nombreCliente: empresa.nombre, plantilla, valores });
+      const membrete = fd.get("membrete") ? await membreteDe(tx, empresaId) : undefined;
+      return generarDocumento(tx, { empresaId, usuarioId: usuario.id, hoy, nombreCliente: empresa.nombre, plantilla, valores, membrete });
     });
   } catch (e) {
     return { error: e instanceof ErrorPlantilla ? e.message : mensajeError(e) };
