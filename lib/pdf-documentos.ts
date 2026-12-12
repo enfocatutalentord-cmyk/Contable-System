@@ -14,9 +14,9 @@ const enUnaLinea = (x: string) => x.split(/\s+/).join(" ");
 
 export async function tablaPropuesta(tx: Tx, id: string, base: Base): Promise<[string, Tabla] | null> {
   const [p] = await tx<{ numero: number; cliente: string; rnc: string | null; fecha: string; valida_hasta: string; requisitos: string | null;
-    anticipo_pct: string; forma_pago: string | null; entrega: string | null; notas: string | null }[]>`
+    anticipo_pct: string; forma_pago: string | null; entrega: string | null; notas: string | null; procedimiento: string | null; etapas: string | null }[]>`
     SELECT p.numero, c.nombre AS cliente, c.rnc, to_char(p.fecha, 'YYYY-MM-DD') AS fecha, to_char(p.valida_hasta, 'YYYY-MM-DD') AS valida_hasta,
-           p.requisitos, p.anticipo_pct::text, p.forma_pago, to_char(p.entrega, 'YYYY-MM-DD') AS entrega, p.notas
+           p.requisitos, p.anticipo_pct::text, p.forma_pago, to_char(p.entrega, 'YYYY-MM-DD') AS entrega, p.notas, p.procedimiento, p.etapas
       FROM propuestas p JOIN clientes c ON c.id = p.cliente_id WHERE p.id = ${id}`;
   if (!p) return null;
   const lineas = await lineasDe(tx, id);
@@ -29,6 +29,15 @@ export async function tablaPropuesta(tx: Tx, id: string, base: Base): Promise<[s
   });
   const negritas = [filas.length, filas.length + 1];
   filas.push(["Impuestos", "", "", "", deCentavos(t.impuestos)], ["Total", "", "", "", deCentavos(t.total)]);
+  // El procedimiento y las etapas van debajo del precio.
+  const bloque = (titulo: string, texto: string | null, numerar: boolean) => {
+    const l = (texto ?? "").split("\n").map((x) => x.trim()).filter(Boolean);
+    if (!l.length) return;
+    negritas.push(filas.length);
+    filas.push([titulo, "", "", "", ""], ...l.map((x, i): Celda[] => [numerar ? `${i + 1}. ${x}` : x, "", "", "", ""]));
+  };
+  bloque("Procedimiento", p.procedimiento, false);
+  bloque("Etapas", p.etapas, true);
   const detalle = [
     `Para ${p.cliente}${p.rnc ? ` (RNC ${p.rnc})` : ""}`, `fecha ${verFecha(p.fecha)}`, `válida hasta ${verFecha(p.valida_hasta)}`,
     `anticipo ${Number(p.anticipo_pct)} % (RD$${deCentavos(anticipo)})`, p.forma_pago ? `forma de pago: ${p.forma_pago}` : "",

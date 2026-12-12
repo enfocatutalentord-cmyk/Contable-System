@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { CobrosDelCliente } from "@/app/cobros-del-cliente";
+import { BienvenidaCliente } from "@/app/bienvenida-cliente";
 import { CamposFicha } from "@/app/campos-ficha";
 import { CondicionesYPrecios } from "@/app/condiciones-y-precios";
 import { esQuienAutoriza } from "@/lib/suspensiones";
@@ -136,6 +137,7 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
           <Formulario accion={actualizarFicha.bind(null, id)} boton="Guardar cambios" className=""><CamposFicha d={d} edicion /></Formulario>
         ) : <CamposFicha d={d} edicion deshabilitado />)}
         {seccion === "general" && <Logo />}
+        {seccion === "general" && !esPropia && <BienvenidaCliente firmaId={empresa.firma_id} empresaId={id} editable={editable} />}
 
         {seccion === "sociedad" && (
           <>

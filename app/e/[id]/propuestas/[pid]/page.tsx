@@ -30,11 +30,11 @@ export default async function Propuesta({ params, searchParams }: {
   const hoy = hoyISO();
   const r = await conEmpresa(id, async (tx) => {
     const [p] = await tx<{
-      numero: number; cliente_id: string; cliente: string; categoria: string | null; rnc: string | null; fecha: string; valida_hasta: string; estado: string; requisitos: string | null;
+      numero: number; cliente_id: string; cliente: string; categoria: string | null; rnc: string | null; fecha: string; valida_hasta: string; estado: string; requisitos: string | null; procedimiento: string | null; etapas: string | null;
       anticipo_pct: string; forma_pago: string | null; entrega: string | null; notas: string | null; factura_id: string | null; acuerdo_id: string | null; vinculada: string | null;
     }[]>`
       SELECT p.numero, p.cliente_id, c.nombre AS cliente, categoria_vigente(c) AS categoria, c.rnc, to_char(p.fecha, 'YYYY-MM-DD') AS fecha, to_char(p.valida_hasta, 'YYYY-MM-DD') AS valida_hasta,
-             p.estado, p.requisitos, p.anticipo_pct::text, p.forma_pago, to_char(p.entrega, 'YYYY-MM-DD') AS entrega, p.notas, p.factura_id, p.acuerdo_id, c.empresa_vinculada_id AS vinculada
+             p.estado, p.requisitos, p.procedimiento, p.etapas, p.anticipo_pct::text, p.forma_pago, to_char(p.entrega, 'YYYY-MM-DD') AS entrega, p.notas, p.factura_id, p.acuerdo_id, c.empresa_vinculada_id AS vinculada
         FROM propuestas p JOIN clientes c ON c.id = p.cliente_id WHERE p.id = ${pid}`;
     if (!p) return null;
     const lineas = await lineasDe(tx, pid);
@@ -71,7 +71,7 @@ export default async function Propuesta({ params, searchParams }: {
         <FormularioPropuesta accion={guardarPropuestaAccion.bind(null, id, pid)} clientes={r.form.clientes} servicios={r.form.servicios}
           impuestos={r.form.impuestos} impuestoPorDefecto={r.form.impuestoPorDefecto} unidades={r.form.unidades} hoy={hoy}
           inicial={{
-            cliente: p.cliente_id, fecha: p.fecha, validaHasta: p.valida_hasta, requisitos: p.requisitos ?? "", anticipo: String(Number(p.anticipo_pct)),
+            cliente: p.cliente_id, fecha: p.fecha, validaHasta: p.valida_hasta, requisitos: p.requisitos ?? "", procedimiento: p.procedimiento ?? "", etapas: p.etapas ?? "", anticipo: String(Number(p.anticipo_pct)),
             formaPago: p.forma_pago ?? "", entrega: p.entrega ?? "", notas: p.notas ?? "",
             lineas: lineas.map((l) => ({
               servicioId: l.servicio_id ?? "", descripcion: l.descripcion, cantidad: String(Number(l.cantidad)), precio: l.precio_lista,
@@ -134,6 +134,13 @@ export default async function Propuesta({ params, searchParams }: {
             <dt>Entrega estimada</dt><dd>{p.entrega ? verFecha(p.entrega) : "—"}</dd>
           </dl>
         </Panel>
+
+        {(p.procedimiento || p.etapas) && (
+          <Panel titulo="Cómo se hace el trabajo">
+            {p.procedimiento && <p style={{ whiteSpace: "pre-wrap", marginTop: 0 }}>{p.procedimiento}</p>}
+            {p.etapas && <ol style={{ margin: 0, paddingLeft: 20 }}>{p.etapas.split("\n").filter((x) => x.trim()).map((x, i) => <li key={i}>{x}</li>)}</ol>}
+          </Panel>
+        )}
 
         {(p.requisitos || p.notas) && (
           <Panel titulo={p.requisitos ? "Requisitos" : "Notas"}>

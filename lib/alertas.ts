@@ -8,6 +8,7 @@ import { verFecha, verMonto } from "./montos.ts";
 import { avisosDePrecios } from "./precios-cliente.ts";
 import { emprendedoresPorTerminar, igualasBajoLista } from "./condiciones-precio.ts";
 import { CATEGORIAS } from "./ficha.ts";
+import { avisoVacaciones, empleadosConVacaciones, vacacionesDe } from "./vacaciones.ts";
 import { sumarLaborables } from "./dias-laborables.ts";
 import { sumarDias } from "./tramites.ts";
 
@@ -276,6 +277,11 @@ export async function alertasDeEmpresa(tx: Tx, d: { empresaId: string; hoy: stri
     for (const x of await tx<{ nombre: string; vence: string; avisar_dias: number }[]>`
         SELECT nombre, to_char(vence, 'YYYY-MM-DD') AS vence, avisar_dias FROM vencimientos_empresa WHERE activo`) {
       if (dias(hoy, x.vence) <= x.avisar_dias) poner("vencimiento", dias(hoy, x.vence) < 0 ? "urgente" : "aviso", `${x.nombre}: ${faltan(hoy, x.vence)}`, `${base}/empresa?seccion=vencimientos`, x.vence);
+    }
+    // Vacaciones de sus empleados (ajustes del 11-dic): desde 30 días antes, hasta que se anoten.
+    for (const x of await empleadosConVacaciones(tx)) {
+      const v = avisoVacaciones(vacacionesDe(x, hoy), hoy);
+      if (v) poner("vacaciones", "aviso", v.texto, `/firma/${firmaTramites}/vacaciones?empresa=${id}`, v.fecha);
     }
     // Fidelidad: cumpleaños de los contactos (hoy o mañana) y aniversario con Empire (en los próximos 7 días).
     for (const c of await tx<{ nombre: string; nacimiento: string }[]>`

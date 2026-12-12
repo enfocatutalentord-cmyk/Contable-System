@@ -69,6 +69,7 @@ export async function guardarPropuestaAccion(empresaId: string, propuestaId: str
       const r = await guardarPropuesta(tx, {
         empresaId, usuarioId: usuario.id, clienteId: cliente, fecha, validaHasta, entrega, anticipoPct: pct, lineas, propuestaId,
         requisitos: texto(fd, "requisitos") || null, formaPago: texto(fd, "forma_pago") || null, notas: texto(fd, "notas") || null,
+        procedimiento: String(fd.get("procedimiento") ?? "").trim().slice(0, 3000) || null, etapas: String(fd.get("etapas") ?? "").trim().slice(0, 3000) || null,
       });
       await bitacora(tx, empresaId, usuario.id, propuestaId ? "propuesta_editada" : "propuesta_creada", { id: r });
       return r;

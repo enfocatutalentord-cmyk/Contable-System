@@ -16,7 +16,7 @@ export const GRUPOS_PENDIENTES = [
 export const grupoDePendiente = (tipo: string, texto = "") => texto.startsWith("Iguala atrasada") ? "cobros" : GRUPOS_PENDIENTES.find((g) => (g.tipos as readonly string[]).includes(tipo))?.clave ?? "otros";
 
 // Los tipos cuya fecha es la de actuar: el ícono de arriba los cuenta cuando esa fecha es hoy o ya pasó.
-const CON_FECHA = ["agenda", "cita", "tramite", "solicitud", "cobro", "deuda", "documentos", "notificacion", "declaracion", "vencimiento"];
+const CON_FECHA = ["agenda", "cita", "tramite", "solicitud", "cobro", "deuda", "documentos", "notificacion", "declaracion", "vencimiento", "vacaciones"];
 export const paraHoy = (a: { tipo: string; nivel: string; orden?: string }, hoy: string) =>
   a.nivel === "urgente" || (CON_FECHA.includes(a.tipo) && !!a.orden && a.orden.slice(0, 10) <= hoy);
 

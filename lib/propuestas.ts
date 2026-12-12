@@ -51,6 +51,7 @@ export function validarLineas(lineas: LineaPropuesta[]) {
 export type DatosPropuesta = {
   empresaId: string; usuarioId: string; clienteId: string; fecha: string; validaHasta: string; requisitos: string | null;
   anticipoPct: string; formaPago: string | null; entrega: string | null; notas: string | null; lineas: LineaPropuesta[];
+  procedimiento?: string | null; etapas?: string | null; // cómo se hace el trabajo y en qué pasos
 };
 
 export async function guardarPropuesta(tx: Tx, d: DatosPropuesta & { propuestaId?: string | null }): Promise<string> {
@@ -58,7 +59,7 @@ export async function guardarPropuesta(tx: Tx, d: DatosPropuesta & { propuestaId
   if (d.validaHasta < d.fecha) throw new ErrorContable("La propuesta no puede vencer antes de su fecha");
   const cabecera = {
     cliente_id: d.clienteId, fecha: d.fecha, valida_hasta: d.validaHasta, requisitos: d.requisitos, anticipo_pct: d.anticipoPct,
-    forma_pago: d.formaPago, entrega: d.entrega, notas: d.notas,
+    forma_pago: d.formaPago, entrega: d.entrega, notas: d.notas, procedimiento: d.procedimiento ?? null, etapas: d.etapas ?? null,
   };
   let id = d.propuestaId ?? null;
   if (id) {

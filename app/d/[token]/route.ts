@@ -1,3 +1,4 @@
+import { pdfBienvenida } from "@/lib/bienvenida";
 import { enPartes } from "@/lib/descarga";
 import { conEmpresa } from "@/lib/db";
 import { aPdf } from "@/lib/exportar";
@@ -46,7 +47,8 @@ export async function GET(_: Request, { params }: { params: Promise<{ token: str
   // El reporte es de otra empresa: se arma antes de abrir la transacción de la que factura.
   const delCobro = e.tipo === "iguala" ? await reporteDelCobro(e.empresa_id, e.ref_id) : null;
   const reporte = delCobro ? await pdfDelReporte(delCobro.empresaId, delCobro.reporteId) : null;
-  const archivo = await conEmpresa(e.empresa_id, async (tx) => {
+  const bienvenida = e.tipo === "bienvenida" ? await pdfBienvenida(e.ref_id) : null;
+  const archivo = e.tipo === "bienvenida" ? (bienvenida && { nombre: bienvenida.nombre, tipo: "application/pdf", datos: bienvenida.datos }) : await conEmpresa(e.empresa_id, async (tx) => {
     if (e.tipo === "documento") {
       const [d] = await tx<{ nombre: string; tipo: string; contenido: Buffer }[]>`
         SELECT nombre, tipo, contenido FROM documentos WHERE id = ${e.ref_id} AND NOT eliminado`;

@@ -6,6 +6,7 @@ import { Formulario } from "@/app/formulario";
 import { Pagina } from "@/app/ui/componentes";
 import { redirect } from "next/navigation";
 import { accesoFirma } from "@/lib/acceso";
+import { tiposNegocio } from "@/lib/bienvenida";
 import { conEmpresa } from "@/lib/db";
 import { hoyISO } from "@/lib/montos";
 
@@ -20,6 +21,7 @@ export default async function NuevoCliente({ params }: { params: Promise<{ fid: 
   const propia = firma.administrador ? firma.empresa_propia_id : null;
   const servicios = propia ? await conEmpresa(propia, (tx) => tx<{ id: string; nombre: string; precio: string }[]>`
     SELECT id, nombre, precio::text FROM servicios WHERE activo AND NOT pago_sistema ORDER BY nombre`) : [];
+  const negocios = await tiposNegocio(fid);
   return (
     <Pagina
       migas={[{ texto: "Clientes" }, { texto: "Nuevo cliente" }]}
@@ -30,6 +32,15 @@ export default async function NuevoCliente({ params }: { params: Promise<{ fid: 
         <Formulario accion={nuevaEmpresa.bind(null, fid)} boton="Crear cliente" className="">
           <CamposFicha />
           <CamposLlegada />
+          {negocios.length > 0 && (
+            <label>Tipo de negocio
+              <select name="tipo_negocio" defaultValue="">
+                <option value="">Sin elegir</option>
+                {negocios.map((n) => <option key={n.id} value={n.id}>{n.nombre}</option>)}
+              </select>
+              <small className="sub">Su bienvenida lleva la lista de gastos de ese tipo.</small>
+            </label>
+          )}
           {firma.administrador && <CamposCondiciones hayPropia={!!propia} servicios={servicios} hoy={hoyISO()} />}
         </Formulario>
       </div>

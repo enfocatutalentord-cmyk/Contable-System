@@ -12,7 +12,7 @@ import type { ClienteFactura, ImpuestoFactura, ServicioFactura } from "../factur
 // Propuesta de servicios (bloque 2c): el precio de lista sale de la categoría del cliente y el descuento se ve aparte.
 export type LineaForm = { servicioId: string; descripcion: string; cantidad: string; precio: string; descuento: string; impuesto: string; adicional: string; unidad: string };
 export type InicialPropuesta = {
-  cliente: string; fecha: string; validaHasta: string; requisitos: string; anticipo: string; formaPago: string; entrega: string; notas: string; lineas: LineaForm[];
+  cliente: string; fecha: string; validaHasta: string; requisitos: string; anticipo: string; formaPago: string; entrega: string; notas: string; procedimiento?: string; etapas?: string; lineas: LineaForm[];
 };
 
 const num = (v: string) => { const n = Number(v.replace(/,/g, "")); return Number.isFinite(n) ? n : 0; };
@@ -122,6 +122,8 @@ export function FormularioPropuesta({ accion, clientes, servicios, impuestos, im
             <label>Anticipo (%)<input name="anticipo" inputMode="decimal" value={anticipo} onChange={(e) => setAnticipo(e.target.value)} /></label>
             <label>Forma de pago<input name="forma_pago" defaultValue={inicial?.formaPago ?? ""} placeholder="Transferencia, efectivo, trueque…" /></label>
             <p className="sub completo" style={{ margin: 0 }}>Anticipo: RD${verMonto(r2((total * num(anticipo)) / 100))} antes de empezar; el resto, al entregar.</p>
+            <label className="completo">Procedimiento o logística del trabajo<textarea name="procedimiento" rows={4} maxLength={3000} defaultValue={inicial?.procedimiento} /></label>
+            <label className="completo">Etapas (una por línea)<textarea name="etapas" rows={4} maxLength={3000} defaultValue={inicial?.etapas} /></label>
             <label className="completo">Requisitos (lo que el cliente debe entregar)<textarea name="requisitos" rows={3} defaultValue={inicial?.requisitos} /></label>
             <label className="completo">Notas<textarea name="notas" rows={2} defaultValue={inicial?.notas} /></label>
           </div>

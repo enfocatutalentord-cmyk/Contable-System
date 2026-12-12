@@ -18,7 +18,7 @@ import { hoyISO, verFecha, verMonto } from "./montos.ts";
 export class ErrorMensaje extends Error {}
 
 export type Plantilla = { id: string; clave: string; orden: number; nombre: string; texto: string; editado_por: string | null; editado: string | null };
-export const TIPOS_REF = ["factura", "cobro", "propuesta", "notificacion", "reporte", "proyeccion", "expediente", "formulario", "diagnostico", "tramite", "cita", "firma", "entrega", "pedido", "entrega_solicitud", "pedido_tramite", "cronograma"] as const;
+export const TIPOS_REF = ["factura", "cobro", "propuesta", "notificacion", "reporte", "proyeccion", "expediente", "formulario", "diagnostico", "tramite", "cita", "firma", "entrega", "pedido", "entrega_solicitud", "pedido_tramite", "cronograma", "bienvenida"] as const;
 export type Ref = { tipo: (typeof TIPOS_REF)[number]; id: string };
 export type Destinatario = { nombre: string | null; empresa: string; telefono: string | null; grupo: string | null };
 
@@ -53,7 +53,7 @@ async function deCliente(tx: Tx, clienteId: string): Promise<Destinatario> {
   return { nombre: null, empresa: c?.nombre ?? "", telefono: telefonoWa(c?.telefono), grupo: null };
 }
 
-export type Preparado = { texto?: string | null; datos: Datos; destinatario: Destinatario; enlace: { tipo: "factura" | "iguala" | "propuesta" | "documento" | "reporte" | "proyeccion" | "formulario" | "diagnostico" | "firma" | "cronograma"; refId: string; titulo: string } | null };
+export type Preparado = { texto?: string | null; datos: Datos; destinatario: Destinatario; enlace: { tipo: "factura" | "iguala" | "propuesta" | "documento" | "reporte" | "proyeccion" | "formulario" | "diagnostico" | "firma" | "cronograma" | "bienvenida"; refId: string; titulo: string } | null };
 
 // El correo al que se le escribe: el del cliente en la facturación para sus facturas; si no, el del contacto principal o el de la ficha.
 export async function correoDe(tx: Tx, empresaId: string, ref: Ref | null): Promise<string | null> {
@@ -81,6 +81,12 @@ export async function datosDe(tx: Tx, empresaId: string, ref: Ref | null): Promi
   if (!ref) {
     const destinatario = (await contactoDeEmpresa(empresaId)) ?? { nombre: null, empresa: "", telefono: null, grupo: null };
     return { datos: {}, destinatario, enlace: null };
+  }
+  if (ref.tipo === "bienvenida") {
+    // La carta de bienvenida con la lista de gastos, los documentos y el manual, por enlace seguro.
+    if (ref.id !== empresaId) throw new ErrorMensaje("Documento no válido.");
+    const destinatario = (await contactoDeEmpresa(empresaId)) ?? { nombre: null, empresa: "", telefono: null, grupo: null };
+    return { destinatario, datos: {}, enlace: { tipo: "bienvenida", refId: ref.id, titulo: "Bienvenida" } };
   }
   if (ref.tipo === "factura") {
     const [f] = await tx<{ cliente_id: string; ncf: string | null; total: string; saldo: string | null; periodo: string | null; fecha: string; estado: string; anulada: boolean; moneda: string; iguala: boolean; activacion: boolean }[]>`
@@ -367,7 +373,7 @@ export async function quitarEnlace(tx: Tx, enlaceId: string, usuarioId: string) 
 // Para la descarga sin sesión: el enlace vigente que corresponde al token (se busca por su hash) y cuenta la descarga.
 export async function enlaceVigente(token: string) {
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
-  const [e] = await db()<{ id: string; empresa_id: string; tipo: "factura" | "iguala" | "propuesta" | "documento" | "reporte" | "proyeccion" | "diagnostico" | "cronograma"; ref_id: string; titulo: string }[]>`
+  const [e] = await db()<{ id: string; empresa_id: string; tipo: "factura" | "iguala" | "propuesta" | "documento" | "reporte" | "proyeccion" | "diagnostico" | "cronograma" | "bienvenida"; ref_id: string; titulo: string }[]>`
     UPDATE enlaces_documento SET descargas = descargas + 1, ultima_descarga = now()
      WHERE token_hash = ${hashToken(token)} AND revocado_en IS NULL AND vence > now()
      RETURNING id, empresa_id, tipo, ref_id, titulo`;

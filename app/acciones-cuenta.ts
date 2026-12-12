@@ -1,5 +1,6 @@
 "use server";
 
+import { ponerTipoNegocio } from "@/lib/bienvenida";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cerrarPendiente, cerrarSesion, cifrarClave, claveCorrecta, continuarEntrada, entradaPendiente, exigirUsuario, iniciarSesion, MAX_FALLOS_CODIGO } from "@/lib/auth";
@@ -111,6 +112,8 @@ export async function nuevaEmpresa(firmaId: string, _: Estado, fd: FormData): Pr
   } catch (e) {
     return { error: mensajeError(e) };
   }
+  const tipoNegocio = String(fd.get("tipo_negocio") ?? "");
+  if (tipoNegocio) await ponerTipoNegocio(firmaId, id, tipoNegocio).catch((e) => console.error(e));
   redirect(`/e/${id}`);
 }
 
