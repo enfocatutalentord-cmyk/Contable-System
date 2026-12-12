@@ -60,14 +60,14 @@ export default async function InicioFirma({ params, searchParams }: {
       FROM pendientes_terminados p LEFT JOIN usuarios u ON u.id = p.usuario_id
      WHERE p.firma_id = ${fid} AND p.creado > now() - interval '7 days' AND (${veAlertas(firma)} OR p.usuario_id = ${usuario.id}) ORDER BY p.creado DESC` : [];
   const { fecha, saludo } = saludoDe(new Date(), usuario.nombre);
-  // Cada tarjeta abre su lista aquí mismo; las de aprobar, tareas y clientes llevan a su pantalla.
+  // Solo salen las tarjetas que necesitan atención. Cada una abre su lista aquí mismo; aprobar y tareas llevan a su pantalla.
   const tarjetas = [
-    ...(equipo ? tarjetasDe(pendientes, hoy).map((t) => ({ ...t, href: `/firma/${fid}?ver=${t.clave}#lista` })) : []),
-    { clave: "aprobar", titulo: "Por aprobar", total: porAprobar, detalle: porAprobar ? "Esperan tu visto bueno" : "Nada por aprobar", atencion: porAprobar > 0, href: `/firma/${fid}/aprobaciones` },
-    { clave: "tareas", titulo: "Mis tareas para hoy", total: misTareas, detalle: misTareas ? "Del cronograma" : "Sin tareas para hoy", atencion: misTareas > 0, href: `/firma/${fid}/tareas?mias=1` },
-    { clave: "clientes", titulo: "Clientes activos", total: activos, detalle: "Ver la lista", atencion: false, href: `/firma/${fid}/clientes` },
-  ];
-  const abierta = tarjetas.find((t) => t.clave === sp.ver);
+    ...tarjetasDe(pendientes, hoy).map((t) => ({ ...t, href: `/firma/${fid}?ver=${t.clave}#lista` })),
+    { clave: "aprobar", titulo: "Por aprobar", total: porAprobar, detalle: "Esperan tu visto bueno", href: `/firma/${fid}/aprobaciones` },
+    { clave: "tareas", titulo: "Mis tareas para hoy", total: misTareas, detalle: "Del cronograma", href: `/firma/${fid}/tareas?mias=1` },
+  ].filter((t) => t.total > 0);
+  const despues = listaDe("despues", pendientes, hoy).length;
+  const abierta = sp.ver === "despues" ? { titulo: "Lo que no vence hoy", clave: "despues" } : tarjetas.find((t) => t.clave === sp.ver);
   const lista = abierta ? listaDe(abierta.clave, pendientes, hoy) : [];
   return (
     <>
@@ -111,24 +111,28 @@ export default async function InicioFirma({ params, searchParams }: {
         )}
       </div>
 
-      <h2 className="inicio-titulo">Requiere tu atención</h2>
-      <div className="inicio-tarjetas">
-        {tarjetas.map((t) => (
-          <Link key={t.clave} href={t.href} className={`inicio-tarjeta${t.atencion ? " atencion" : ""}`} aria-current={abierta?.clave === t.clave ? "true" : undefined}>
-            <span className="val">{t.total}</span>
-            <strong>{t.titulo}</strong>
-            <span className="det">{t.detalle}</span>
-            {t.atencion && <span className="solo-lector">Requiere atención</span>}
-          </Link>
-        ))}
-      </div>
+      {tarjetas.length === 0 ? <p className="ui-nota ok">Nada requiere tu atención hoy.</p> : (
+        <>
+          <h2 className="inicio-titulo">Requiere tu atención</h2>
+          <div className="inicio-tarjetas">
+            {tarjetas.map((t) => (
+              <Link key={t.clave} href={t.href} className="inicio-tarjeta atencion" aria-current={abierta?.clave === t.clave ? "true" : undefined}>
+                <span className="val">{t.total}</span>
+                <strong>{t.titulo}</strong>
+                <span className="det">{t.detalle}</span>
+              </Link>
+            ))}
+          </div>
+        </>
+      )}
+      {despues > 0 && <p><Link href={`/firma/${fid}?ver=despues#lista`}>Ver lo que no vence hoy ({despues})</Link></p>}
 
       <div className="ui-pila">
         {abierta && (
           <section className="ui-panel ancla" id="lista">
             <header><h2>{abierta.titulo}</h2><div className="ui-acciones"><Link className="ui-boton chico" href={`/firma/${fid}`}>Cerrar</Link></div></header>
             <div className="cuerpo">
-              {lista.length === 0 && <p className="ui-nota ok">{abierta.detalle}.</p>}
+              {lista.length === 0 && <p className="ui-nota ok">No queda nada aquí.</p>}
               <ul className="pendientes-lista">
                 {lista.map((a) => (
                   <li key={claveDe(a)}>
