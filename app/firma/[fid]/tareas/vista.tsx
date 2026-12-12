@@ -15,7 +15,7 @@ import { enProcesoAccion, guardarPlantilla, marcarTareaAccion } from "../../tare
 // los siguientes; las de un cliente, al hacerse, quedan en su bitácora. Entrega D: cada tarea le cae a su responsable («Responsable de»); la
 // administradora ve todas y las demás personas, las suyas, las que no tienen responsable y las que anotaron.
 // Rediseño R2: la misma pantalla en dos lugares. En la Firma, el trabajo a los clientes; en Contabilidad Empire, las de igualas y cobros.
-export async function VistaTareas({ fid, sp, seccion }: { fid: string; sp: { mes?: string; mias?: string; editar?: string; persona?: string }; seccion: SeccionTarea }) {
+export async function VistaTareas({ fid, sp, seccion }: { fid: string; sp: { mes?: string; mias?: string; editar?: string; persona?: string; hechas?: string }; seccion: SeccionTarea }) {
   const { firma, usuario } = await accesoFirma(fid, false);
   const ruta = seccion === "firma" ? `/firma/${fid}/tareas` : `/firma/${fid}/empire/tareas`;
   const hoy = hoyISO();
@@ -32,10 +32,14 @@ export async function VistaTareas({ fid, sp, seccion }: { fid: string; sp: { mes
   const visibles = tareas.filter((t) => veTarea(t, usuario.id, firma.administrador)
     && (!mias || t.responsable_id === usuario.id) && (!persona || t.responsable_id === persona));
   const pasos = seccion === "firma" ? await misPasosDeTramite(fid, usuario.id, firma.administrador, hoy) : [];
+  // Lo hecho sale de la lista; se ve aparte con «Ver las hechas».
+  const verHechas = sp.hechas === "1";
+  const enLista = visibles.filter((t) => (t.estado === "hecha") === verHechas);
+  const nHechas = visibles.filter((t) => t.estado === "hecha").length;
   const atrasadas = visibles.filter((t) => t.estado !== "hecha" && t.hasta < hoy);
   const sinNadie = visibles.filter((t) => t.estado !== "hecha" && !t.responsable_id).length;
   const deHoy = visibles.filter((t) => t.estado !== "hecha" && t.desde <= hoy && t.hasta >= hoy);
-  const enlace = (m: string, extra: Record<string, string> = {}) => `${ruta}?${new URLSearchParams({ mes: m, ...(mias ? { mias: "1" } : {}), ...extra })}`;
+  const enlace = (m: string, extra: Record<string, string> = {}) => `${ruta}?${new URLSearchParams({ mes: m, ...(mias ? { mias: "1" } : {}), ...(verHechas ? { hechas: "1" } : {}), ...extra })}`;
   const enEdicion = plantillas.find((p) => p.id === sp.editar);
   const cuando = (p: (typeof plantillas)[number]) => p.dia_semana ? `Cada ${DIAS_SEMANA[p.dia_semana]}` : p.dia_desde === p.dia_hasta ? `Día ${p.dia_desde}` : `Día ${p.dia_desde} al ${p.dia_hasta}`;
 
@@ -86,15 +90,20 @@ export async function VistaTareas({ fid, sp, seccion }: { fid: string; sp: { mes
       </Cifras>
 
       <div className="ui-pila">
-        <Panel titulo={mias ? "Mis tareas" : "Tareas"}>
-          {visibles.length === 0 ? (
-            <Vacio icono="check" titulo={mes < actual ? "No hubo tareas en ese mes" : "No hay tareas"} />
+        <Panel titulo={verHechas ? "Tareas hechas" : mias ? "Mis tareas" : "Tareas por hacer"}
+          acciones={(verHechas || nHechas > 0) && (
+            <Link className="ui-boton chico" href={`${ruta}?${new URLSearchParams({ mes, ...(mias ? { mias: "1" } : {}), ...(persona ? { persona } : {}), ...(verHechas ? {} : { hechas: "1" }) })}`}>
+              {verHechas ? "Volver a las pendientes" : `Ver las hechas (${nHechas})`}
+            </Link>
+          )}>
+          {enLista.length === 0 ? (
+            <Vacio icono="check" titulo={verHechas ? "No hay tareas hechas" : nHechas ? "Todo está hecho" : mes < actual ? "No hubo tareas en ese mes" : "No hay tareas"} />
           ) : (
             <div className="ui-tabla">
               <table>
                 <thead><tr><th>Cuándo</th><th>Tarea</th><th>Cliente</th><th>Responsable</th><th>Estado</th></tr></thead>
                 <tbody>
-                  {visibles.map((t) => {
+                  {enLista.map((t) => {
                     const atrasada = t.estado !== "hecha" && t.hasta < hoy;
                     return (
                       <tr key={t.id} style={t.estado === "hecha" ? { opacity: 0.6 } : undefined}>

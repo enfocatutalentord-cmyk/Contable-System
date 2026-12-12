@@ -18,9 +18,9 @@ import { crearSolicitudAccion, iniciarLevantamientoAccion } from "../../cliente-
 export const metadata = { title: "Solicitudes · Empire Tax & Legal" };
 
 // Solicitudes abiertas y formularios por revisar de todos los clientes (bloque 6a): lo más urgente arriba.
-export default async function SolicitudesDeLaFirma({ params, searchParams }: { params: Promise<{ fid: string }>; searchParams: Promise<{ ver?: string }> }) {
+export default async function SolicitudesDeLaFirma({ params, searchParams }: { params: Promise<{ fid: string }>; searchParams: Promise<{ ver?: string; nueva?: string }> }) {
   const { fid } = await params;
-  const { ver } = await searchParams;
+  const { ver, nueva } = await searchParams;
   const { firma, usuario } = await accesoFirma(fid, false);
   if (await soloCliente(fid, usuario.id)) notFound();
   const hoy = hoyISO();
@@ -61,7 +61,10 @@ export default async function SolicitudesDeLaFirma({ params, searchParams }: { p
       migas={[{ texto: "Firma", href: `/firma/${fid}` }, { texto: "Solicitudes" }]}
       titulo="Solicitudes"
       descripcion="Lo que piden los clientes y los formularios que mandaron y esperan revisión. Al aceptarlos, sus datos entran a la ficha."
-      acciones={firma.administrador ? <Link className="ui-boton" href={`/firma/${fid}/tipos-solicitud`}>Tipos de solicitud</Link> : undefined}
+      acciones={<>
+        {firma.administrador && <Link className="ui-boton" href={`/firma/${fid}/tipos-solicitud`}>Tipos de solicitud</Link>}
+        <a className="ui-boton primario" href="?nueva=1#nueva-solicitud">Nueva solicitud</a>
+      </>}
     >
       <Cifras>
         <Cifra etiqueta="Solicitudes abiertas" valor={solicitudes.length} />
@@ -70,7 +73,7 @@ export default async function SolicitudesDeLaFirma({ params, searchParams }: { p
         <Cifra etiqueta="Formularios por revisar" valor={formularios.length} tono={formularios.length ? "aviso" : "neutro"} />
       </Cifras>
       <div className="ui-pila">
-        <details className="ui-panel">
+        <details className="ui-panel" id="nueva-solicitud" open={nueva === "1" || undefined}>
           <summary><strong>Nueva solicitud</strong> (llegó por WhatsApp, por escrito o en una llamada)</summary>
           <div className="cuerpo">
         <Formulario accion={crearSolicitudAccion.bind(null, fid)} boton="Anotar la solicitud" className="fila">

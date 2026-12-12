@@ -63,9 +63,17 @@ export default async function TramitesAbiertos({ params, searchParams }: {
       descripcion="Cada trámite con su cliente, su tiempo en días laborables (lunes a viernes, sin feriados), su estado, sus pendientes y sus notas. Avisa en Alertas antes del plazo, cuando termina la espera y cuando toca un paso."
       acciones={<>
         {firma.administrador && <Link className="ui-boton" href={`/firma/${fid}/tipos-tramite`}>Tipos de trámite</Link>}
-        <a className="ui-boton primario" href="#nuevo-tramite"><Icono nombre="mas" />Nuevo trámite</a>
+        <a className="ui-boton primario" href="?nuevo=1#nuevo-tramite"><Icono nombre="mas" />Nuevo trámite</a>
       </>}
     >
+      <details className="ui-panel" id="nuevo-tramite" style={{ marginBottom: 14 }} open={sp.nuevo === "1" || undefined}>
+        <summary><strong><Icono nombre="mas" /> Nuevo trámite</strong></summary>
+        <div className="cuerpo">
+          <NuevoTramite accion={crearTramiteAccion.bind(null, fid)} tipos={tipos.map((t) => ({ ...t }))} clientes={clientes.map((c) => ({ id: c.id, nombre: c.nombre }))}
+            equipo={equipo} instituciones={INSTITUCIONES} etapas={ETAPAS} crearClientes={firma.crear_clientes} hoy={hoy} inicial={inicial} condiciones={condiciones} servicios={catalogo} />
+        </div>
+      </details>
+
       <Cifras>
         <Cifra etiqueta="Abiertos" valor={abiertos.length} />
         <Cifra etiqueta="Vencidos" valor={vencidos} tono={vencidos ? "peligro" : "neutro"} />
@@ -89,7 +97,7 @@ export default async function TramitesAbiertos({ params, searchParams }: {
       {enTabla.length === 0 ? (
         <div className="ui-panel">
           <Vacio icono="carpeta" titulo={todos ? "No hay trámites" : "No hay trámites abiertos"} texto="Crea uno con «Nuevo trámite»: se le pone cliente, plazo en días laborables y pasos."
-            accion={<a className="ui-boton chico primario" href="#nuevo-tramite">Nuevo trámite</a>} />
+            accion={<a className="ui-boton chico primario" href="?nuevo=1#nuevo-tramite">Nuevo trámite</a>} />
         </div>
       ) : (
         <div className="ui-tabla">
@@ -127,14 +135,6 @@ export default async function TramitesAbiertos({ params, searchParams }: {
           </table>
         </div>
       )}
-
-      <details className="ui-panel" id="nuevo-tramite" style={{ marginTop: 14 }} open={sp.nuevo === "1" || undefined}>
-        <summary><strong><Icono nombre="mas" /> Nuevo trámite</strong></summary>
-        <div className="cuerpo">
-          <NuevoTramite accion={crearTramiteAccion.bind(null, fid)} tipos={tipos.map((t) => ({ ...t }))} clientes={clientes.map((c) => ({ id: c.id, nombre: c.nombre }))}
-            equipo={equipo} instituciones={INSTITUCIONES} etapas={ETAPAS} crearClientes={firma.crear_clientes} hoy={hoy} inicial={inicial} condiciones={condiciones} servicios={catalogo} />
-        </div>
-      </details>
 
       {firma.administrador && (
         <details className="ui-panel" style={{ marginTop: 14 }}>
