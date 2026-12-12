@@ -138,7 +138,8 @@ function contabilidad(d: DatosMenu, firma: string, empire: Propia | null, e: (ru
   // Los reportes del negocio son de Empire, así que van aquí (esta sección no sale a quien no ve el negocio).
   const negocio = d.admin ? { href: `${firma}/negocio`, nombre: "Reportes del negocio" } : null;
   if (!(empire && d.pestanasPropia !== false)) agregar(undefined, [negocio]);
-  if (empire && d.pestanasPropia !== false) {
+  // Solo quien administra ve la contabilidad y el presupuesto; la facturación tiene su propio menú (11-dic-2026).
+  if (empire && d.pestanasPropia !== false && d.admin) {
     agregar(empire.nombre, [e("", "Resumen de Empire"), d.admin ? { href: `${firma}/empire/presupuesto`, nombre: "Presupuesto" } : null,
       d.admin ? { href: `${firma}/empire/reportes`, nombre: "Reportes de Empire" } : null, negocio]);
     agregar("Cobros de Empire", [
@@ -151,9 +152,7 @@ function contabilidad(d: DatosMenu, firma: string, empire: Propia | null, e: (ru
   agregar("Otras empresas", otras.map((p) => ({ href: `/e/${p.id}`, nombre: p.nombre })));
   const abierta = otras.find((p) => p.id === d.empresaId);
   if (abierta) pestanasDe(abierta, d.pestanas, false);
-  agregar(undefined, [d.admin && d.propias.length ? { href: `${firma}/contabilidad`, nombre: "Agregar o quitar empresas" } : null,
-    d.admin && !d.propias.length ? { href: `${firma}/contabilidad`, nombre: "Agregar tus empresas" } : null]);
-  const nota = !d.propias.length && !d.admin ? "La contabilidad la ven quienes tienen acceso a ella." : undefined;
+  const nota = !empire ? (d.admin ? "Falta el RNC de la firma para preparar la contabilidad de Empire. Se escribe en Administración › Empresas Empire." : "La contabilidad la ven quienes tienen acceso a ella.") : undefined;
   return { clave: "contabilidad", titulo: "Contabilidad", grupos, nota };
 }
 

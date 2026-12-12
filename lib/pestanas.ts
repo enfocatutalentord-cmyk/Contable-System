@@ -58,6 +58,9 @@ export const esRegistroDeCliente = (resto: string) => /^\/(facturas|compras)\/[0
 
 // Lo que ve un rol en una empresa: Empire (la que factura a los clientes) lo ve todo; las otras propias y los clientes no ven lo que
 // solo es de Empire, y la contabilidad solo la ven las empresas propias (Prioridad 1.1) o un cliente marcado.
+// Lo que es de un cliente y no tiene lugar en la contabilidad de Empire (11-dic-2026).
+export const PESTANAS_DE_CLIENTE = ["/recepcion", "/facturas-subidas", "/expediente", "/solicitudes", "/bitacora", "/notificaciones"];
+
 export const pestanasEn = (pestanas: string[] | null, empire: boolean, contabilidad = false): string[] | null =>
   empire ? pestanas : (pestanas ?? TODAS_LAS_PESTANAS).filter((r) => !PESTANAS_SOLO_PROPIA.includes(r) && (contabilidad || !PESTANAS_CONTABLES.includes(r)));
 

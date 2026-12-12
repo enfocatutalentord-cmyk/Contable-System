@@ -108,14 +108,17 @@ test("ninguna pantalla de un cliente se queda sin su lugar en los menús", () =>
 test("una persona con pocas pantallas solo ve esas en el cliente y en Empire", () => {
   const m = armarMenus({ ...admin, admin: false, empresaId: "c1", pestanas: ["", "/expediente"], pestanasPropia: ["", "/cobros"] });
   assert.deepEqual(todos(m).filter((x) => x.base === "/e/c1").map((x) => x.ruta), ["", "/expediente/legales", "/expediente"]);
-  assert.deepEqual([...new Set(todos(m).filter((x) => x.base === "/e/emp").map((x) => x.ruta))].sort(), ["", "/cobros"]);
+  assert.deepEqual([...new Set(todos(m).filter((x) => x.base === "/e/emp").map((x) => x.ruta))].sort(), ["/cobros"]);
+  assert.deepEqual(nombresDe(m, "contabilidad"), [], "quien no administra no ve la contabilidad ni el presupuesto");
   assert.equal(enlace(m, "clientes", "Pagos de clientes"), undefined, "registrar pagos pide también Cuentas por cobrar");
   for (const r of PESTANAS_PRIVADAS) assert.equal(todos(m).some((x) => x.ruta === r), false);
 });
 
-test("sin empresas propias, Contabilidad ofrece agregarlas a la administradora y lo explica a los demás", () => {
+test("Empire no se elige: Contabilidad no ofrece agregar ni quitar empresas, y sin RNC de la firma lo explica", () => {
+  assert.equal(todos(armarMenus(admin)).some((x) => /Agregar/.test(x.nombre)), false);
   const a = armarMenus({ ...admin, propias: [], pestanasPropia: false });
-  assert.deepEqual(nombresDe(a, "contabilidad"), ["Reportes del negocio", "Agregar tus empresas"]);
+  assert.deepEqual(nombresDe(a, "contabilidad"), ["Reportes del negocio"]);
+  assert.match(a.find((s) => s.clave === "contabilidad").nota, /RNC de la firma/);
   const b = armarMenus({ ...admin, admin: false, propias: [], pestanasPropia: false });
   assert.match(b.find((s) => s.clave === "contabilidad").nota, /quienes tienen acceso/);
 });

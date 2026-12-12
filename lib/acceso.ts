@@ -4,7 +4,7 @@ import { cache } from "react";
 import { exigirUsuario, type Usuario } from "./auth";
 import { db } from "./db";
 import { leerNiveles, puede, TODOS_LOS_PERMISOS, type Permiso } from "./permisos";
-import { esRegistroDeCliente, PESTANAS_CONTABLES, PESTANAS_FACTURACION_EMPIRE, PESTANAS_SOLO_PROPIA, pestanaDeRuta, pestanasDelRol, pestanasEn, puedeVer, TODAS_LAS_PESTANAS } from "./pestanas";
+import { esRegistroDeCliente, PESTANAS_CONTABLES, PESTANAS_DE_CLIENTE, PESTANAS_FACTURACION_EMPIRE, PESTANAS_SOLO_PROPIA, pestanaDeRuta, pestanasDelRol, pestanasEn, puedeVer, TODAS_LAS_PESTANAS } from "./pestanas";
 import { esDuenaPlataforma, supervisionVigente, type Supervision } from "./plataforma";
 import { alcanceIncluye } from "./permisos-persona.ts";
 
@@ -74,7 +74,10 @@ export const accesoEmpresa = cache(async (empresaId: string): Promise<Acceso> =>
   if (suspendida) redirect("/suspendida");
   exigirDosPasos(usuario, exigir_dos_pasos);
   const todasVisibles = pestanasEn(propios ? pestanas : pestanasDelRol(pestanas, administrador || !!rol_administrador), es_empire, es_propia || lleva_contabilidad);
-  const visibles = sinNegocio ? (todasVisibles ?? TODAS_LAS_PESTANAS).filter((r) => PESTANAS_FACTURACION_EMPIRE.includes(r)) : todasVisibles;
+  const soloFacturacion = es_empire && (!administrador || fila.mf_sin_negocio);
+  // En Empire no van las pantallas que son de un cliente.
+  const visibles = !es_empire ? todasVisibles : (todasVisibles ?? TODAS_LAS_PESTANAS)
+    .filter((r) => !PESTANAS_DE_CLIENTE.includes(r) && (!soloFacturacion || PESTANAS_FACTURACION_EMPIRE.includes(r)));
   // Si el rol no ve la pestaña pedida, se le lleva a la primera que sí ve (la revisión es en el servidor, no solo en el menú).
   const ruta = (await headers()).get("x-ruta") ?? "";
   const resto = ruta.startsWith(`/e/${empresaId}`) ? ruta.slice(`/e/${empresaId}`.length) : null;
@@ -143,11 +146,13 @@ export async function pestanasDePropia(propiaId: string | null, usuarioId: strin
   // Con la marca «sin negocio» solo ve la facturación de Empire (mismo corte que en accesoEmpresa).
   const recortar = (v: string[] | null) => (mf?.sin_negocio ? (v ?? TODAS_LAS_PESTANAS).filter((r) => PESTANAS_FACTURACION_EMPIRE.includes(r)) : v);
   if (administrador) return recortar(null);
-  if (mf?.permisos) return recortar(mf.pestanas ?? [""]);
+  // Quien no administra solo ve la facturación de Empire.
+  const facturacion = (v: string[] | null) => (v ?? TODAS_LAS_PESTANAS).filter((r) => PESTANAS_FACTURACION_EMPIRE.includes(r));
+  if (mf?.permisos) return facturacion(mf.pestanas ?? [""]);
   const [m] = await db()<{ pestanas: string[] | null; rol_administrador: boolean }[]>`
     SELECT p.pestanas, (p.sistema AND p.nombre = 'Administrador') AS rol_administrador
       FROM miembros m JOIN perfiles p ON p.id = m.perfil_id WHERE m.empresa_id = ${propiaId} AND m.usuario_id = ${usuarioId}`;
-  return m ? recortar(pestanasDelRol(m.pestanas, m.rol_administrador)) : false;
+  return m ? facturacion(pestanasDelRol(m.pestanas, m.rol_administrador)) : false;
 }
 
 // sin_negocio: la persona no ve Contabilidad Empire, el presupuesto ni los reportes del negocio (migración 092), aunque administre la firma.
@@ -170,6 +175,11 @@ export async function accesoFirma(firmaId: string, soloAdministrador = true, del
   exigirDosPasos(usuario, firma.exigir_dos_pasos);
   if (soloAdministrador && !firma.administrador) redirect("/empresas?sin_permiso=1");
   if (delNegocio && firma.sin_negocio) redirect(`/firma/${firmaId}?sin_permiso=1`);
+  // Empire es la matriz y no se elige: si falta, queda puesta al entrar una administradora (11-dic-2026).
+  if (!firma.empresa_propia_id && firma.administrador) {
+    const { asegurarEmpire } = await import("./empire.ts");
+    firma.empresa_propia_id = await asegurarEmpire(firmaId, usuario.id).catch((e) => { console.error("No se pudo preparar Empire", e); return null; });
+  }
   return { usuario, firma };
 }
 
