@@ -66,7 +66,7 @@ export function armarMenus(d: DatosMenu): SeccionMenu[] {
 
   const secciones: SeccionMenu[] = [
     seccion("firma", "Firma", [
-      f("", "Inicio de la firma"), f("/solicitudes", "Solicitudes"), ...si(d.admin, f("/tipos-solicitud", "Tipos de solicitud")), f("/aprobaciones", "Por aprobar"), f("/agenda", "Agenda de citas"),
+      f("", "Inicio de la firma"), f("/aprobaciones", "Por aprobar"), f("/agenda", "Agenda de citas"),
       f("/tareas", "Tareas del mes"), f("/reportes", "Reportes del mes"), f("/bitacora", "Bitácora de la firma"), f("/mensajes", "Mensajes predeterminados"),
       ...si(d.admin && !d.sinNegocio, f("/rentabilidad", "Rentabilidad por cliente")),
     ]),
@@ -79,6 +79,8 @@ export function armarMenus(d: DatosMenu): SeccionMenu[] {
       d.pestanasPropia !== false && puedeVer(d.pestanasPropia, "/cxc") ? e("/cxc/pagar", "Pagos de clientes", "/cobros") : null,
       ...si(d.admin, f("/bienvenida", "Bienvenida del cliente")), f("/firmas", "Firma digital"), c("/expediente"), c("/bitacora", "Bitácora del cliente"),
     ]),
+    // Trámites y solicitudes es menú propio, entre los tres primeros (ajustes del 11-dic-2026).
+    seccion("tramites", "Trámites y solicitudes", [f("/tramites", "Trámites abiertos"), f("/solicitudes", "Solicitudes"), f("/documentos-tramites", "Documentos de los trámites"), c("/solicitudes", "Formularios"), ...si(d.admin, f("/tipos-tramite", "Tipos de trámite"), f("/tipos-solicitud", "Tipos de solicitud"))]),
     // Lo que Empire le factura a sus clientes (no su contabilidad): el catálogo de servicios, facturar, las facturas emitidas, las igualas y los abonos.
     seccion("facturacion", "Facturación", [
       e("/servicios", "Catálogo de servicios"), e("/facturas/nueva", "Facturar", "/facturas"), e("/facturas", "Facturas emitidas"),
@@ -91,9 +93,8 @@ export function armarMenus(d: DatosMenu): SeccionMenu[] {
       c("/fiscal"), f("/firmantes", "Firmantes de e-CF"), c("/fiscal/impuestos", "Tasas"), c("/fiscal/retenciones"),
     ]),
     seccion("reportes", "Reportes y análisis", [c("/estados"), f("/informe", "Dictamen y estados"), f("/estados-manuales", "Estados financieros a mano"), f("/analisis", "Análisis financiero")]),
-    seccion("documentos", "Documentos y trámites", [f("/tramites", "Trámites abiertos"), f("/documentos-tramites", "Documentos de los trámites"), f("/documentos-cliente", "Ver documentos del cliente"), ...si(d.admin, f("/tipos-tramite", "Tipos de trámite")), f("/plantillas", "Documentos y plantillas"), f("/documentos-empresa", "Documentos de empresa"), f("/cartas-empresa", "Cartas"), f("/documentos-empire", "Documentos de Empire"), c("/solicitudes", "Formularios")]),
+    seccion("documentos", "Documentos", [f("/documentos-cliente", "Ver documentos del cliente"), f("/plantillas", "Documentos y plantillas"), f("/documentos-empresa", "Documentos de empresa"), f("/cartas-empresa", "Cartas"), f("/documentos-empire", "Documentos de Empire"), f("/formatos", "Formatos guardados")]),
     seccion("laboral", "Laboral", [f("/empleados", "Empleados por cliente"), f("/laboral", "Prestaciones laborales"), f("/navidad", "Salario de Navidad"), f("/nomina", "Nómina y archivo TSS"), f("/cartas", "Cartas de trabajo")]),
-    seccion("formatos", "Cargar formatos", [f("/formatos", "Formatos guardados"), f("/plantillas", "Plantillas en Word")]),
     seccion("auditoria", "Auditoría", [f("/auditoria", "Auditorías")]),
     seccion("inventario", "Inventario", [f("/inventario", "Conteos de inventario")]),
     seccion("vendario", "Vendario", [f("/vendario", "Solicitudes y clientes"), f("/vendario/salud", "Salud de la integración")]),

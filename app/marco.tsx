@@ -10,7 +10,7 @@ import { Menu } from "./e/[id]/menu";
 import { MenuUsuario } from "./menu-usuario";
 import { SelectorCliente } from "./selector-cliente";
 import { EnPanel } from "./panel-formulario";
-import { veAlertas } from "@/lib/alertas-resumen";
+
 import { nombreCorto } from "@/lib/nombre-corto";
 import { Icono } from "./ui/icono";
 
@@ -61,7 +61,7 @@ export function Marco({ firma, clientes, actual, usuario, perfil, admin, crearCl
             </Link>
           )}
           {!soloCliente && <AvisoAgenda firmaId={firma.id} usuarioId={usuario.id} />}
-          {!soloCliente && veAlertas({ administrador: admin, sin_negocio: sinNegocio }) && <AlertasBarra firmaId={firma.id} />}
+          {!soloCliente && <AlertasBarra firmaId={firma.id} />}
           <MenuUsuario nombre={usuario.nombre} perfil={perfil} firma={firma.nombre}
             salir={<form action={salir}><button className="opcion">Salir</button></form>} />
         </div>

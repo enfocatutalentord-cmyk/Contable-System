@@ -9,6 +9,6 @@ export async function GET(req: Request) {
   const vacio = { impuestos: { total: 0, urgentes: 0, items: [] }, pendientes: { total: 0, urgentes: 0, items: [] } };
   if (!esUuid(fid)) return NextResponse.json(vacio);
   const { firma, usuario } = await accesoFirma(fid, false);
-  if (!veAlertas(firma) || await soloCliente(fid, usuario.id)) return NextResponse.json(vacio);
-  return NextResponse.json(await resumenDeAlertas(fid, usuario.id, firma.administrador), { headers: { "Cache-Control": "no-store" } });
+  if (firma.sin_negocio && !firma.administrador || await soloCliente(fid, usuario.id)) return NextResponse.json(vacio);
+  return NextResponse.json(await resumenDeAlertas(fid, usuario.id, veAlertas(firma), new URL(req.url).searchParams.has("fresco")), { headers: { "Cache-Control": "no-store" } });
 }

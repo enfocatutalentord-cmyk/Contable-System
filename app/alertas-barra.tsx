@@ -19,17 +19,21 @@ export function AlertasBarra({ firmaId }: { firmaId: string }) {
 
   useEffect(() => {
     let vivo = true;
-    const pedir = async () => {
-      if (document.visibilityState === "hidden" || Date.now() - ultima.current < 30_000) return;
+    const pedir = async (fresco = false) => {
+      if (document.visibilityState === "hidden" || (!fresco && Date.now() - ultima.current < 30_000)) return;
       ultima.current = Date.now();
       try {
-        const r = await fetch(`/api/alertas?f=${firmaId}`, { cache: "no-store" });
+        const r = await fetch(`/api/alertas?f=${firmaId}${fresco ? "&fresco=1" : ""}`, { cache: "no-store" });
         if (r.ok && r.headers.get("content-type")?.includes("json")) { const d = await r.json(); if (vivo) setDatos(d); }
       } catch { /* sin conexión: queda lo anterior */ }
     };
     void pedir();
-    const t = setInterval(pedir, PASO_MS);
-    return () => { vivo = false; clearInterval(t); };
+    const t = setInterval(() => void pedir(), PASO_MS);
+    // Al guardar cualquier formulario se piden de nuevo, para que lo hecho se quite sin recargar.
+    let esperas: ReturnType<typeof setTimeout>[] = [];
+    const alGuardar = () => { esperas = [1500, 5000].map((ms) => setTimeout(() => void pedir(true), ms)); };
+    document.addEventListener("submit", alGuardar, true);
+    return () => { vivo = false; clearInterval(t); esperas.forEach(clearTimeout); document.removeEventListener("submit", alGuardar, true); };
   }, [firmaId, ruta]);
 
   useEffect(() => {
@@ -70,7 +74,7 @@ export function AlertasBarra({ firmaId }: { firmaId: string }) {
                     ))}
                   </ul>
                 )}
-                <p className="pie-panel"><Link href={`/firma/${firmaId}/alertas?grupo=${g.clave}`}>Ver {r && r.total > r.items.length ? `las ${r.total}` : "todas"}</Link></p>
+                <p className="pie-panel"><Link href={`/firma/${firmaId}`}>Ver {r && r.total > r.items.length ? `las ${r.total}` : "todas"}</Link></p>
               </div>
             )}
           </div>

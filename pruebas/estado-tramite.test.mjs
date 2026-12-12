@@ -57,8 +57,8 @@ after(async () => {
 const avisos = async (hoy = "2026-11-21") => (await leer((tx) => alertasDeEmpresa(tx, { empresaId: empresa, hoy, propia: false })))
   .filter((a) => a.tipo === "tramite" && /avisarle al cliente/.test(a.texto)).map((a) => a.texto);
 
-test("el mensaje del trámite sale armado con su estado y el trámite nuevo queda sin avisar", conBase, async () => {
-  assert.deepEqual(await avisos(), ["Trámite «Activación de RNC»: avisarle al cliente que ya se registró"]);
+test("el mensaje del trámite sale armado con su estado y un trámite abierto ya no queda como pendiente por falta de aviso (11-dic-2026)", conBase, async () => {
+  assert.deepEqual(await avisos(), []);
   const p = await leer((tx) => md.datosDe(tx, empresa, { tipo: "tramite", id: tramite }));
   assert.equal(p.enlace, null);
   assert.deepEqual(p.datos, { "trámite": "Activación de RNC", estado: "ya lo registramos", detalle: "Lo iniciaremos en los próximos días y le avisamos cada avance." });
@@ -72,7 +72,7 @@ test("el mensaje del trámite sale armado con su estado y el trámite nuevo qued
   await leer((tx) => tx`UPDATE tramites SET plazo = '2026-11-30' WHERE id = ${tramite}`);
 });
 
-test("al enviarlo queda avisado ese estado, un cambio de estado vuelve a pedir el aviso y deshacer lo devuelve", conBase, async () => {
+test("al enviarlo queda avisado ese estado, y deshacer lo devuelve a sin avisar", conBase, async () => {
   const enviar = () => leer((tx) => md.registrarEnvio(tx, {
     empresaId: empresa, usuarioId: ana, clave: "estado_tramite", nombre: "Estado del trámite", texto: "Mensaje de prueba", destino: "elegir", telefono: null,
     ref: { tipo: "tramite", id: tramite }, enlace: null, token: null,
@@ -81,21 +81,21 @@ test("al enviarlo queda avisado ese estado, un cambio de estado vuelve a pedir e
   assert.equal((await leer((tx) => tx`SELECT etapa_avisada FROM tramites WHERE id = ${tramite}`))[0].etapa_avisada, "pendiente");
   assert.deepEqual(await avisos(), []);
   await leer((tx) => tx`UPDATE tramites SET etapa = 'en_proceso' WHERE id = ${tramite}`);
-  assert.deepEqual(await avisos(), ["Trámite «Activación de RNC»: avisarle al cliente que está en proceso"]);
+  assert.deepEqual(await avisos(), []);
   const id2 = await enviar();
   assert.deepEqual(await avisos(), []);
   await leer((tx) => md.deshacerEnvio(tx, { mensajeId: id2, usuarioId: ana, administrador: false }));
   assert.equal((await leer((tx) => tx`SELECT etapa_avisada FROM tramites WHERE id = ${tramite}`))[0].etapa_avisada, null, "al deshacer, vuelve a pedirse el aviso");
-  assert.equal((await avisos()).length, 1);
+  assert.deepEqual(await avisos(), []);
   await leer((tx) => md.deshacerEnvio(tx, { mensajeId: id, usuarioId: ana, administrador: false }));
   assert.equal((await leer((tx) => tx`SELECT etapa_avisada FROM tramites WHERE id = ${tramite}`))[0].etapa_avisada, null);
 });
 
-test("un trámite cerrado hace tiempo ya no pide aviso y la migración dio por avisados los que existían", conBase, async () => {
+test("un trámite cerrado hace tiempo no sale como pendiente y la migración dio por avisados los que existían", conBase, async () => {
   await leer((tx) => tx`UPDATE tramites SET etapa = 'completado', estado = 'cerrado', cerrado_en = now() - interval '20 days' WHERE id = ${tramite}`);
   assert.deepEqual(await avisos(), []);
   await leer((tx) => tx`UPDATE tramites SET cerrado_en = now() - interval '3 days' WHERE id = ${tramite}`);
-  assert.deepEqual(await avisos(), ["Trámite «Activación de RNC»: avisarle al cliente que quedó listo"]);
+  assert.deepEqual(await avisos(), []);
   const [{ n }] = await sql`SELECT count(*)::int AS n FROM tramites WHERE etapa_avisada IS NULL AND id <> ${tramite} AND creado < now() - interval '1 hour' AND empresa_id <> ${empresa}`;
   assert.equal(n, 0, "los trámites anteriores a esta entrega no piden aviso");
 });

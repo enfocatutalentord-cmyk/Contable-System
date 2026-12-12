@@ -168,17 +168,7 @@ export async function alertasDeEmpresa(tx: Tx, d: { empresaId: string; hoy: stri
   // La entrega de un trámite terminado que todavía no ha salido (entrega D).
   for (const t of await tx<{ id: string; tipo: string }[]>`
       SELECT id, tipo FROM tramites WHERE etapa = 'completado' AND entrega_documento_id IS NOT NULL AND entrega_enviada IS NULL`) {
-    poner("tramite", "urgente", `Trámite «${t.tipo}»: está listo, falta enviarle la entrega al cliente`, enlaceTramite(t.id));
-  }
-  // Estado del trámite sin avisarle al cliente (P2e.3): un cambio de estado queda pendiente hasta que se envía el mensaje (los cerrados, por dos semanas).
-  if (!d.propia) {
-    for (const t of await tx<{ id: string; tipo: string; etapa: string }[]>`
-        SELECT id, tipo, etapa FROM tramites
-         WHERE etapa_avisada IS DISTINCT FROM etapa AND (estado = 'abierto' OR cerrado_en > now() - interval '14 days')
-           AND NOT (etapa = 'completado' AND entrega_documento_id IS NOT NULL AND entrega_enviada IS NULL)`) {
-      poner("tramite", "aviso", `Trámite «${t.tipo}»: avisarle al cliente que ${({ pendiente: "ya se registró", en_proceso: "está en proceso", en_espera: "está en espera de respuesta", completado: "quedó listo" } as Record<string, string>)[t.etapa]}`,
-        enlaceTramite(t.id));
-    }
+    poner("tramite", "aviso", `Trámite «${t.tipo}»: está listo, falta enviarle la entrega al cliente`, enlaceTramite(t.id));
   }
   for (const p of await tx<{ tramite_id: string; tipo: string; texto: string; vence: string }[]>`
       SELECT p.tramite_id, t.tipo, p.texto, to_char(p.vence, 'YYYY-MM-DD') AS vence
@@ -259,8 +249,9 @@ export async function alertasDeEmpresa(tx: Tx, d: { empresaId: string; hoy: stri
   } else if (!d.propia && e && e.estado_cliente !== "retirado") {
     // Documentos del cliente no recibidos: desde el día 10, nada subido en el mes.
     if (Number(hoy.slice(8)) >= 10 && !antesDelArranque(hoy, arranque)) {
-      const [{ n }] = await tx<{ n: number }[]>`SELECT count(*)::int AS n FROM recepciones WHERE subido_en >= date_trunc('month', ${hoy}::date)`;
-      if (n === 0) poner("documentos", "aviso", "No ha enviado documentos este mes (facturas de compras para el 606)", `${base}/recepcion`, hoy,
+      const [{ n }] = await tx<{ n: number }[]>`SELECT (SELECT count(*) FROM recepciones WHERE subido_en >= date_trunc('month', ${hoy}::date))
+           + (SELECT count(*) FROM mensajes_enviados WHERE clave = 'facturas_606' AND enviado_en >= date_trunc('month', ${hoy}::date))::int AS n`;
+      if (Number(n) === 0) poner("documentos", "aviso", "No ha enviado documentos este mes (facturas de compras para el 606)", `${base}/recepcion`, hoy,
         { clave: "facturas_606", extra: { mes: `${MESES[Number(periodos[0].slice(4)) - 1]} ${periodos[0].slice(0, 4)}` } });
     }
     // Reporte mensual del día 30 (P2e.2): desde dos días antes del 30 (o del último día del mes) avisa si el reporte del mes no está aprobado.

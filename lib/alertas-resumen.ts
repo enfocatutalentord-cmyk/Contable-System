@@ -1,4 +1,5 @@
 import { grupoDeAlerta, type GrupoAlerta } from "./alertas.ts";
+import { paraHoy } from "./pendientes-reglas.ts";
 
 // Lo que muestran los dos íconos de alertas de la barra de arriba (reconstrucción, entrega 1): cuántas hay de cada grupo y las primeras para
 // leerlas sin salir de la pantalla. Parte pura: el cálculo de las alertas y su copia temporal están en lib/resumen-alertas.ts.
@@ -13,7 +14,9 @@ export const MAX_ITEMS = 8;
 export const veAlertas = (f: { administrador: boolean; sin_negocio: boolean }) => f.administrador && !f.sin_negocio;
 
 // Arma el resumen a partir de alertas ya calculadas (pura, para probarla).
-export function resumir(alertas: { tipo: string; nivel: "urgente" | "aviso"; texto: string; enlace: string; cliente: string }[]): ResumenAlertas {
+export function resumir(todas: { tipo: string; nivel: "urgente" | "aviso"; texto: string; enlace: string; cliente: string; orden?: string }[], hoy?: string): ResumenAlertas {
+  // Con la fecha de hoy, el ícono cuenta solo lo urgente: lo de hoy y lo vencido.
+  const alertas = hoy ? todas.filter((a) => paraHoy(a, hoy)) : todas;
   const vacio = (): GrupoResumen => ({ total: 0, urgentes: 0, items: [] });
   const r: Record<GrupoAlerta, GrupoResumen> = { impuestos: vacio(), pendientes: vacio() };
   for (const a of alertas) {

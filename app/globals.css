@@ -512,3 +512,10 @@ dialog.paleta::backdrop { background: rgba(0, 20, 8, 0.5); }
 .aviso-agenda a, .aviso-agenda button { color: var(--primario); background: none; border: 0; padding: 0; font: inherit; cursor: pointer; text-decoration: underline; }
 .salto-dia { display: inline-flex; align-items: center; gap: 8px; font-size: 0.9rem; }
 .salto-dia input { width: auto; }
+
+/* Pendientes del Inicio, agrupados (ajustes del 11-dic-2026). */
+.pendientes-grupo > summary { cursor: pointer; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.pendientes-lista { list-style: none; margin: 12px 0 0; padding: 0; }
+.pendientes-lista li { border-top: 1px solid var(--borde); padding: 10px 0; }
+.pendientes-lista p { margin: 0 0 4px; } .pendientes-lista small { display: block; opacity: .7; }
+.pendiente-acciones summary { cursor: pointer; font-size: .85rem; opacity: .8; }

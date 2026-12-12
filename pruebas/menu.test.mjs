@@ -13,22 +13,23 @@ const enlace = (menus, clave, nombre) => enlacesDe(menus, clave).find((x) => x.n
 const todos = (menus) => menus.flatMap((s) => s.grupos.flatMap((g) => g.enlaces));
 const delCliente = pestanasEn(null, false, false); // lo que ve una administradora en un cliente
 
-test("son dieciséis menús aparte, en el orden del documento de Patricia (3-dic-2026)", () => {
-  assert.deepEqual(armarMenus(admin).map((s) => s.titulo), ["Firma", "Clientes", "Facturación", "Facturas y documentos", "Impuestos", "Reportes y análisis",
-    "Documentos y trámites", "Laboral", "Cargar formatos", "Auditoría", "Inventario", "Vendario", "Contabilidad", "Laboratorio de Imperios", "Talleres", "Administración"]);
+test("dieciséis menús: Trámites y solicitudes entre los tres primeros (ajustes del 11-dic-2026)", () => {
+  assert.deepEqual(armarMenus(admin).map((s) => s.titulo), ["Firma", "Clientes", "Trámites y solicitudes", "Facturación", "Facturas y documentos", "Impuestos", "Reportes y análisis",
+    "Documentos", "Laboral", "Auditoría", "Inventario", "Vendario", "Contabilidad", "Laboratorio de Imperios", "Talleres", "Administración"]);
 });
 
 test("cada menú despliega lo suyo: el chat no está en ninguno, la ficha va en Clientes y la rentabilidad en Firma", () => {
   const m = armarMenus(admin);
   // Las alertas ya no están en el menú: van en los dos íconos de la barra de arriba.
-  assert.deepEqual(nombresDe(m, "firma"), ["Inicio de la firma", "Solicitudes", "Tipos de solicitud", "Por aprobar", "Agenda de citas", "Tareas del mes", "Reportes del mes",
+  assert.deepEqual(nombresDe(m, "firma"), ["Inicio de la firma", "Por aprobar", "Agenda de citas", "Tareas del mes", "Reportes del mes",
     "Bitácora de la firma", "Mensajes predeterminados", "Rentabilidad por cliente"]);
   assert.deepEqual(nombresDe(m, "clientes"), ["Resumen del cliente", "Ficha del cliente", "Documentos del cliente", "Nuevo cliente", "Modificar, activar o inactivar",
     "Lista de cobros", "Cuentas por cobrar", "Facturación al cliente", "Pago de impuestos del cliente", "Pagos de clientes", "Bienvenida del cliente", "Firma digital", "Expediente", "Bitácora del cliente"]);
   assert.deepEqual(nombresDe(m, "facturacion"), ["Catálogo de servicios", "Facturar", "Facturas emitidas", "Igualas", "Precios por cliente", "Facturas recurrentes", "Propuestas", "Abonos y pagos"]);
   assert.deepEqual(nombresDe(m, "impuestos"), ["Impuestos del mes", "Calendario fiscal", "Reportes DGII", "Facturas fuera del 606", "Consultas DGII", "Notificaciones y pago de impuestos", "Comprobantes NCF",
     "Perfil fiscal", "Firmantes de e-CF", "Tasas", "Retenciones"]);
-  assert.deepEqual(nombresDe(m, "documentos"), ["Trámites abiertos", "Documentos de los trámites", "Ver documentos del cliente", "Tipos de trámite", "Documentos y plantillas", "Documentos de empresa", "Cartas", "Documentos de Empire", "Formularios"]);
+  assert.deepEqual(nombresDe(m, "tramites"), ["Trámites abiertos", "Solicitudes", "Documentos de los trámites", "Formularios", "Tipos de trámite", "Tipos de solicitud"]);
+  assert.deepEqual(nombresDe(m, "documentos"), ["Ver documentos del cliente", "Documentos y plantillas", "Documentos de empresa", "Cartas", "Documentos de Empire", "Formatos guardados"]);
   assert.equal(todos(m).some((x) => x.nombre === "Alertas"), false);
   assert.ok(nombresDe(m, "contabilidad").includes("Reportes del negocio"));
   assert.deepEqual(nombresDe(m, "reportes"), ["Estados financieros", "Dictamen y estados", "Estados financieros a mano", "Análisis financiero"]);

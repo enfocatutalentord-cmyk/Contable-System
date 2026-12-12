@@ -1,4 +1,8 @@
 import Link from "next/link";
+import { claveDe, GRUPOS_PENDIENTES, grupoDePendiente, paraHoy } from "@/lib/pendientes-reglas";
+import { pendientesDeUsuario } from "@/lib/pendientes";
+import { Formulario } from "@/app/formulario";
+import { devolverPendiente, terminarPendiente } from "../pendientes-hechos-acciones";
 import { Cifra, Cifras, Pagina, Vacio } from "@/app/ui/componentes";
 import { Icono } from "@/app/ui/icono";
 import { accesoEmpresa, accesoFirma, soloCliente } from "@/lib/acceso";
@@ -9,8 +13,7 @@ import { veAlertas } from "@/lib/alertas-resumen";
 import { citasCercanas } from "@/lib/citas-cercanas";
 import { generarTareas, misPendientes } from "@/lib/tareas";
 import { puede } from "@/lib/permisos";
-import { clientesDeFirma, impuestosDeFirma, resumenCliente } from "@/lib/firma";
-import { moverMes, nombreMes } from "@/lib/bitacora";
+import { clientesDeFirma } from "@/lib/firma";
 import { estadoPadron } from "@/lib/padron-db";
 import { esDuenaPlataforma } from "@/lib/plataforma";
 
@@ -27,7 +30,6 @@ export default async function InicioFirma({ params, searchParams }: {
   const { firma, usuario } = await accesoFirma(fid, false);
   // Al cliente retirado ya no se le lleva nada: no cuenta.
   const clientes = (await clientesDeFirma(fid, usuario.id, firma.administrador)).filter((c) => !c.propia && c.estado_cliente !== "retirado");
-  const filas = await Promise.all(clientes.map((c) => resumenCliente(c.id)));
   const activos = clientes.filter((c) => c.estado_cliente === "activo").length; // la misma cifra de Empresas Empire
   // Lo que espera el visto bueno de esta persona (Prioridad 2.1): en cualquier empresa donde pueda aprobar, sin contar lo que ella preparó.
   const porAprobar = (await Promise.all((await clientesDeFirma(fid, usuario.id, firma.administrador)).map(async (c) => {
@@ -37,17 +39,11 @@ export default async function InicioFirma({ params, searchParams }: {
   // Lo que le toca hoy a esta persona (entrega D). La primera vez que alguien entra en el mes, las tareas del cronograma se generan aquí,
   // para que le salgan sin abrir otra pantalla; después las mantiene «Tareas del mes».
   const hoy = hoyISO();
-  const { misTareas, delEquipo } = await conUsuario(usuario.id, async (tx) => {
+  const { misTareas } = await conUsuario(usuario.id, async (tx) => {
     const [ya] = await tx`SELECT 1 FROM tareas WHERE firma_id = ${fid} AND tipo = 'cronograma' AND to_char(desde, 'YYYY-MM') = ${hoy.slice(0, 7)} LIMIT 1`;
     if (!ya) await generarTareas(tx, fid, hoy.slice(0, 7));
-    return { misTareas: await misPendientes(tx, fid, usuario.id, hoy), delEquipo: firma.administrador ? await misPendientes(tx, fid, null, hoy) : null };
+    return { misTareas: await misPendientes(tx, fid, usuario.id, hoy) };
   });
-  // ITBIS del mes (5c): cuántos IT-1 del mes que se declara faltan por presentar, con los mismos clientes de «Impuestos del mes».
-  const declarado = moverMes(hoy.slice(0, 7), -1);
-  const delItbis = await soloCliente(fid, usuario.id) ? [] : (await impuestosDeFirma(
-    clientes.filter((c) => c.activa && c.estado_cliente !== "prospecto"), declarado.replace("-", ""), hoy))
-    .flatMap((f) => f.declaraciones.filter((d) => d.formato === "IT-1"));
-  const itbisFaltan = delItbis.filter((d) => d.estado === "pendiente" || d.estado === "vencida");
   // Las citas de hoy y de mañana, a la vista de la dueña.
   const citas = veAlertas(firma) ? await citasCercanas(clientes, hoy) : [];
   // Solicitudes nuevas de Vendario (aviso al equipo contable, acuerdo §11).
@@ -55,13 +51,13 @@ export default async function InicioFirma({ params, searchParams }: {
     SELECT count(*)::int AS n FROM vendario_clientes WHERE firma_id = ${fid} AND estado = 'solicitud'`;
   // Padrón de la DGII (P2c.3): solo la dueña de la plataforma lo carga, y es a ella a quien se le recuerda cada mes.
   const padron = await esDuenaPlataforma(usuario.email) ? await estadoPadron() : null;
-  const suma = (f: (r: (typeof filas)[number]) => bigint | number) => filas.reduce((s, r) => s + BigInt(f(r)), 0n);
-  const porRevisar = suma((r) => r.facturasPorRevisar + r.pendientesDeRegistrar);
-  const porProcesar = suma((r) => r.documentosPorProcesar);
-  const porVencer = suma((r) => r.tramitesPorVencer);
-  const abiertas = suma((r) => r.solicitudesAbiertas);
-  const porEnviar = suma((r) => r.porEnviar);
-  const sinRespuesta = suma((r) => r.solicitudesSinRespuesta);
+  // La lista de pendientes, agrupada (ajustes del 11-dic-2026): la administradora ve todo; cada quien, lo suyo.
+  const equipo = !(await soloCliente(fid, usuario.id));
+  const pendientes = equipo ? await pendientesDeUsuario(fid, usuario.id, veAlertas(firma), hoy) : [];
+  const terminados = equipo ? await db()<{ id: string; cliente: string; texto: string; comentario: string; con_foto: boolean; quien: string | null }[]>`
+    SELECT p.id, p.cliente, p.texto, p.comentario, p.foto IS NOT NULL AS con_foto, u.nombre AS quien
+      FROM pendientes_terminados p LEFT JOIN usuarios u ON u.id = p.usuario_id
+     WHERE p.firma_id = ${fid} AND p.creado > now() - interval '7 days' AND (${veAlertas(firma)} OR p.usuario_id = ${usuario.id}) ORDER BY p.creado DESC` : [];
   return (
     <Pagina
       migas={[{ texto: "Firma" }, { texto: "Inicio de la firma" }]}
@@ -98,20 +94,53 @@ export default async function InicioFirma({ params, searchParams }: {
         )}
       </div>
 
+      <div className="ui-pila">
+        {pendientes.length === 0 && <p className="ui-nota ok">No tienes pendientes.</p>}
+        {GRUPOS_PENDIENTES.map((g) => {
+          const lista = pendientes.filter((a) => grupoDePendiente(a.tipo, a.texto) === g.clave);
+          if (!lista.length) return null;
+          const urgentes = lista.filter((a) => paraHoy(a, hoy)).length;
+          return (
+            <details key={g.clave} className="ui-panel pendientes-grupo">
+              <summary><strong>{g.titulo}</strong> <span className="ui-chip">{lista.length}</span>{urgentes > 0 && <span className="ui-chip peligro">{urgentes} para hoy</span>}</summary>
+              <ul className="pendientes-lista">
+                {lista.map((a) => (
+                  <li key={claveDe(a)}>
+                    <p><small>{a.cliente}</small><Link href={a.enlace}>{a.texto}</Link></p>
+                    <div className="pendiente-acciones">
+                      <details>
+                        <summary>Marcar terminado</summary>
+                        <Formulario accion={terminarPendiente.bind(null, fid, claveDe(a))} boton="Terminar" className="formulario">
+                          <label>Qué se hizo<input name="comentario" required maxLength={500} /></label>
+                          <label>Foto o PDF de constancia (opcional)<input type="file" name="foto" accept="image/*,application/pdf" /></label>
+                        </Formulario>
+                      </details>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          );
+        })}
+        {terminados.length > 0 && (
+          <details className="ui-panel pendientes-grupo">
+            <summary><strong>Terminados a mano (7 días)</strong> <span className="ui-chip">{terminados.length}</span></summary>
+            <ul className="pendientes-lista">
+              {terminados.map((t) => (
+                <li key={t.id}>
+                  <p><small>{t.cliente} · {t.quien ?? "—"}</small>{t.texto}<br /><em>{t.comentario}</em>{t.con_foto && <> · <a href={`/firma/${fid}/pendientes-foto/${t.id}`} target="_blank" rel="noreferrer">Ver constancia</a></>}</p>
+                  <Formulario accion={devolverPendiente.bind(null, fid, t.id)} boton="Devolver a la lista" className="fila"><span /></Formulario>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </div>
+
       <Cifras>
-        <Cifra etiqueta="Mis tareas para hoy" valor={misTareas} href={`/firma/${fid}/tareas?mias=1`} tono={misTareas ? "aviso" : "neutro"} />
         <Cifra etiqueta="Clientes activos" valor={activos} />
         <Cifra etiqueta="Por aprobar" valor={porAprobar} href={`/firma/${fid}/aprobaciones`} tono={porAprobar ? "aviso" : "neutro"} />
-        <Cifra etiqueta="Facturas por revisar" valor={porRevisar.toString()} href={`/firma/${fid}/facturas-subidas`} />
-        <Cifra etiqueta="Documentos por procesar" valor={porProcesar.toString()} href={`/firma/${fid}/facturas-subidas`} />
-        <Cifra etiqueta="Trámites por vencer" valor={porVencer.toString()} href={`/firma/${fid}/tramites`} tono={porVencer ? "peligro" : "neutro"} />
-        <Cifra etiqueta="Solicitudes abiertas" valor={abiertas.toString()} href={`/firma/${fid}/solicitudes`} />
-        <Cifra etiqueta="Solicitudes sin respuesta" valor={sinRespuesta.toString()} href={`/firma/${fid}/solicitudes`} tono={sinRespuesta ? "aviso" : "neutro"} />
-        <Cifra etiqueta="Documentos por enviar" valor={porEnviar.toString()} href={`/firma/${fid}/solicitudes?ver=enviar`} tono={porEnviar ? "aviso" : "neutro"} nota="Solicitudes y trámites terminados" />
-        <Cifra etiqueta="ITBIS del mes por presentar" valor={itbisFaltan.length} href={`/firma/${fid}/impuestos`}
-          tono={itbisFaltan.some((d) => d.estado === "vencida") ? "peligro" : itbisFaltan.length ? "aviso" : "neutro"}
-          nota={delItbis.length ? `${delItbis.length - itbisFaltan.length} de ${delItbis.length} presentados · ${nombreMes(declarado)}` : `Ningún IT-1 de ${nombreMes(declarado)}`} />
-        {delEquipo !== null && <Cifra etiqueta="Tareas del equipo para hoy" valor={delEquipo} href={`/firma/${fid}/tareas`} />}
+        <Cifra etiqueta="Mis tareas para hoy" valor={misTareas} href={`/firma/${fid}/tareas?mias=1`} tono={misTareas ? "aviso" : "neutro"} />
       </Cifras>
 
       {clientes.length === 0 && (
