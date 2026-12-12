@@ -263,10 +263,7 @@ export default async function Clientes({ params, searchParams }: {
               Las declaraciones, tareas y reportes que vencían antes de «Trabajar desde» no se avisan. Lo que sigue pendiente hoy (documentos
               vencidos, pagos, trámites) sí. Vacío: no se corta nada.
             </p>
-            <label style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: "1 1 100%" }}>
-              <input type="checkbox" name="exigir_dos_pasos" defaultChecked={firma.exigir_dos_pasos} style={{ minHeight: 0 }} />
-              Exigir verificación en dos pasos a todo el equipo y a los usuarios de los clientes (quien no la tenga, la activa al entrar)
-            </label>
+            <p className="sub" style={{ flex: "1 1 100%", margin: 0 }}>La verificación en dos pasos es obligatoria para todo el equipo: quien no la tenga, la activa al entrar.</p>
             <label style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: "1 1 100%" }}>
               <input type="checkbox" name="alta_clientes" defaultChecked={firma.alta_clientes} style={{ minHeight: 0 }} />
               Abrir la página «Crear mi cuenta» de la aplicación: quien se registre queda como prospecto

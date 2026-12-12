@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 30
     services:
       postgres:
-        image: postgres:17
+        image: postgres:18
         env:
           POSTGRES_PASSWORD: prueba
         ports: ["5432:5432"]
@@ -37,13 +37,13 @@ jobs:
             echo "::error::Faltan los secretos DATABASE_URL o RESPALDO_CLAVE"; exit 1
           fi
 
-      - name: Instalar el cliente de Postgres 17
+      - name: Instalar el cliente de Postgres 18 (la versión de Neon; con una anterior pg_dump falla)
         run: |
           sudo install -d /usr/share/postgresql-common/pgdg
           sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
           echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
-          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-17
-          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-18
+          echo "/usr/lib/postgresql/18/bin" >> "$GITHUB_PATH"
 
       - name: Sacar la copia
         # Con permisos incluidos (GRANT a contable_app) para que la restauración real quede lista para la app.

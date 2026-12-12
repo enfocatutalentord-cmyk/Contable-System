@@ -72,7 +72,8 @@ export const accesoEmpresa = cache(async (empresaId: string): Promise<Acceso> =>
   const pestanas = propios ? propios.pestanas : pestanasRol;
   // Firma suspendida desde la Consola de la plataforma: nadie de la firma entra (los datos se conservan).
   if (suspendida) redirect("/suspendida");
-  exigirDosPasos(usuario, exigir_dos_pasos);
+  // Obligatoria para el equipo; a quien entra como cliente no se le exige.
+  exigirDosPasos(usuario, exigir_dos_pasos && (administrador || !!propios || !para_clientes));
   const todasVisibles = pestanasEn(propios ? pestanas : pestanasDelRol(pestanas, administrador || !!rol_administrador), es_empire, es_propia || lleva_contabilidad);
   const soloFacturacion = es_empire && (!administrador || fila.mf_sin_negocio);
   // En Empire no van las pantallas que son de un cliente.
@@ -172,7 +173,7 @@ export async function accesoFirma(firmaId: string, soloAdministrador = true, del
   const firma = (await misFirmas(usuario.id)).find((f) => f.id === firmaId);
   if (!firma) notFound();
   if (firma.suspendida) redirect("/suspendida");
-  exigirDosPasos(usuario, firma.exigir_dos_pasos);
+  exigirDosPasos(usuario, firma.exigir_dos_pasos && !(await soloCliente(firmaId, usuario.id)));
   if (soloAdministrador && !firma.administrador) redirect("/empresas?sin_permiso=1");
   if (delNegocio && firma.sin_negocio) redirect(`/firma/${firmaId}?sin_permiso=1`);
   // Empire es la matriz y no se elige: si falta, queda puesta al entrar una administradora (11-dic-2026).

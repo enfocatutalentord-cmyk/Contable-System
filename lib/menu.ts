@@ -103,6 +103,7 @@ export function armarMenus(d: DatosMenu): SeccionMenu[] {
     seccion("talleres", "Talleres", [], "Próximamente. Se definen en una fase aparte."),
     seccion("administracion", "Administración", [
       ...si(d.admin, f("/clientes", "Empresas Empire"), f("/equipo", "Personas y accesos"), f("/perfiles", "Roles y permisos"), f("/normas", "Normas y tasas")),
+      ...si(d.admin && !d.sinNegocio, f("/respaldo", "Respaldo y descarga")),
       f("/actividad", "Actividad"), c("/usuarios", "Usuarios y permisos"), c("/historial", "Historial de cambios"), { href: "/cuenta", nombre: "Mi cuenta" },
     ]),
   ];
