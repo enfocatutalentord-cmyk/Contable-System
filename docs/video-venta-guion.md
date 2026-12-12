@@ -7,9 +7,9 @@ Para generar la voz se envía a Google solo el texto de la columna «Lo que se o
 |---|---|---|
 | 1 | Entrar al sistema | Este es el sistema contable de Empire Tax and Legal, hecho para firmas que llevan muchos clientes a la vez. |
 | 2 | Inicio: pendientes | Al entrar, cada persona ve lo que le toca hoy, agrupado por tipo, sin buscar en libretas ni en chats. |
-| 3 | Agenda de la auxiliar | La agenda dice qué hacer cada día. Lo que no se termina pasa solo al siguiente día laborable. |
+| 3 | Mi agenda en calendario | Cada quien tiene su agenda en calendario, con lo que le toca y lo que le asignan, y puede anexar fotos o documentos. |
 | 4 | Nuevo cliente y ficha | El cliente se registra una sola vez, y desde ahí sirve para facturar, declarar y generar documentos. |
-| 5 | Trámites y calendario | Los trámites se siguen paso a paso, con su documento, su fecha de entrega y los avisos antes de vencer. |
+| 5 | Trámites: pasos, precio y abonos | Los trámites se siguen paso a paso, con su documento y su fecha de entrega. Se pacta el precio, se anotan los abonos y al final se factura lo pendiente. |
 | 6 | Solicitudes | Lo que piden los clientes queda anotado con su responsable, y sale en el reporte del mes. |
 | 7 | Facturar | Se factura con los precios del catálogo. Los descuentos necesitan autorización. |
 | 8 | Cuentas por cobrar y lista de cobros | Los pagos se registran con su comprobante, y la lista de cobros muestra quién debe y qué prometió. |
