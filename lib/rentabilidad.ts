@@ -41,8 +41,8 @@ async function cobradoPorCliente(propiaId: string, p: Periodo): Promise<Map<stri
     SELECT cl.empresa_vinculada_id AS empresa_id, sum(x.monto)::text AS cobrado
       FROM (
         SELECT f.cliente_id, a.monto
-          FROM cobros c JOIN aplicaciones_cobro a ON a.cobro_id = c.id JOIN facturas f ON f.id = a.factura_id
-         WHERE NOT c.anulado AND c.anticipo_id IS NULL AND c.fecha BETWEEN ${p.desde} AND ${p.hasta}
+          FROM ingresos_cobrados a JOIN facturas f ON f.id = a.factura_id
+         WHERE a.fecha BETWEEN ${p.desde} AND ${p.hasta}
         UNION ALL
         SELECT cliente_id, monto FROM anticipos WHERE NOT anulado AND fecha BETWEEN ${p.desde} AND ${p.hasta}) x
       JOIN clientes cl ON cl.id = x.cliente_id

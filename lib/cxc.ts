@@ -27,7 +27,8 @@ export async function pendientesAl(tx: Tx, corte: string, clienteId?: string): P
             - COALESCE((SELECT sum(a.monto) FROM aplicaciones_cobro a JOIN cobros co ON co.id = a.cobro_id
                          WHERE a.factura_id = f.id AND NOT co.anulado AND co.fecha <= ${corte}), 0)
             - COALESCE((SELECT sum(n.total) FROM facturas n
-                         WHERE n.factura_origen_id = f.id AND n.estado = 'emitida' AND NOT n.anulada AND n.fecha <= ${corte}), 0))::text AS saldo
+                         WHERE n.factura_origen_id = f.id AND n.estado = 'emitida' AND NOT n.anulada AND n.fecha <= ${corte}), 0)
+            + COALESCE((SELECT sum(d.monto) FROM devoluciones d WHERE d.factura_id = f.id AND NOT d.anulada AND d.fecha <= ${corte}), 0))::text AS saldo
       FROM facturas f JOIN clientes c ON c.id = f.cliente_id
      WHERE f.tipo_ncf NOT IN ('B04', 'E34') AND f.estado = 'emitida' AND NOT f.anulada AND f.fecha <= ${corte}
        AND (${clienteId ?? null}::uuid IS NULL OR f.cliente_id = ${clienteId ?? null}::uuid)
@@ -62,7 +63,7 @@ export async function antiguedad(tx: Tx, corte: string) {
 }
 
 export type MovimientoCuenta = {
-  fecha: string; tipo: "factura" | "nota_credito" | "cobro"; documento: string; enlace: string; detalle: string;
+  fecha: string; tipo: "factura" | "nota_credito" | "cobro" | "devolucion"; documento: string; enlace: string; detalle: string;
   cargo: bigint; abono: bigint; saldo: bigint;
 };
 
@@ -74,7 +75,9 @@ export async function estadoCuenta(tx: Tx, empresaId: string, clienteId: string,
           - COALESCE((SELECT sum(total) FROM facturas WHERE cliente_id = ${clienteId} AND moneda = ${moneda}
                        AND estado = 'emitida' AND NOT anulada AND tipo_ncf IN ('B04', 'E34') AND fecha < ${desde}), 0)
           - COALESCE((SELECT sum(a.monto) FROM aplicaciones_cobro a JOIN cobros c ON c.id = a.cobro_id
-                       WHERE c.cliente_id = ${clienteId} AND c.moneda = ${moneda} AND NOT c.anulado AND c.fecha < ${desde}), 0))::text AS saldo`;
+                       WHERE c.cliente_id = ${clienteId} AND c.moneda = ${moneda} AND NOT c.anulado AND c.fecha < ${desde}), 0)
+          + COALESCE((SELECT sum(d.monto) FROM devoluciones d JOIN facturas f ON f.id = d.factura_id
+                       WHERE f.cliente_id = ${clienteId} AND f.moneda = ${moneda} AND NOT d.anulada AND d.fecha < ${desde}), 0))::text AS saldo`;
   const docs = await tx<{ fecha: string; tipo: "factura" | "nota_credito"; ncf: string; id: string; total: string; origen: string | null; vence: string }[]>`
     SELECT to_char(f.fecha, 'YYYY-MM-DD') AS fecha, CASE WHEN f.tipo_ncf IN ('B04', 'E34') THEN 'nota_credito' ELSE 'factura' END AS tipo,
            f.ncf, f.id, f.total::text, o.ncf AS origen, to_char(f.vence, 'YYYY-MM-DD') AS vence
@@ -86,6 +89,10 @@ export async function estadoCuenta(tx: Tx, empresaId: string, clienteId: string,
       FROM cobros c JOIN aplicaciones_cobro a ON a.cobro_id = c.id JOIN facturas f ON f.id = a.factura_id
      WHERE c.cliente_id = ${clienteId} AND c.moneda = ${moneda} AND NOT c.anulado AND c.fecha BETWEEN ${desde} AND ${hasta}
      GROUP BY c.id`;
+  const devueltas = await tx<{ fecha: string; monto: string; ncf: string; id: string }[]>`
+    SELECT to_char(d.fecha, 'YYYY-MM-DD') AS fecha, d.monto::text, n.ncf, n.id
+      FROM devoluciones d JOIN facturas f ON f.id = d.factura_id JOIN facturas n ON n.id = d.nota_id
+     WHERE f.cliente_id = ${clienteId} AND f.moneda = ${moneda} AND NOT d.anulada AND d.fecha BETWEEN ${desde} AND ${hasta}`;
   const base = `/e/${empresaId}`;
   const movs: Omit<MovimientoCuenta, "saldo">[] = [
     ...docs.map((d) => d.tipo === "factura"
@@ -95,8 +102,9 @@ export async function estadoCuenta(tx: Tx, empresaId: string, clienteId: string,
       fecha: c.fecha, tipo: "cobro" as const, documento: `Recibo ${c.numero}`, enlace: `${base}/cobros/${c.numero}`,
       detalle: `Cobro a ${c.facturas}${c.referencia ? ` · ${c.referencia}` : ""}`, cargo: 0n, abono: aCentavos(c.total),
     })),
+    ...devueltas.map((d) => ({ fecha: d.fecha, tipo: "devolucion" as const, documento: d.ncf, enlace: `${base}/facturas/${d.id}`, detalle: "Dinero devuelto", cargo: aCentavos(d.monto), abono: 0n })),
   ];
-  const orden = { factura: 0, nota_credito: 1, cobro: 2 };
+  const orden = { factura: 0, nota_credito: 1, cobro: 2, devolucion: 3 };
   movs.sort((a, b) => a.fecha.localeCompare(b.fecha) || orden[a.tipo] - orden[b.tipo] || a.documento.localeCompare(b.documento));
   const inicial = aCentavos(ini.saldo);
   let saldo = inicial;

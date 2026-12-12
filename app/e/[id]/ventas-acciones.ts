@@ -408,12 +408,14 @@ export async function crearNotaCredito(empresaId: string, facturaId: string, _: 
   const encf = texto(fd, "encf") || null;
   const ecfCodigo = leerCodigoEcf(texto(fd, "ecf_codigo"));
   const ecfFirmada = firmaEcf(fd);
+  const devolverDesde = texto(fd, "devolver_desde") || null;
+  if (devolverDesde && !esUuid(devolverDesde)) return { error: "Elige la cuenta de la devolución." };
   if (ecfCodigo === false) return { error: "El código de seguridad lleva solo letras y números, como sale en la nota." };
   if (ecfFirmada === false) return { error: "La fecha de firma no es válida." };
   let id: string;
   try {
     id = await conEmpresa(empresaId, (tx) => emitirNotaCredito(tx, {
-      empresaId, usuarioId: usuario.id, facturaId, fecha, subtotal, impuestoId, motivo, encf, ecfCodigo, ecfFirmada,
+      empresaId, usuarioId: usuario.id, facturaId, fecha, subtotal, impuestoId, motivo, encf, ecfCodigo, ecfFirmada, devolverDesde,
     }));
   } catch (e) {
     return { error: mensajeError(e) };

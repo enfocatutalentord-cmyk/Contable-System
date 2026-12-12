@@ -60,9 +60,9 @@ async function calcular(tx: Tx, desde: string, hasta: string, anio: string): Pro
      WHERE f.estado = 'emitida' AND NOT f.anulada AND f.cargo_app_pct IS NOT NULL AND f.fecha <= ${hasta}`;
   const cobros = await tx<{ cliente_id: string; cliente: string; parte: string; en_mes: boolean; en_anio: boolean }[]>`
     SELECT cl.id AS cliente_id, cl.nombre AS cliente, round(a.monto * cargo_de_factura(f.id) / NULLIF(f.total, 0), 2)::text AS parte,
-           (co.fecha >= ${desde}) AS en_mes, (co.fecha >= make_date(${Number(anio)}, 1, 1)) AS en_anio
-      FROM cobros co JOIN aplicaciones_cobro a ON a.cobro_id = co.id JOIN facturas f ON f.id = a.factura_id JOIN clientes cl ON cl.id = f.cliente_id
-     WHERE NOT co.anulado AND co.anticipo_id IS NULL AND co.fecha <= ${hasta}
+           (a.fecha >= ${desde}) AS en_mes, (a.fecha >= make_date(${Number(anio)}, 1, 1)) AS en_anio
+      FROM ingresos_cobrados a JOIN facturas f ON f.id = a.factura_id JOIN clientes cl ON cl.id = f.cliente_id
+     WHERE a.fecha <= ${hasta}
        AND f.estado = 'emitida' AND NOT f.anulada AND f.cargo_app_pct IS NOT NULL`;
   const por = new Map<string, FilaCargo & { cobradoTotal: bigint; facturadoTotal: bigint }>();
   const fila = (id: string, nombre: string) => {

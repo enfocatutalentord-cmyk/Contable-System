@@ -195,8 +195,8 @@ export async function ingresosPorCliente(tx: Tx, desde: string, hasta: string): 
                 WHEN EXISTS (SELECT 1 FROM lineas_factura l JOIN unidades_negocio u ON u.id = l.unidad_id WHERE l.factura_id = f.id AND lower(u.nombre) LIKE 'firma contable%') THEN 'servicios'
                 ELSE 'generales' END AS grupo,
            sum(a.monto)::text AS cobrado
-      FROM cobros c JOIN aplicaciones_cobro a ON a.cobro_id = c.id JOIN facturas f ON f.id = a.factura_id JOIN clientes cl ON cl.id = f.cliente_id
-     WHERE NOT c.anulado AND c.anticipo_id IS NULL AND c.fecha BETWEEN ${desde} AND ${hasta}
+      FROM ingresos_cobrados a JOIN facturas f ON f.id = a.factura_id JOIN clientes cl ON cl.id = f.cliente_id
+     WHERE a.fecha BETWEEN ${desde} AND ${hasta}
      GROUP BY cl.id, cl.nombre, 2 ORDER BY cl.nombre`;
   return f.map((x) => ({ cliente: x.cliente, grupo: x.grupo, cobrado: aCentavos(x.cobrado) }));
 }

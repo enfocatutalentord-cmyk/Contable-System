@@ -357,15 +357,15 @@ export type GrupoIngreso = keyof typeof GRUPOS_INGRESO;
 export async function ingresosDelAnio(tx: Tx, anio: number): Promise<Record<GrupoIngreso, bigint>[]> {
   const meses = Array.from({ length: 12 }, () => ({ igualas: 0n, servicios: 0n, generales: 0n, anticipos: 0n, cargo_app: 0n, otros: 0n }) as Record<GrupoIngreso, bigint>);
   const filas = await tx<{ mes: number; grupo: GrupoIngreso; total: string; cargo: string }[]>`
-    SELECT extract(month FROM c.fecha)::int AS mes,
+    SELECT extract(month FROM a.fecha)::int AS mes,
            CASE WHEN f.acuerdo_id IS NOT NULL THEN 'igualas'
                 WHEN EXISTS (SELECT 1 FROM lineas_factura l JOIN unidades_negocio u ON u.id = l.unidad_id
                               WHERE l.factura_id = f.id AND lower(u.nombre) LIKE 'firma contable%') THEN 'servicios'
                 ELSE 'generales' END AS grupo,
            sum(a.monto)::text AS total,
            coalesce(sum(round(a.monto * cargo_de_factura(f.id) / NULLIF(f.total, 0), 2)), 0)::text AS cargo
-      FROM cobros c JOIN aplicaciones_cobro a ON a.cobro_id = c.id JOIN facturas f ON f.id = a.factura_id
-     WHERE NOT c.anulado AND c.anticipo_id IS NULL AND c.fecha >= make_date(${anio}, 1, 1) AND c.fecha <= make_date(${anio}, 12, 31)
+      FROM ingresos_cobrados a JOIN facturas f ON f.id = a.factura_id
+     WHERE a.fecha >= make_date(${anio}, 1, 1) AND a.fecha <= make_date(${anio}, 12, 31)
      GROUP BY 1, 2
     UNION ALL
     SELECT extract(month FROM fecha)::int, 'anticipos', sum(monto)::text, '0' FROM anticipos

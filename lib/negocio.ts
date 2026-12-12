@@ -182,16 +182,15 @@ export async function ingresosDetalle(tx: Tx, p: PeriodoNegocio, dinero: Map<str
     aplicacion: string; mes: string; aplicado: string; cliente_id: string; cliente: string; empresa_id: string | null; tipo_cliente: string | null;
     iguala: boolean; linea: string; servicio: string | null; grupo: string | null;
   }[]>`
-    SELECT a.cobro_id || '/' || a.factura_id AS aplicacion, to_char(c.fecha, 'YYYY-MM') AS mes, a.monto::text AS aplicado, cl.id AS cliente_id,
+    SELECT a.id AS aplicacion, to_char(a.fecha, 'YYYY-MM') AS mes, a.monto::text AS aplicado, cl.id AS cliente_id,
            cl.nombre AS cliente, cl.empresa_vinculada_id AS empresa_id, cl.tipo_cliente, (f.acuerdo_id IS NOT NULL OR f.mensualidad_id IS NOT NULL) AS iguala,
            (l.subtotal + l.itbis)::text AS linea, s.nombre AS servicio, s.grupo
-      FROM cobros c
-      JOIN aplicaciones_cobro a ON a.cobro_id = c.id
+      FROM ingresos_cobrados a
       JOIN facturas f ON f.id = a.factura_id
       JOIN clientes cl ON cl.id = f.cliente_id
       JOIN lineas_factura l ON l.factura_id = f.id
       LEFT JOIN servicios s ON s.id = l.servicio_id
-     WHERE NOT c.anulado AND c.anticipo_id IS NULL AND c.fecha BETWEEN ${p.desde} AND ${p.hasta}
+     WHERE a.fecha BETWEEN ${p.desde} AND ${p.hasta}
      ORDER BY 1, l.orden`;
   const porAplicacion = new Map<string, typeof lineas[number][]>();
   for (const l of lineas) porAplicacion.set(l.aplicacion, [...(porAplicacion.get(l.aplicacion) ?? []), l]);

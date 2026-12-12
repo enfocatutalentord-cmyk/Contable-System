@@ -144,7 +144,9 @@ export default async function VerFactura({ params, searchParams }: {
   const conCorreo = !borrador && !paraClientes && !registroDeCliente && puede(permisos, "exportar");
   // Abono al facturar (Prioridad 1.2): en las facturas en pesos de las empresas propias, con las cuentas de efectivo donde puede entrar.
   const conAbono = borrador && !registroDeCliente && !esNota && f.moneda === "DOP";
-  const cuentasEfectivo = conAbono ? await conEmpresa(id, (tx) => tx<{ id: string; codigo: string; nombre: string }[]>`
+  // Devolver dinero con la nota de crédito (7b): solo en la contabilidad propia, en pesos y con algo ya cobrado.
+  const puedeDevolver = !borrador && !registroDeCliente && !esNota && !f.anulada && f.moneda === "DOP" && !!f.asiento;
+  const cuentasEfectivo = conAbono || puedeDevolver ? await conEmpresa(id, (tx) => tx<{ id: string; codigo: string; nombre: string }[]>`
     SELECT id, codigo, nombre FROM cuentas WHERE de_detalle AND activa AND codigo LIKE '1101%' ORDER BY codigo`) : [];
   const correo = conCorreo ? await conEmpresa(id, async (tx) => ({
     preparado: f.anulada ? null : await prepararCorreo(tx, id, f.id, await plantillaCorreo(empresa.firma_id)),
@@ -367,10 +369,11 @@ export default async function VerFactura({ params, searchParams }: {
 
           {!borrador && !f.anulada && puedeOPide(permisos, conAprobacion, "revertir") && (
             <div className="no-imprimir" style={{ display: "grid", gap: 14 }}>
-              {!esNota && saldo > 0 && (
+              {!esNota && (saldo > 0 || (puedeDevolver && cuentasEfectivo.length > 0)) && (
                 <Panel titulo={`Nota de crédito (${electronica ? "E34" : ecfVigente ? "E34 o B04" : "B04"})`}>
                   <p className="sub">
-                    Para descuentos, devoluciones o corregir un monto. Rebaja el saldo de esta factura (hasta {simbolo} {verMonto(f.saldo)}) y usa la tasa de impuesto de la factura.
+                    Para descuentos, devoluciones o corregir un monto. Rebaja el saldo de esta factura (pendiente: {simbolo} {verMonto(f.saldo)}) y usa la tasa de impuesto de la factura.
+                    {puedeDevolver && " Si el monto pasa de lo pendiente, la diferencia se le devuelve al cliente desde la cuenta que elijas."}
                     {electronica ? ` Por ser electrónica, la nota es una E34: emítela en ${dondeEmite} y escribe aquí su e-NCF.`
                       : ecfVigente ? ` Si la emitiste como e-CF en ${dondeEmite}, escribe su e-NCF (E34); si lo dejas vacío, toma un B04 del rango.` : ""}
                   </p>
@@ -383,6 +386,14 @@ export default async function VerFactura({ params, searchParams }: {
                       </select>
                     </label>
                     <label style={{ flex: "1 1 240px" }}>Motivo<input name="motivo" required placeholder="Descuento acordado, devolución…" /></label>
+                    {puedeDevolver && (
+                      <label style={{ flex: "1 1 240px" }}>Si hay que devolver dinero, ¿de dónde sale?
+                        <select name="devolver_desde" defaultValue="">
+                          <option value="">No se devuelve dinero</option>
+                          {cuentasEfectivo.map((c) => <option key={c.id} value={c.id}>{c.codigo} · {c.nombre}</option>)}
+                        </select>
+                      </label>
+                    )}
                     {(electronica || ecfVigente) && <>
                       <label style={{ flex: "1 1 180px" }}>e-NCF de la nota{!electronica && " (si es E34)"}<input name="encf" required={electronica} placeholder="E340000000001" maxLength={16} style={{ textTransform: "uppercase" }} /></label>
                       <label style={{ width: 160 }}>Código de seguridad<input name="ecf_codigo" maxLength={20} /></label>

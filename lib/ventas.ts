@@ -281,7 +281,7 @@ export async function saldoFactura(tx: Tx, facturaId: string): Promise<bigint> {
 
 // Emite un borrador (factura o nota de crédito): valida, toma el NCF y registra el asiento contabilizado.
 export async function emitir(
-  tx: Tx, d: { empresaId: string; usuarioId: string; facturaId: string }, opciones: { autorizada?: boolean } = {},
+  tx: Tx, d: { empresaId: string; usuarioId: string; facturaId: string }, opciones: { autorizada?: boolean; devolverDesde?: string | null } = {},
 ): Promise<{ ncf: string; asiento: number | null }> {
   const [f] = await tx<{
     estado: string; tipo_ncf: TipoNcf; fecha: string; moneda: string; tasa: string; total: string; creado_por: string;
@@ -301,13 +301,24 @@ export async function emitir(
   }
   const esNota = esNotaVenta(f.tipo_ncf);
   let modifica = "";
+  let devolver = 0n;
   if (esNota) {
     const [o] = await tx<{ ncf: string; estado: string; anulada: boolean; fecha: string }[]>`
       SELECT ncf, estado, anulada, to_char(fecha, 'YYYY-MM-DD') AS fecha FROM facturas WHERE id = ${f.origen_id} FOR UPDATE`;
     if (!o || o.estado !== "emitida" || o.anulada) throw new ErrorContable("La factura que modifica no está vigente");
     if (f.fecha < o.fecha) throw new ErrorContable("La nota de crédito no puede tener fecha anterior a la factura");
-    if (aCentavos(f.total) > (await saldoFactura(tx, f.origen_id!))) {
-      throw new ErrorContable("La nota de crédito no puede pasar del saldo pendiente de la factura");
+    // Lo que pase del saldo ya estaba cobrado: ese dinero se le devuelve al cliente desde la cuenta que se elija (7b).
+    devolver = aCentavos(f.total) - (await saldoFactura(tx, f.origen_id!));
+    if (devolver > 0n) {
+      const [p] = await tx<{ aplicado: string; devuelto: string }[]>`
+        SELECT COALESCE((SELECT sum(a.monto) FROM aplicaciones_cobro a JOIN cobros c ON c.id = a.cobro_id WHERE a.factura_id = ${f.origen_id} AND NOT c.anulado), 0)::text AS aplicado,
+               COALESCE((SELECT sum(monto) FROM devoluciones WHERE factura_id = ${f.origen_id} AND NOT anulada), 0)::text AS devuelto`;
+      if (!opciones.devolverDesde || devolver > aCentavos(p.aplicado) - aCentavos(p.devuelto)) {
+        throw new ErrorContable("La nota de crédito no puede pasar del saldo pendiente de la factura. Si hay que devolver dinero ya cobrado, elige de qué cuenta se devuelve");
+      }
+      if (f.moneda !== "DOP") throw new ErrorContable("Las devoluciones de dinero son en pesos; en dólares, anula primero el cobro");
+      const [c] = await tx`SELECT 1 FROM cuentas WHERE id = ${opciones.devolverDesde} AND tipo = 'activo' AND de_detalle AND activa`;
+      if (!c) throw new ErrorContable("Elige el banco o la caja de donde se devuelve el dinero");
     }
     modifica = o.ncf;
   } else if (!f.cliente_activo) {
@@ -356,6 +367,19 @@ export async function emitir(
     UPDATE facturas SET estado = 'emitida', ncf = ${ncf}, ncf_vence = ${vence}, asiento_id = ${asiento?.id ?? null},
            emitida_por = ${d.usuarioId}, emitida_en = now()
      WHERE id = ${d.facturaId}`;
+  if (devolver > 0n) {
+    if (!asiento) throw new ErrorContable("Las devoluciones de dinero se registran en la facturación de Empire");
+    const salida = await insertarAsiento(tx, {
+      empresaId: d.empresaId, usuarioId: d.usuarioId, fecha: f.fecha, origen: "devolucion",
+      concepto: `Devolución a ${f.cliente} por la nota ${ncf} (modifica ${modifica})`, referencia: ncf,
+      lineas: [
+        { cuentaId: cuentas.cxc, debe: devolver, haber: 0n, descripcion: f.cliente },
+        { cuentaId: opciones.devolverDesde!, debe: 0n, haber: devolver },
+      ],
+    });
+    await tx`INSERT INTO devoluciones (empresa_id, nota_id, factura_id, fecha, monto, cuenta_id, asiento_id, creado_por)
+             VALUES (${d.empresaId}, ${d.facturaId}, ${f.origen_id}, ${f.fecha}, ${deCentavos(devolver)}, ${opciones.devolverDesde!}, ${salida.id}, ${d.usuarioId})`;
+  }
   await bitacora(tx, d.empresaId, d.usuarioId, esNota ? "nota_credito_emitida" : "factura_emitida", { ncf, total: f.total, moneda: f.moneda });
   return { ncf, asiento: asiento?.numero ?? null };
 }
@@ -408,7 +432,7 @@ export async function emitirNotaCredito(
   tx: Tx,
   d: {
     empresaId: string; usuarioId: string; facturaId: string; fecha: string; subtotal: bigint; impuestoId: string; motivo: string;
-    encf?: string | null; ecfCodigo?: string | null; ecfFirmada?: string | null;
+    encf?: string | null; ecfCodigo?: string | null; ecfFirmada?: string | null; devolverDesde?: string | null;
   },
 ): Promise<string> {
   const [f] = await tx<{ cliente_id: string; moneda: "DOP" | "USD"; tasa: string; anulada: boolean; estado: string; tipo_ncf: string; tipo_ingreso: string }[]>`
@@ -452,7 +476,7 @@ export async function emitirNotaCredito(
     VALUES (${lineaId}, ${id}, ${d.empresaId}, ${d.impuestoId}, ${imp.tipo}, ${imp.tasa}, ${deCentavos(monto)})`;
   if (encf) await tx`UPDATE facturas SET ncf_externo = ${encf}, ecf_codigo = ${d.ecfCodigo ?? null}, ecf_firmada = ${d.ecfFirmada ?? null}::text::timestamp WHERE id = ${id}`;
   // Quien tiene permiso de revertir emite la nota en el mismo paso (no pasa por la aprobación de borradores).
-  await emitir(tx, { empresaId: d.empresaId, usuarioId: d.usuarioId, facturaId: id }, { autorizada: true });
+  await emitir(tx, { empresaId: d.empresaId, usuarioId: d.usuarioId, facturaId: id }, { autorizada: true, devolverDesde: d.devolverDesde });
   return id;
 }
 
@@ -469,6 +493,14 @@ export async function anularFactura(tx: Tx, d: { empresaId: string; usuarioId: s
       SELECT (SELECT count(*) FROM aplicaciones_cobro a JOIN cobros c ON c.id = a.cobro_id WHERE a.factura_id = ${d.facturaId} AND NOT c.anulado)
            + (SELECT count(*) FROM facturas WHERE factura_origen_id = ${d.facturaId} AND estado = 'emitida' AND NOT anulada) AS n`;
     if (n > 0) throw new ErrorContable("La factura tiene cobros o notas de crédito vigentes; anúlalos primero");
+  }
+  // Si la nota devolvió dinero, anularla deshace también la devolución.
+  if (esNotaVenta(f.tipo_ncf)) {
+    const [dev] = await tx<{ id: string; asiento_id: string | null }[]>`SELECT id, asiento_id FROM devoluciones WHERE nota_id = ${d.facturaId} AND NOT anulada`;
+    if (dev) {
+      if (dev.asiento_id) await anularAsientoDeDocumento(tx, dev.asiento_id, d.usuarioId, `Anulación de la devolución de ${f.ncf}`);
+      await tx`UPDATE devoluciones SET anulada = true WHERE id = ${dev.id}`;
+    }
   }
   if (f.asiento_id) await anularAsientoDeDocumento(tx, f.asiento_id, d.usuarioId, `Anulación de ${f.ncf}: ${MOTIVOS_608[d.motivo] ?? d.motivo}`);
   await tx`
@@ -595,6 +627,8 @@ export async function anularCobro(tx: Tx, d: { empresaId: string; usuarioId: str
   const [vc] = await tx`SELECT 1 FROM cobros WHERE id = ${c.id} AND vendario_evento_id IS NOT NULL`;
   if (vc) throw new ErrorContable("Este documento viene de Vendario: se anula allá y la anulación llega sola");
   if (c.anulado) throw new ErrorContable("El recibo ya está anulado");
+  const [dev] = await tx`SELECT 1 FROM devoluciones v JOIN aplicaciones_cobro a ON a.factura_id = v.factura_id WHERE a.cobro_id = ${c.id} AND NOT v.anulada LIMIT 1`;
+  if (dev) throw new ErrorContable("De esa factura ya se devolvió dinero: anula primero la nota de crédito");
   if (c.asiento_id) await anularAsientoDeDocumento(tx, c.asiento_id, d.usuarioId, `Anulación del recibo ${d.numero}: ${d.motivo}`);
   await tx`UPDATE cobros SET anulado = true, motivo_anulacion = ${d.motivo}, anulado_por = ${d.usuarioId}, anulado_en = now() WHERE id = ${c.id}`;
   await bitacora(tx, d.empresaId, d.usuarioId, "cobro_anulado", { numero: d.numero, motivo: d.motivo });
