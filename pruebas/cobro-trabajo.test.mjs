@@ -5,7 +5,7 @@ import { after, before, test } from "node:test";
 import postgres from "postgres";
 import { conEmpresas, db } from "../lib/db.ts";
 import { crearEmpresa, crearFirma, leerFicha } from "../lib/empresas.ts";
-import { datosDeCobro, facturarAlEntregar, generarFactura, generarYCobrar, leerVenta, marcarCobro, previaDeVenta, solicitudDeTramite } from "../lib/facturar-trabajo.ts";
+import { abonarTrabajo, datosDeCobro, facturarAlEntregar, fijarPrecio, generarFactura, generarYCobrar, leerVenta, marcarCobro, previaDeVenta, solicitudDeTramite } from "../lib/facturar-trabajo.ts";
 import { cambiarSolicitud } from "../lib/formularios.ts";
 import { deshacerEnvio, registrarEnvio } from "../lib/mensajes-db.ts";
 
@@ -82,7 +82,10 @@ test("la factura se ve antes de generarla: precio del catálogo, con o sin ITBIS
   assert.equal((await ver(id, s, { sinItbis: true })).total, 100000n);
   const rebajada = await ver(id, s, { descuento: "10%" });
   assert.deepEqual([rebajada.descuento, rebajada.total], [10000n, 106200n]);
-  await assert.rejects(ver(id, s, { precio: "900" }), /precio es el del catálogo \(RD\$1,000\.00\)/);
+  const menos = await ver(id, s, { precio: "900" });
+  assert.deepEqual([menos.precio, menos.descuento, menos.pactado], [100000n, 10000n, true]);
+  const mas = await ver(id, s, { precio: "1,500" });
+  assert.deepEqual([mas.precio, mas.descuento], [150000n, 0n]);
   await assert.rejects(ver(id, s, { servicioId: sinPrecio }), /Escribe el precio/);
   assert.equal((await ver(id, s, { servicioId: sinPrecio, precio: "2,000" })).total, 236000n);
   await assert.rejects(ver(id, s, { servicioId: null }), /Elige el servicio/);
@@ -115,7 +118,7 @@ test("generar emite y el abono entra con su comprobante; el trabajo queda ligado
   const id = await cliente("Cliente Abono SRL");
   const s = await trabajo(id);
   await assert.rejects(generar(id, s, { abono: abono(50000n, null) }), /Sube el voucher/);
-  await assert.rejects(generar(id, s, { abono: abono(200000n) }), /no puede pasar del total/);
+  await assert.rejects(generar(id, s, { abono: abono(200000n) }), /no puede pasar de lo que falta/);
   assert.equal((await facturasDe(id)).length, 0, "si algo falla no queda nada a medias");
 
   const r = await generar(id, s, { abono: abono(50000n) });
@@ -188,4 +191,20 @@ test("un trámite sin solicitud recibe la suya una sola vez y se cobra por ella"
   assert.deepEqual({ ...x }, { origen: "tramite", estado: "en_proceso", descripcion: "Registro de nombre", servicio_id: servicio });
   await generar(id, s);
   assert.equal((await facturasDe(id)).length, 1);
+});
+
+test("el precio pactado manda y los abonos rebajan la factura al emitirla", conBase, async () => {
+  const id = await cliente("Cliente Abonos SRL");
+  const s = await trabajo(id);
+  await conEmpresas((tx, c) => fijarPrecio(tx, c, base(id, s), "2,000"));
+  await conEmpresas((tx, c) => abonarTrabajo(tx, c, { ...base(id, s), abono: abono(50000n) }));
+  await assert.rejects(conEmpresas((tx, c) => abonarTrabajo(tx, c, { ...base(id, s), abono: abono(100n, null) })), /voucher/);
+  const v = await ver(id, s);
+  assert.deepEqual([v.total, v.abonos], [236000n, 50000n]);
+  await assert.rejects(generar(id, s, { abono: abono(190000n) }), /lo que falta/);
+  const r = await generar(id, s);
+  assert.equal(r.enBorrador, null);
+  const d = await conEmpresas((tx, c) => datosDeCobro(tx, c, { empresaId: id, propiaId: propia, solicitudId: s, hoy }));
+  assert.deepEqual([d.factura.saldo, d.sinAplicar, d.abonos.length, d.pagos.length], ["1860.00", 0n, 1, 1]);
+  await assert.rejects(conEmpresas((tx, c) => abonarTrabajo(tx, c, { ...base(id, s), abono: abono(100n) })), /factura emitida/);
 });

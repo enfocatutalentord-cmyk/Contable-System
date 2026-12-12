@@ -3,14 +3,15 @@ import { Formulario } from "@/app/formulario";
 import { Chip, Panel, type Tono } from "@/app/ui/componentes";
 import { EnviarWhatsApp } from "@/app/whatsapp";
 import { accesoEmpresa, pestanasDePropia, type Acceso } from "@/lib/acceso";
-import { conEmpresas, db } from "@/lib/db";
+import { listarCuentas } from "@/lib/cuentas";
+import { conEmpresa, conEmpresas, db } from "@/lib/db";
 import { datosDeCobro } from "@/lib/facturar-trabajo";
-import { verFecha, verMonto } from "@/lib/montos";
+import { deCentavos, hoyISO, verFecha, verMonto } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
 import { puedeVer } from "@/lib/pestanas";
 import { ESTADOS_PROPUESTA } from "@/lib/propuestas";
 import { cotizarSolicitud } from "./e/[id]/solicitudes-acciones";
-import { elegirCobro } from "./e/[id]/trabajo-acciones";
+import { abonarTrabajoAccion, aplicarAbonosAccion, elegirCobro, guardarPrecio } from "./e/[id]/trabajo-acciones";
 
 // El cobro de un trabajo, igual en la pantalla de la solicitud y en la del trámite (reconstrucción 3d): si va incluido en la iguala o se
 // cobra aparte, la cotización, la factura (viéndola antes) y los abonos con su comprobante.
@@ -21,7 +22,7 @@ export async function CobroDelTrabajo({ empresaId, solicitudId }: { empresaId: s
   const propia = f?.propia;
   if (!propia) return <Panel titulo="Cobro"><p className="ui-nota aviso">Sin empresa propia elegida no se puede cobrar: elígela en Contabilidad.</p></Panel>;
   if (propia === empresaId) return null;
-  const d = await conEmpresas((tx, en) => datosDeCobro(tx, en, { empresaId, propiaId: propia, solicitudId }));
+  const d = await conEmpresas((tx, en) => datosDeCobro(tx, en, { empresaId, propiaId: propia, solicitudId, hoy: hoyISO() }));
   if (!d) return null;
 
   // Lo que la persona puede hacer en la empresa que factura.
@@ -29,7 +30,14 @@ export async function CobroDelTrabajo({ empresaId, solicitudId }: { empresaId: s
   const enPropia = (permiso: "registrar" | "contabilizar" | "exportar", pestana: string) => !!suya && puede(suya.permisos, permiso) && puedeVer(suya.pestanas, pestana);
   const registra = puede(acceso.permisos, "registrar") && puedeVer(acceso.pestanas, "/solicitudes");
 
-  const { trabajo: t, factura, pagos, propuesta, iguala } = d;
+  const { trabajo: t, factura, pagos, propuesta, iguala, abonos, sinAplicar, catalogo } = d;
+  const cobra = enPropia("contabilizar", "/cobros");
+  const cuentas = cobra ? (await conEmpresa(propia, (tx) => listarCuentas(tx))).filter((c) => c.de_detalle && c.activa && c.codigo.startsWith("1101")) : [];
+  const pactado = t.precio === null ? null : Number(t.precio);
+  const lista = Number(deCentavos(catalogo));
+  const listaAbonos = abonos.length > 0 && (
+    <p className="sub">Abonos: {abonos.map((a) => `anticipo n.º ${a.numero} del ${verFecha(a.fecha)} por RD$${verMonto(a.monto)}`).join(" · ")}{sinAplicar > 0n && ` · sin aplicar RD$${verMonto(deCentavos(sinAplicar))}`}</p>
+  );
   const cerrado = t.estado === "descartada";
   const saldo = factura ? Number(factura.saldo ?? factura.total) : 0;
   const pagada = !!factura && factura.estado !== "borrador" && !factura.anulada && saldo <= 0;
@@ -66,6 +74,10 @@ export async function CobroDelTrabajo({ empresaId, solicitudId }: { empresaId: s
             </div>
           )}
           {pagada && t.estado === "entregada" && <p className="ui-nota ok">Entregado y pagado: este trabajo está completo.</p>}
+          {listaAbonos}
+          {sinAplicar > 0n && factura.estado !== "borrador" && !factura.anulada && !pagada && cobra && (
+            <Formulario accion={aplicarAbonosAccion.bind(null, empresaId, solicitudId, t.factura_id!)} boton="Aplicar los abonos a la factura" className="fila boton-chico"><span /></Formulario>
+          )}
           <div className="fila">
             {suya && puedeVer(suya.pestanas, "/facturas") && <Link className="ui-boton" href={`/e/${propia}/facturas/${t.factura_id}`}>Abrir la factura</Link>}
             {factura.estado !== "borrador" && !factura.anulada && !pagada && enPropia("contabilizar", "/cobros") && (
@@ -89,6 +101,44 @@ export async function CobroDelTrabajo({ empresaId, solicitudId }: { empresaId: s
           )}
           {t.cobro !== "iguala" && !cerrado && (
             <>
+              <p style={{ margin: "0 0 4px" }}>
+                {pactado !== null ? <>Precio pactado: <strong>RD${verMonto(t.precio!)}</strong></> : lista > 0 ? <>Precio de la lista: <strong>RD${verMonto(deCentavos(catalogo))}</strong></> : "Sin precio todavía."}
+                <span className="sub"> (sin ITBIS)</span>
+                {pactado !== null && lista > pactado && <> · <Chip tono="aviso">Descuento de RD${verMonto((lista - pactado).toFixed(2))} sobre la lista</Chip></>}
+              </p>
+              {registra && (
+                <details style={{ marginBottom: 12 }}>
+                  <summary>{pactado === null ? "Poner el precio" : "Cambiar el precio"}</summary>
+                  <Formulario accion={guardarPrecio.bind(null, empresaId, solicitudId)} boton="Guardar el precio" className="fila">
+                    <label>Precio pactado, sin ITBIS (vacío = el de la lista{lista > 0 ? `, RD$${verMonto(deCentavos(catalogo))}` : ""})<input name="precio" inputMode="decimal" defaultValue={t.precio ?? ""} /></label>
+                  </Formulario>
+                </details>
+              )}
+              {listaAbonos}
+              {cobra && d.clienteId && (
+                <details style={{ marginBottom: 12 }}>
+                  <summary>Anotar un abono</summary>
+                  <Formulario accion={abonarTrabajoAccion.bind(null, empresaId, solicitudId)} boton="Guardar el abono" className="formulario">
+                    <div className="fila">
+                      <label>Monto (RD$)<input name="monto" inputMode="decimal" required /></label>
+                      <label>Cómo pagó
+                        <select name="forma" defaultValue="transferencia">
+                          <option value="transferencia">Transferencia o depósito</option><option value="efectivo">Efectivo</option>
+                          <option value="cheque">Cheque</option><option value="tarjeta">Tarjeta</option><option value="otro">Otra forma</option>
+                        </select>
+                      </label>
+                      <label>Entró a
+                        <select name="cuenta" defaultValue="" required>
+                          <option value="" disabled>Elige banco o caja</option>
+                          {cuentas.map((c) => <option key={c.id} value={c.id}>{c.codigo} · {c.nombre}</option>)}
+                        </select>
+                      </label>
+                      <label>Referencia<input name="referencia" maxLength={60} /></label>
+                    </div>
+                    <label>Comprobante del abono (foto o PDF)<input type="file" data-grande name="voucher" accept="image/jpeg,image/png,application/pdf" required /></label>
+                  </Formulario>
+                </details>
+              )}
               {viva ? (
                 <div style={{ marginBottom: 12 }}>
                   <p style={{ margin: "0 0 8px" }}>

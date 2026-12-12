@@ -59,11 +59,11 @@ export default async function FacturarTrabajo({ params, searchParams }: { params
       const escrito = campos.abono.trim() ? leerMonto(campos.abono) : "0";
       if (escrito === null) error = "El abono no es un número válido.";
       else abono = aCentavos(escrito);
-      if (abono > previa.total) error = `El abono no puede pasar del total (RD$${verMonto(deCentavos(previa.total))}).`;
+      if (abono > previa.total - previa.abonos) error = "El abono no puede pasar de lo que falta por pagar.";
       const ecf = await conEmpresa(propia, (tx) => emisorEcf(tx, propia));
       enBorrador = previa.descuento > 0n && !autoriza ? "descuento" : tocaEcf(ecf, hoy, previa.tipo) ? "ecf"
         : pideAprobacion(enPropia, "contabilizar") ? "aprobacion" : !puede(enPropia.permisos, "contabilizar") ? "permiso" : null;
-      if (previa.descuento > 0n && !autoriza && !campos.motivo.trim()) error = "Escribe por qué se pide el descuento.";
+      if (previa.descuento > 0n && !autoriza && !previa.pactado && !campos.motivo.trim()) error = "Escribe por qué se pide el descuento.";
     } catch (e) {
       if (!(e instanceof ErrorTrabajo || e instanceof ErrorContable)) throw e;
       error = e.message;
@@ -91,7 +91,7 @@ export default async function FacturarTrabajo({ params, searchParams }: { params
               </select>
             </label>
             <div className="fila">
-              <label>Precio (solo si el catálogo no lo tiene)<input name="precio" inputMode="decimal" defaultValue={campos.precio} placeholder={trabajo.precio ?? "0.00"} /></label>
+              <label>Precio pactado (vacío = el del catálogo)<input name="precio" inputMode="decimal" defaultValue={campos.precio} placeholder={trabajo.precio ?? "0.00"} /></label>
               <label>Descuento (monto o %)<input name="descuento" defaultValue={campos.descuento} placeholder="0" /></label>
               <label>Abono recibido (RD$)<input name="abono" inputMode="decimal" defaultValue={campos.abono} placeholder="0.00" /></label>
             </div>
@@ -116,8 +116,9 @@ export default async function FacturarTrabajo({ params, searchParams }: { params
                   <tr><th>ITBIS</th><td className="num">RD${dinero(previa.itbis)}</td></tr>
                   {previa.otros > 0n && <tr><th>Otros impuestos</th><td className="num">RD${dinero(previa.otros)}</td></tr>}
                   <tr><th>Total</th><td className="num"><strong>RD${dinero(previa.total)}</strong></td></tr>
-                  <tr><th>Abono</th><td className="num">RD${dinero(abono)}</td></tr>
-                  <tr><th>Saldo</th><td className="num"><strong>RD${dinero(previa.total - abono)}</strong></td></tr>
+                  {previa.abonos > 0n && <tr><th>Abonos anteriores</th><td className="num">− RD${dinero(previa.abonos)}</td></tr>}
+                  <tr><th>Abono de hoy</th><td className="num">RD${dinero(abono)}</td></tr>
+                  <tr><th>Saldo</th><td className="num"><strong>RD${dinero(previa.total > previa.abonos + abono ? previa.total - previa.abonos - abono : 0n)}</strong></td></tr>
                 </tbody>
               </table>
             </div>

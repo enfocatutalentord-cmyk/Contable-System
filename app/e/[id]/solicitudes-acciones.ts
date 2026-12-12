@@ -1,5 +1,6 @@
 "use server";
 
+import { precioPactado } from "@/lib/facturar-trabajo";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { esUuid, exigirPermiso } from "@/lib/acceso";
@@ -156,6 +157,12 @@ export async function cambiarEstadoSolicitud(empresaId: string, solicitudId: str
 
 // «Cotizar»: un borrador de propuesta en la empresa propia de la firma, con el servicio pedido y el precio de la categoría del
 // cliente (bloque 2). La solicitud queda «cotizada» con el número de la propuesta.
+// Con precio pactado en el trabajo, la cotización lo respeta: más que la lista, ese es; menos, se ve como descuento.
+function enPropuesta(lista: bigint, pactado: string | null) {
+  const p = precioPactado(lista, pactado === null ? null : aCentavos(pactado));
+  return { precioLista: p.precio, descuento: p.descuento };
+}
+
 export async function cotizarSolicitud(empresaId: string, solicitudId: string, _?: Estado): Promise<Estado> {
   const { usuario, empresa } = await exigirPermiso(empresaId, "registrar", "/solicitudes");
   if (!esUuid(solicitudId)) return { error: "Esa solicitud no existe." };
@@ -164,8 +171,8 @@ export async function cotizarSolicitud(empresaId: string, solicitudId: string, _
   const propia = f.propia;
   await exigirPermiso(propia, "registrar", "/propuestas");
   try {
-    const [s] = await conEmpresa(empresaId, (tx) => tx<{ estado: string; servicio_id: string | null; servicio: string | null; descripcion: string; fecha_requerida: string | null; propuesta_id: string | null }[]>`
-      SELECT estado, servicio_id, servicio, descripcion, to_char(fecha_requerida, 'YYYY-MM-DD') AS fecha_requerida, propuesta_id FROM solicitudes WHERE id = ${solicitudId}`);
+    const [s] = await conEmpresa(empresaId, (tx) => tx<{ estado: string; servicio_id: string | null; servicio: string | null; descripcion: string; fecha_requerida: string | null; propuesta_id: string | null; pactado: string | null }[]>`
+      SELECT precio::text AS pactado, estado, servicio_id, servicio, descripcion, to_char(fecha_requerida, 'YYYY-MM-DD') AS fecha_requerida, propuesta_id FROM solicitudes WHERE id = ${solicitudId}`);
     if (!s) return { error: "Esa solicitud no existe." };
     if (["completada", "entregada", "descartada"].includes(s.estado)) return { error: "Ese trabajo ya se cerró." };
     // Una sola cotización viva por trabajo: otra solo si la anterior se rechazó o ya no existe.
@@ -187,7 +194,7 @@ export async function cotizarSolicitud(empresaId: string, solicitudId: string, _
         empresaId: propia, usuarioId: usuario.id, clienteId: c.id, fecha: hoy, validaHasta: vence, requisitos: null, anticipoPct: "0",
         formaPago: null, entrega: s.fecha_requerida, notas: `Según la solicitud del cliente: ${s.descripcion}`.slice(0, 1000),
         lineas: [{ servicioId: sv?.id ?? null, descripcion: sv?.nombre ?? s.servicio ?? s.descripcion.slice(0, 200), cantidad: 10000n,
-          precioLista: aCentavos(precio), descuento: 0n, impuestoId, adicionalId: sv?.impuesto_adicional_id ?? null, unidadId: sv?.unidad_id ?? null }],
+          ...enPropuesta(aCentavos(precio), s.pactado), impuestoId, adicionalId: sv?.impuesto_adicional_id ?? null, unidadId: sv?.unidad_id ?? null }],
       });
       const [{ numero }] = await tx<{ numero: number }[]>`SELECT numero FROM propuestas WHERE id = ${id}`;
       return { id, numero };

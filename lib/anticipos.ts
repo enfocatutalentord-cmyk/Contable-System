@@ -18,7 +18,7 @@ export async function cuentaAnticipos(tx: Tx): Promise<string> {
 
 export type DatosAnticipo = {
   empresaId: string; usuarioId: string; clienteId: string; fecha: string; monto: bigint; cuentaDestinoId: string; formaPago: string;
-  referencia: string | null; notas: string | null; propuestaId: string | null;
+  referencia: string | null; notas: string | null; propuestaId: string | null; solicitudId?: string | null;
 };
 
 export async function registrarAnticipo(tx: Tx, d: DatosAnticipo): Promise<{ id: string; numero: number }> {
@@ -48,9 +48,9 @@ export async function registrarAnticipo(tx: Tx, d: DatosAnticipo): Promise<{ id:
   });
   const [{ id }] = await tx<{ id: string }[]>`
     INSERT INTO anticipos (empresa_id, numero, cliente_id, propuesta_id, fecha, monto, cuenta_destino_id, cuenta_anticipo_id, forma_pago,
-                           referencia, notas, asiento_id, creado_por)
+                           referencia, notas, asiento_id, creado_por, solicitud_id)
     VALUES (${d.empresaId}, ${numero}, ${d.clienteId}, ${d.propuestaId}, ${d.fecha}, ${deCentavos(d.monto)}, ${d.cuentaDestinoId}, ${anticipos},
-            ${d.formaPago}, ${d.referencia}, ${d.notas}, ${asiento.id}, ${d.usuarioId}) RETURNING id`;
+            ${d.formaPago}, ${d.referencia}, ${d.notas}, ${asiento.id}, ${d.usuarioId}, ${d.solicitudId ?? null}) RETURNING id`;
   await bitacora(tx, d.empresaId, d.usuarioId, "anticipo_registrado", { numero, monto: deCentavos(d.monto) });
   return { id, numero };
 }

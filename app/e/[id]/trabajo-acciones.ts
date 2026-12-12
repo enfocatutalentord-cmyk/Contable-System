@@ -7,7 +7,7 @@ import { esUuid, exigirPermiso, pideAprobacion } from "@/lib/acceso";
 import { bitacora } from "@/lib/asientos";
 import { conEmpresa, conEmpresas, db, mensajeError } from "@/lib/db";
 import { ErrorExpediente, guardarArchivos, leerArchivos } from "@/lib/expediente";
-import { generarYCobrar, leerVenta, marcarCobro, solicitudDeTramite, type Abono, type Cobro } from "@/lib/facturar-trabajo";
+import { abonarTrabajo, aplicarAbonos, fijarPrecio, generarYCobrar, leerVenta, marcarCobro, solicitudDeTramite, type Abono, type Cobro } from "@/lib/facturar-trabajo";
 import { serviciosDeLaFirma } from "@/lib/formularios";
 import { aCentavos, hoyISO, leerMonto } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
@@ -99,6 +99,72 @@ export async function elegirCobro(empresaId: string, sid: string, cobro: Cobro, 
   volver(empresaId, sid);
   revalidatePath(`/firma/${empresa.firma_id}/tramites`, "layout");
   return { ok: cobro === "iguala" ? "Va incluido en la iguala: no se factura aparte." : "Se cobra aparte." };
+}
+
+async function deTrabajo(empresaId: string, sid: string, permiso: "registrar" | "contabilizar") {
+  const { usuario, empresa } = await exigirPermiso(empresaId, "registrar", "/solicitudes");
+  const propia = await propiaDe(empresa.firma_id);
+  if (!esUuid(sid) || !propia) throw new ErrorTrabajo("No se puede cobrar este trabajo.");
+  if (permiso === "contabilizar") await exigirPermiso(propia, "contabilizar", "/cobros");
+  return { empresa, propia, datos: { empresaId, propiaId: propia, solicitudId: sid, usuarioId: usuario.id, hoy: hoyISO() } };
+}
+
+function refrescar(empresaId: string, sid: string, firmaId: string, propia: string) {
+  volver(empresaId, sid);
+  revalidatePath(`/e/${propia}`, "layout");
+  revalidatePath(`/firma/${firmaId}/tramites`, "layout");
+}
+
+export async function guardarPrecio(empresaId: string, sid: string, _: Estado, fd: FormData): Promise<Estado> {
+  try {
+    const t = await deTrabajo(empresaId, sid, "registrar");
+    await conEmpresas((tx, en) => fijarPrecio(tx, en, t.datos, String(fd.get("precio") ?? "")));
+    refrescar(empresaId, sid, t.empresa.firma_id, t.propia);
+  } catch (e) {
+    if (e && typeof e === "object" && "digest" in e) throw e;
+    return error(e);
+  }
+  return { ok: "Precio guardado." };
+}
+
+export async function abonarTrabajoAccion(empresaId: string, sid: string, _: Estado, fd: FormData): Promise<Estado> {
+  const v = (k: string) => String(fd.get(k) ?? "").trim();
+  let numero: number;
+  try {
+    const t = await deTrabajo(empresaId, sid, "contabilizar");
+    const monto = leerMonto(v("monto"));
+    if (monto === null || aCentavos(monto) <= 0n) return { error: "Escribe cuánto abonó." };
+    if (!esUuid(v("cuenta"))) return { error: "Elige el banco o caja donde entró." };
+    await traerSubidas(fd);
+    const archivo = fd.get("voucher");
+    const abono: Abono = {
+      monto: aCentavos(monto), forma: FORMAS_ABONO.includes(v("forma")) ? v("forma") : "transferencia", cuentaId: v("cuenta"), referencia: v("referencia").slice(0, 60) || null,
+      voucher: archivo instanceof File && archivo.size ? { nombre: archivo.name, bytes: new Uint8Array(await archivo.arrayBuffer()) } : null,
+    };
+    numero = await conEmpresas((tx, en) => abonarTrabajo(tx, en, { ...t.datos, abono }));
+    refrescar(empresaId, sid, t.empresa.firma_id, t.propia);
+  } catch (e) {
+    if (e && typeof e === "object" && "digest" in e) throw e;
+    return error(e);
+  }
+  return { ok: `Abono anotado: recibo de anticipo n.º ${numero}.` };
+}
+
+export async function aplicarAbonosAccion(empresaId: string, sid: string, facturaId: string, _: Estado): Promise<Estado> {
+  try {
+    const t = await deTrabajo(empresaId, sid, "contabilizar");
+    if (!esUuid(facturaId)) return { error: "Esa factura no existe." };
+    await conEmpresas(async (tx, en) => {
+      await en(empresaId);
+      if (!(await tx`SELECT 1 FROM solicitudes WHERE id = ${sid} AND factura_id = ${facturaId}`).length) throw new ErrorTrabajo("Esa factura no es de este trabajo.");
+      return aplicarAbonos(tx, en, t.datos, facturaId);
+    });
+    refrescar(empresaId, sid, t.empresa.firma_id, t.propia);
+  } catch (e) {
+    if (e && typeof e === "object" && "digest" in e) throw e;
+    return error(e);
+  }
+  return { ok: "Abonos aplicados a la factura." };
 }
 
 // «Generar la factura», después de verla: queda ligada al trabajo; se emite si la persona puede y, si hay abono, entra con su comprobante.
