@@ -1,12 +1,14 @@
 import { docxDeParrafos, type Parrafo } from "./cartas-trabajo.ts";
 import { DOCUMENTOS_DOCX } from "./formatos-empresa-docx.ts";
+import { EMPIRE_DOCX, LOGO_EMPIRE } from "./formatos-empire-docx.ts";
+import { ponerMembrete } from "./plantillas-word.ts";
 import { guardarPlantilla, plantillasDeFirma } from "./plantillas-documento.ts";
 
 // Formatos de Patricia (10-dic-2026), entrega 5: los documentos de empresa (constitución y cesión de cuotas) y las cartas, como plantillas de
 // Word. Los datos del cliente se llenan solos; los de terceros (nombres y cédulas) van en blanco y se escriben al generar cada uno.
 
-export type Grupo = "documentos" | "cartas";
-export const CODIGO: Record<Grupo, string> = { documentos: "DC", cartas: "CA" };
+export type Grupo = "documentos" | "cartas" | "empire";
+export const CODIGO: Record<Grupo, string> = { documentos: "DC", cartas: "CA", empire: "EM" };
 
 const ENCABEZADO: Parrafo[] = [
   { texto: "{{nombre_empresa}}", negrita: true, alinear: "center", tam: 14, despues: 0 },
@@ -64,8 +66,52 @@ export const CARTAS_EMPRESA: { nombre: string; descripcion: string; parrafos: Pa
   },
 ];
 
+// La Hoja de Acuerdo (EMP-F02) venía en PDF: se escribe aquí con su mismo contenido.
+const L = (texto: string): Parrafo => ({ texto, alinear: "left" });
+const T = (texto: string): Parrafo => ({ texto, negrita: true, alinear: "left", antes: 200 });
+const HOJA_ACUERDO: Parrafo[] = [
+  { texto: "Hoja de Acuerdo con el Cliente · EMP-F02", negrita: true, alinear: "center", tam: 15, despues: 80 },
+  { texto: "Resume las condiciones negociadas entre Empire y el cliente. La firman ambas partes en señal de conformidad y sirve de base para elaborar el contrato de servicios.", alinear: "center" },
+  T("1. Cliente"), L("Razón social / nombre del cliente: {{nombre_empresa}}"), L("RNC / Cédula: {{rnc}}"), L("Fecha de la negociación: {{fecha_de_negociacion}}     Fecha de inicio del servicio: {{fecha_de_inicio}}     Día de facturación: {{dia_de_facturacion}}"),
+  T("2. Clasificación"), L("Categoría (la que cumpla dos de los tres criterios de la ficha):  ☐ Pequeña   ☐ Mediana   ☐ Grande   ☐ Sin operaciones"),
+  T("3. Tipo de acuerdo"), L("☐ Normal   ☐ Plan de Arranque   ☐ Ajuste gradual   ☐ Acuerdo especial   ☐ Declaración en cero"),
+  L("Iguala mensual acordada (RD$, sin ITBIS): {{iguala_en_numeros}}     ¿Requiere comprobante con valor fiscal?  ☐ Sí   ☐ No"),
+  L("Complete solo el bloque que corresponda al tipo de acuerdo marcado:"),
+  L("Plan de Arranque:  ☐ Mes gratis   Tarifa especial RD$ ________   Desde ________   Hasta ________"),
+  L("Ajuste gradual:  Tarifa actual RD$ ________   Nueva iguala RD$ ________   Fecha en que aplica ________"),
+  L("Acuerdo especial:  Monto de deuda RD$ ________   Cuota mensual RD$ ________   Fecha de término ________"),
+  L("Declaración en cero:  Tarifa RD$ ________ (de 600 a 2,500)   Revisar cuando inicie operaciones (fecha) ________"),
+  L("Iguala normal que aplicará al terminar la tarifa especial (RD$): ________     Fecha de aviso al cliente: ________"),
+  T("4. Servicios incluidos en la iguala"),
+  L("☐ Registro contable mensual   ☐ Formatos 606 / 607 / 608   ☐ Declaración de ITBIS (IT-1)"), L("☐ Retenciones (IR-17)   ☐ Retenciones asalariados (IR-3)   ☐ Preparación de TSS"),
+  L("☐ Nómina   ☐ Declaración anual (IR-2 / IR-1)   ☐ Asesoría fiscal básica"), L("Servicios adicionales acordados (se cobran aparte, según lista de precios): ______________________________"),
+  T("5. Condiciones especiales y conformidad"), L("Condiciones especiales o acuerdos que deben quedar por escrito:"), L("________________________________________________________________________"), L("________________________________________________________________________"),
+  L("Ambas partes declaran estar de acuerdo con las condiciones aquí descritas, que serán formalizadas en el contrato de servicios."),
+  { texto: "Nombre y firma del cliente: ____________________     Fecha: __________", alinear: "left", antes: 600 },
+  { texto: "Aprobado: Patricia Paulino, CEO ____________________     Fecha: __________", alinear: "left", antes: 400 },
+  T("Control de la coordinadora"), L("Contrato elaborado (fecha) ______   Visto bueno de Patricia ______   Contrato firmado (fecha) ______   Lista maestra actualizada ______"),
+];
+
+// Los que no traen encabezado propio llevan arriba el logo de Empire (y los formularios en blanco, el cliente).
+function conLogo(bytes: Uint8Array, datos: string[]): Uint8Array {
+  const logo = new Uint8Array(Buffer.from(LOGO_EMPIRE, "base64"));
+  const v = new DataView(logo.buffer, logo.byteOffset);
+  return ponerMembrete(bytes, { logo: { tipo: "image/png", bytes: logo, ancho: v.getUint32(16), alto: v.getUint32(20) }, datos });
+}
+const DE_CLIENTE = ["Cliente: {{nombre_empresa}} · RNC {{rnc}} · {{fecha}}"];
+
+function formatosEmpire(): { nombre: string; descripcion: string; bytes: () => Uint8Array }[] {
+  const descripcion = "Documento de Empire para completar con los datos del cliente.";
+  const sinLogo = (clave: string) => clave === "levantamiento" || clave.startsWith("anexo");
+  const archivos = EMPIRE_DOCX.map((d) => ({
+    nombre: d.nombre, descripcion,
+    bytes: () => (sinLogo(d.clave) ? conLogo(bytesDe(d.base64), DE_CLIENTE) : d.clave === "ficha" ? ponerMembrete(bytesDe(d.base64), { logo: null, datos: DE_CLIENTE }) : bytesDe(d.base64)),
+  }));
+  return [archivos[0], { nombre: "Hoja de acuerdo con el cliente", descripcion, bytes: () => conLogo(docxDeParrafos(HOJA_ACUERDO), []) }, ...archivos.slice(1)];
+}
+
 const bytesDe = (base64: string) => new Uint8Array(Buffer.from(base64, "base64"));
-export const formatosDe = (grupo: Grupo): { nombre: string; descripcion: string; bytes: () => Uint8Array }[] => (grupo === "cartas"
+export const formatosDe = (grupo: Grupo): { nombre: string; descripcion: string; bytes: () => Uint8Array }[] => (grupo === "empire" ? formatosEmpire() : grupo === "cartas"
   ? CARTAS_EMPRESA.map((c) => ({ nombre: c.nombre, descripcion: c.descripcion, bytes: () => docxDeParrafos(c.parrafos) }))
   : DOCUMENTOS_DOCX.map((d) => ({ nombre: d.nombre, descripcion: "Borrador de la firma para completar y revisar.", bytes: () => bytesDe(d.base64) })));
 

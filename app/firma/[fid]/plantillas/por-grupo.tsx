@@ -12,8 +12,9 @@ import { FormularioDocumento } from "./formulario-documento";
 
 export type Busqueda = { empresa?: string; plantilla?: string; hecho?: string; e?: string; ref?: string };
 
-const TEXTOS: Record<Grupo, { ruta: "documentos-empresa" | "cartas-empresa"; titulo: string; uno: string; descripcion: string }> = {
+const TEXTOS: Record<Grupo, { ruta: "documentos-empresa" | "cartas-empresa" | "documentos-empire"; seccion?: string; titulo: string; uno: string; descripcion: string }> = {
   documentos: { ruta: "documentos-empresa", titulo: "Documentos de empresa", uno: "Documento", descripcion: "Constitución de la empresa y cesión de cuotas. Eliges el cliente y el documento, se llenan sus datos, escribes los de los socios y sale en Word, con su logo si lo marcas, guardado en su expediente." },
+  empire: { ruta: "documentos-empire", titulo: "Documentos de Empire", uno: "Documento", descripcion: "Contrato de servicios, hoja de acuerdo, cartas de ajuste de iguala y levantamiento con sus anexos. Se llenan con los datos del cliente; los montos y lo demás se escriben antes de generar." },
   cartas: { ruta: "cartas-empresa", titulo: "Cartas", uno: "Carta", descripcion: "Cartas a la TSS, los bancos, ONAPI y la Cámara de Comercio. Sale en Word con el logo del cliente y queda en su expediente." },
 };
 

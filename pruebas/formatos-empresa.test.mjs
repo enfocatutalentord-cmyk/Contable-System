@@ -5,13 +5,13 @@ import { strFromU8, unzipSync } from "fflate";
 import { formatosDe } from "../lib/formatos-empresa.ts";
 import { leerEspacios, llenarDocx } from "../lib/plantillas-word.ts";
 
-const todos = [...formatosDe("documentos"), ...formatosDe("cartas")];
+const todos = [...formatosDe("documentos"), ...formatosDe("cartas"), ...formatosDe("empire")];
 const texto = (b) => Object.entries(unzipSync(b)).filter(([n]) => n.endsWith(".xml")).map(([, x]) => strFromU8(x)).join(" ").replace(/<[^>]+>/g, " ");
 
-test("son 12 y ninguno trae cédulas, RNC ni correos de nadie", () => {
-  assert.equal(todos.length, 12);
+test("son 23 y ninguno trae cédulas, RNC ni correos de nadie", () => {
+  assert.equal(todos.length, 23);
   for (const f of todos) {
-    const malos = (texto(f.bytes()).match(/\b\d{3}-\d{7}-\d\b|\b\d-\d\d-\d{5}-\d\b|\b[\w.]+@[\w.]+\.[a-z]+\b/g) ?? []).filter((x) => /[1-9]/.test(x));
+    const malos = (texto(f.bytes()).match(/\b\d{3}-\d{7}-\d\b|\b\d-\d\d-\d{5}-\d\b|\b[\w.]+@[\w.]+\.[a-z]+\b/g) ?? []).filter((x) => /[1-9]|@/.test(x) && !/empiretaxnlegal@gmail\.com|^1-?33-?09734|133-09734-6/.test(x));
     assert.deepEqual(malos, [], f.nombre);
   }
 });
