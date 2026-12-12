@@ -9,6 +9,7 @@ const config: NextConfig = {
     // El dictamen lleva el logo de la marca cuando Empire no tiene uno en su ficha.
     "/firma/[fid]/informe/archivo": ["./public/marca/logo.png"],
     "/firma/[fid]/informe": ["./public/marca/logo.png"],
+    "/firma/[fid]/manual/pdf": ["./public/manual/*", "./node_modules/pdfkit/js/data/**/*", "./node_modules/pdfmake/**/*"],
     "/e/[id]/exportar/[reporte]": ["./node_modules/pdfkit/js/data/**/*", "./node_modules/pdfmake/**/*"],
   },
 };
