@@ -23,11 +23,18 @@ export const MANUAL: Capitulo[] = [
     ] },
   ] },
   { titulo: "El día a día", pantallas: [
+    { imagen: "mi-agenda", titulo: "Mi agenda", donde: "Menú de la izquierda, arriba", para: "Tu mes en calendario: pendientes, pasos, entregas y citas.", pasos: [
+      "Arriba sale lo atrasado. Pulsa un día para ver lo que tiene.",
+      "Para anotar algo, abre «Anotar un pendiente»: puede ser para ti o para una administradora.",
+      "Lo que asignaste sale abajo, en «Lo que asigné».",
+    ] },
     { imagen: "agenda", titulo: "Agenda de la auxiliar", donde: "Menú de la izquierda, arriba", para: "Lo que tienes asignado cada día.", pasos: [
       "Usa «Día anterior», «Día siguiente» o el calendario para cambiar de día.",
       "En cada tarea marca «Realizado», «En espera» o «Pasar a otra fecha», y escribe un comentario si hace falta.",
       "Lo que no se hace pasa solo al siguiente día laborable.",
       "Para anotar algo nuevo, abre «Cargar un pendiente».",
+      "Con «Foto o documento» anexas una constancia: sirve también en Tareas del mes y en las citas.",
+      "«Anular» deja constancia. Lo que tú creaste y no se ha hecho lo puedes eliminar.",
     ] },
     { imagen: "envios", titulo: "Bandeja de envíos", donde: "Menú de la izquierda, arriba", para: "Lo que está listo para mandarle al cliente.", pasos: [
       "Revisa la lista y elige por dónde enviar: el chat del cliente, su grupo o el correo.",
@@ -69,11 +76,14 @@ export const MANUAL: Capitulo[] = [
       "Dentro del trámite cierra los pasos en orden; cada paso pide su documento.",
       "Los comentarios pueden sumar días a la fecha de entrega.",
       "Al terminar carga el documento definitivo y envíaselo al cliente.",
+      "En «Cobro» di cómo se cobra y pon el precio pactado. Si es menor que el de la lista, sale como descuento y necesita autorización.",
+      "Los abonos se anotan ahí con su comprobante, si tienes permiso para cobrar; la factura sale por lo pendiente.",
     ] },
     { imagen: "solicitudes", titulo: "Solicitudes", donde: "Trámites y solicitudes › Solicitudes", para: "Lo que piden los clientes.", pasos: [
       "Abre «Nueva solicitud» y anota qué pide, para cuándo y quién la trabaja.",
       "Pon el nombre y teléfono de la persona con quien hay que hablar.",
       "Para concluirla, carga el documento entregado o la foto de constancia.",
+      "El precio y los abonos se anotan en «Cobro», igual que en los trámites.",
       "Lo que concluyas sale en el reporte del mes del cliente.",
     ] },
     { imagen: "calendario", titulo: "Calendario de trabajo", donde: "Trámites y solicitudes › Calendario de trabajo", para: "Ver pasos, esperas y entregas por fecha.", pasos: [
