@@ -1,6 +1,7 @@
 import { ErrorContable } from "./asientos.ts";
 import type { Condiciones } from "./condiciones.ts";
 import { guardarCondiciones, leerCondiciones } from "./condiciones.ts";
+import { esQuienAutoriza } from "./suspensiones.ts";
 import { conEmpresa, conEmpresas, db } from "./db.ts";
 import { crearEmpresa, leerFicha, type Ficha } from "./empresas.ts";
 import { leerLlegada, type Llegada } from "./ficha.ts";
@@ -36,6 +37,7 @@ export function leerClienteCompleto(fd: FormData, administrador: boolean, hoy: s
 export async function crearClienteCompleto(d: {
   firmaId: string; usuarioId: string; administrador: boolean; propiaId: string | null; ficha: Ficha; condiciones: Condiciones | null; llegada?: Llegada | null;
 }): Promise<string> {
+  if (d.condiciones?.iguala?.descuento && !(await esQuienAutoriza(d.firmaId, d.usuarioId))) throw new ErrorContable("El descuento lo autoriza Patricia.");
   if (d.condiciones?.iguala && !d.propiaId) throw new ErrorContable("Para guardar la iguala primero hay que elegir la empresa que factura, en Contabilidad.");
   const id = await crearEmpresa({ firmaId: d.firmaId, usuarioId: d.usuarioId, ficha: d.ficha });
   // En constitución: se abre la lista de pasos (nombre provisional, sin RNC hasta que ONAPI y la DGII aprueben).

@@ -13,6 +13,8 @@ import { cargoDelCliente } from "@/lib/cargo-aplicacion";
 import { conEmpresa, mensajeError } from "@/lib/db";
 import { limpiarRnc } from "@/lib/empresas";
 import { cargarListaP01 } from "@/lib/lista-p01";
+import { afectadosPorPrecio } from "@/lib/condiciones-precio";
+import { esQuienAutoriza } from "@/lib/suspensiones";
 import { redondearDiv } from "@/lib/calculos";
 import { clienteDeFormulario, ErrorClienteRapido } from "@/lib/cliente-rapido";
 import { autorizarDescuento, leerDescuento, revisarPrecios } from "@/lib/descuentos";
@@ -95,7 +97,7 @@ export async function guardarCliente(empresaId: string, _: Estado, fd: FormData)
 // ───── Productos y servicios ─────
 
 export async function guardarServicio(empresaId: string, _: Estado, fd: FormData): Promise<Estado> {
-  const { usuario } = await exigirPermiso(empresaId, "registrar", "/servicios");
+  const { usuario, empresa } = await exigirPermiso(empresaId, "registrar", "/servicios");
   const id = texto(fd, "id");
   const nombre = texto(fd, "nombre");
   const precio = leerMonto(texto(fd, "precio"));
@@ -119,6 +121,7 @@ export async function guardarServicio(empresaId: string, _: Estado, fd: FormData
   if (precio === null) return { error: "El precio no es válido." };
   if (!esUuid(impuesto)) return { error: "Elige el ITBIS (o exento)." };
   if ((adicional && !esUuid(adicional)) || (cuenta && !esUuid(cuenta))) return { error: "Datos no válidos." };
+  let preguntar = "";
   try {
     await conEmpresa(empresaId, async (tx) => {
       const [p] = await tx<{ tipo: string }[]>`SELECT tipo FROM impuestos WHERE id = ${impuesto}`;
@@ -140,13 +143,16 @@ export async function guardarServicio(empresaId: string, _: Estado, fd: FormData
       } else {
         [{ id: servicioId }] = await tx<{ id: string }[]>`INSERT INTO servicios ${tx({ ...datos, empresa_id: empresaId })} RETURNING id`;
       }
-      await guardarPrecios(tx, empresaId, servicioId, precios);
+      const cambiados = await guardarPrecios(tx, empresaId, servicioId, precios);
+      // Ajustes del 11-dic: si cambió un precio de la lista y hay igualas de ese servicio, se pregunta si se aplica.
+      if (id && cambiados && (await afectadosPorPrecio(tx, servicioId, hoyISO())).some((a) => a.actual !== a.nuevo)) preguntar = servicioId;
       await bitacora(tx, empresaId, usuario.id, id ? "servicio_editado" : "servicio_creado", { nombre });
     });
   } catch (e) {
     return { error: (e as { code?: string }).code === "23505" ? "Ya hay un servicio con ese código." : mensajeError(e) };
   }
   revalidatePath(`/e/${empresaId}/servicios`);
+  if (preguntar && (await esQuienAutoriza(empresa.firma_id, usuario.id))) redirect(`/e/${empresaId}/igualas/cambio-precios?servicio=${preguntar}`);
   if (id) redirect(`/e/${empresaId}/servicios`);
   return { ok: `${nombre} guardado.` };
 }

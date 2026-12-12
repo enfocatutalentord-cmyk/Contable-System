@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { CobrosDelCliente } from "@/app/cobros-del-cliente";
 import { CamposFicha } from "@/app/campos-ficha";
+import { CondicionesYPrecios } from "@/app/condiciones-y-precios";
+import { esQuienAutoriza } from "@/lib/suspensiones";
 import { Formulario } from "@/app/formulario";
 import { Chip, Pagina, Panel } from "@/app/ui/componentes";
 import { accesoEmpresa, misFirmas } from "@/lib/acceso";
@@ -379,6 +381,9 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
           </Formulario>
         )}
       </Panel>
+      {seccion === "relacion" && !esPropia && adminFirma && propiaId && (
+        <CondicionesYPrecios firmaId={empresa.firma_id} propiaId={propiaId} empresaId={id} usaAplicacion={!!f.usa_aplicacion} autoriza={await esQuienAutoriza(empresa.firma_id, usuario.id)} />
+      )}
       {seccion === "relacion" && !esPropia && <CobrosDelCliente firmaId={empresa.firma_id} empresaId={id} usuarioId={usuario.id} administrador={adminFirma} />}
       {seccion === "vencimientos" && editable && (
         <Panel titulo={enEdicion ? `Renovar o cambiar: ${enEdicion.nombre}` : "Agregar un documento que vence"}>

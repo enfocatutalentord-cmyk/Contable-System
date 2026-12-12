@@ -12,6 +12,8 @@ import { conEmpresa } from "@/lib/db";
 import { EstadoAprobacion } from "../../estado-aprobacion";
 import { verPorcentaje } from "@/lib/fiscal";
 import { hoyISO, verFecha, verMonto } from "@/lib/montos";
+import { cotejoDeCliente } from "@/lib/condiciones-precio";
+import { CATEGORIAS } from "@/lib/ficha";
 import { puede, puedeOPide } from "@/lib/permisos";
 import { puedeVer } from "@/lib/pestanas";
 import { dondeEmiteEcf, ECF_DE, emisorEcf, esEcf, MOTIVOS_608, NOMBRE_NCF, type TipoNcf } from "@/lib/ventas";
@@ -131,6 +133,12 @@ export default async function VerFactura({ params, searchParams }: {
   const titulo = esNota ? `Nota de crédito${electronica ? " electrónica" : ""}` : `Factura de ${NOMBRE_NCF[f.tipo_ncf].toLowerCase()}`;
   // WhatsApp (bloque 3c): las facturas de la empresa propia a sus clientes (igualas y demás servicios).
   const propia = (await misFirmas(usuario.id)).some((x) => x.empresa_propia_id === id);
+  const cotejo = borrador && propia && !esNota && !paraClientes
+    ? await conEmpresa(id, async (tx) => {
+      const [x] = await tx<{ cliente_id: string }[]>`SELECT cliente_id FROM facturas WHERE id = ${fid}`;
+      return cotejoDeCliente(tx, x.cliente_id, hoyISO());
+    })
+    : null;
   const whatsapp = propia && !borrador && !esNota && !f.anulada && puede(permisos, "exportar");
   // Correo (entrega A): toda factura o nota emitida y vigente, de la empresa propia o de un cliente; el historial siempre.
   const conCorreo = !borrador && !paraClientes && !registroDeCliente && puede(permisos, "exportar");
@@ -181,6 +189,22 @@ export default async function VerFactura({ params, searchParams }: {
       <div className="ui-factura">
         <div className="ui-factura-contenido">
           {apr.a && <div className="no-imprimir"><EstadoAprobacion empresaId={id} aprobacion={apr.a} historial={apr.h} puedeAprobar={puede(permisos, "aprobar")} usuarioId={usuario.id} /></div>}
+          {cotejo && (
+            <section className="ui-panel">
+              <header><h2>Cotejo con las condiciones del cliente</h2></header>
+              <div className="ui-panel-cuerpo">
+                <p style={{ margin: 0 }}>
+                  Categoría: {cotejo.categoria ? CATEGORIAS[cotejo.categoria as keyof typeof CATEGORIAS] : "sin categoría"}
+                  {cotejo.pactado && <> · iguala pactada RD${verMonto(cotejo.pactado)}</>}
+                  {cotejo.lista && <> · de lista RD${verMonto(cotejo.lista)}</>}
+                  {cotejo.descuento && <> · con descuento paga RD${verMonto(cotejo.descuento)}</>}
+                  {cotejo.diaPago && <> · paga hasta el día {cotejo.diaPago}</>}
+                </p>
+                {cotejo.bajo && <p className="ui-nota aviso">La iguala pactada está por debajo del precio de su categoría.</p>}
+                <p className="sub" style={{ marginBottom: 0 }}>Revisa que la factura coincida antes de emitirla.</p>
+              </div>
+            </section>
+          )}
           {esperaDescuento && (
             <div className="ui-panel no-imprimir">
               <header><h2>Descuento esperando autorización</h2></header>

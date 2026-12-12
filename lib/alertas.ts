@@ -6,6 +6,8 @@ import { avisosDe, ir2PorCobrar, listarAcuerdos, listarMensualidades } from "./i
 import { DIA_MAXIMO, DIA_MINIMO, fechaFacturacion, igualaDelMes, nombrePeriodo, periodoDe, sumarMeses } from "./igualas.ts";
 import { verFecha, verMonto } from "./montos.ts";
 import { avisosDePrecios } from "./precios-cliente.ts";
+import { emprendedoresPorTerminar, igualasBajoLista } from "./condiciones-precio.ts";
+import { CATEGORIAS } from "./ficha.ts";
 import { sumarLaborables } from "./dias-laborables.ts";
 import { sumarDias } from "./tramites.ts";
 
@@ -308,6 +310,16 @@ export async function alertasDeIgualas(tx: Tx, d: { hoy: string; base: string; a
     poner("urgente", `${f.iguala ? "Iguala atrasada" : "Mensualidad del sistema atrasada"} de ${f.cliente}: RD$${verMonto(f.saldo)} (venció el ${verFecha(f.vence)})`, `${base}/cxc`, f.vence);
   }
   for (const x of await avisosDePrecios(tx, hoy)) poner("aviso", x.texto, `${base}/igualas/precios`, x.hasta);
+  const ficha = (empresaId: string | null) => (empresaId ? `/e/${empresaId}/empresa?seccion=relacion` : `${base}/igualas`);
+  for (const x of await igualasBajoLista(tx, hoy)) {
+    poner("aviso", `${x.cliente}: la iguala de RD$${verMonto(x.monto)} está por debajo del precio de su categoría (RD$${verMonto(x.lista)})`, ficha(x.empresaId));
+  }
+  for (const x of await emprendedoresPorTerminar(tx, hoy)) {
+    const despues = CATEGORIAS[x.despues as keyof typeof CATEGORIAS];
+    poner("aviso", x.hasta >= hoy
+      ? `${x.cliente}: deja de ser emprendedor el ${verFecha(x.hasta)} y pasa a ${despues}; avísale el precio nuevo`
+      : `${x.cliente}: terminó su plazo de emprendedor el ${verFecha(x.hasta)}; ya se le cobra como ${despues}`, ficha(x.empresa_id), x.hasta);
+  }
   const acuerdos = await listarAcuerdos(tx);
   for (const x of avisosDe(acuerdos, hoy, arranque)) poner("aviso", `${x.acuerdo.cliente}: ${x.texto}`, `${base}/igualas`);
   for (const x of await ir2PorCobrar(tx, acuerdos, hoy, arranque)) {

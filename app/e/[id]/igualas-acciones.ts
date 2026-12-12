@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { esUuid, exigirPermiso } from "@/lib/acceso";
 import { bitacora, ErrorContable } from "@/lib/asientos";
 import { conEmpresa, mensajeError, type Tx } from "@/lib/db";
+import { esQuienAutoriza } from "@/lib/suspensiones";
 import { DIA_DE_PAGO, DIA_MAXIMO, DIA_MINIMO, esPeriodo, FRECUENCIAS, igualaBajoMinimo, leerCambios, nombrePeriodo, SERVICIOS_INCLUIDOS, TIPOS_ACUERDO } from "@/lib/igualas";
 import {
   crearRecurrenteDesdeFactura, guardarMensualidad, marcarIr2Cobrado, prepararIgualas, prepararRecurrenteAhora, prepararRecurrentes, type Preparacion,
@@ -46,7 +47,7 @@ function resumen(r: Preparacion, que: string): Estado {
 // ───── Acuerdos ─────
 
 export async function guardarAcuerdo(empresaId: string, _: Estado, fd: FormData): Promise<Estado> {
-  const { usuario, adminFirma } = await exigirPermiso(empresaId, "registrar", "/igualas");
+  const { usuario, adminFirma, empresa } = await exigirPermiso(empresaId, "registrar", "/igualas");
   // Las condiciones de la iguala (montos) las ponen solo las administradoras (reconstrucción, entrega 2a).
   if (!adminFirma) return { error: "Las condiciones de la iguala las ponen las administradoras." };
   const id = texto(fd, "id");
@@ -84,6 +85,12 @@ export async function guardarAcuerdo(empresaId: string, _: Estado, fd: FormData)
     };
     bajoMinimo = await conEmpresa(empresaId, async (tx) => {
       const [c] = await tx<{ categoria: string | null }[]>`SELECT categoria_vigente(clientes) AS categoria FROM clientes WHERE id = ${cliente}`;
+      // El descuento (tarifa especial) solo lo pone o lo cambia quien autoriza.
+      const [antes] = id && esUuid(id)
+        ? await tx<{ tarifa: string | null; hasta: string | null }[]>`SELECT tarifa_especial::text AS tarifa, to_char(tarifa_hasta, 'YYYY-MM-DD') AS hasta FROM acuerdos_cliente WHERE id = ${id}`
+        : [];
+      const igual = (tarifa === null && !antes?.tarifa) || (tarifa !== null && !!antes?.tarifa && aCentavos(tarifa) === aCentavos(antes.tarifa) && tarifaHasta === antes.hasta);
+      if (!igual && tarifa !== null && !(await esQuienAutoriza(empresa.firma_id, usuario.id))) throw new ErrorContable("El descuento o tarifa especial lo autoriza Patricia.");
       if (id) {
         if (!esUuid(id)) throw new ErrorContable("El acuerdo no existe");
         const r = await tx`UPDATE acuerdos_cliente SET ${tx({ ...datos, activo: fd.get("activo") === "on" })}, cambios = ${tx.json(cambios)} WHERE id = ${id}`;
