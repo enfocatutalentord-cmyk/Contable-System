@@ -12,7 +12,8 @@ export const MANUAL: Capitulo[] = [
       "Si olvidaste la contraseña, pulsa «¿Olvidaste tu contraseña?» y sigue el correo que te llega.",
     ] },
     { imagen: "inicio", titulo: "Inicio: tus pendientes", donde: "Firma › Inicio de la firma", para: "Ver lo que toca hacer.", pasos: [
-      "Los pendientes salen agrupados por tipo. Abre un grupo para ver cada uno y hacerlo desde ahí.",
+      "«Requiere tu atención» muestra una tarjeta por tema con cuántos pendientes tiene. Las de punto rojo tienen algo para hoy o vencido.",
+      "Toca una tarjeta para ver su lista debajo; cada aviso te lleva a donde se resuelve. «Por aprobar», «Mis tareas para hoy» y «Clientes activos» abren su pantalla.",
       "Si ya lo hiciste fuera del sistema, usa «Marcar terminado», escribe un comentario y, si quieres, sube una foto.",
       "Arriba tienes el chat, tu agenda, los pendientes urgentes y los impuestos del mes.",
     ] },
