@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import postgres from "postgres";
 import { db } from "../lib/db.ts";
-import { faltantes, llenar, telefonoWa, urlWhatsApp } from "../lib/mensajes.ts";
+import { conAdjunto, faltantes, llenar, sinNombre, telefonoWa, urlWhatsApp } from "../lib/mensajes.ts";
 import { armarTexto, datosDe, deshacerEnvio, enlaceVigente, nuevoToken, plantillasDe, quitarEnlace, registrarEnvio } from "../lib/mensajes-db.ts";
 
 test("llenar los campos: los que tienen dato se cambian y los demás quedan entre corchetes", () => {
@@ -133,4 +133,24 @@ test("sin documento: el mensaje no lleva enlace; un enlace vencido o retirado no
   await leer(cliente, ana, (tx) => quitarEnlace(tx, idRetirado, ana));
   assert.equal(await enlaceVigente(retirado), null, "retirado");
   await assert.rejects(leer(cliente, ana, (tx) => quitarEnlace(tx, idRetirado, ana)), /ya no está activo/);
+});
+
+test("cuando va el archivo, el texto dice que va adjunto; sin contacto, el saludo va sin nombre", () => {
+  assert.equal(conAdjunto("Su [documento] está listo: [enlace]. Favor firmarlo."), "Su [documento] está listo (se lo envío adjunto). Favor firmarlo.");
+  assert.equal(conAdjunto("Puede ver [enlace] cuando guste."), "Puede ver el archivo adjunto cuando guste.");
+  assert.equal(sinNombre("Buenos días, [nombre]. Su reporte está listo."), "Buenos días. Su reporte está listo.");
+});
+
+test("enviar el archivo en sí: queda anotado como adjunto, sin enlace, y marca la notificación enviada", conBase, async () => {
+  const ref = { tipo: "notificacion", id: notificacion };
+  const p = await leer(cliente, ana, (tx) => datosDe(tx, cliente, ref));
+  const id = await leer(cliente, ana, (tx) => registrarEnvio(tx, {
+    empresaId: cliente, usuarioId: ana, clave: "notificacion_tss", nombre: "Notificación TSS", texto: "Buenos días. Va adjunto.", destino: "elegir", telefono: null,
+    ref, enlace: p.enlace, token: null, adjunto: true,
+  }));
+  const [m] = await sql`SELECT adjunto, enlace_id FROM mensajes_enviados WHERE id = ${id}`;
+  assert.deepEqual([m.adjunto, m.enlace_id], [true, null]);
+  assert.equal((await sql`SELECT estado FROM notificaciones_pago WHERE id = ${notificacion}`)[0].estado, "enviada");
+  await leer(cliente, ana, (tx) => deshacerEnvio(tx, { mensajeId: id, usuarioId: ana, administrador: false }));
+  assert.equal((await sql`SELECT estado FROM notificaciones_pago WHERE id = ${notificacion}`)[0].estado, "pendiente");
 });

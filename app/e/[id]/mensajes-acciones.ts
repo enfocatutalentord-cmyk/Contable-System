@@ -7,7 +7,8 @@ import { conEmpresa, conEmpresas, db, mensajeError } from "@/lib/db";
 import { urlApp } from "@/lib/enlaces";
 import { facturarAlEntregar, solicitudEntregada } from "@/lib/facturar-trabajo";
 import { hoyISO } from "@/lib/montos";
-import { CAMPOS, type Datos, faltantes } from "@/lib/mensajes";
+import { armarArchivo } from "@/lib/archivo-compartido";
+import { CAMPOS, conAdjunto, type Datos, faltantes, TIPOS_ARCHIVO } from "@/lib/mensajes";
 import {
   armarTexto, correoDe, datosDe, deshacerEnvio, ErrorMensaje, nuevoToken, plantillasDe, type Ref, registrarEnvio, TIPOS_REF,
 } from "@/lib/mensajes-db";
@@ -37,6 +38,7 @@ function leerExtra(extra: Record<string, string> | undefined): Datos {
 export type Preparacion = {
   error?: string; clave?: string; nombre?: string; texto?: string; faltan?: string[]; telefono?: string | null; contacto?: string | null;
   grupo?: string | null; token?: string | null; enlace?: string | null; correo?: string | null;
+  adjunto?: boolean; firmaId?: string; // adjunto: se envía el archivo en sí, no un enlace
 };
 
 export async function prepararMensaje(empresaId: string, clave: string, refEntrada: Ref | null, extra?: Record<string, string>): Promise<Preparacion> {
@@ -46,12 +48,13 @@ export async function prepararMensaje(empresaId: string, clave: string, refEntra
     const plantilla = (await plantillasDe(empresa.firma_id)).find((p) => p.clave === clave);
     if (!plantilla) return { error: "Ese mensaje no está en la configuración de la firma." };
     const { p, correo } = await conEmpresa(empresaId, async (tx) => ({ p: await datosDe(tx, empresaId, ref), correo: await correoDe(tx, empresaId, ref) }));
-    const token = p.enlace ? nuevoToken() : null;
+    const adjunto = !!p.enlace && TIPOS_ARCHIVO.includes(p.enlace.tipo);
+    const token = p.enlace && !adjunto ? nuevoToken() : null;
     const url = token ? `${await urlApp()}/${p.enlace?.tipo === "formulario" ? "f" : p.enlace?.tipo === "firma" ? "firmar" : p.enlace?.tipo === "cronograma" ? "c" : "d"}/${token}` : null;
-    const texto = armarTexto(plantilla.texto, p, url, leerExtra(extra));
+    const texto = armarTexto(adjunto ? conAdjunto(p.texto || plantilla.texto) : plantilla.texto, adjunto ? { ...p, texto: null } : p, url, leerExtra(extra));
     return {
       clave, nombre: plantilla.nombre, texto, faltan: faltantes(texto), telefono: p.destinatario.telefono, contacto: p.destinatario.nombre,
-      grupo: p.destinatario.grupo, token, enlace: p.enlace?.titulo ?? null, correo,
+      grupo: p.destinatario.grupo, token, enlace: p.enlace?.titulo ?? null, correo, adjunto, firmaId: empresa.firma_id,
     };
   } catch (e) {
     return { error: e instanceof ErrorMensaje ? e.message : mensajeError(e) };
@@ -67,6 +70,11 @@ export async function registrarMensaje(empresaId: string, d: {
     const plantilla = (await plantillasDe(empresa.firma_id)).find((p) => p.clave === d.clave);
     if (!plantilla) return { error: "Ese mensaje no está en la configuración de la firma." };
     if (d.token !== null && !/^[A-Za-z0-9_-]{20,64}$/.test(d.token)) return { error: "Enlace no válido." };
+    // Si va como archivo, se comprueba aquí (no se toma de la pantalla) y para el correo se arma antes de la transacción.
+    const previo = await conEmpresa(empresaId, (tx) => datosDe(tx, empresaId, ref));
+    const adjunto = !!previo.enlace && TIPOS_ARCHIVO.includes(previo.enlace.tipo);
+    const archivo = adjunto && d.destino === "correo" ? await armarArchivo({ tipo: previo.enlace!.tipo as "documento", empresaId, refId: previo.enlace!.refId }) : null;
+    if (adjunto && d.destino === "correo" && !archivo) return { error: "El documento ya no está disponible." };
     const id = await conEmpresa(empresaId, async (tx) => {
       const p = await datosDe(tx, empresaId, ref); // lo que se comparte se vuelve a leer aquí, no se toma de la pantalla
       const destino = d.destino === "contacto" || d.destino === "correo" ? d.destino : "elegir";
@@ -74,7 +82,7 @@ export async function registrarMensaje(empresaId: string, d: {
       if (destino === "correo" && !correo) throw new ErrorMensaje("El cliente no tiene correo en su ficha.");
       const envio = await registrarEnvio(tx, {
         empresaId, usuarioId: usuario.id, clave: plantilla.clave, nombre: plantilla.nombre, texto: d.texto, destino,
-        telefono: p.destinatario.telefono, correo, ref, enlace: p.enlace, token: d.token,
+        telefono: p.destinatario.telefono, correo, ref, enlace: p.enlace, token: adjunto ? null : d.token, adjunto,
       });
       // El correo sale dentro de la misma operación: si no sale, no queda anotado ni cambia nada.
       if (correo) {
@@ -82,6 +90,7 @@ export async function registrarMensaje(empresaId: string, d: {
         const r = await enviarConDetalle({
           para: correo, asunto: `${plantilla.nombre} · Empire Tax & Legal`, titulo: plantilla.nombre, parrafos: d.texto.trim().split(/\n+/),
           boton: enlace ? { texto: "Abrir el documento", url: enlace.replace(/[.,;)]+$/, "") } : undefined, remitente: "Empire Tax & Legal",
+          adjuntos: archivo ? [{ nombre: archivo.nombre, contenido: Buffer.from(archivo.datos), tipo: archivo.tipo }] : undefined,
         });
         if (!r.ok) throw new ErrorMensaje(r.error);
       }

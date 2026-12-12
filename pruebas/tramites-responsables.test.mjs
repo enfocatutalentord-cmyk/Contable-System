@@ -197,7 +197,7 @@ test("al terminar, la entrega avisa en el chat, cae como tarea y se envía con u
   const enviar = (texto) => leer(cliente, (tx) => md.registrarEnvio(tx, {
     empresaId: cliente, usuarioId: ana, clave: "entrega_tramite", nombre: "Entrega de trámite", texto, destino: "elegir", telefono: null, ref: { tipo: "entrega", id }, enlace: p.enlace, token,
   }));
-  await assert.rejects(enviar("Sin el enlace"), /enlace del documento/);
+  await assert.rejects(enviar("Sin el enlace"), /tiene que llevar el documento/);
   const envio = await enviar(`Aquí está: https://x.do/d/${token}`);
   const t = async () => (await sql`SELECT entrega_enviada IS NOT NULL AS enviada, etapa_avisada FROM tramites WHERE id = ${id}`)[0];
   assert.deepEqual({ ...(await t()) }, { enviada: true, etapa_avisada: "completado" });

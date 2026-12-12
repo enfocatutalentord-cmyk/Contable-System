@@ -64,7 +64,7 @@ test("el mensaje del trámite sale armado con su estado y un trámite abierto ya
   assert.deepEqual(p.datos, { "trámite": "Activación de RNC", estado: "ya lo registramos", detalle: "Lo iniciaremos en los próximos días y le avisamos cada avance." });
   const [pl] = await sql`SELECT texto FROM plantillas_mensaje WHERE firma_id = ${firma} AND clave = 'estado_tramite'`;
   const texto = md.armarTexto(pl.texto, p, null);
-  assert.match(texto, /^Buenos días, .*Le contamos cómo va su trámite «Activación de RNC»: ya lo registramos\. Lo iniciaremos/);
+  assert.match(texto, /^Buenos días.*Le contamos cómo va su trámite «Activación de RNC»: ya lo registramos\. Lo iniciaremos/);
   assert.ok(!/\[(trámite|estado|detalle)\]/.test(texto), "no queda nada entre corchetes");
   // Con la entrega todavía por delante, el mensaje dice cuándo (el de arriba ya pasó: no se promete una fecha vencida).
   await leer((tx) => tx`UPDATE tramites SET plazo = '2099-12-18' WHERE id = ${tramite}`);

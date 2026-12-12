@@ -21,6 +21,16 @@ export function llenar(texto: string, datos: Datos): string {
   });
 }
 
+// Lo que se manda como archivo (el PDF en sí) en vez de un enlace. Formularios, firmas y cronograma siguen siendo una página.
+export const TIPOS_ARCHIVO = ["factura", "iguala", "propuesta", "documento", "reporte", "proyeccion", "diagnostico", "bienvenida"];
+
+// El texto cuando el archivo va adjunto: el lugar del enlace dice que va adjunto.
+export const conAdjunto = (texto: string) =>
+  texto.replace(/\s*:\s*\[enlace\]/gi, " (se lo envío adjunto)").replace(/\[enlace\]/gi, "el archivo adjunto");
+
+// Sin nombre de contacto en la ficha, el saludo va sin nombre en vez de dejar «[nombre]».
+export const sinNombre = (texto: string) => texto.replace(/,?[ \t]*\[nombre\]/gi, "");
+
 // Lo que todavía está entre corchetes (para avisar antes de enviar).
 export function faltantes(texto: string): string[] {
   return [...new Set([...texto.matchAll(CORCHETES)].map((m) => m[1].trim()))];

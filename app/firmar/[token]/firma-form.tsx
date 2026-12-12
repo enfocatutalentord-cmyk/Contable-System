@@ -95,6 +95,7 @@ export function FirmaForm({ token }: { token: string }) {
           </label>
           <label style={{ flex: "1 1 200px" }}>Número<input name="documento" required maxLength={30} inputMode={tipo === "cedula" ? "numeric" : "text"} placeholder={tipo === "cedula" ? "402-1234567-8" : "Número de pasaporte"} /></label>
         </div>
+        <label>Correo para recibir su copia firmada (opcional)<input name="correo" type="email" maxLength={200} autoComplete="email" /></label>
         <div>
           <div className="sub" style={{ margin: "0 0 4px" }}>Su firma (dibújela con el dedo o el ratón)</div>
           <canvas ref={lienzo} onPointerDown={empezar} onPointerMove={mover} onPointerUp={terminar} onPointerCancel={terminar} onPointerLeave={terminar}

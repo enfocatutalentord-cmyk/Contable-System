@@ -9,7 +9,7 @@ import { fechaLarga, verHora } from "./agenda.ts";
 import { ponerEnlaceFirma } from "./firma-digital.ts";
 import { detalleParaCliente, ESTADO_PARA_CLIENTE, listarRequisitosTramite } from "./tramites.ts";
 import { listarRequisitos, textoRequisitos } from "./trabajos.ts";
-import { type Datos, HORAS_DESHACER, llenar, telefonoWa } from "./mensajes.ts";
+import { type Datos, HORAS_DESHACER, llenar, sinNombre, telefonoWa } from "./mensajes.ts";
 import { hoyISO, verFecha, verMonto } from "./montos.ts";
 
 // Bloque 3, entrega 3c: lo de los mensajes de WhatsApp que toca la base (plantillas de la firma, datos de cada documento,
@@ -265,7 +265,8 @@ export async function datosDe(tx: Tx, empresaId: string, ref: Ref | null): Promi
 
 // Texto listo: la plantilla con los datos del documento, el nombre del contacto y la empresa.
 export function armarTexto(plantilla: string, p: Preparado, url: string | null, extra: Datos = {}): string {
-  return llenar(p.texto || plantilla, {
+  const texto = p.texto || plantilla;
+  return llenar((p.destinatario.nombre || extra.nombre || p.datos.nombre)?.trim() ? texto : sinNombre(texto), {
     nombre: p.destinatario.nombre ?? undefined, empresa: p.destinatario.empresa, ...p.datos, ...extra, ...(url ? { enlace: url } : {}),
   });
 }
@@ -275,6 +276,7 @@ export function armarTexto(plantilla: string, p: Preparado, url: string | null, 
 export async function registrarEnvio(tx: Tx, d: {
   empresaId: string; usuarioId: string; clave: string; nombre: string; texto: string; destino: "contacto" | "elegir" | "correo"; telefono: string | null; correo?: string | null;
   ref: Ref | null; enlace: Preparado["enlace"]; token: string | null;
+  adjunto?: boolean; // el archivo se envió en sí (sin enlace)
 }): Promise<string> {
   const texto = d.texto.trim();
   if (!texto || texto.length > 4000) throw new ErrorMensaje("El mensaje va de 1 a 4,000 caracteres.");
@@ -289,27 +291,28 @@ export async function registrarEnvio(tx: Tx, d: {
       VALUES (${d.empresaId}, ${hashToken(d.token)}, ${d.enlace.tipo}, ${d.enlace.refId}, ${d.enlace.titulo}, ${d.usuarioId}) RETURNING id`;
   }
   const [{ id }] = await tx<{ id: string }[]>`
-    INSERT INTO mensajes_enviados (empresa_id, clave, nombre, texto, destino, telefono, correo, ref_tipo, ref_id, enlace_id, enviado_por)
+    INSERT INTO mensajes_enviados (empresa_id, clave, nombre, texto, destino, telefono, correo, ref_tipo, ref_id, enlace_id, adjunto, enviado_por)
     VALUES (${d.empresaId}, ${d.clave}, ${d.nombre}, ${texto}, ${d.destino}, ${d.destino === "contacto" ? d.telefono : null}, ${d.destino === "correo" ? d.correo ?? null : null},
-            ${d.ref?.tipo ?? null}, ${d.ref?.id ?? null}, ${enlaceId}, ${d.usuarioId}) RETURNING id`;
+            ${d.ref?.tipo ?? null}, ${d.ref?.id ?? null}, ${enlaceId}, ${!!d.adjunto}, ${d.usuarioId}) RETURNING id`;
+  const entregado = !!enlaceId || !!d.adjunto;
   // El cobro de la iguala lleva el reporte aprobado de ese mes: queda como enviado.
-  if (d.ref?.tipo === "factura" && d.enlace?.tipo === "iguala" && enlaceId) {
+  if (d.ref?.tipo === "factura" && d.enlace?.tipo === "iguala" && entregado) {
     const reporte = await reporteDelCobro(d.empresaId, d.ref.id);
     if (reporte) await marcarReporteEnviado(tx, reporte);
   }
   if (d.ref?.tipo === "tramite") await tx`UPDATE tramites SET etapa_avisada = etapa WHERE id = ${d.ref.id}`;
   // La entrega queda enviada solo si el mensaje salió con el enlace al documento.
   if (d.ref?.tipo === "entrega") {
-    if (!enlaceId) throw new ErrorMensaje("El mensaje tiene que llevar el enlace del documento.");
+    if (!entregado) throw new ErrorMensaje("El mensaje tiene que llevar el documento.");
     await tx`UPDATE tramites SET entrega_enviada = now(), etapa_avisada = etapa WHERE id = ${d.ref.id}`;
   }
   // La solicitud queda entregada solo si el mensaje salió con el enlace a su documento.
   if (d.ref?.tipo === "entrega_solicitud") {
-    if (!enlaceId) throw new ErrorMensaje("El mensaje tiene que llevar el enlace del documento.");
+    if (!entregado) throw new ErrorMensaje("El mensaje tiene que llevar el documento.");
     await tx`UPDATE solicitudes SET estado = 'entregada', entregada_en = now() WHERE id = ${d.ref.id} AND estado = 'completada'`;
   }
   if (d.ref?.tipo === "cita") await tx`UPDATE citas SET recordatorio_enviado = now() WHERE id = ${d.ref.id}`;
-  if (d.ref?.tipo === "propuesta" && enlaceId) await tx`UPDATE propuestas SET estado = 'enviada' WHERE id = ${d.ref.id} AND estado = 'borrador'`;
+  if (d.ref?.tipo === "propuesta" && entregado) await tx`UPDATE propuestas SET estado = 'enviada' WHERE id = ${d.ref.id} AND estado = 'borrador'`;
   if (d.ref?.tipo === "reporte") await tx`UPDATE reportes_mensuales SET estado = 'enviado', enviado_en = now() WHERE id = ${d.ref.id} AND estado = 'aprobado'`;
   if (d.ref?.tipo === "notificacion") {
     const [n] = await tx<{ estado: string }[]>`SELECT estado FROM notificaciones_pago WHERE id = ${d.ref.id}`;
@@ -321,16 +324,16 @@ export async function registrarEnvio(tx: Tx, d: {
 // Deshacer (el mismo día, quien lo envió o un administrador): quita el envío y su gestión, retira el enlace y, si la notificación
 // quedó «enviada» por este mensaje, la devuelve a pendiente.
 export async function deshacerEnvio(tx: Tx, d: { mensajeId: string; usuarioId: string; administrador: boolean }) {
-  const [m] = await tx<{ enviado_por: string; enlace_id: string | null; ref_tipo: string | null; ref_id: string | null; viejo: boolean; empresa_id: string }[]>`
-    SELECT empresa_id, enviado_por, enlace_id, ref_tipo, ref_id, enviado_en < now() - make_interval(hours => ${HORAS_DESHACER}) AS viejo
+  const [m] = await tx<{ enviado_por: string; enlace_id: string | null; adjunto: boolean; ref_tipo: string | null; ref_id: string | null; viejo: boolean; empresa_id: string }[]>`
+    SELECT empresa_id, enviado_por, enlace_id, adjunto, ref_tipo, ref_id, enviado_en < now() - make_interval(hours => ${HORAS_DESHACER}) AS viejo
       FROM mensajes_enviados WHERE id = ${d.mensajeId} FOR UPDATE`;
   if (!m) throw new ErrorMensaje("Ese envío ya no está.");
   if (m.enviado_por !== d.usuarioId && !d.administrador) throw new ErrorMensaje("Solo quien lo envió (o un administrador) puede deshacerlo.");
   if (m.viejo) throw new ErrorMensaje(`Solo se deshace dentro de las ${HORAS_DESHACER} horas del envío.`);
   await tx`DELETE FROM mensajes_enviados WHERE id = ${d.mensajeId}`;
   if (m.enlace_id) await tx`UPDATE enlaces_documento SET revocado_en = now(), revocado_por = ${d.usuarioId} WHERE id = ${m.enlace_id} AND revocado_en IS NULL`;
-  if (m.ref_tipo === "factura" && m.ref_id && m.enlace_id) {
-    const [otro] = await tx`SELECT 1 FROM mensajes_enviados WHERE ref_tipo = 'factura' AND ref_id = ${m.ref_id} AND enlace_id IS NOT NULL`;
+  if (m.ref_tipo === "factura" && m.ref_id && (m.enlace_id || m.adjunto)) {
+    const [otro] = await tx`SELECT 1 FROM mensajes_enviados WHERE ref_tipo = 'factura' AND ref_id = ${m.ref_id} AND (enlace_id IS NOT NULL OR adjunto)`;
     const reporte = otro ? null : await reporteDelCobro(m.empresa_id, m.ref_id);
     if (reporte) await devolverReporte(tx, reporte);
   }
@@ -350,7 +353,7 @@ export async function deshacerEnvio(tx: Tx, d: { mensajeId: string; usuarioId: s
     const [otro] = await tx`SELECT 1 FROM mensajes_enviados WHERE ref_tipo = 'cita' AND ref_id = ${m.ref_id}`;
     if (!otro) await tx`UPDATE citas SET recordatorio_enviado = NULL WHERE id = ${m.ref_id}`;
   }
-  if (m.ref_tipo === "propuesta" && m.ref_id && m.enlace_id) {
+  if (m.ref_tipo === "propuesta" && m.ref_id && (m.enlace_id || m.adjunto)) {
     const [otro] = await tx`SELECT 1 FROM mensajes_enviados WHERE ref_tipo = 'propuesta' AND ref_id = ${m.ref_id}`;
     if (!otro) await tx`UPDATE propuestas SET estado = 'borrador' WHERE id = ${m.ref_id} AND estado = 'enviada'`;
   }

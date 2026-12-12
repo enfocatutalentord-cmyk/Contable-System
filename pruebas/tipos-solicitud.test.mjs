@@ -37,7 +37,7 @@ const leer = (empresa, fn) => sql.begin(async (tx) => {
   await tx`SET LOCAL ROLE contable_app`;
   return fn(tx);
 });
-const datos = (extra = {}) => ({ nombre: "Estado financiero", responsableId: ana, servicioId: null, plantillaId: null, requisitos: leerRequisitos("Balanza\nNota (opcional)"), mensaje: "Hola, [nombre]. Para su [servicio] falta:\n[requisitos]", ...extra });
+const datos = (extra = {}) => ({ nombre: "Estado financiero", responsableId: ana, servicioId: null, plantillaId: null, requisitos: leerRequisitos("Balanza\nNota (opcional)"), mensaje: "Hola. Para su [servicio] falta:\n[requisitos]", ...extra });
 const subir = async (empresa, nombre) => {
   const pdf = Buffer.from(`%PDF-1.4 ${nombre}`);
   const [{ id }] = await leer(empresa, (tx) => tx`
@@ -135,7 +135,7 @@ test("no se completa sin documento ni con un requisito pendiente; completada que
   const enviar = (texto) => leer(cliente, (tx) => md.registrarEnvio(tx, {
     empresaId: cliente, usuarioId: ana, clave: "entrega_solicitud", nombre: "Entrega de solicitud", texto, destino: "elegir", telefono: null, ref, enlace: p.enlace, token,
   }));
-  await assert.rejects(enviar("Sin el enlace"), /enlace del documento/);
+  await assert.rejects(enviar("Sin el enlace"), /tiene que llevar el documento/);
   const mensaje = await enviar(`Aquí está: https://x.do/d/${token}`);
   assert.deepEqual({ ...(await estadoDe(id)) }, { estado: "entregada", completada: true, entregada: true });
   assert.deepEqual(await tareasDe(id), [["asignada", "hecha", ana], ["entrega", "hecha", beto]]);
@@ -162,7 +162,7 @@ test("el mensaje de los requisitos es el del tipo, con lo que todavía falta", c
   const [tipo] = await tipos.tiposDe(firma);
   const id = await nuevaSolicitud(tipo, otro);
   const p = await leer(otro, (tx) => md.datosDe(tx, otro, { tipo: "pedido", id }));
-  assert.equal(md.armarTexto("el predeterminado", p, null), "Hola, [nombre]. Para su Estado financiero falta:\n• Balanza\n• Nota (opcional)");
+  assert.equal(md.armarTexto("el predeterminado", p, null), "Hola. Para su Estado financiero falta:\n• Balanza\n• Nota (opcional)");
   assert.equal(p.enlace, null);
   await tipos.guardarTipo(firma, ana, tipo.id, datos({ mensaje: null }));
   const q = await leer(otro, (tx) => md.datosDe(tx, otro, { tipo: "pedido", id }));
