@@ -27,7 +27,7 @@ export type Grupo = { titulo?: string; enlaces: Enlace[] };
 export type SeccionMenu = { clave: string; titulo: string; grupos: Grupo[]; nota?: string };
 
 // Pantallas dentro de una pestaña que tienen su propio acceso en el menú.
-const SUBRUTAS = ["/cxc/pagar", "/cxc/lista", "/facturas/nueva", "/expediente/legales", "/dgii/fuera-606"];
+const SUBRUTAS = ["/cxc/pagar", "/cxc/lista", "/facturas/nueva", "/expediente/legales", "/dgii/fuera-606", "/igualas/precios"];
 const RUTAS = [...PESTANAS_CLIENTE.flatMap((s) => s.enlaces.map(([r]) => r)), ...SUBRUTAS];
 const NOMBRES = new Map(PESTANAS_CLIENTE.flatMap((s) => s.enlaces));
 
@@ -82,7 +82,7 @@ export function armarMenus(d: DatosMenu): SeccionMenu[] {
     // Lo que Empire le factura a sus clientes (no su contabilidad): el catálogo de servicios, facturar, las facturas emitidas, las igualas y los abonos.
     seccion("facturacion", "Facturación", [
       e("/servicios", "Catálogo de servicios"), e("/facturas/nueva", "Facturar", "/facturas"), e("/facturas", "Facturas emitidas"),
-      e("/igualas", "Igualas"), e("/recurrentes", "Facturas recurrentes"), e("/propuestas", "Propuestas"), e("/cobros", "Abonos y pagos"),
+      e("/igualas", "Igualas"), e("/igualas/precios", "Precios por cliente", "/igualas"), e("/recurrentes", "Facturas recurrentes"), e("/propuestas", "Propuestas"), e("/cobros", "Abonos y pagos"),
     ]),
     seccion("facturas", "Facturas y documentos", [f("/facturas-subidas", "Facturas y documentos")]),
     seccion("impuestos", "Impuestos", [

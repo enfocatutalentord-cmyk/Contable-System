@@ -170,7 +170,7 @@ export async function cotizarSolicitud(empresaId: string, solicitudId: string, _
     }
     const hoy = hoyISO();
     const propuesta = await conEmpresa(propia, async (tx) => {
-      const [c] = await tx<{ id: string; categoria: string | null }[]>`SELECT id, categoria FROM clientes WHERE empresa_vinculada_id = ${empresaId}`;
+      const [c] = await tx<{ id: string; categoria: string | null }[]>`SELECT id, categoria_vigente(clientes) AS categoria FROM clientes WHERE empresa_vinculada_id = ${empresaId}`;
       if (!c) throw new ErrorFormulario("Este cliente todavía no está en la facturación de la empresa propia.");
       const [sv] = s.servicio_id ? await tx<{ id: string; nombre: string; precio: string; impuesto_id: string | null; impuesto_adicional_id: string | null; unidad_id: string | null }[]>`
         SELECT id, nombre, precio::text, impuesto_id, impuesto_adicional_id, unidad_id FROM servicios WHERE id = ${s.servicio_id}` : [];

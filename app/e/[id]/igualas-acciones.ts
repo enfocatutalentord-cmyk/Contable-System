@@ -83,7 +83,7 @@ export async function guardarAcuerdo(empresaId: string, _: Estado, fd: FormData)
       servicios_incluidos: incluidos, notas: texto(fd, "notas") || null, dia_pago: diaPago,
     };
     bajoMinimo = await conEmpresa(empresaId, async (tx) => {
-      const [c] = await tx<{ categoria: string | null }[]>`SELECT categoria FROM clientes WHERE id = ${cliente}`;
+      const [c] = await tx<{ categoria: string | null }[]>`SELECT categoria_vigente(clientes) AS categoria FROM clientes WHERE id = ${cliente}`;
       if (id) {
         if (!esUuid(id)) throw new ErrorContable("El acuerdo no existe");
         const r = await tx`UPDATE acuerdos_cliente SET ${tx({ ...datos, activo: fd.get("activo") === "on" })}, cambios = ${tx.json(cambios)} WHERE id = ${id}`;

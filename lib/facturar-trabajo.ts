@@ -40,7 +40,7 @@ async function sigueLaFactura(tx: Tx, en: En, propiaId: string, facturaId: strin
 async function precioDelTrabajo(tx: Tx, en: En, d: DatosFactura, s: Trabajo) {
   await en(d.propiaId);
   const [cliente] = await tx<Cliente[]>`
-    SELECT id, categoria, rnc, ncf_predeterminado, dias_credito, tipo_ingreso FROM clientes WHERE empresa_vinculada_id = ${d.empresaId}`;
+    SELECT id, categoria_vigente(clientes) AS categoria, rnc, ncf_predeterminado, dias_credito, tipo_ingreso FROM clientes WHERE empresa_vinculada_id = ${d.empresaId}`;
   if (!cliente) return null;
   const [servicio] = s.servicio_id ? await tx<Servicio[]>`
     SELECT id, nombre, precio::text, impuesto_id, impuesto_adicional_id, unidad_id FROM servicios WHERE id = ${s.servicio_id}` : [];
@@ -118,7 +118,7 @@ async function armarVenta(tx: Tx, en: En, d: DatosVenta, s: Trabajo) {
   const v = d.venta;
   await en(d.propiaId);
   const [cliente] = await tx<(Cliente & { nombre: string })[]>`
-    SELECT id, nombre, categoria, rnc, ncf_predeterminado, dias_credito, tipo_ingreso FROM clientes WHERE empresa_vinculada_id = ${d.empresaId}`;
+    SELECT id, nombre, categoria_vigente(clientes) AS categoria, rnc, ncf_predeterminado, dias_credito, tipo_ingreso FROM clientes WHERE empresa_vinculada_id = ${d.empresaId}`;
   if (!cliente) throw new ErrorTrabajo("Este cliente todavía no está en la facturación de la empresa propia.");
   const [sv] = v.servicioId ? await tx<Servicio[]>`
     SELECT id, nombre, precio::text, impuesto_id, impuesto_adicional_id, unidad_id FROM servicios WHERE id = ${v.servicioId} AND activo` : [];

@@ -167,6 +167,9 @@ export function avisosAcuerdo(a: AcuerdoCalculo, hoy: string, aplicados: string[
   if (a.tarifa_hasta && a.tarifa_hasta >= hoy && a.tarifa_hasta <= sumarDias(hoy, 30)) {
     avisos.push({ clave: "tarifa", texto: `La tarifa especial termina el ${verFecha(a.tarifa_hasta)}; después se factura la iguala normal de RD$${verMonto(montoEn(a, periodoDe(a.tarifa_hasta)))}.` });
   }
+  if (a.tarifa_hasta && a.tarifa_hasta < hoy && a.tarifa_hasta >= sumarDias(hoy, -30)) {
+    avisos.push({ clave: "tarifa", texto: `La tarifa especial terminó el ${verFecha(a.tarifa_hasta)}; ya se factura la iguala normal de RD$${verMonto(montoEn(a, periodoDe(hoy)))}.` });
+  }
   if (a.deuda_hasta && a.deuda_hasta >= hoy && a.deuda_hasta <= sumarDias(hoy, 30)) {
     avisos.push({ clave: "deuda", texto: `El acuerdo especial termina el ${verFecha(a.deuda_hasta)}.` });
   }

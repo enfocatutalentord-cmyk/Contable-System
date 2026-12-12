@@ -33,7 +33,7 @@ export default async function Propuesta({ params, searchParams }: {
       numero: number; cliente_id: string; cliente: string; categoria: string | null; rnc: string | null; fecha: string; valida_hasta: string; estado: string; requisitos: string | null;
       anticipo_pct: string; forma_pago: string | null; entrega: string | null; notas: string | null; factura_id: string | null; acuerdo_id: string | null; vinculada: string | null;
     }[]>`
-      SELECT p.numero, p.cliente_id, c.nombre AS cliente, c.categoria, c.rnc, to_char(p.fecha, 'YYYY-MM-DD') AS fecha, to_char(p.valida_hasta, 'YYYY-MM-DD') AS valida_hasta,
+      SELECT p.numero, p.cliente_id, c.nombre AS cliente, categoria_vigente(c) AS categoria, c.rnc, to_char(p.fecha, 'YYYY-MM-DD') AS fecha, to_char(p.valida_hasta, 'YYYY-MM-DD') AS valida_hasta,
              p.estado, p.requisitos, p.anticipo_pct::text, p.forma_pago, to_char(p.entrega, 'YYYY-MM-DD') AS entrega, p.notas, p.factura_id, p.acuerdo_id, c.empresa_vinculada_id AS vinculada
         FROM propuestas p JOIN clientes c ON c.id = p.cliente_id WHERE p.id = ${pid}`;
     if (!p) return null;

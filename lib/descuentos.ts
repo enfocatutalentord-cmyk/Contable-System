@@ -23,7 +23,7 @@ export function leerDescuento(texto: string, importe: bigint): bigint | null {
 // El precio del catálogo para un cliente: el de su categoría o el general, con el cargo por la aplicación si la usa. 0 = el catálogo no tiene precio.
 export async function precioDeCatalogo(tx: Tx, d: { servicioId: string; clienteId: string; hoy: string }): Promise<bigint> {
   const [r] = await tx<{ precio: string; categoria: string | null }[]>`
-    SELECT s.precio::text, (SELECT categoria FROM clientes WHERE id = ${d.clienteId}) AS categoria FROM servicios s WHERE s.id = ${d.servicioId}`;
+    SELECT s.precio::text, (SELECT categoria_vigente(clientes) FROM clientes WHERE id = ${d.clienteId}) AS categoria FROM servicios s WHERE s.id = ${d.servicioId}`;
   if (!r) throw new ErrorContable("El producto o servicio no existe");
   const porCategoria = r.categoria ? (await preciosVigentes(tx, d.hoy)).get(d.servicioId)?.[r.categoria as "pequena"] : undefined;
   const base = aCentavos(porCategoria ?? r.precio);

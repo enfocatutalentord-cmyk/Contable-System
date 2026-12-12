@@ -5,6 +5,7 @@ import type { Tx } from "./db";
 import { avisosDe, ir2PorCobrar, listarAcuerdos, listarMensualidades } from "./igualas-db.ts";
 import { DIA_MAXIMO, DIA_MINIMO, fechaFacturacion, igualaDelMes, nombrePeriodo, periodoDe, sumarMeses } from "./igualas.ts";
 import { verFecha, verMonto } from "./montos.ts";
+import { avisosDePrecios } from "./precios-cliente.ts";
 import { sumarLaborables } from "./dias-laborables.ts";
 import { sumarDias } from "./tramites.ts";
 
@@ -315,6 +316,7 @@ export async function alertasDeIgualas(tx: Tx, d: { hoy: string; base: string; a
        WHERE (f.acuerdo_id IS NOT NULL OR f.mensualidad_id IS NOT NULL) AND f.estado = 'emitida' AND NOT f.anulada AND s.saldo > 0 AND f.vence < ${hoy}::date`) {
     poner("urgente", `${f.iguala ? "Iguala atrasada" : "Mensualidad del sistema atrasada"} de ${f.cliente}: RD$${verMonto(f.saldo)} (venció el ${verFecha(f.vence)})`, `${base}/cxc`, f.vence);
   }
+  for (const x of await avisosDePrecios(tx, hoy)) poner("aviso", x.texto, `${base}/igualas/precios`, x.hasta);
   const acuerdos = await listarAcuerdos(tx);
   for (const x of avisosDe(acuerdos, hoy, arranque)) poner("aviso", `${x.acuerdo.cliente}: ${x.texto}`, `${base}/igualas`);
   for (const x of await ir2PorCobrar(tx, acuerdos, hoy, arranque)) {
