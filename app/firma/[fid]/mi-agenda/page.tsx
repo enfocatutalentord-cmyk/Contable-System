@@ -7,6 +7,7 @@ import { fechaLarga } from "@/lib/agenda";
 import { clientesDeFirma } from "@/lib/firma";
 import { loQueAsigne, miAgenda, paraQuienes, type Item } from "@/lib/mi-agenda";
 import { hoyISO, verFecha } from "@/lib/montos";
+import { eliminarPendienteAccion } from "../../adjuntos-acciones";
 import { cargarPendienteAccion } from "../../auxiliar-acciones";
 
 export const metadata = { title: "Mi agenda · Empire Tax & Legal" };
@@ -98,7 +99,12 @@ export default async function MiAgenda({ params, searchParams }: { params: Promi
         {asignado.length > 0 && (
           <Panel titulo={`Lo que asigné (${asignado.length})`}>
             <ul style={{ margin: 0, paddingLeft: 18 }}>
-              {asignado.map((a) => <li key={a.id}>{verFecha(a.fecha)} · {a.titulo} <span className="sub">· para {a.para}{a.estado === "en_proceso" ? " · en proceso" : a.estado === "en_espera" ? " · en espera" : ""}</span></li>)}
+              {asignado.map((a) => <li key={a.id}>{verFecha(a.fecha)} · {a.titulo} <span className="sub">· para {a.para}{a.estado === "en_proceso" ? " · en proceso" : a.estado === "en_espera" ? " · en espera" : ""}</span>
+                <details style={{ display: "inline-block", marginLeft: 8 }}>
+                  <summary>Eliminar</summary>
+                  <Formulario accion={eliminarPendienteAccion.bind(null, fid, a.id)} boton="Sí, eliminar" className="fila boton-chico"><span /></Formulario>
+                </details>
+              </li>)}
             </ul>
           </Panel>
         )}

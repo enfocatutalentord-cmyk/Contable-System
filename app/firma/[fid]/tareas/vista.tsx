@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { Adjuntos } from "@/app/adjuntos";
 import { Formulario } from "@/app/formulario";
 import { Chip, Cifra, Cifras, Pagina, Panel, Vacio } from "@/app/ui/componentes";
 import { accesoFirma } from "@/lib/acceso";
+import { adjuntosDe } from "@/lib/adjuntos-agenda";
 import { moverMes, nombreMes } from "@/lib/bitacora";
 import { conUsuario } from "@/lib/db";
 import { equipoDe } from "@/lib/firma";
@@ -36,6 +38,7 @@ export async function VistaTareas({ fid, sp, seccion }: { fid: string; sp: { mes
   const verHechas = sp.hechas === "1";
   const enLista = visibles.filter((t) => (t.estado === "hecha") === verHechas);
   const nHechas = visibles.filter((t) => t.estado === "hecha").length;
+  const archivos = await adjuntosDe(fid, enLista.map((t) => t.id));
   const atrasadas = visibles.filter((t) => t.estado !== "hecha" && t.hasta < hoy);
   const sinNadie = visibles.filter((t) => t.estado !== "hecha" && !t.responsable_id).length;
   const deHoy = visibles.filter((t) => t.estado !== "hecha" && t.desde <= hoy && t.hasta >= hoy);
@@ -117,6 +120,7 @@ export async function VistaTareas({ fid, sp, seccion }: { fid: string; sp: { mes
                           {t.tramite_id && t.empresa_id ? <Link href={`/firma/${fid}/tramites/${t.empresa_id}/${t.tramite_id}`}>{t.titulo}</Link>
                             : t.solicitud_id && t.empresa_id ? <Link href={`/e/${t.empresa_id}/solicitudes/${t.solicitud_id}`}>{t.titulo}</Link> : t.titulo}
                           {t.tipo !== "cronograma" && <div className="sub" style={{ margin: 0 }}>{TIPOS_TAREA[t.tipo]}</div>}
+                          <Adjuntos firmaId={fid} destino={{ tipo: "tarea", id: t.id }} lista={archivos.get(t.id)} usuarioId={usuario.id} administrador={firma.administrador} />
                         </td>
                         <td>{t.empresa_id ? <Link href={`/e/${t.empresa_id}/bitacora`}>{t.cliente}</Link> : seccion === "empire" ? "Empire" : "—"}</td>
                         <td>{t.responsable_id === usuario.id ? <strong>Tú</strong> : t.responsable ?? <span className="sub">Sin responsable</span>}</td>

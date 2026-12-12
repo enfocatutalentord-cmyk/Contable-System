@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Adjuntos } from "@/app/adjuntos";
 import { Formulario } from "@/app/formulario";
 import { SaltoDeDia } from "@/app/salto-de-dia";
 import { Chip, Cifra, Cifras, Pagina, Panel, Vacio } from "@/app/ui/componentes";
 import { accesoFirma, soloCliente } from "@/lib/acceso";
+import { adjuntosDe } from "@/lib/adjuntos-agenda";
 import { fechaLarga, verHora } from "@/lib/agenda";
 import { cobrosHechos, delCronograma, pendientesDe, repartirAgenda, reporteDelDia, type FilaReporte, type Pendiente } from "@/lib/agenda-auxiliar";
 import { seguimientos } from "@/lib/cobranza";
@@ -16,6 +18,7 @@ import { auxiliarDe } from "@/lib/responsables";
 import { TIPOS_TAREA } from "@/lib/tareas";
 import { feriadosDe } from "@/lib/tramites";
 import { anotarCobroAccion } from "@/app/e/[id]/cobranza-acciones";
+import { eliminarPendienteAccion } from "../../adjuntos-acciones";
 import { anotarPendienteAccion, cargarPendienteAccion } from "../../auxiliar-acciones";
 
 export const metadata = { title: "Agenda de la auxiliar · Empire Tax & Legal" };
@@ -64,6 +67,7 @@ export default async function AgendaAuxiliar({ params, searchParams }: {
     if (mensaje?.empresa_id && !todos.some((c) => c.id === mensaje!.empresa_id)) mensaje = undefined;
   }
 
+  const archivos = await adjuntosDe(fid, items.map((i) => i.id));
   const rotulo = persona === auxiliar?.id ? "Agenda de la auxiliar" : mia ? "Mis pendientes del día" : `Agenda de ${nombre}`;
   const paraElegir = firma.administrador ? equipo : await paraQuienes(fid, usuario.id, false);
   const enlace = (d: string) => `/firma/${fid}/auxiliar?${new URLSearchParams({ ...(firma.administrador ? { persona } : {}), dia: d })}`;
@@ -125,11 +129,19 @@ export default async function AgendaAuxiliar({ params, searchParams }: {
             </Formulario>
           </details>
           <details>
-            <summary>Cancelar</summary>
-            <Formulario accion={accion("cancelar")} boton="Cancelar esta entrada" className="fila">
-              <label style={{ flex: "1 1 240px" }}>Por qué<input name="comentario" required maxLength={480} /></label>
+            <summary>Anular</summary>
+            <Formulario accion={accion("cancelar")} boton="Anular este pendiente" className="fila">
+              <label style={{ flex: "1 1 240px" }}>Por qué (queda constancia)<input name="comentario" required maxLength={480} /></label>
             </Formulario>
           </details>
+          {p.creado_por === usuario.id && ["asignada", "recordatorio", "nota"].includes(p.tipo) && (
+            <details>
+              <summary>Eliminar</summary>
+              <p className="sub">Se borra del todo, con sus fotos y comentarios. Es para lo que anotaste por error.</p>
+              <Formulario accion={eliminarPendienteAccion.bind(null, fid, p.id)} boton="Sí, eliminar" className="fila boton-chico"><span /></Formulario>
+            </details>
+          )}
+          <Adjuntos firmaId={fid} destino={{ tipo: "tarea", id: p.id }} lista={archivos.get(p.id)} usuarioId={usuario.id} administrador={firma.administrador} />
           {p.estado !== "en_proceso" && (
             <Formulario accion={accion("en_proceso")} boton="En proceso" className="fila boton-chico"><span /></Formulario>
           )}

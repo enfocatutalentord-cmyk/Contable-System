@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { SaltoDeDia } from "@/app/salto-de-dia";
+import { Adjuntos } from "@/app/adjuntos";
 import { Formulario } from "@/app/formulario";
+import { adjuntosDe } from "@/lib/adjuntos-agenda";
 import { Chip, Pagina, Panel, Vacio, type Tono } from "@/app/ui/componentes";
 import { SelectorClienteRapido } from "@/app/selector-cliente-rapido";
 import { EnviarWhatsApp } from "@/app/whatsapp";
@@ -70,6 +72,7 @@ export default async function Agenda({ params, searchParams }: { params: Promise
   while (celdas.length % 7) celdas.push(null);
   const enlace = (extra: Record<string, string>) => `/firma/${fid}/agenda?${new URLSearchParams({ mes, ...(elegido ? { cliente: elegido.id } : {}), ...extra })}`;
 
+  const archivos = await adjuntosDe(fid, [...delDia.map((c) => c.id), ...recordatoriosDelDia.map((r) => r.id)]);
   const tarjeta = (c: Fila) => {
     const programada = c.estado === "programada";
     return (
@@ -87,6 +90,7 @@ export default async function Agenda({ params, searchParams }: { params: Promise
           </div>
           <Chip tono={TONO_CITA[c.estado]}>{ESTADOS_CITA[c.estado]}</Chip>
         </div>
+        <Adjuntos firmaId={fid} destino={{ tipo: "cita", id: c.id }} lista={archivos.get(c.id)} usuarioId={usuario.id} administrador={firma.administrador} />
         {programada && (
           <div className="fila" style={{ marginTop: 8, alignItems: "center" }}>
             <EnviarWhatsApp empresaId={c.empresa_id} clave="cita" docRef={{ tipo: "cita", id: c.id }} etiqueta="Recordatorio por WhatsApp" />
@@ -205,6 +209,7 @@ export default async function Agenda({ params, searchParams }: { params: Promise
                 {r.hora && <strong>{verHora(r.hora)} · </strong>}{r.titulo}{r.cliente && ` · ${r.cliente}`}{r.responsable_id !== usuario.id && r.responsable && <span className="sub"> · para {r.responsable}</span>}
               </span>
               <Formulario accion={marcarTareaAccion.bind(null, fid, r.id, r.estado !== "hecha")} boton={r.estado === "hecha" ? "Reabrir" : "Hecho"} className="fila boton-chico"><span /></Formulario>
+              <Adjuntos firmaId={fid} destino={{ tipo: "tarea", id: r.id }} lista={archivos.get(r.id)} usuarioId={usuario.id} administrador={firma.administrador} />
             </div>
           ))}
           </Panel>
