@@ -9,7 +9,7 @@ cuerpo = {
     "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voz}}}},
 }
 req = urllib.request.Request(f"https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent",
-  data=json.dumps(cuerpo).encode(), headers={"Content-Type": "application/json"})
+  data=json.dumps(cuerpo).encode(), headers={"Content-Type": "application/json", **({"x-goog-api-key": os.environ["GEMINI_API_KEY"]} if os.environ.get("GEMINI_API_KEY") else {})})
 r = json.load(urllib.request.urlopen(req, timeout=120))
 parte = r["candidates"][0]["content"]["parts"][0]["inlineData"]
 pcm = base64.b64decode(parte["data"])

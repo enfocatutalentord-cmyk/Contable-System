@@ -1,6 +1,8 @@
 // Utilidades para grabar videos tutoriales: cursor animado, clic con onda, resaltado y subtítulos.
 const { chromium } = require(process.env.PLAYWRIGHT);
-const B = "http://localhost:3100";
+const B = process.env.BASE || "http://localhost:3100";
+// CANAL=msedge usa el navegador instalado en la computadora.
+const NAVEGADOR = process.env.CANAL ? { channel: process.env.CANAL } : { executablePath: "/opt/pw-browsers/chromium" };
 const CAPA = () => {
   if (window.__tuto) return;
   const css = document.createElement("style");
@@ -27,7 +29,7 @@ const CAPA = () => {
 };
 // opciones.cookies: sesión ya iniciada (el video no muestra la contraseña). t.inicio: momento en que empezó la grabación.
 async function abrir(nombreArchivo, dir, opciones = {}) {
-  const br = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium" });
+  const br = await chromium.launch(NAVEGADOR);
   const ctx = await br.newContext({ viewport: { width: 1280, height: 720 }, locale: "es-DO", recordVideo: { dir, size: { width: 1280, height: 720 } } });
   await ctx.addInitScript(CAPA);
   if (opciones.cookies) await ctx.addCookies(opciones.cookies);
