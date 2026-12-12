@@ -32,7 +32,7 @@ export default async function DocumentosYPlantillas({ params, searchParams }: { 
 
   return (
     <Pagina
-      migas={[{ texto: "Documentos y trámites" }, { texto: "Documentos y plantillas" }]}
+      migas={[{ texto: "Documentos" }, { texto: "Documentos y plantillas" }]}
       titulo="Documentos y plantillas"
       descripcion={<>Sube un documento de Word con espacios escritos entre llaves dobles, como {"{{nombre_empresa}}"} o {"{{gerente}}"}, y el sistema lo llena con los datos del cliente. El documento sale en Word, con su número de referencia (ETL-XX-AAAA-NNNN), y queda en el expediente del cliente.</>}
       acciones={firma.administrador ? <a className="ui-boton primario" href="#subir-plantilla"><Icono nombre="mas" />Subir plantilla</a> : undefined}

@@ -16,6 +16,7 @@ import { puede } from "@/lib/permisos";
 import { precioPara, preciosVigentes } from "@/lib/precios";
 import { guardarPropuesta } from "@/lib/propuestas";
 import { copiarRequisitos, encargarSolicitud, tipoDe } from "@/lib/tipos-solicitud";
+import { tieneConstancia } from "@/lib/novedades";
 import type { Estado } from "../../acciones-cuenta";
 
 // Bloque 6, entrega 6a: formularios en línea (enviar, aceptar, descartar) y solicitudes del cliente (anotar, mover y cotizar).
@@ -128,6 +129,9 @@ export async function cambiarEstadoSolicitud(empresaId: string, solicitudId: str
   if (!esUuid(solicitudId) || !(estado in ESTADOS_SOLICITUD)) return { error: "Datos no válidos." };
   if (estado === "completada") return { error: "Se completa cargando su documento." };
   try {
+    if (estado === "entregada" && !esPropia && !(await conEmpresa(empresaId, (tx) => tieneConstancia(tx, solicitudId)))) {
+      return { error: "Para concluirla, carga primero lo que se le entregó al cliente (el documento o la foto) en «Comentarios y constancias»." };
+    }
     await conEmpresa(empresaId, (tx) => cambiarSolicitud(tx, solicitudId, estado));
   } catch (e) {
     return { error: mensaje(e) };

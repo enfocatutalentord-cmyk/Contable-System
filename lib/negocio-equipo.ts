@@ -111,7 +111,7 @@ async function agenda(d: DatosEquipo): Promise<Vista> {
            to_char(t.hasta, 'YYYY-MM-DD') AS hasta, ${dia("t.hecha_en")} AS hecha, t.comentario
       FROM tareas t LEFT JOIN empresas e ON e.id = t.empresa_id
       LEFT JOIN usuarios u ON u.id = CASE WHEN t.estado = 'hecha' THEN COALESCE(t.hecha_por, t.responsable_id) ELSE t.responsable_id END
-     WHERE t.firma_id = ${d.firmaId} AND t.tipo <> 'cronograma' AND (${todo} OR t.empresa_id = ANY (${ids}::uuid[]))
+     WHERE t.firma_id = ${d.firmaId} AND t.tipo <> 'cronograma' AND NOT t.cancelada AND (${todo} OR t.empresa_id = ANY (${ids}::uuid[]))
      ORDER BY t.hasta, t.creado`;
   const movidas = await db()<{ titulo: string; cliente: string | null; persona: string; de: string; a: string; comentario: string | null }[]>`
     SELECT t.titulo, e.nombre AS cliente, COALESCE(u.nombre, '—') AS persona, to_char(m.hasta_antes, 'YYYY-MM-DD') AS de, to_char(m.hasta, 'YYYY-MM-DD') AS a, m.comentario

@@ -50,7 +50,7 @@ export default async function TiposDeTramite({ params }: { params: Promise<{ fid
 
   return (
     <Pagina
-      migas={[{ texto: "Documentos y trámites" }, { texto: "Trámites abiertos", href: `/firma/${fid}/tramites` }, { texto: "Tipos de trámite" }]}
+      migas={[{ texto: "Trámites y solicitudes" }, { texto: "Trámites abiertos", href: `/firma/${fid}/tramites` }, { texto: "Tipos de trámite" }]}
       titulo="Tipos de trámite"
       descripcion="Cada trámite definido una vez: sus pasos con sus tiempos, qué documento pide cada uno y qué se le pide al cliente. Al crear un trámite de un tipo, los pasos van en orden y no se cierran sin su documento."
       acciones={<Link className="ui-boton" href={`/firma/${fid}/tramites`}>Ver los trámites</Link>}

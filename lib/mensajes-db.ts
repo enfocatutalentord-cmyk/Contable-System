@@ -133,7 +133,7 @@ export async function datosDe(tx: Tx, empresaId: string, ref: Ref | null): Promi
   if (ref.tipo === "expediente") {
     // Un documento del expediente (bloque 5a): sale con «Documento listo» y su nombre.
     const [d] = await tx<{ nombre: string; descripcion: string | null }[]>`
-      SELECT nombre, descripcion FROM documentos WHERE id = ${ref.id} AND entidad IN ('expediente', 'tramite') AND NOT eliminado`;
+      SELECT nombre, descripcion FROM documentos WHERE id = ${ref.id} AND entidad IN ('expediente', 'tramite', 'solicitud') AND NOT eliminado`;
     if (!d) throw new ErrorMensaje("Ese documento ya no está en el expediente.");
     const destinatario = (await contactoDeEmpresa(empresaId)) ?? { nombre: null, empresa: "", telefono: null, grupo: null };
     const titulo = (d.descripcion || d.nombre).slice(0, 190);

@@ -30,7 +30,7 @@ export default async function VerDocumentosDelCliente({ params, searchParams }: 
 
   return (
     <Pagina
-      migas={[{ texto: "Documentos y trámites" }, { texto: "Ver documentos del cliente" }]}
+      migas={[{ texto: "Documentos" }, { texto: "Ver documentos del cliente" }]}
       titulo="Ver documentos del cliente"
       descripcion="Solo para consultar y escoger con cuál trabajar. Desde aquí no se carga nada."
       acciones={<Link className="ui-boton" href={`/firma/${fid}/documentos-tramites`}>Documentos de los trámites</Link>}

@@ -88,7 +88,7 @@ export const listarTareas = (tx: Tx, firmaId: string, mes: string, seccion: Secc
          t.tipo, to_char(t.hora, 'HH24:MI') AS hora, t.creado_por, t.tramite_id, t.solicitud_id
     FROM tareas t LEFT JOIN empresas e ON e.id = t.empresa_id LEFT JOIN usuarios r ON r.id = t.responsable_id LEFT JOIN usuarios h ON h.id = t.hecha_por
    WHERE t.firma_id = ${firmaId}
-     AND (to_char(t.desde, 'YYYY-MM') = ${mes} OR (${arrastrar} AND t.tipo <> 'cronograma' AND t.estado <> 'hecha' AND to_char(t.desde, 'YYYY-MM') < ${mes}))
+     AND NOT t.cancelada AND (to_char(t.desde, 'YYYY-MM') = ${mes} OR (${arrastrar} AND t.tipo <> 'cronograma' AND t.estado <> 'hecha' AND to_char(t.desde, 'YYYY-MM') < ${mes}))
      AND (t.tipo <> 'cronograma' OR t.hasta >= COALESCE((SELECT fecha_arranque FROM firmas WHERE id = ${firmaId}), t.hasta))
      AND (${seccion}::text IS NULL OR COALESCE((SELECT p.seccion FROM plantillas_tarea p WHERE p.id = t.plantilla_id), 'firma') = ${seccion})
    ORDER BY t.estado = 'hecha', t.desde, t.hasta, t.hora NULLS LAST, t.titulo, e.nombre NULLS FIRST`;
@@ -172,6 +172,6 @@ export async function marcarTarea(tx: Tx, d: { firmaId: string; tareaId: string;
                 WHERE NOT EXISTS (SELECT 1 FROM gestiones WHERE empresa_id = ${t.empresa_id} AND origen = 'manual' AND descripcion = ${texto} AND fecha = current_date)`;
     }
   } else {
-    await tx`UPDATE tareas SET estado = 'pendiente', hecha_por = NULL, hecha_en = NULL, comentario = COALESCE(${comentario}, comentario) WHERE id = ${d.tareaId}`;
+    await tx`UPDATE tareas SET estado = 'pendiente', cancelada = false, hecha_por = NULL, hecha_en = NULL, comentario = COALESCE(${comentario}, comentario) WHERE id = ${d.tareaId}`;
   }
 }

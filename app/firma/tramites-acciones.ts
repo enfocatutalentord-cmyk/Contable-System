@@ -271,24 +271,6 @@ export async function marcarEntregadaAccion(firmaId: string, empresaId: string, 
   return listo(firmaId, empresaId, tramiteId, aviso);
 }
 
-export async function agregarNotaAccion(firmaId: string, empresaId: string, tramiteId: string, _: Estado, fd: FormData): Promise<Estado> {
-  try {
-    const { usuario } = await delTramite(firmaId, empresaId, tramiteId);
-    const nota = texto(fd, "texto").slice(0, 1000);
-    if (nota.length < 2) throw new ErrorTramite("Escribe la nota.");
-    const fecha = /^\d{4}-\d{2}-\d{2}$/.test(texto(fd, "fecha")) ? texto(fd, "fecha") : hoyISO();
-    await conEmpresa(empresaId, async (tx) => {
-      await tx`INSERT INTO notas_tramite (empresa_id, tramite_id, fecha, texto, creado_por) VALUES (${empresaId}, ${tramiteId}, ${fecha}, ${nota}, ${usuario.id})`;
-      const archivos = await leerArchivos(fd, "archivo", 3);
-      await guardarArchivos(tx, { empresaId, usuarioId: usuario.id, archivos, entidad: "tramite", entidadId: tramiteId, carpeta: null, anio: null,
-        descripcion: nota.slice(0, 120) });
-    });
-  } catch (e) {
-    return { error: mensaje(e) };
-  }
-  return listo(firmaId, empresaId, tramiteId, "Nota guardada.");
-}
-
 export async function agregarPendienteAccion(firmaId: string, empresaId: string, tramiteId: string, _: Estado, fd: FormData): Promise<Estado> {
   try {
     const { usuario } = await delTramite(firmaId, empresaId, tramiteId);

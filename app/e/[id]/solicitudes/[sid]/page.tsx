@@ -5,6 +5,9 @@ import { Formulario } from "@/app/formulario";
 import { Chip, Pagina, Panel, type Tono } from "@/app/ui/componentes";
 import { EnviarWhatsApp } from "@/app/whatsapp";
 import { NotaConFecha } from "@/app/nota-con-fecha";
+import { PersonaDeContacto } from "@/app/persona-de-contacto";
+import { comentarAccion } from "@/app/firma/novedades-acciones";
+import { comentariosDeSolicitud } from "@/lib/novedades";
 import { accesoEmpresa, esUuid, soloCliente } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
 import { AL_ENTREGAR, EN_BORRADOR, type AlEntregar, type EnBorrador } from "@/lib/facturar-trabajo";
@@ -39,10 +42,13 @@ export default async function TrabajoPantalla({ params, searchParams }: { params
         FROM solicitudes s LEFT JOIN usuarios u ON u.id = s.responsable_id WHERE s.id = ${sid}`;
     const tramites = await tx<{ id: string; tipo: string; etapa: string; plazo: string }[]>`
       SELECT id, tipo, etapa, to_char(plazo, 'YYYY-MM-DD') AS plazo FROM tramites WHERE solicitud_id = ${sid} ORDER BY creado`;
-    return t ? { t, requisitos: await listarRequisitos(tx, sid), tramites } : null;
+    const constancias = await tx<{ id: string; nombre: string; descripcion: string | null }[]>`
+      SELECT id, nombre, descripcion FROM documentos WHERE entidad = 'solicitud' AND entidad_id = ${sid} AND NOT eliminado ORDER BY subido_en`;
+    return t ? { t, requisitos: await listarRequisitos(tx, sid), tramites, constancias, comentarios: await comentariosDeSolicitud(tx, sid) } : null;
   });
   if (!datos) notFound();
-  const { t, requisitos, tramites } = datos;
+  const { t, requisitos, tramites, constancias, comentarios } = datos;
+  const envia = puede(permisos, "exportar");
   const registra = puede(permisos, "registrar");
   const deLaFirma = !(await soloCliente(empresa.firma_id, usuario.id));
 
@@ -110,6 +116,37 @@ export default async function TrabajoPantalla({ params, searchParams }: { params
         <DocumentoTerminado empresaId={id} firmaId={empresa.firma_id} solicitudId={t.id} tipoId={t.tipo_solicitud_id} estado={t.estado} documentoId={t.documento_id}
           hecho={hecho && esUuid(hecho) ? hecho : null} faltan={pendientes} permisos={permisos} />
       )}
+
+      {deLaFirma && (
+        <Panel titulo="Comentarios y constancias">
+          {!cerrada && !t.documento_id && constancias.length === 0 && (
+            <p className="ui-nota aviso" style={{ marginTop: 0 }}>Para darla por concluida, carga lo que se le entregó: el documento o la foto de que quedó listo.</p>
+          )}
+          {registra && (
+            <Formulario accion={comentarAccion.bind(null, "solicitud", id, t.id)} boton="Guardar el comentario">
+              <div className="fila">
+                <label style={{ flex: "3 1 220px" }}>Comentario<input name="texto" required maxLength={800} /></label>
+                {!cerrada && <label>Días extra (laborables)<input name="dias" type="number" min={1} max={365} /></label>}
+              </div>
+              <label>Constancia (opcional, hasta 3: PDF, foto, Word o Excel)<input type="file" data-grande name="archivo" multiple /></label>
+              <p className="sub" style={{ margin: 0 }}>Queda en la actividad del cliente y sale en su reporte del mes.</p>
+            </Formulario>
+          )}
+          <ul style={{ margin: "12px 0 0", paddingLeft: 18 }}>
+            {constancias.map((x) => (
+              <li key={x.id}>
+                <a href={`/e/${id}/documentos/${x.id}`} target="_blank" rel="noreferrer">{x.nombre}</a>{x.descripcion && <span className="sub"> · {x.descripcion}</span>}
+                {" · "}<a href={`/e/${id}/documentos/${x.id}`} download={x.nombre}>Descargar</a>
+                {envia && <EnviarWhatsApp empresaId={id} clave="documento_listo" docRef={{ tipo: "expediente", id: x.id }} etiqueta="Enviar al cliente" />}
+              </li>
+            ))}
+            {comentarios.map((x) => <li key={x.id}><strong>{verFecha(x.fecha)}</strong> · {x.texto}{x.autor && <span className="sub"> · {x.autor}</span>}</li>)}
+          </ul>
+        </Panel>
+      )}
+
+      {deLaFirma && <PersonaDeContacto de="solicitud" empresaId={id} id={t.id} edita={registra} />}
+      {deLaFirma && envia && <p><a className="ui-boton" href={`/e/${id}/solicitudes/${t.id}/pdf`}>Descargar resumen en PDF</a></p>}
 
       <NotaConFecha firmaId={empresa.firma_id} empresaId={id} origen="solicitud" origenId={t.id} />
 

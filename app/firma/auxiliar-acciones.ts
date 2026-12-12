@@ -53,7 +53,7 @@ export async function cargarPendienteAccion(firmaId: string, _: Estado, fd: Form
 }
 
 const HECHO: Record<Accion, string> = {
-  hecha: "Marcado como realizado.", en_proceso: "Queda en proceso.", en_espera: "Queda en espera.", mover: "Pasado a la otra fecha.", pendiente: "Vuelve a quedar pendiente.", comentar: "Comentario guardado.",
+  hecha: "Marcado como realizado.", en_proceso: "Queda en proceso.", en_espera: "Queda en espera.", mover: "Pasado a la otra fecha.", pendiente: "Vuelve a quedar pendiente.", comentar: "Comentario guardado.", cancelar: "Cancelado.", modificar: "Cambios guardados.",
 };
 
 export async function anotarPendienteAccion(firmaId: string, tareaId: string, accion: Accion, _: Estado, fd: FormData): Promise<Estado> {
@@ -66,7 +66,7 @@ export async function anotarPendienteAccion(firmaId: string, tareaId: string, ac
       if (!t || !veTarea(t, usuario.id, firma.administrador)) throw new ErrorTarea("Ese pendiente no está en tu agenda.");
       await anotarPendiente(tx, {
         firmaId, tareaId, usuarioId: usuario.id, accion, fecha: String(fd.get("fecha") ?? "") || null,
-        comentario: String(fd.get("comentario") ?? ""), hoy: hoyISO(),
+        comentario: String(fd.get("comentario") ?? ""), hoy: hoyISO(), titulo: String(fd.get("titulo") ?? ""), hora: String(fd.get("hora") ?? "") || null,
       });
     });
   } catch (e) {

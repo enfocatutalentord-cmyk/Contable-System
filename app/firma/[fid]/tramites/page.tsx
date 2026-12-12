@@ -58,7 +58,7 @@ export default async function TramitesAbiertos({ params, searchParams }: {
 
   return (
     <Pagina
-      migas={[{ texto: "Documentos y trámites" }, { texto: "Trámites abiertos" }]}
+      migas={[{ texto: "Trámites y solicitudes" }, { texto: "Trámites abiertos" }]}
       titulo="Trámites abiertos"
       descripcion="Cada trámite con su cliente, su tiempo en días laborables (lunes a viernes, sin feriados), su estado, sus pendientes y sus notas. Avisa en Alertas antes del plazo, cuando termina la espera y cuando toca un paso."
       acciones={<>

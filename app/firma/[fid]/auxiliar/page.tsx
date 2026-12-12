@@ -14,6 +14,7 @@ import { hoyISO, verFecha } from "@/lib/montos";
 import { auxiliarDe } from "@/lib/responsables";
 import { TIPOS_TAREA } from "@/lib/tareas";
 import { feriadosDe } from "@/lib/tramites";
+import { anotarCobroAccion } from "@/app/e/[id]/cobranza-acciones";
 import { anotarPendienteAccion, cargarPendienteAccion } from "../../auxiliar-acciones";
 
 export const metadata = { title: "Agenda de la auxiliar · Empire Tax & Legal" };
@@ -66,7 +67,7 @@ export default async function AgendaAuxiliar({ params, searchParams }: {
 
   const tarjeta = (p: Pendiente) => {
     const atrasado = p.hasta < hoy && dia === hoy;
-    const accion = (a: "hecha" | "en_proceso" | "en_espera" | "mover" | "pendiente" | "comentar") => anotarPendienteAccion.bind(null, fid, p.id, a);
+    const accion = (a: "hecha" | "en_proceso" | "en_espera" | "mover" | "pendiente" | "comentar" | "cancelar" | "modificar") => anotarPendienteAccion.bind(null, fid, p.id, a);
     return (
       <div key={p.id} className="tarjeta" style={{ marginBottom: 10 }}>
         <div className="entre">
@@ -110,6 +111,20 @@ export default async function AgendaAuxiliar({ params, searchParams }: {
             <summary>Comentario</summary>
             <Formulario accion={accion("comentar")} boton="Guardar" className="fila">
               <label style={{ flex: "1 1 240px" }}>Comentario<input name="comentario" required maxLength={500} /></label>
+            </Formulario>
+          </details>
+          <details>
+            <summary>Modificar</summary>
+            <Formulario key={`${p.titulo}${p.hasta}${p.hora}`} accion={accion("modificar")} boton="Guardar los cambios" className="fila">
+              <label style={{ flex: "2 1 220px" }}>Qué hay que hacer<input name="titulo" required maxLength={200} defaultValue={p.titulo} /></label>
+              <label>Fecha<input type="date" name="fecha" defaultValue={p.hasta} required /></label>
+              <label>Hora<input type="time" name="hora" defaultValue={p.hora ?? ""} /></label>
+            </Formulario>
+          </details>
+          <details>
+            <summary>Cancelar</summary>
+            <Formulario accion={accion("cancelar")} boton="Cancelar esta entrada" className="fila">
+              <label style={{ flex: "1 1 240px" }}>Por qué<input name="comentario" required maxLength={480} /></label>
             </Formulario>
           </details>
           {p.estado !== "en_proceso" && (
@@ -229,6 +244,13 @@ export default async function AgendaAuxiliar({ params, searchParams }: {
                 <li key={s.id}>
                   <Link href={`/e/${propia}/cxc/lista?cliente=${s.clienteId}`}><strong>{s.cliente}</strong></Link>
                   {s.promesa ? " · prometió pagar" : ""}{s.fecha < dia ? ` · era el ${verFecha(s.fecha)}` : ""} · {s.nota.length > 120 ? `${s.nota.slice(0, 120)}…` : s.nota}
+                  <details>
+                    <summary>Cambiar fecha, comentar o quitar</summary>
+                    <Formulario accion={anotarCobroAccion.bind(null, propia!, s.clienteId)} boton="Guardar" className="fila">
+                      <label style={{ flex: "2 1 220px" }}>Comentario<input name="nota" required maxLength={2000} /></label>
+                      <label>Volver a verlo el (vacío = quitar de la agenda)<input type="date" name="seguimiento" min={hoy} defaultValue={s.fecha < hoy ? hoy : s.fecha} /></label>
+                    </Formulario>
+                  </details>
                 </li>
               ))}
             </ul>

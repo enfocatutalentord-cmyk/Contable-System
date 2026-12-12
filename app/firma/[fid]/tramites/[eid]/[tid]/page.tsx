@@ -5,6 +5,8 @@ import { Formulario } from "@/app/formulario";
 import { Chip, Cifra, Cifras, Pagina, Panel } from "@/app/ui/componentes";
 import { EnviarWhatsApp } from "@/app/whatsapp";
 import { NotaConFecha } from "@/app/nota-con-fecha";
+import { PersonaDeContacto } from "@/app/persona-de-contacto";
+import { comentarAccion } from "../../../../novedades-acciones";
 import { accesoEmpresa, accesoFirma, esUuid, soloCliente } from "@/lib/acceso";
 import { conEmpresa, db } from "@/lib/db";
 import { laborablesEntre } from "@/lib/dias-laborables";
@@ -18,7 +20,7 @@ import { puedeVer } from "@/lib/pestanas";
 import { CLASES_LEGALES } from "@/lib/legales";
 import { detalleTramite, ETAPAS, feriadosDe, INSTITUCIONES, porEntregar } from "@/lib/tramites";
 import { cambiarEstadoSolicitud, crearFormulario } from "../../../../../e/[id]/solicitudes-acciones";
-import { agregarNotaAccion, cambiarEtapaAccion, elegirEntregaAccion, guardarComoTipoAccion, marcarEntregadaAccion, modificarTramiteAccion, quitarDefinitivoAccion } from "../../../../tramites-acciones";
+import { cambiarEtapaAccion, elegirEntregaAccion, guardarComoTipoAccion, marcarEntregadaAccion, modificarTramiteAccion, quitarDefinitivoAccion } from "../../../../tramites-acciones";
 import { nombreDeEmpresa } from "@/lib/empresa-nueva";
 import { NombreEmpresa } from "./nombre-empresa";
 import { Pasos } from "./pasos";
@@ -73,7 +75,7 @@ export default async function Tramite({ params, searchParams }: {
   const documento = t.volantes.find((x) => x.id === t.entrega_documento_id);
   const opcionesEntrega = (
     <>
-      <option value="">{t.volantes.length ? "Sin documento" : "Carga primero el documento en un paso o con una nota"}</option>
+      <option value="">{t.volantes.length ? "Sin documento" : "Carga primero el documento en un paso o con un comentario"}</option>
       {t.volantes.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
     </>
   );
@@ -83,7 +85,7 @@ export default async function Tramite({ params, searchParams }: {
 
   return (
     <Pagina
-      migas={[{ texto: "Documentos y trámites" }, { texto: "Trámites abiertos", href: `/firma/${fid}/tramites` }, { texto: t.tipo }]}
+      migas={[{ texto: "Trámites y solicitudes" }, { texto: "Trámites abiertos", href: `/firma/${fid}/tramites` }, { texto: t.tipo }]}
       titulo={t.tipo}
       descripcion={<>
         {empresa.nombre}{t.institucion !== "otra" && ` · ${INSTITUCIONES[t.institucion]}`} · desde el {verFecha(t.fecha)}
@@ -112,14 +114,15 @@ export default async function Tramite({ params, searchParams }: {
 
           {(t.requisitos.length > 0 || (edita && t.etapa !== "completado")) && <Requisitos fid={fid} eid={eid} t={t} edita={edita} envia={envia} />}
 
-          <Panel titulo="Cronología">
+          <Panel titulo="Comentarios y constancias">
             {edita && (
-              <Formulario accion={agregarNotaAccion.bind(null, fid, eid, tid)} boton="Agregar nota">
+              <Formulario accion={comentarAccion.bind(null, "tramite", eid, tid)} boton="Guardar el comentario">
                 <div className="fila">
-                  <label style={{ flex: "3 1 220px" }}>Nota<input name="texto" required maxLength={1000} placeholder="Ej.: falta el correo del representante" /></label>
-                  <label>Fecha<input type="date" name="fecha" defaultValue={hoy} /></label>
+                  <label style={{ flex: "3 1 220px" }}>Comentario<input name="texto" required maxLength={800} placeholder="Ej.: objetaron el nombre, se volvió a someter" /></label>
+                  {abierto && <label>Días extra (laborables)<input name="dias" type="number" min={1} max={365} /></label>}
                 </div>
-                <label>Adjuntar (opcional, hasta 3: PDF, foto, Word o Excel)<input type="file" data-grande name="archivo" multiple /></label>
+                <label>Constancia (opcional, hasta 3: PDF, foto, Word o Excel)<input type="file" data-grande name="archivo" multiple /></label>
+                <p className="sub" style={{ margin: 0 }}>Queda en la actividad del cliente y sale en su reporte del mes.</p>
               </Formulario>
             )}
             <ol style={{ listStyle: "none", padding: 0, margin: "12px 0 0", display: "grid", gap: 10 }}>
@@ -269,10 +272,20 @@ export default async function Tramite({ params, searchParams }: {
 
           <Panel titulo="Documentos">
             <ul style={{ margin: 0, paddingLeft: 18 }}>
-              {t.volantes.map((x) => <li key={x.id}><a href={`/e/${eid}/documentos/${x.id}`} target="_blank" rel="noreferrer">{x.nombre}</a>{x.descripcion && <span className="sub"> · {x.descripcion}</span>}</li>)}
-              {t.volantes.length === 0 && <li className="sub">Sin documentos. Se cargan en un paso o con una nota.</li>}
+              {t.volantes.map((x) => (
+                <li key={x.id}>
+                  <a href={`/e/${eid}/documentos/${x.id}`} target="_blank" rel="noreferrer">{x.nombre}</a>{x.descripcion && <span className="sub"> · {x.descripcion}</span>}
+                  {" · "}<a href={`/e/${eid}/documentos/${x.id}`} download={x.nombre}>Descargar</a>
+                  {envia && <EnviarWhatsApp empresaId={eid} clave="documento_listo" docRef={{ tipo: "expediente", id: x.id }} etiqueta="Enviar al cliente" />}
+                </li>
+              ))}
+              {t.volantes.length === 0 && <li className="sub">Sin documentos. Se cargan en un paso o con un comentario.</li>}
             </ul>
           </Panel>
+
+          <PersonaDeContacto de="tramite" empresaId={eid} id={tid} edita={edita} />
+
+          {envia && <p style={{ margin: 0 }}><a className="ui-boton" href={`/firma/${fid}/tramites/${eid}/${tid}/pdf`}>Descargar resumen en PDF</a></p>}
 
           <NotaConFecha firmaId={fid} empresaId={eid} origen="tramite" origenId={tid} />
 

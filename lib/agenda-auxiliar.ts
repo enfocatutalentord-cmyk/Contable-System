@@ -41,10 +41,11 @@ export function repartirAgenda(items: Pendiente[], dia: string, hoy: string, fer
   };
 }
 
-export type Accion = "hecha" | "en_proceso" | "en_espera" | "mover" | "pendiente" | "comentar";
+export type Accion = "hecha" | "en_proceso" | "en_espera" | "mover" | "pendiente" | "comentar" | "cancelar" | "modificar";
 
 // Marca un pendiente: realizado, en proceso, en espera hasta una fecha, pasado a otra fecha, de vuelta a pendiente o solo un comentario.
-export async function anotarPendiente(tx: Tx, d: { firmaId: string; tareaId: string; usuarioId: string; accion: Accion; fecha?: string | null; comentario?: string | null; hoy: string }) {
+export async function anotarPendiente(tx: Tx, d: { firmaId: string; tareaId: string; usuarioId: string; accion: Accion; fecha?: string | null; comentario?: string | null; hoy: string;
+  titulo?: string; hora?: string | null }) {
   const comentario = (d.comentario ?? "").trim().replace(/\s+/g, " ") || null;
   if (comentario && comentario.length > 500) throw new ErrorTarea("El comentario es demasiado largo (hasta 500 letras).");
   const [t] = await tx<{ estado: string; tipo: string; desde: string; hasta: string }[]>`
@@ -58,6 +59,29 @@ export async function anotarPendiente(tx: Tx, d: { firmaId: string; tareaId: str
   }
   const mov = (que: "en_proceso" | "en_espera" | "movida" | "pendiente" | "comentario", hasta: string) =>
     guardarMovimiento(tx, { firmaId: d.firmaId, tareaId: d.tareaId, que, antes: t, hasta, comentario, usuarioId: d.usuarioId, hoy: d.hoy });
+  // Ajustes del 11-dic: cualquier entrada se puede cambiar o cancelar, venga de donde venga.
+  if (d.accion === "cancelar") {
+    if (t.tipo === "cronograma") throw new ErrorTarea("Las tareas del cronograma se manejan en «Tareas del mes».");
+    if (!comentario) throw new ErrorTarea("Escribe por qué se cancela.");
+    await mov("comentario", t.hasta);
+    await tx`UPDATE tareas SET estado = 'hecha', cancelada = true, hecha_por = ${d.usuarioId}, hecha_en = now(), comentario = ${`Cancelado: ${comentario}`.slice(0, 500)} WHERE id = ${d.tareaId}`;
+    return;
+  }
+  if (d.accion === "modificar") {
+    if (t.tipo === "cronograma") throw new ErrorTarea("Las tareas del cronograma se manejan en «Tareas del mes».");
+    const titulo = (d.titulo ?? "").trim().replace(/\s+/g, " ");
+    if (!titulo || titulo.length > 200) throw new ErrorTarea("Escribe qué hay que hacer (hasta 200 letras).");
+    const fecha = d.fecha || t.hasta, hora = d.hora || null;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || Number.isNaN(Date.parse(`${fecha}T00:00:00Z`))) throw new ErrorTarea("Escribe la fecha.");
+    if (hora && !/^\d{2}:\d{2}$/.test(hora)) throw new ErrorTarea("La hora no es válida.");
+    const cambia = fecha !== t.hasta;
+    if (cambia && fecha < d.hoy) throw new ErrorTarea("La nueva fecha tiene que ser de hoy en adelante.");
+    await mov(cambia ? "movida" : "comentario", fecha);
+    await tx`UPDATE tareas SET titulo = ${titulo}, hora = ${hora}, comentario = COALESCE(${comentario}, comentario),
+                    desde = CASE WHEN ${cambia} THEN ${fecha}::date ELSE desde END, hasta = ${fecha}
+              WHERE id = ${d.tareaId}`;
+    return;
+  }
   if (d.accion === "comentar") {
     if (!comentario) throw new ErrorTarea("Escribe el comentario.");
     await mov("comentario", t.hasta);
@@ -91,8 +115,8 @@ export type ReporteDia = {
 
 // Cómo quedó un día: aunque después se haya movido o realizado, se ve como estaba al terminar ese día.
 export async function reporteDelDia(tx: Tx, firmaId: string, personaId: string, dia: string): Promise<ReporteDia> {
-  const filas = await tx<(FilaReporte & { tipo: string; estado: string; desde: string; hecha_dia: string | null; hecha_por: string | null; responsable_id: string | null })[]>`
-    SELECT t.id, t.titulo, e.nombre AS cliente, t.tipo, t.estado, to_char(t.desde, 'YYYY-MM-DD') AS desde, t.responsable_id, t.hecha_por,
+  const filas = await tx<(FilaReporte & { cancelada: boolean; tipo: string; estado: string; desde: string; hecha_dia: string | null; hecha_por: string | null; responsable_id: string | null })[]>`
+    SELECT t.id, t.titulo, e.nombre AS cliente, t.tipo, t.estado, t.cancelada, to_char(t.desde, 'YYYY-MM-DD') AS desde, t.responsable_id, t.hecha_por,
            to_char(t.hecha_en AT TIME ZONE 'America/Santo_Domingo', 'YYYY-MM-DD') AS hecha_dia,
            (SELECT m.comentario FROM tarea_movimientos m WHERE m.tarea_id = t.id AND m.fecha <= ${dia} AND m.comentario IS NOT NULL ORDER BY m.creado DESC LIMIT 1) AS comentario
       FROM tareas t LEFT JOIN empresas e ON e.id = t.empresa_id
@@ -106,6 +130,7 @@ export async function reporteDelDia(tx: Tx, firmaId: string, personaId: string, 
   const r: ReporteDia = { realizado: [], pendiente: [], espera: [], movido: [] };
   const corta = (f: FilaReporte): FilaReporte => ({ id: f.id, titulo: f.titulo, cliente: f.cliente, comentario: f.comentario });
   for (const f of filas) {
+    if (f.cancelada && f.hecha_dia! <= dia) continue;
     if (f.estado === "hecha" && f.hecha_dia === dia) { r.realizado.push(corta(f)); continue; }
     // El cronograma solo cuenta cuando se realiza; lo que otra persona tiene no es pendiente de esta.
     if (f.tipo === "cronograma" || f.responsable_id !== personaId || (f.estado === "hecha" && f.hecha_dia! <= dia)) continue;

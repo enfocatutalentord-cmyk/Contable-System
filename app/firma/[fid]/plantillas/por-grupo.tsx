@@ -30,7 +30,7 @@ export async function FormatosPorGrupo({ fid, grupo, sp }: { fid: string; grupo:
   const elegido = formatos.find((p) => p.id === sp.plantilla);
 
   return (
-    <Pagina migas={[{ texto: "Documentos y trámites" }, { texto: t.titulo }]} titulo={t.titulo} descripcion={t.descripcion}>
+    <Pagina migas={[{ texto: "Documentos" }, { texto: t.titulo }]} titulo={t.titulo} descripcion={t.descripcion}>
       <DocumentoHecho hecho={sp.hecho} empresa={sp.e} referencia={sp.ref} />
       <Panel titulo={`Hacer ${grupo === "cartas" ? "una carta" : "un documento"}`}>
         <form key={`${sp.empresa ?? ""}:${sp.plantilla ?? ""}`} method="get" className="ui-filtros" style={{ margin: 0 }}>

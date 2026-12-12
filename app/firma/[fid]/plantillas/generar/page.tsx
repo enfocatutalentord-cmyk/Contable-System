@@ -13,7 +13,7 @@ export default async function Generar({ params, searchParams }: { params: Promis
   const tramite = esUuid(sp.tramite ?? "") && esUuid(sp.paso ?? "") ? { id: sp.tramite!, paso: sp.paso! } : undefined;
   return (
     <Pagina
-      migas={[{ texto: "Documentos y trámites" }, { texto: "Documentos y plantillas", href: `/firma/${fid}/plantillas` }, { texto: "Generar" }]}
+      migas={[{ texto: "Documentos" }, { texto: "Documentos y plantillas", href: `/firma/${fid}/plantillas` }, { texto: "Generar" }]}
       titulo="Generar un documento"
     >
       <FormularioDocumento firma={firma} usuario={usuario} empresaId={sp.empresa ?? ""} plantillaId={sp.plantilla ?? ""} empleadoId={sp.empleado}
