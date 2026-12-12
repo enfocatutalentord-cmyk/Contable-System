@@ -67,3 +67,23 @@ test("lo ya hecho no avisa ni cuenta", conBase, async () => {
   assert.ok(!b.nuevas.some((n) => n.titulo === "Ya hecha"));
   assert.equal(b.abiertas, 1);
 });
+
+test("entrega 6: cada quien recibe su aviso de lo que otra persona le asigna o le escribe", conBase, async () => {
+  const { avisosDesde, endpointValido } = await import("../lib/avisos.ts");
+  const [{ desde }] = await sql`SELECT clock_timestamp() AS desde`;
+  await asignar("Llevar documentos");
+  await asignar("Lo mío", { responsableId: ana });
+  const [t] = await sql`SELECT id FROM tareas WHERE firma_id = ${firma} AND titulo = 'Llevar documentos'`;
+  await comoAna((tx) => tx`INSERT INTO tarea_movimientos (tarea_id, firma_id, fecha, que, estado_antes, desde_antes, hasta_antes, hasta, comentario, usuario_id)
+    VALUES (${t.id}, ${firma}, ${hoy}, 'comentario', 'pendiente', ${hoy}, ${hoy}, ${hoy}, 'llama antes', ${ana})`);
+  const b = (await avisosDesde(firma, beto, desde)).filter((a) => a.texto.startsWith("Llevar"));
+  assert.deepEqual(b.map((a) => [a.titulo, a.texto]), [["Te asignaron algo en la agenda", "Llevar documentos"], ["Escribieron en tu agenda", "Llevar documentos: llama antes"]]);
+  assert.ok(b[0].enlace.startsWith(`/firma/${firma}/auxiliar`));
+  assert.deepEqual(await avisosDesde(firma, ana, desde), [], "quien lo hace no se avisa");
+
+  assert.ok(endpointValido("https://fcm.googleapis.com/fcm/send/abc"));
+  assert.ok(endpointValido("https://web.push.apple.com/abc"));
+  for (const malo of ["http://fcm.googleapis.com/x", "https://localhost/x", "https://fcm.googleapis.com.evil.com/x", "https://169.254.169.254/x", "no es una dirección"]) {
+    assert.equal(endpointValido(malo), false, malo);
+  }
+});

@@ -5,7 +5,9 @@ import { estadoDosPasos } from "@/lib/cuenta-dos-pasos";
 import { enlaceAutenticador } from "@/lib/dos-pasos";
 import { verFecha } from "@/lib/montos";
 import { esDuenaPlataforma } from "@/lib/plataforma";
+import { clavePublica } from "@/lib/push";
 import { cambiarClave } from "../acciones-cuenta";
+import { AvisosCelular } from "./avisos-celular";
 import { Formulario } from "../formulario";
 import { Chip, Pagina, Panel } from "../ui/componentes";
 import { Icono } from "../ui/icono";
@@ -42,6 +44,11 @@ export default async function MiCuenta({ searchParams }: { searchParams: Promise
         </p>
       )}
 
+      {clavePublica() && (
+        <Panel titulo="Avisos en el celular">
+          <AvisosCelular clave={clavePublica()} />
+        </Panel>
+      )}
       <Panel titulo="Verificación en dos pasos" id="dos-pasos" acciones={dp.desde ? <Chip tono="ok">Activa</Chip> : <Chip tono="aviso">Sin activar</Chip>}>
         {desactivada && !dp.desde && <p className="exito" role="status">Verificación en dos pasos desactivada. Al entrar solo se pide la contraseña.</p>}
         {exigido && !dp.desde && (
