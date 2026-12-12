@@ -1,5 +1,6 @@
 "use server";
 
+import { agregarFormatosDeEmpresa, type Grupo } from "@/lib/formatos-empresa";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { accesoFirma, esUuid, exigirPermiso, soloCliente } from "@/lib/acceso";
@@ -64,7 +65,7 @@ export async function generarDocumentoAccion(firmaId: string, empresaId: string,
   // Desde un paso de un trámite se vuelve a él, con el documento escogido (6a).
   const tramite = String(fd.get("tramite") ?? ""), paso = String(fd.get("paso") ?? "");
   if (fd.get("volver") === "tramite" && esUuid(tramite) && esUuid(paso)) redirect(`/firma/${firmaId}/tramites/${empresaId}/${tramite}?paso=${paso}&hecho=${resultado.documentoId}#paso-${paso}`);
-  const destino = fd.get("volver") === "cartas" ? "cartas" : "plantillas";
+  const destino = ["cartas", "documentos-empresa", "cartas-empresa"].find((d) => d === fd.get("volver")) ?? "plantillas";
   redirect(`/firma/${firmaId}/${destino}?hecho=${resultado.documentoId}&e=${empresaId}&ref=${encodeURIComponent(resultado.referencia)}`);
 }
 
@@ -76,6 +77,18 @@ export async function agregarCartasAccion(firmaId: string, _: Estado): Promise<E
     revalidatePath(`/firma/${firmaId}/cartas`);
     revalidatePath(`/firma/${firmaId}/plantillas`);
     return { ok: agregadas.length ? `Agregué: ${agregadas.join(", ")}. Revisa el texto de cada una antes de usarla.` : "Ya tienes las tres cartas de ejemplo." };
+  } catch (e) {
+    return { error: e instanceof ErrorPlantilla ? e.message : mensajeError(e) };
+  }
+}
+
+// Carga los documentos de empresa o las cartas de la firma. Solo administradoras, como cualquier plantilla.
+export async function agregarFormatosEmpresaAccion(firmaId: string, grupo: Grupo, _: Estado): Promise<Estado> {
+  const { usuario } = await accesoFirma(firmaId);
+  try {
+    const agregados = await agregarFormatosDeEmpresa(firmaId, usuario.id, grupo);
+    revalidatePath(`/firma/${firmaId}`, "layout");
+    return { ok: agregados.length ? `Cargados: ${agregados.join(", ")}. Revisa el texto de cada uno antes de usarlo.` : "Ya estaban todos." };
   } catch (e) {
     return { error: e instanceof ErrorPlantilla ? e.message : mensajeError(e) };
   }

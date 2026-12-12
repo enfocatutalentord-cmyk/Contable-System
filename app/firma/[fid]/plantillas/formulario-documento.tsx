@@ -20,7 +20,7 @@ const NOMBRE = new Map(ESPACIOS.map((e) => [e.clave, e.nombre]));
 // haga falta y se escribe a mano lo que no se sabe; al generar, sale el Word con su número de referencia y queda en el expediente. Lo usan
 // «Generar un documento» y «Cartas de trabajo», cada una en su propia pantalla (rediseño por menú, entrega C): volver dice a cuál regresar.
 export async function FormularioDocumento({ firma, usuario, empresaId, plantillaId, empleadoId, volver, solicitudId, tramite }: {
-  firma: Firma; usuario: Usuario; empresaId: string; plantillaId: string; empleadoId?: string; volver: "plantillas" | "cartas" | "solicitud" | "tramite"; solicitudId?: string; tramite?: { id: string; paso: string };
+  firma: Firma; usuario: Usuario; empresaId: string; plantillaId: string; empleadoId?: string; volver: "plantillas" | "cartas" | "documentos-empresa" | "cartas-empresa" | "solicitud" | "tramite"; solicitudId?: string; tramite?: { id: string; paso: string };
 }) {
   if (!esUuid(empresaId) || !esUuid(plantillaId)) notFound();
   const cliente = (await clientesDeFirma(firma.id, usuario.id, firma.administrador)).find((c) => c.id === empresaId);
@@ -69,7 +69,7 @@ export async function FormularioDocumento({ firma, usuario, empresaId, plantilla
         {solicitudId && <input type="hidden" name="solicitud" value={solicitudId} />}
         {tramite && <><input type="hidden" name="tramite" value={tramite.id} /><input type="hidden" name="paso" value={tramite.paso} /></>}
         <label className="casilla">
-          <input type="checkbox" name="membrete" value="si" defaultChecked={conEmpleado} />
+          <input type="checkbox" name="membrete" value="si" defaultChecked={conEmpleado || volver === "cartas-empresa"} />
           Poner arriba el logo y los datos de contacto del cliente
         </label>
         {!membrete.logo && (

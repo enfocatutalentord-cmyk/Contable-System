@@ -77,7 +77,7 @@ export async function valoresDeCliente(tx: Tx, empresaId: string, ctx: { firmaNo
   const s = (v: unknown) => (v === null || v === undefined ? "" : String(v));
   const fechaLarga = (f: unknown) => (typeof f === "string" && /^\d{4}-\d{2}-\d{2}$/.test(f) ? fechaConAnio(f) : "");
   return {
-    nombre_empresa: s(e?.nombre), nombre_comercial: s(e?.nombre_comercial), rnc: verRnc(e?.rnc), rnc_sin_guiones: (e?.rnc ?? "").replace(/\D/g, ""),
+    nombre_empresa: s(e?.nombre), nombre_empresa_sin_tipo: s(e?.nombre).replace(/,?\s*S\.?\s?R\.?\s?L\.?$/i, ""), nombre_comercial: s(e?.nombre_comercial), rnc: verRnc(e?.rnc), rnc_sin_guiones: (e?.rnc ?? "").replace(/\D/g, ""),
     direccion: s(e?.direccion), telefono: s(e?.telefono), correo: s(e?.correo), actividad: s(e?.actividad),
     tipo_sociedad: s(ficha.tipo_sociedad), municipio: s(ficha.municipio), provincia: s(ficha.provincia),
     capital_social: ficha.capital_social ? `RD$${verMonto(ficha.capital_social)}` : "", fecha_constitucion: fechaLarga(ficha.fecha_constitucion),

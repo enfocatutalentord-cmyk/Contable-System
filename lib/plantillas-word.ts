@@ -14,6 +14,7 @@ export const LIMITE_DESCOMPRIMIDO = 40 * 1024 * 1024; // un .docx de 4 MB no deb
 // Los espacios que el sistema sabe llenar con los datos del cliente. Todo espacio que no esté aquí se escribe a mano al generar el documento.
 export const ESPACIOS: { clave: string; nombre: string; grupo: string }[] = [
   { clave: "nombre_empresa", nombre: "Nombre de la empresa", grupo: "Empresa" },
+  { clave: "nombre_empresa_sin_tipo", nombre: "Nombre de la empresa, sin «SRL»", grupo: "Empresa" },
   { clave: "nombre_comercial", nombre: "Nombre comercial", grupo: "Empresa" },
   { clave: "rnc", nombre: "RNC o cédula (con guiones)", grupo: "Empresa" },
   { clave: "rnc_sin_guiones", nombre: "RNC o cédula (solo números)", grupo: "Empresa" },
