@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { claveDe, GRUPOS_PENDIENTES, grupoDePendiente, paraHoy } from "@/lib/pendientes-reglas";
+import { claveDe, paraHoy } from "@/lib/pendientes-reglas";
+import { listaDe, saludoDe, tarjetasDe } from "@/lib/inicio-tarjetas";
 import { pendientesDeUsuario } from "@/lib/pendientes";
 import { Formulario } from "@/app/formulario";
 import { devolverPendiente, terminarPendiente } from "../pendientes-hechos-acciones";
-import { Cifra, Cifras, Pagina, Vacio } from "@/app/ui/componentes";
+import { Vacio } from "@/app/ui/componentes";
 import { Icono } from "@/app/ui/icono";
 import { accesoEmpresa, accesoFirma, soloCliente } from "@/lib/acceso";
 import { listarAprobaciones } from "@/lib/aprobaciones";
@@ -23,7 +24,7 @@ export const metadata = { title: "Inicio de la firma · Empire Tax & Legal" };
 // Las alertas, las normas, la lista de clientes y la actividad tienen su propia pantalla.
 export default async function InicioFirma({ params, searchParams }: {
   params: Promise<{ fid: string }>;
-  searchParams: Promise<{ bienvenida?: string; sin_permiso?: string }>;
+  searchParams: Promise<{ bienvenida?: string; sin_permiso?: string; ver?: string }>;
 }) {
   const { fid } = await params;
   const sp = await searchParams;
@@ -58,13 +59,29 @@ export default async function InicioFirma({ params, searchParams }: {
     SELECT p.id, p.cliente, p.texto, p.comentario, p.foto IS NOT NULL AS con_foto, u.nombre AS quien
       FROM pendientes_terminados p LEFT JOIN usuarios u ON u.id = p.usuario_id
      WHERE p.firma_id = ${fid} AND p.creado > now() - interval '7 days' AND (${veAlertas(firma)} OR p.usuario_id = ${usuario.id}) ORDER BY p.creado DESC` : [];
+  const { fecha, saludo } = saludoDe(new Date(), usuario.nombre);
+  // Cada tarjeta abre su lista aquí mismo; las de aprobar, tareas y clientes llevan a su pantalla.
+  const tarjetas = [
+    ...(equipo ? tarjetasDe(pendientes, hoy).map((t) => ({ ...t, href: `/firma/${fid}?ver=${t.clave}#lista` })) : []),
+    { clave: "aprobar", titulo: "Por aprobar", total: porAprobar, detalle: porAprobar ? "Esperan tu visto bueno" : "Nada por aprobar", atencion: porAprobar > 0, href: `/firma/${fid}/aprobaciones` },
+    { clave: "tareas", titulo: "Mis tareas para hoy", total: misTareas, detalle: misTareas ? "Del cronograma" : "Sin tareas para hoy", atencion: misTareas > 0, href: `/firma/${fid}/tareas?mias=1` },
+    { clave: "clientes", titulo: "Clientes activos", total: activos, detalle: "Ver la lista", atencion: false, href: `/firma/${fid}/clientes` },
+  ];
+  const abierta = tarjetas.find((t) => t.clave === sp.ver);
+  const lista = abierta ? listaDe(abierta.clave, pendientes, hoy) : [];
   return (
-    <Pagina
-      migas={[{ texto: "Firma" }, { texto: "Inicio de la firma" }]}
-      titulo="Inicio de la firma"
-      descripcion={`Hola, ${usuario.nombre}. Para trabajar en un cliente, entra por el menú Clientes.`}
-      acciones={firma.crear_clientes && <Link className="ui-boton primario" href={`/firma/${fid}/clientes/nuevo`}><Icono nombre="mas" />Nuevo cliente</Link>}
-    >
+    <>
+      <div className="inicio-banda">
+        <div>
+          <p className="inicio-fecha">{fecha}</p>
+          <h1>{saludo}</h1>
+          <p>Esto es lo que necesita tu atención hoy.</p>
+        </div>
+        <div className="ui-acciones">
+          {veAlertas(firma) && <Link className="ui-boton" href={`/firma/${fid}/alertas`}>Ver todas las alertas</Link>}
+          {firma.crear_clientes && <Link className="ui-boton inicio-principal" href={`/firma/${fid}/clientes/nuevo`}><Icono nombre="mas" />Nuevo cliente</Link>}
+        </div>
+      </div>
       <div className="ui-avisos">
         {citas.map((c) => (
           <p key={c.id} className="ui-nota aviso">
@@ -94,19 +111,28 @@ export default async function InicioFirma({ params, searchParams }: {
         )}
       </div>
 
+      <h2 className="inicio-titulo">Requiere tu atención</h2>
+      <div className="inicio-tarjetas">
+        {tarjetas.map((t) => (
+          <Link key={t.clave} href={t.href} className={`inicio-tarjeta${t.atencion ? " atencion" : ""}`} aria-current={abierta?.clave === t.clave ? "true" : undefined}>
+            <span className="val">{t.total}</span>
+            <strong>{t.titulo}</strong>
+            <span className="det">{t.detalle}</span>
+            {t.atencion && <span className="solo-lector">Requiere atención</span>}
+          </Link>
+        ))}
+      </div>
+
       <div className="ui-pila">
-        {pendientes.length === 0 && <p className="ui-nota ok">No tienes pendientes.</p>}
-        {GRUPOS_PENDIENTES.map((g) => {
-          const lista = pendientes.filter((a) => grupoDePendiente(a.tipo, a.texto) === g.clave);
-          if (!lista.length) return null;
-          const urgentes = lista.filter((a) => paraHoy(a, hoy)).length;
-          return (
-            <details key={g.clave} className="ui-panel pendientes-grupo">
-              <summary><strong>{g.titulo}</strong> <span className="ui-chip">{lista.length}</span>{urgentes > 0 && <span className="ui-chip peligro">{urgentes} para hoy</span>}</summary>
+        {abierta && (
+          <section className="ui-panel ancla" id="lista">
+            <header><h2>{abierta.titulo}</h2><div className="ui-acciones"><Link className="ui-boton chico" href={`/firma/${fid}`}>Cerrar</Link></div></header>
+            <div className="cuerpo">
+              {lista.length === 0 && <p className="ui-nota ok">{abierta.detalle}.</p>}
               <ul className="pendientes-lista">
                 {lista.map((a) => (
                   <li key={claveDe(a)}>
-                    <p><small>{a.cliente}</small><Link href={a.enlace}>{a.texto}</Link></p>
+                    <p><small>{a.cliente}{paraHoy(a, hoy) && <> · <span className="ui-chip t-peligro">Para hoy</span></>}</small><Link href={a.enlace}>{a.texto}</Link></p>
                     <div className="pendiente-acciones">
                       <details>
                         <summary>Marcar terminado</summary>
@@ -119,9 +145,9 @@ export default async function InicioFirma({ params, searchParams }: {
                   </li>
                 ))}
               </ul>
-            </details>
-          );
-        })}
+            </div>
+          </section>
+        )}
         {terminados.length > 0 && (
           <details className="ui-panel pendientes-grupo">
             <summary><strong>Terminados a mano (7 días)</strong> <span className="ui-chip">{terminados.length}</span></summary>
@@ -137,12 +163,6 @@ export default async function InicioFirma({ params, searchParams }: {
         )}
       </div>
 
-      <Cifras>
-        <Cifra etiqueta="Clientes activos" valor={activos} />
-        <Cifra etiqueta="Por aprobar" valor={porAprobar} href={`/firma/${fid}/aprobaciones`} tono={porAprobar ? "aviso" : "neutro"} />
-        <Cifra etiqueta="Mis tareas para hoy" valor={misTareas} href={`/firma/${fid}/tareas?mias=1`} tono={misTareas ? "aviso" : "neutro"} />
-      </Cifras>
-
       {clientes.length === 0 && (
         <div className="ui-panel">
           {firma.administrador
@@ -150,6 +170,6 @@ export default async function InicioFirma({ params, searchParams }: {
             : <Vacio icono="usuarios" titulo="Todavía no tienes clientes asignados" texto="Pídele a un administrador de la firma que te asigne en «Personas y accesos»." />}
         </div>
       )}
-    </Pagina>
+    </>
   );
 }
