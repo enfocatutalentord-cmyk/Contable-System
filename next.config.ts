@@ -6,6 +6,9 @@ const config: NextConfig = {
   // Generadores de Excel y PDF: se cargan desde node_modules con sus archivos de datos (métricas de fuentes del PDF).
   serverExternalPackages: ["exceljs", "pdfmake", "pdfkit"],
   outputFileTracingIncludes: {
+    // El dictamen lleva el logo de la marca cuando Empire no tiene uno en su ficha.
+    "/firma/[fid]/informe/archivo": ["./public/marca/logo.png"],
+    "/firma/[fid]/informe": ["./public/marca/logo.png"],
     "/e/[id]/exportar/[reporte]": ["./node_modules/pdfkit/js/data/**/*", "./node_modules/pdfmake/**/*"],
   },
 };
