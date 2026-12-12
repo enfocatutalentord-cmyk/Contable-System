@@ -144,7 +144,7 @@ test("se marca la pantalla abierta y su menú", () => {
 });
 
 test("la agenda de la auxiliar y la bandeja de envíos están a la vista, fuera de los menús", () => {
-  assert.deepEqual(accesosDirectos("f").map((x) => x.href), ["/firma/f/auxiliar", "/firma/f/envios"]);
+  assert.deepEqual(accesosDirectos("f").map((x) => x.href), ["/firma/f/mi-agenda", "/firma/f/auxiliar", "/firma/f/envios"]);
   assert.equal(todos(armarMenus(admin)).some((x) => x.href === "/firma/f/envios" || x.href === "/firma/f/auxiliar"), false);
 });
 

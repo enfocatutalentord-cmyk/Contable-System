@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { accesoFirma, esUuid, exigirPermiso, soloCliente } from "@/lib/acceso";
 import { anotarPendiente, type Accion } from "@/lib/agenda-auxiliar";
 import { conUsuario, mensajeError } from "@/lib/db";
+import { paraQuienes } from "@/lib/mi-agenda";
 import { hoyISO, verFecha } from "@/lib/montos";
 import { auxiliarDe } from "@/lib/responsables";
 import { crearTareaSuelta, ErrorTarea, veTarea } from "@/lib/tareas";
@@ -22,9 +23,14 @@ const fallo = (e: unknown): Estado => {
   return { error: e instanceof ErrorTarea ? e.message : mensajeError(e) };
 };
 
-// A quién le llega: una administradora elige (sin elegir, la auxiliar de la firma); las demás personas anotan en la suya.
+// A quién le llega: una administradora elige (sin elegir, la auxiliar de la firma); las demás personas anotan en la suya o se lo asignan a una
+// administradora.
 async function destinatario(firmaId: string, usuarioId: string, administrador: boolean, elegido: string): Promise<string> {
-  if (!administrador) return usuarioId;
+  if (!administrador) {
+    if (!elegido || elegido === usuarioId) return usuarioId;
+    if (!(await paraQuienes(firmaId, usuarioId, false)).some((p) => p.id === elegido)) throw new ErrorTarea("Solo puedes asignarle a una administradora.");
+    return elegido;
+  }
   if (elegido) {
     if (!esUuid(elegido)) throw new ErrorTarea("Elige a alguien del equipo.");
     return elegido;

@@ -7,6 +7,7 @@ import { accesoFirma, soloCliente } from "@/lib/acceso";
 import { fechaLarga, verHora } from "@/lib/agenda";
 import { cobrosHechos, delCronograma, pendientesDe, repartirAgenda, reporteDelDia, type FilaReporte, type Pendiente } from "@/lib/agenda-auxiliar";
 import { seguimientos } from "@/lib/cobranza";
+import { paraQuienes } from "@/lib/mi-agenda";
 import { propiaConCobros } from "@/lib/cobranza-acceso";
 import { conEmpresa, conUsuario, db } from "@/lib/db";
 import { clientesDeFirma, equipoDe } from "@/lib/firma";
@@ -63,6 +64,8 @@ export default async function AgendaAuxiliar({ params, searchParams }: {
     if (mensaje?.empresa_id && !todos.some((c) => c.id === mensaje!.empresa_id)) mensaje = undefined;
   }
 
+  const rotulo = persona === auxiliar?.id ? "Agenda de la auxiliar" : mia ? "Mis pendientes del día" : `Agenda de ${nombre}`;
+  const paraElegir = firma.administrador ? equipo : await paraQuienes(fid, usuario.id, false);
   const enlace = (d: string) => `/firma/${fid}/auxiliar?${new URLSearchParams({ ...(firma.administrador ? { persona } : {}), dia: d })}`;
 
   const tarjeta = (p: Pendiente) => {
@@ -160,8 +163,8 @@ export default async function AgendaAuxiliar({ params, searchParams }: {
 
   return (
     <Pagina
-      migas={[{ texto: "Firma", href: `/firma/${fid}` }, { texto: "Agenda de la auxiliar" }]}
-      titulo="Agenda de la auxiliar"
+      migas={[{ texto: "Firma", href: `/firma/${fid}` }, { texto: rotulo }]}
+      titulo={rotulo}
       descripcion={`${mia ? "Tus pendientes" : `Los pendientes de ${nombre}`}. Lo que no se hace pasa solo al siguiente día laborable; lo que está en espera vuelve en la fecha que se le puso. Lo realizado de un cliente queda en su bitácora y en su reporte del mes.`}
     >
       {firma.administrador && !auxiliar && (
@@ -207,9 +210,9 @@ export default async function AgendaAuxiliar({ params, searchParams }: {
                   {clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
                 </select>
               </label>
-              {firma.administrador && (
+              {paraElegir.length > 1 && (
                 <label>Para quién
-                  <select name="persona" defaultValue={persona}>{equipo.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}</select>
+                  <select name="persona" defaultValue={persona}>{paraElegir.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}</select>
                 </label>
               )}
               <label>Fecha<input type="date" name="fecha" min={hoy} defaultValue={dia < hoy ? hoy : dia} required /></label>

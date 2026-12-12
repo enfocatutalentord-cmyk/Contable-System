@@ -406,6 +406,8 @@ html.en-panel .app { display: block; min-height: 0; }
 .cal-por_vencer { background: var(--aviso-fondo); color: var(--aviso-texto); }
 .cal-por_vencer small { color: var(--aviso-texto); }
 .cal-recordatorio { border-style: dashed; color: var(--suave); }
+a.cal-numero { align-self: flex-start; text-decoration: none; }
+a.cal-numero:hover { text-decoration: underline; }
 .cal-leyenda { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 0.85rem; color: var(--suave); margin: 10px 0 18px; }
 .cal-leyenda .cal-chip { display: inline-block; }
 @media (max-width: 760px) {
