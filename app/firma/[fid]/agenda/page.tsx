@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { SaltoDeDia } from "@/app/salto-de-dia";
 import { Formulario } from "@/app/formulario";
 import { Chip, Pagina, Panel, Vacio, type Tono } from "@/app/ui/componentes";
 import { SelectorClienteRapido } from "@/app/selector-cliente-rapido";
@@ -179,6 +180,7 @@ export default async function Agenda({ params, searchParams }: { params: Promise
             <strong style={{ textTransform: "capitalize" }}>{nombreMes(mes)}</strong>
             <Link className="ui-boton chico" href={enlace({ mes: moverMes(mes, 1) })}>{nombreMes(moverMes(mes, 1))} →</Link>
             {mes !== hoy.slice(0, 7) && <Link className="ui-boton chico" href={enlace({ mes: hoy.slice(0, 7), dia: hoy })}>Hoy</Link>}
+            <SaltoDeDia base={`/firma/${fid}/agenda`} otros={elegido ? { cliente: elegido.id } : {}} valor={diaElegido} />
           </nav>
           <form method="get" action={`/firma/${fid}/agenda`} className="ui-filtros" style={{ marginBottom: 0 }}>
             <input type="hidden" name="mes" value={mes} />

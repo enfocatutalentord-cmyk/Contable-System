@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Formulario } from "@/app/formulario";
+import { SaltoDeDia } from "@/app/salto-de-dia";
 import { Chip, Cifra, Cifras, Pagina, Panel, Vacio } from "@/app/ui/componentes";
 import { accesoFirma, soloCliente } from "@/lib/acceso";
 import { fechaLarga, verHora } from "@/lib/agenda";
@@ -158,6 +159,7 @@ export default async function AgendaAuxiliar({ params, searchParams }: {
         <strong>{titulo}</strong>
         <Link className="ui-boton chico" href={enlace(sumar(dia, 1))}>Día siguiente →</Link>
         {dia !== hoy && <Link className="ui-boton chico" href={enlace(hoy)}>Hoy</Link>}
+        <SaltoDeDia base={`/firma/${fid}/auxiliar`} otros={firma.administrador ? { persona } : {}} valor={dia} />
         {firma.administrador && (
           <form method="get" className="ui-fila" style={{ marginLeft: "auto", alignItems: "flex-end" }}>
             <input type="hidden" name="dia" value={dia} />

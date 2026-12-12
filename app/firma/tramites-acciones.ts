@@ -146,6 +146,51 @@ const listo = (firmaId: string, empresaId: string, tramiteId: string, ok: string
   return { ok };
 };
 
+// Modificar los datos de un trámite (pendientes del 10-dic-2026, voz de Patricia): nombre, institución, número, qué se pide, fecha de entrega
+// y responsable. Lo que cambió, y el comentario si se escribe, quedan en la cronología con quién y cuándo.
+export async function modificarTramiteAccion(firmaId: string, empresaId: string, tramiteId: string, _: Estado, fd: FormData): Promise<Estado> {
+  try {
+    const { usuario } = await delTramite(firmaId, empresaId, tramiteId);
+    const nombre = texto(fd, "tipo").slice(0, 120);
+    const institucion = texto(fd, "institucion");
+    const plazo = texto(fd, "plazo");
+    const responsable = await delEquipo(firmaId, texto(fd, "responsable") || null);
+    if (!nombre) throw new ErrorTramite("Escribe el nombre del trámite.");
+    if (!(institucion in INSTITUCIONES)) throw new ErrorTramite("Elige la institución.");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(plazo) || Number.isNaN(Date.parse(`${plazo}T00:00:00Z`))) throw new ErrorTramite("Elige la fecha de entrega.");
+    const numero = texto(fd, "numero").slice(0, 60) || null;
+    const descripcion = texto(fd, "descripcion").slice(0, 1000) || null;
+    const comentario = texto(fd, "comentario").slice(0, 600);
+    await conEmpresa(empresaId, async (tx) => {
+      const [a] = await tx<{ tipo: string; institucion: string; numero: string | null; descripcion: string | null; plazo: string; fecha: string; responsable_id: string | null; responsable: string | null }[]>`
+        SELECT t.tipo, t.institucion, t.numero, t.descripcion, to_char(t.plazo, 'YYYY-MM-DD') AS plazo, to_char(t.fecha, 'YYYY-MM-DD') AS fecha, t.responsable_id, u.nombre AS responsable
+          FROM tramites t LEFT JOIN usuarios u ON u.id = t.responsable_id WHERE t.id = ${tramiteId} AND t.empresa_id = ${empresaId} FOR UPDATE OF t`;
+      if (!a) throw new ErrorTramite("Ese trámite no existe.");
+      if (plazo < a.fecha) throw new ErrorTramite("La fecha de entrega no puede ser anterior al inicio del trámite.");
+      const cambios: string[] = [];
+      if (nombre !== a.tipo) cambios.push(`nombre: «${a.tipo}» a «${nombre}»`);
+      if (institucion !== a.institucion) cambios.push(`institución: ${INSTITUCIONES[a.institucion] ?? a.institucion} a ${INSTITUCIONES[institucion]}`);
+      if (numero !== a.numero) cambios.push("número del volante");
+      if (descripcion !== a.descripcion) cambios.push("descripción");
+      if (plazo !== a.plazo) cambios.push(`entrega: ${a.plazo.split("-").reverse().join("/")} a ${plazo.split("-").reverse().join("/")}`);
+      if (responsable !== a.responsable_id) {
+        const [n] = responsable ? await tx<{ nombre: string }[]>`SELECT nombre FROM usuarios WHERE id = ${responsable}` : [];
+        cambios.push(`responsable: ${a.responsable ?? "sin responsable"} a ${n?.nombre ?? "sin responsable"}`);
+      }
+      if (!cambios.length && !comentario) throw new ErrorTramite("No cambiaste nada.");
+      if (cambios.length) {
+        await tx`UPDATE tramites SET tipo = ${nombre}, institucion = ${institucion}, numero = ${numero}, descripcion = ${descripcion}, plazo = ${plazo}, responsable_id = ${responsable} WHERE id = ${tramiteId}`;
+      }
+      const nota = `${cambios.length ? `Se modificó el trámite (${cambios.join("; ")}).` : "Comentario."}${comentario ? ` ${comentario}` : ""}`.slice(0, 1000);
+      await tx`INSERT INTO notas_tramite (empresa_id, tramite_id, fecha, texto, creado_por) VALUES (${empresaId}, ${tramiteId}, ${hoyISO()}, ${nota}, ${usuario.id})`;
+    });
+    revalidatePath(`/firma/${firmaId}`, "layout");
+  } catch (e) {
+    return { error: mensaje(e) };
+  }
+  return listo(firmaId, empresaId, tramiteId, "Trámite modificado.");
+}
+
 export async function cambiarEtapaAccion(firmaId: string, empresaId: string, tramiteId: string, _: Estado, fd: FormData): Promise<Estado> {
   let aviso = "Estado cambiado.";
   try {

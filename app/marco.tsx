@@ -3,6 +3,7 @@ import type { Usuario } from "@/lib/auth";
 import { accesosDirectos, armarMenus } from "@/lib/menu";
 import { salir } from "./acciones-cuenta";
 import { AlertasBarra } from "./alertas-barra";
+import { AvisoAgenda } from "./aviso-agenda";
 import { BotonMenu } from "./boton-menu";
 import { Buscador } from "./buscador";
 import { Menu } from "./e/[id]/menu";
@@ -59,6 +60,7 @@ export function Marco({ firma, clientes, actual, usuario, perfil, admin, crearCl
               {chatSinLeer > 0 && <span className="contador-barra">{chatSinLeer}</span>}
             </Link>
           )}
+          {!soloCliente && <AvisoAgenda firmaId={firma.id} usuarioId={usuario.id} />}
           {!soloCliente && veAlertas({ administrador: admin, sin_negocio: sinNegocio }) && <AlertasBarra firmaId={firma.id} />}
           <MenuUsuario nombre={usuario.nombre} perfil={perfil} firma={firma.nombre}
             salir={<form action={salir}><button className="opcion">Salir</button></form>} />

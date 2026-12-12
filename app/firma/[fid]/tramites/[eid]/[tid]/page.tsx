@@ -9,6 +9,7 @@ import { accesoEmpresa, accesoFirma, esUuid, soloCliente } from "@/lib/acceso";
 import { conEmpresa, db } from "@/lib/db";
 import { laborablesEntre } from "@/lib/dias-laborables";
 import { ESTADOS_FORMULARIO, serviciosDeLaFirma } from "@/lib/formularios";
+import { equipoDe } from "@/lib/firma";
 import { hoyISO, verFecha } from "@/lib/montos";
 import { empresasSuspendidas, esQuienAutoriza } from "@/lib/suspensiones";
 import { plantillasDeFirma } from "@/lib/plantillas-documento";
@@ -17,7 +18,7 @@ import { puedeVer } from "@/lib/pestanas";
 import { CLASES_LEGALES } from "@/lib/legales";
 import { detalleTramite, ETAPAS, feriadosDe, INSTITUCIONES, porEntregar } from "@/lib/tramites";
 import { cambiarEstadoSolicitud, crearFormulario } from "../../../../../e/[id]/solicitudes-acciones";
-import { agregarNotaAccion, cambiarEtapaAccion, elegirEntregaAccion, guardarComoTipoAccion, marcarEntregadaAccion, quitarDefinitivoAccion } from "../../../../tramites-acciones";
+import { agregarNotaAccion, cambiarEtapaAccion, elegirEntregaAccion, guardarComoTipoAccion, marcarEntregadaAccion, modificarTramiteAccion, quitarDefinitivoAccion } from "../../../../tramites-acciones";
 import { nombreDeEmpresa } from "@/lib/empresa-nueva";
 import { NombreEmpresa } from "./nombre-empresa";
 import { Pasos } from "./pasos";
@@ -63,6 +64,7 @@ export default async function Tramite({ params, searchParams }: {
   const veSolicitudes = puedeVer(pestanas, "/solicitudes");
   const envia = equipo && puede(permisos, "exportar");
   const autoriza = equipo && edita && (await esQuienAutoriza(fid, usuario.id));
+  const equipoFirma = edita ? await equipoDe(fid) : [];
   const formatos = t.pendientes.some((p) => p.formato_id) ? (await plantillasDeFirma(fid)).map((p) => ({ id: p.id, nombre: p.nombre })) : [];
   const generado = esUuid(sp.paso ?? "") && esUuid(sp.hecho ?? "") ? { paso: sp.paso!, documento: sp.hecho! } : null;
   const n = laborablesEntre(hoy, t.plazo, feriados);
@@ -218,6 +220,32 @@ export default async function Tramite({ params, searchParams }: {
               </div>
               <p className="sub" style={{ marginBottom: 0 }}>El cronograma es una página sin cuenta (vence a los 30 días y se retira en Mensajes predeterminados › Enlaces compartidos): ve los pasos, cuáles van hechos y cuándo se le entrega, sin notas ni documentos de trabajo. El documento final solo aparece después de enviado.</p>
             </Panel>
+          )}
+
+          {edita && (
+            <details className="ui-panel">
+              <summary><strong>Modificar el trámite</strong></summary>
+              <div className="cuerpo">
+                <Formulario accion={modificarTramiteAccion.bind(null, fid, eid, tid)} boton="Guardar los cambios">
+                  <label>Nombre del trámite<input name="tipo" required maxLength={120} defaultValue={t.tipo} /></label>
+                  <label>Institución
+                    <select name="institucion" defaultValue={t.institucion}>
+                      {Object.entries(INSTITUCIONES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                    </select>
+                  </label>
+                  <label>Número del volante o de la solicitud<input name="numero" maxLength={60} defaultValue={t.numero ?? ""} /></label>
+                  <label>Qué se pide<input name="descripcion" maxLength={1000} defaultValue={t.descripcion ?? ""} /></label>
+                  <label>Fecha de entrega<input type="date" name="plazo" min={t.fecha} required defaultValue={t.plazo} /></label>
+                  <label>Responsable
+                    <select name="responsable" defaultValue={t.responsable_id ?? ""}>
+                      <option value="">Sin responsable</option>
+                      {equipoFirma.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+                    </select>
+                  </label>
+                  <label>Comentario (opcional; queda en la cronología)<input name="comentario" maxLength={600} placeholder="Ej.: el cliente pidió cambiar la fecha" /></label>
+                </Formulario>
+              </div>
+            </details>
           )}
 
           {edita && (
