@@ -6,7 +6,7 @@ import { esUuid, exigirPermiso } from "@/lib/acceso";
 import { conEmpresa, mensajeError } from "@/lib/db";
 import { ErrorExpediente, guardarArchivos, leerArchivos } from "@/lib/expediente";
 import { hoyISO, verFecha } from "@/lib/montos";
-import { correrSolicitud, correrTramite, ErrorNovedad, leerComentario, leerContacto, textoConDias } from "@/lib/novedades";
+import { cambiarFecha, correrSolicitud, correrTramite, ErrorNovedad, leerComentario, leerContacto, textoConDias } from "@/lib/novedades";
 import { feriadosDe } from "@/lib/tramites";
 import type { Estado } from "../acciones-cuenta";
 
@@ -45,6 +45,25 @@ export async function comentarAccion(de: De, empresaId: string, id: string, _: E
   }
   refrescar(empresa.firma_id);
   return { ok: fecha ? `Comentario guardado. La entrega pasó al ${verFecha(fecha)}.` : "Comentario guardado." };
+}
+
+export async function fechaSolicitudAccion(empresaId: string, id: string, _: Estado, fd: FormData): Promise<Estado> {
+  const { usuario, empresa } = await permiso("solicitud", empresaId, id);
+  const fecha = String(fd.get("fecha") ?? "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || Number.isNaN(Date.parse(`${fecha}T00:00:00Z`))) return { error: "Elige la fecha de entrega." };
+  try {
+    const feriados = await feriadosDe(empresa.firma_id);
+    await conEmpresa(empresaId, async (tx) => {
+      const antes = await cambiarFecha(tx, id, fecha, feriados);
+      if (antes === fecha) throw new ErrorNovedad("Esa ya es la fecha de entrega.");
+      const texto = `Fecha de entrega: ${antes ? `${verFecha(antes)} a ` : ""}${verFecha(fecha)}.`;
+      await tx`INSERT INTO notas_solicitud (empresa_id, solicitud_id, fecha, texto, creado_por) VALUES (${empresaId}, ${id}, ${hoyISO()}, ${texto}, ${usuario.id})`;
+    });
+  } catch (e) {
+    return fallo(e);
+  }
+  refrescar(empresa.firma_id);
+  return { ok: "Fecha de entrega cambiada." };
 }
 
 export async function contactoAccion(de: De, empresaId: string, id: string, _: Estado, fd: FormData): Promise<Estado> {

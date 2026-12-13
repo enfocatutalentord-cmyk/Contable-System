@@ -34,7 +34,7 @@ const fechaHora = (d: Date) => d.toLocaleString("es-DO", { timeZone: "America/Sa
 // Un trámite (Prioridad 1.5 del prompt de Patricia; rediseño por menú, entrega D; reconstrucción 6a): estado, plazo en días laborables, cada
 // paso con su documento y sus días de espera, lo que se le pide al cliente, la entrega al cliente, la cronología de notas con fecha y los documentos. Todo el equipo con acceso al cliente lo ve.
 export default async function Tramite({ params, searchParams }: {
-  params: Promise<{ fid: string; eid: string; tid: string }>; searchParams: Promise<{ creado?: string; cobro?: string; paso?: string; hecho?: string }>;
+  params: Promise<{ fid: string; eid: string; tid: string }>; searchParams: Promise<{ creado?: string; cobro?: string; paso?: string; hecho?: string; generada?: string; recibo?: string }>;
 }) {
   const { fid, eid, tid } = await params;
   const sp = await searchParams;
@@ -95,6 +95,9 @@ export default async function Tramite({ params, searchParams }: {
       acciones={firma.administrador && edita ? <Formulario accion={guardarComoTipoAccion.bind(null, fid, eid, tid)} boton="Guardar como tipo de trámite" className="fila"><></></Formulario> : undefined}
     >
       {suspendido && <p className="ui-nota aviso">Cliente suspendido por falta de pago desde el {verFecha(suspendido)}: se suspenden sus trabajos.</p>}
+      {sp.generada === "emitida" && <p className="ui-nota ok" role="status">Factura emitida y en cuentas por cobrar.{sp.recibo && /^\d+$/.test(sp.recibo) ? ` El abono quedó en el recibo n.º ${sp.recibo}.` : ""}</p>}
+      {sp.generada && sp.generada !== "emitida" && <p className="ui-nota aviso" role="status">La factura quedó en borrador: mira el cuadro «Cobro».</p>}
+      {sp.cobro === "sin_factura" && <p className="ui-nota aviso" role="status">Quedó con su precio. La factura y el abono los hace quien factura, en «Cobro».</p>}
       {sp.cobro === "pendiente" && <p className="ui-nota aviso" role="status">El trámite se creó, pero no se pudo dejar dicho cómo se cobra. Dilo aquí, en «Cobro».</p>}
       {sp.creado && <p className="ui-nota ok" role="status">Trámite creado.{t.requisitos.length > 0 && " Ahora pídele al cliente lo que falta: el mensaje está listo."}</p>}
 

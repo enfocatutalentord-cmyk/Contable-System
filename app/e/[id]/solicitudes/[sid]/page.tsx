@@ -6,7 +6,7 @@ import { Chip, Pagina, Panel, type Tono } from "@/app/ui/componentes";
 import { EnviarWhatsApp } from "@/app/whatsapp";
 import { NotaConFecha } from "@/app/nota-con-fecha";
 import { PersonaDeContacto } from "@/app/persona-de-contacto";
-import { comentarAccion } from "@/app/firma/novedades-acciones";
+import { comentarAccion, fechaSolicitudAccion } from "@/app/firma/novedades-acciones";
 import { comentariosDeSolicitud } from "@/lib/novedades";
 import { accesoEmpresa, esUuid, soloCliente } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
@@ -29,9 +29,9 @@ type Trabajo = {
 const fechaHora = (d: Date | null) => d?.toLocaleString("es-DO", { timeZone: "America/Santo_Domingo", dateStyle: "short", timeStyle: "short" }) ?? "";
 
 // El trabajo: la solicitud de un cliente con lo que se le pide (requisitos) y su cobro (Prioridad 2.2, P2d; reconstrucción 3d).
-export default async function TrabajoPantalla({ params, searchParams }: { params: Promise<{ id: string; sid: string }>; searchParams: Promise<{ factura?: string; generada?: string; recibo?: string; nueva?: string; hecho?: string }> }) {
+export default async function TrabajoPantalla({ params, searchParams }: { params: Promise<{ id: string; sid: string }>; searchParams: Promise<{ factura?: string; generada?: string; recibo?: string; nueva?: string; hecho?: string; cobro?: string }> }) {
   const { id, sid } = await params;
-  const { factura: aviso, generada, recibo, nueva, hecho } = await searchParams;
+  const { factura: aviso, generada, recibo, nueva, hecho, cobro: falta } = await searchParams;
   if (!esUuid(sid)) notFound();
   const { permisos, empresa, usuario, paraClientes } = await accesoEmpresa(id);
   if (paraClientes) notFound();
@@ -71,6 +71,11 @@ export default async function TrabajoPantalla({ params, searchParams }: { params
           Solicitud creada.{pendientes > 0 ? " Ahora pídele al cliente lo que falta: el mensaje está listo en «Requisitos»." : ""}
         </p>
       )}
+      {(falta === "sin_factura" || falta === "pendiente") && (
+        <p className="ui-nota aviso" role="status">
+          {falta === "sin_factura" ? "Quedó anotado con su precio. La factura y el abono los hace quien factura, en el cuadro «Cobro»." : "Se anotó, pero la factura no se pudo generar: revísalo en el cuadro «Cobro»."}
+        </p>
+      )}
       {generada && (generada === "emitida" || Object.hasOwn(EN_BORRADOR, generada)) && (
         <p className={generada === "emitida" ? "ui-nota ok" : "ui-nota aviso"} role="status">
           {generada === "emitida"
@@ -102,6 +107,11 @@ export default async function TrabajoPantalla({ params, searchParams }: { params
         <p style={{ marginTop: 0 }}>{t.descripcion}</p>
         {t.para_que && <p className="sub">Para: {t.para_que}</p>}
         {t.fecha_requerida && <p className="sub">Para cuándo: {verFecha(t.fecha_requerida)}</p>}
+        {deLaFirma && registra && !["entregada", "descartada"].includes(t.estado) && (
+          <Formulario accion={fechaSolicitudAccion.bind(null, id, t.id)} boton={t.fecha_requerida ? "Cambiar la fecha" : "Poner la fecha"} className="fila boton-chico">
+            <label>Fecha de entrega<input type="date" name="fecha" required defaultValue={t.fecha_requerida ?? ""} /></label>
+          </Formulario>
+        )}
         {registra && botones.length > 0 && (
           <div className="fila" style={{ marginTop: 8 }}>
             {botones.map((e) => (

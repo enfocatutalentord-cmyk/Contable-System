@@ -3,6 +3,7 @@ import { Formulario } from "@/app/formulario";
 import { Pagina, Panel } from "@/app/ui/componentes";
 import { Icono } from "@/app/ui/icono";
 import { accesoFirma, soloCliente } from "@/lib/acceso";
+import { asegurarFormatos } from "@/lib/formatos-de-inicio";
 import { esCartaDeTrabajo } from "@/lib/cartas-trabajo";
 import { clientesDeFirma } from "@/lib/firma";
 import { plantillasDeFirma } from "@/lib/plantillas-documento";
@@ -21,6 +22,7 @@ export default async function Cartas({ params, searchParams }: {
   const sp = await searchParams;
   const { firma, usuario } = await accesoFirma(fid, false);
   if (await soloCliente(fid, usuario.id)) notFound(); // solo el equipo de la firma
+  await asegurarFormatos(fid, usuario.id);
   const clientes = (await clientesDeFirma(fid, usuario.id, firma.administrador)).filter((c) => c.estado_cliente !== "retirado" && c.estado_cliente !== "prospecto");
   const cartas = (await plantillasDeFirma(fid)).filter((p) => esCartaDeTrabajo(p.campos));
   const cliente = clientes.find((c) => c.id === sp.empresa);

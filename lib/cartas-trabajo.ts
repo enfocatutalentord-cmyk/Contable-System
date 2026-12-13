@@ -145,8 +145,8 @@ export const CARTAS: Carta[] = [
 ];
 
 // Agrega a la firma las cartas de ejemplo que todavía no tenga (por nombre). Devuelve las que agregó.
-export async function agregarCartasDeEjemplo(firmaId: string, usuarioId: string): Promise<string[]> {
-  const ya = new Set((await plantillasDeFirma(firmaId)).map((p) => p.nombre.toLowerCase()));
+export async function agregarCartasDeEjemplo(firmaId: string, usuarioId: string, menos = new Set<string>()): Promise<string[]> {
+  const ya = new Set([...menos, ...(await plantillasDeFirma(firmaId)).map((p) => p.nombre.toLowerCase())]);
   const agregadas: string[] = [];
   const tipoId = await tipoIdPorNombre(firmaId, "Cartas laborales");
   for (const c of CARTAS) {

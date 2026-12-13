@@ -1,5 +1,5 @@
 import type { Tx } from "./db";
-import { sumarLaborables } from "./dias-laborables.ts";
+import { esLaborable, laborablesEntre, sumarLaborables } from "./dias-laborables.ts";
 import { verFecha } from "./montos.ts";
 
 // Ajustes del 11-dic-2026, entrega 3: un comentario puede traer días extra (laborables). Se mueve la fecha de entrega y, con ella, las
@@ -22,11 +22,56 @@ export async function correrTramite(tx: Tx, tramiteId: string, dias: number, fer
   if (!t || t.estado !== "abierto") throw new ErrorNovedad("Solo se le suman días a un trámite abierto.");
   const plazo = sumarLaborables(t.plazo, dias, feriados);
   await tx`UPDATE tramites SET plazo = ${plazo}, espera_hasta = ${t.espera ? sumarLaborables(t.espera, dias, feriados) : null} WHERE id = ${tramiteId}`;
+  await fechaDeSuSolicitud(tx, tramiteId, plazo);
   for (const p of await tx<{ id: string; vence: string }[]>`
       SELECT id, to_char(vence, 'YYYY-MM-DD') AS vence FROM pendientes_tramite WHERE tramite_id = ${tramiteId} AND NOT hecho AND vence IS NOT NULL`) {
     await tx`UPDATE pendientes_tramite SET vence = ${sumarLaborables(p.vence, dias, feriados)} WHERE id = ${p.id}`;
   }
   return plazo;
+}
+
+// Al cambiar la fecha de entrega, los pasos que faltan y la espera en curso se corren los mismos días laborables, hacia adelante o hacia
+// atrás, sin quedar antes del inicio del trámite ni, si la entrega se adelanta, después de ella.
+export async function moverEntrega(tx: Tx, tramiteId: string, nueva: string, feriados: Set<string>): Promise<void> {
+  const [t] = await tx<{ plazo: string; fecha: string; espera: string | null }[]>`
+    SELECT to_char(plazo, 'YYYY-MM-DD') AS plazo, to_char(fecha, 'YYYY-MM-DD') AS fecha, to_char(espera_hasta, 'YYYY-MM-DD') AS espera
+      FROM tramites WHERE id = ${tramiteId} FOR UPDATE`;
+  if (!t || t.plazo === nueva) return;
+  const dias = laborablesEntre(t.plazo, nueva, feriados);
+  const mover = (f: string) => {
+    if (dias >= 0) return sumarLaborables(f, dias, feriados);
+    let r = f;
+    for (let quedan = -dias; quedan > 0 && r > t.fecha; ) {
+      const d = new Date(`${r}T00:00:00Z`);
+      d.setUTCDate(d.getUTCDate() - 1);
+      r = d.toISOString().slice(0, 10);
+      if (esLaborable(r, feriados)) quedan -= 1;
+    }
+    return r < t.fecha ? t.fecha : r > nueva ? nueva : r;
+  };
+  await tx`UPDATE tramites SET plazo = ${nueva}, espera_hasta = ${t.espera ? mover(t.espera) : null} WHERE id = ${tramiteId}`;
+  await fechaDeSuSolicitud(tx, tramiteId, nueva);
+  for (const p of await tx<{ id: string; vence: string }[]>`
+      SELECT id, to_char(vence, 'YYYY-MM-DD') AS vence FROM pendientes_tramite WHERE tramite_id = ${tramiteId} AND NOT hecho AND vence IS NOT NULL`) {
+    await tx`UPDATE pendientes_tramite SET vence = ${mover(p.vence)} WHERE id = ${p.id}`;
+  }
+}
+
+// La solicitud de la que nació el trámite lleva la misma fecha de entrega, si tenía una y sigue abierta.
+const fechaDeSuSolicitud = (tx: Tx, tramiteId: string, fecha: string) => tx`
+  UPDATE solicitudes SET fecha_requerida = ${fecha}
+   WHERE id = (SELECT solicitud_id FROM tramites WHERE id = ${tramiteId}) AND estado NOT IN ('entregada', 'descartada') AND fecha_requerida IS NOT NULL`;
+
+// Cambiar la fecha de entrega de una solicitud mueve también la de sus trámites abiertos.
+export async function cambiarFecha(tx: Tx, solicitudId: string, fecha: string, feriados: Set<string>): Promise<string | null> {
+  const [s] = await tx<{ fecha: string | null; estado: string }[]>`
+    SELECT to_char(fecha_requerida, 'YYYY-MM-DD') AS fecha, estado FROM solicitudes WHERE id = ${solicitudId} FOR UPDATE`;
+  if (!s || ["entregada", "descartada"].includes(s.estado)) throw new ErrorNovedad("Solo se cambia la fecha de una solicitud abierta.");
+  await tx`UPDATE solicitudes SET fecha_requerida = ${fecha} WHERE id = ${solicitudId}`;
+  for (const t of await tx<{ id: string }[]>`SELECT id FROM tramites WHERE solicitud_id = ${solicitudId} AND estado = 'abierto' AND fecha <= ${fecha}`) {
+    await moverEntrega(tx, t.id, fecha, feriados);
+  }
+  return s.fecha;
 }
 
 // Sin fecha de entrega todavía, los días se cuentan desde hoy.

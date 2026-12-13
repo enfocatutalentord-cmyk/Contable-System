@@ -7,6 +7,9 @@ import { conEmpresas, db } from "../lib/db.ts";
 import { crearEmpresa, crearFirma, leerFicha } from "../lib/empresas.ts";
 import { abonarTrabajo, datosDeCobro, facturarAlEntregar, fijarPrecio, generarFactura, generarYCobrar, leerVenta, marcarCobro, previaDeVenta, solicitudDeTramite } from "../lib/facturar-trabajo.ts";
 import { cambiarSolicitud } from "../lib/formularios.ts";
+import { cambiarFecha } from "../lib/novedades.ts";
+import { encargarSolicitud } from "../lib/tipos-solicitud.ts";
+import { crearTramiteNuevo } from "../lib/tramites.ts";
 import { deshacerEnvio, registrarEnvio } from "../lib/mensajes-db.ts";
 
 const fd = (o) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) f.append(k, v); return f; };
@@ -207,4 +210,32 @@ test("el precio pactado manda y los abonos rebajan la factura al emitirla", conB
   const d = await conEmpresas((tx, c) => datosDeCobro(tx, c, { empresaId: id, propiaId: propia, solicitudId: s, hoy }));
   assert.deepEqual([d.factura.saldo, d.sinAplicar, d.abonos.length, d.pagos.length], ["1860.00", 0n, 1, 1]);
   await assert.rejects(conEmpresas((tx, c) => abonarTrabajo(tx, c, { ...base(id, s), abono: abono(100n) })), /factura emitida/);
+});
+
+test("al crear el trabajo, si la factura queda en borrador el abono entra como anticipo y la rebaja al emitirla", conBase, async () => {
+  const id = await cliente("Cliente Borrador SRL");
+  const s = await trabajo(id);
+  const r = await generar(id, s, { puedeEmitir: false, abono: abono(40000n), abonoComoAnticipo: true });
+  assert.deepEqual([r.enBorrador, r.recibo], ["permiso", null]);
+  const d = await conEmpresas((tx, c) => datosDeCobro(tx, c, { empresaId: id, propiaId: propia, solicitudId: s }));
+  assert.deepEqual([d.factura.estado, d.sinAplicar, d.abonos.length], ["borrador", 40000n, 1]);
+});
+
+test("al cambiar la fecha de entrega se mueven la tarea de la agenda, el trámite y sus pasos", conBase, async () => {
+  const id = await cliente("Cliente Fechas SRL");
+  const s = await trabajo(id);
+  await conEmpresas(async (tx, c) => { await c(id); await tx`UPDATE solicitudes SET fecha_requerida = '2027-03-10' WHERE id = ${s}`; });
+  await encargarSolicitud({ firmaId: firma, empresaId: id, solicitudId: s, titulo: "Acta", responsableId: ana, usuarioId: ana, hoy, entrega: "2027-03-10" });
+  const t = await en(id, (tx) => crearTramiteNuevo(tx, {
+    empresaId: id, usuarioId: ana, nombre: "Acta", institucion: "otra", fecha: "2027-03-01", dias: 7, etapa: "pendiente", esperaMotivo: null, esperaDias: null,
+    responsable: ana, pasos: [{ texto: "Depositar", dia: 3 }], requisitos: [], numero: null, plantillaId: null, feriados: new Set(), solicitudId: s,
+  }));
+  const antes = (await en(id, (tx) => tx`SELECT to_char(plazo, 'YYYY-MM-DD') AS plazo FROM tramites WHERE id = ${t}`))[0].plazo;
+  await en(id, (tx) => cambiarFecha(tx, s, "2027-03-17", new Set()));
+  const [r] = await sql`
+    SELECT to_char(x.hasta, 'YYYY-MM-DD') AS tarea, to_char(t.plazo, 'YYYY-MM-DD') AS plazo, (SELECT to_char(min(vence), 'YYYY-MM-DD') FROM pendientes_tramite WHERE tramite_id = t.id) AS paso
+      FROM tramites t JOIN tareas x ON x.solicitud_id = t.solicitud_id AND x.tipo <> 'entrega' WHERE t.id = ${t}`;
+  assert.equal(r.tarea, "2027-03-17");
+  assert.equal(r.plazo, "2027-03-17", `antes ${antes}`);
+  assert.ok(r.paso > "2027-03-04", r.paso);
 });

@@ -239,7 +239,7 @@ export type EnBorrador = keyof typeof EN_BORRADOR;
 export type Abono = { monto: bigint; forma: string; cuentaId: string | null; referencia: string | null; voucher: Voucher | null };
 
 // Generar, emitir (si quien lo hace puede) y aplicar el abono con su comprobante, todo o nada: con abono la factura tiene que quedar emitida.
-export async function generarYCobrar(tx: Tx, en: En, d: DatosVenta & { puedeEmitir: boolean; pideAprobacion: boolean; abono: Abono | null }):
+export async function generarYCobrar(tx: Tx, en: En, d: DatosVenta & { puedeEmitir: boolean; pideAprobacion: boolean; abono: Abono | null; abonoComoAnticipo?: boolean }):
   Promise<{ facturaId: string; enBorrador: EnBorrador | null; recibo: number | null }> {
   const abono = d.abono && d.abono.monto > 0n ? d.abono : null;
   if (abono) revisarVoucher(abono.voucher);
@@ -250,13 +250,17 @@ export async function generarYCobrar(tx: Tx, en: En, d: DatosVenta & { puedeEmit
     : tocaEcf(await emisorEcf(tx, d.propiaId), d.hoy, tipo) ? "ecf"
     : d.pideAprobacion ? "aprobacion"
     : !d.puedeEmitir ? "permiso" : null;
-  if (abono && enBorrador) throw new ErrorTrabajo(`La factura quedaría en borrador (${EN_BORRADOR[enBorrador]}): quita el abono y anótalo cuando esté emitida.`);
+  if (abono && enBorrador && !d.abonoComoAnticipo) throw new ErrorTrabajo(`La factura quedaría en borrador (${EN_BORRADOR[enBorrador]}): quita el abono y anótalo cuando esté emitida.`);
   const falta = aCentavos(total) - (await abonosSinAplicar(tx, d.solicitudId));
   if (abono && abono.monto > falta) throw new ErrorTrabajo(`El abono no puede pasar de lo que falta (RD$${verMonto(deCentavos(falta > 0n ? falta : 0n))}).`);
   if (enBorrador === "aprobacion") {
     await solicitarAprobacion(tx, { empresaId: d.propiaId, usuarioId: d.usuarioId, tipo: "factura", referenciaId: f.facturaId, ...(await tituloDe(tx, "factura", f.facturaId)) });
   }
-  if (enBorrador) return { facturaId: f.facturaId, enBorrador, recibo: null };
+  if (enBorrador) {
+    // Al crear el trabajo (correcciones del 12-dic) el abono no se pierde: entra como anticipo y rebaja la factura cuando se emita.
+    if (abono) await abonarTrabajo(tx, en, { ...d, abono });
+    return { facturaId: f.facturaId, enBorrador, recibo: null };
+  }
   await emitir(tx, { empresaId: d.propiaId, usuarioId: d.usuarioId, facturaId: f.facturaId });
   await aplicarAbonos(tx, en, d, f.facturaId);
   if (!abono) return { facturaId: f.facturaId, enBorrador: null, recibo: null };

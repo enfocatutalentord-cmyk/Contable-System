@@ -13,6 +13,8 @@ import { clientesDeFirma, equipoDe } from "@/lib/firma";
 import { ESTADOS_SOLICITUD, listarSolicitudes, ORIGENES_SOLICITUD, PRIORIDADES, TIPOS_FORMULARIO } from "@/lib/formularios";
 import { hoyISO, verFecha } from "@/lib/montos";
 import { empresasSuspendidas } from "@/lib/suspensiones";
+import { CamposCobro } from "@/app/campos-cobro";
+import { datosParaCobrar } from "@/lib/cobro-al-crear";
 import { crearSolicitudAccion, iniciarLevantamientoAccion } from "../../cliente-rapido-acciones";
 
 export const metadata = { title: "Solicitudes · Empire Tax & Legal" };
@@ -36,6 +38,7 @@ export default async function SolicitudesDeLaFirma({ params, searchParams }: { p
     formularios: await tx<{ id: string; tipo: string; recibido_en: Date }[]>`SELECT id, tipo, recibido_en FROM formularios WHERE estado = 'recibido' ORDER BY recibido_en`,
   }))));
   const equipo = await equipoDe(fid);
+  const cobrar = await datosParaCobrar(fid, usuario.id, firma.administrador);
   const suspendidos = await empresasSuspendidas(fid);
   const listaClientes = clientes.map((c) => ({ id: c.id, nombre: c.nombre }));
   const solicitudes = datos.flatMap((d) => d.solicitudes.map((s) => ({ c: d.c, s })));
@@ -84,6 +87,7 @@ export default async function SolicitudesDeLaFirma({ params, searchParams }: { p
           <label>Para cuándo<input type="date" name="fecha_requerida" /></label>
           <label>Prioridad<select name="prioridad" defaultValue="media">{Object.entries(PRIORIDADES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
           <label>Responsable<select name="responsable" defaultValue={tipos.length ? "auto" : usuario.id}>{tipos.length > 0 && <option value="auto">Según el tipo (o yo)</option>}<option value="">—</option>{equipo.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}</select></label>
+          {cobrar && <CamposCobro {...cobrar} />}
         </Formulario>
           </div>
         </details>

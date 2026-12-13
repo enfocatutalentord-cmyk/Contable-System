@@ -101,13 +101,15 @@ export async function copiarRequisitos(tx: Tx, empresaId: string, solicitudId: s
 const enlaceDe = (empresaId: string, solicitudId: string) => `/e/${empresaId}/solicitudes/${solicitudId}`;
 
 // La solicitud le cae en la agenda a quien la trabaja.
-export async function encargarSolicitud(d: { firmaId: string; empresaId: string; solicitudId: string; titulo: string; responsableId: string; usuarioId: string; hoy: string }): Promise<void> {
+export async function encargarSolicitud(d: { firmaId: string; empresaId: string; solicitudId: string; titulo: string; responsableId: string; usuarioId: string; hoy: string; entrega?: string | null }): Promise<void> {
   const [m] = await db()`SELECT 1 FROM miembros_firma WHERE firma_id = ${d.firmaId} AND usuario_id = ${d.responsableId}`;
   if (!m) return;
   const titulo = `Solicitud: ${d.titulo}`.slice(0, 200); // el cliente lo muestran la agenda y las tareas
+  // Vence el día de la entrega, si la solicitud lo dice.
+  const hasta = d.entrega && d.entrega > d.hoy ? d.entrega : d.hoy;
   await db()`
     INSERT INTO tareas (firma_id, empresa_id, solicitud_id, titulo, desde, hasta, periodo, responsable_id, tipo, creado_por, enlace)
-    VALUES (${d.firmaId}, ${d.empresaId}, ${d.solicitudId}, ${titulo}, ${d.hoy}, ${d.hoy}, ${d.hoy}, ${d.responsableId}, 'asignada', ${d.usuarioId}, ${enlaceDe(d.empresaId, d.solicitudId)})`;
+    VALUES (${d.firmaId}, ${d.empresaId}, ${d.solicitudId}, ${titulo}, ${d.hoy}, ${hasta}, ${d.hoy}, ${d.responsableId}, 'asignada', ${d.usuarioId}, ${enlaceDe(d.empresaId, d.solicitudId)})`;
 }
 
 // Ya está lista: el equipo se entera por el chat y a quien envía las entregas (o a la auxiliar) le queda el envío en su agenda.

@@ -2,14 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { accesoFirma, esUuid, exigirPermiso, pestanasDePropia } from "@/lib/acceso";
+import { accesoFirma, esUuid, exigirPermiso, } from "@/lib/acceso";
 import { conEmpresa, conEmpresas, db, mensajeError, permitirSuspendido } from "@/lib/db";
 import { empresasSuspendidas, esQuienAutoriza } from "@/lib/suspensiones";
-import { AL_ENTREGAR, facturarAlEntregar, marcarCobro, solicitudDeTramite, solicitudEntregada, type Cobro } from "@/lib/facturar-trabajo";
+import { AL_ENTREGAR, facturarAlEntregar, solicitudDeTramite, solicitudEntregada, } from "@/lib/facturar-trabajo";
 import { ErrorTrabajo, leerRequisito } from "@/lib/trabajos";
 import { aprobarNombre, cambiarNombreProvisional, ErrorEmpresaNueva } from "@/lib/empresa-nueva";
 import { tipoDesdeTramite, tiposDeTramite } from "@/lib/tipos-tramite";
-import { serviciosDeLaFirma } from "@/lib/formularios";
+import { } from "@/lib/formularios";
 import { puede } from "@/lib/permisos";
 import { puedeVer } from "@/lib/pestanas";
 import { clienteDeFormulario } from "@/lib/cliente-rapido";
@@ -21,6 +21,8 @@ import {
 } from "@/lib/tramites";
 import { avisarEntregaLista } from "@/lib/entregas";
 import { sumarLaborables } from "@/lib/dias-laborables";
+import { moverEntrega } from "@/lib/novedades";
+import { cobrarAlCrear, leerCobroAlCrear } from "@/lib/cobro-al-crear";
 import type { Estado } from "../acciones-cuenta";
 
 // Prioridad 1.5 del prompt de Patricia (20-nov-2026): crear y seguir trámites desde «Trámites abiertos». Piden el permiso «registrar» en el
@@ -73,10 +75,9 @@ export async function crearTramiteAccion(firmaId: string, _: Estado, fd: FormDat
     const solicitud = texto(fd, "solicitud");
     // Lo del trámite se revisa antes de crear un cliente nuevo: si falta algo, no queda creado a medias.
     if (etapa === "en_espera" && (!texto(fd, "espera_motivo") || !entero(texto(fd, "espera_dias")))) throw new ErrorTramite("Escribe el motivo de la espera y los días.");
-    // Cómo se cobra (reconstrucción 3d), si se dijo aquí y no viene de una solicitud (que ya lo tiene).
-    const cobro = !solicitud && ["aparte", "iguala"].includes(texto(fd, "cobro")) ? (texto(fd, "cobro") as Cobro) : null;
-    const servicioId = texto(fd, "cobro_servicio");
-    if (cobro === "aparte" && !esUuid(servicioId)) throw new ErrorTramite("Elige el servicio del catálogo que se va a cobrar.");
+    // Cómo se cobra (correcciones del 12-dic): monto y abono se revisan antes de guardar nada. Si viene de una solicitud, ya lo tiene.
+    const datosCobro = solicitud ? null : await leerCobroAlCrear(fd, (await accesoFirma(firmaId, false)).usuario.id);
+    const cobro = datosCobro?.cobro ?? null;
     // 6c: un trámite que crea una empresa, con un cliente nuevo, lo deja en constitución (nombre provisional y sin RNC hasta que lo dé la DGII).
     if (tipo?.crea_empresa && texto(fd, "empresa") === "nuevo") fd.set(fd.get("cliente_completo") === "on" ? "cli_en_constitucion" : "cliente_constitucion", "on");
     // El cliente elegido o, si es nuevo, un alta rápida con su nombre (y el RNC o cédula si lo tiene): `clienteDeFormulario`, compartido (P2c.2).
@@ -106,21 +107,14 @@ export async function crearTramiteAccion(firmaId: string, _: Estado, fd: FormDat
     destino = `${ruta(firmaId, empresaId, id)}?creado=1`;
     // Quien llega por un trámite y se le cobra aparte queda en Empresas Empire como cliente por trabajo.
     if (nuevo && cobro !== "iguala") await conEmpresa(empresaId, (tx) => tx`UPDATE empresas SET tipo_cliente = 'por_trabajo' WHERE id = ${empresaId} AND tipo_cliente IS NULL`);
-    if (cobro) {
-      const [{ propia }] = await db()<{ propia: string | null }[]>`SELECT empresa_propia_id AS propia FROM firmas WHERE id = ${firmaId}`;
+    if (datosCobro) {
       try {
-        if (!propia || !puede(acceso.permisos, "registrar") || !puedeVer(acceso.pestanas, "/solicitudes")) throw new ErrorTramite("Sin permiso para el cobro.");
-        const servicio = (await serviciosDeLaFirma(propia)).find((x) => x.id === servicioId) ?? null;
-        const sid = await conEmpresas(async (tx, en) => {
-          await en(empresaId);
-          const nueva = await solicitudDeTramite(tx, { empresaId, tramiteId: id, usuarioId: usuario.id, servicio });
-          await marcarCobro(tx, en, { empresaId, propiaId: propia, solicitudId: nueva, usuarioId: usuario.id, hoy: hoyISO() }, cobro);
-          return nueva;
-        });
-        const pestanas = await pestanasDePropia(propia, usuario.id, acceso.adminFirma);
-        if (cobro === "aparte" && fd.get("generar") === "on" && pestanas !== false && puedeVer(pestanas, "/facturas")) {
-          destino = `/e/${empresaId}/solicitudes/${sid}/facturar?${new URLSearchParams({ servicio: servicioId, ver: "1" })}`;
-        }
+        if (!puede(acceso.permisos, "registrar") || !puedeVer(acceso.pestanas, "/solicitudes")) throw new ErrorTramite("Sin permiso para el cobro.");
+        const sid = await conEmpresa(empresaId, (tx) => solicitudDeTramite(tx, {
+          empresaId, tramiteId: id, usuarioId: usuario.id, servicio: null,
+        }));
+        const r = await cobrarAlCrear({ firmaId, empresaId, solicitudId: sid, usuarioId: usuario.id, adminFirma: acceso.adminFirma, datos: datosCobro });
+        if (r) destino += `&${r}`;
       } catch (e) {
         console.error(e);
         destino += "&cobro=pendiente";
@@ -161,6 +155,7 @@ export async function modificarTramiteAccion(firmaId: string, empresaId: string,
     const numero = texto(fd, "numero").slice(0, 60) || null;
     const descripcion = texto(fd, "descripcion").slice(0, 1000) || null;
     const comentario = texto(fd, "comentario").slice(0, 600);
+    const feriados = await feriadosDe(firmaId);
     await conEmpresa(empresaId, async (tx) => {
       const [a] = await tx<{ tipo: string; institucion: string; numero: string | null; descripcion: string | null; plazo: string; fecha: string; responsable_id: string | null; responsable: string | null }[]>`
         SELECT t.tipo, t.institucion, t.numero, t.descripcion, to_char(t.plazo, 'YYYY-MM-DD') AS plazo, to_char(t.fecha, 'YYYY-MM-DD') AS fecha, t.responsable_id, u.nombre AS responsable
@@ -178,6 +173,7 @@ export async function modificarTramiteAccion(firmaId: string, empresaId: string,
         cambios.push(`responsable: ${a.responsable ?? "sin responsable"} a ${n?.nombre ?? "sin responsable"}`);
       }
       if (!cambios.length && !comentario) throw new ErrorTramite("No cambiaste nada.");
+      if (plazo !== a.plazo) await moverEntrega(tx, tramiteId, plazo, feriados);
       if (cambios.length) {
         await tx`UPDATE tramites SET tipo = ${nombre}, institucion = ${institucion}, numero = ${numero}, descripcion = ${descripcion}, plazo = ${plazo}, responsable_id = ${responsable} WHERE id = ${tramiteId}`;
       }

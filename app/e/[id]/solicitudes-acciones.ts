@@ -18,6 +18,8 @@ import { precioPara, preciosVigentes } from "@/lib/precios";
 import { guardarPropuesta } from "@/lib/propuestas";
 import { copiarRequisitos, encargarSolicitud, tipoDe } from "@/lib/tipos-solicitud";
 import { tieneConstancia } from "@/lib/novedades";
+import { cobrarAlCrear, leerCobroAlCrear, type CobroAlCrear } from "@/lib/cobro-al-crear";
+import { ErrorTrabajo } from "@/lib/trabajos";
 import type { Estado } from "../../acciones-cuenta";
 
 // Bloque 6, entrega 6a: formularios en línea (enviar, aceptar, descartar) y solicitudes del cliente (anotar, mover y cotizar).
@@ -83,7 +85,7 @@ export async function descartarFormularioAccion(empresaId: string, formularioId:
 
 // Anotar una solicitud que llegó por WhatsApp, por escrito o en una llamada.
 export async function registrarSolicitud(empresaId: string, _: Estado, fd: FormData): Promise<Estado> {
-  const { usuario, empresa } = await exigirPermiso(empresaId, "registrar", "/solicitudes");
+  const { usuario, empresa, adminFirma } = await exigirPermiso(empresaId, "registrar", "/solicitudes");
   const v = (k: string) => String(fd.get(k) ?? "").trim();
   // Con tipo (5b), el tipo dice qué es, a quién le toca y qué se le pide al cliente.
   const elegido = v("tipo_solicitud");
@@ -101,7 +103,10 @@ export async function registrarSolicitud(empresaId: string, _: Estado, fd: FormD
     if (!m) return { error: "Elige el responsable de la lista." };
   }
   let sid: string;
+  let cobro: CobroAlCrear | null = null;
+  let resultado = "";
   try {
+    cobro = await leerCobroAlCrear(fd, usuario.id); // se revisa antes de guardar nada
     const autoriza = await esQuienAutoriza(empresa.firma_id, usuario.id);
     sid = await conEmpresa(empresaId, async (tx) => {
       if (autoriza) await permitirSuspendido(tx);
@@ -113,15 +118,16 @@ export async function registrarSolicitud(empresaId: string, _: Estado, fd: FormD
       return id;
     });
     if (conTipo && responsable) {
-      await encargarSolicitud({ firmaId: empresa.firma_id, empresaId, solicitudId: sid, titulo: conTipo.nombre, responsableId: responsable, usuarioId: usuario.id, hoy: hoyISO() });
+      await encargarSolicitud({ firmaId: empresa.firma_id, empresaId, solicitudId: sid, titulo: conTipo.nombre, responsableId: responsable, usuarioId: usuario.id, hoy: hoyISO(), entrega: fecha });
     }
+    if (cobro) resultado = await cobrarAlCrear({ firmaId: empresa.firma_id, empresaId, solicitudId: sid, usuarioId: usuario.id, adminFirma, datos: cobro });
   } catch (e) {
-    return { error: mensaje(e) };
+    return { error: e instanceof ErrorTrabajo ? e.message : mensaje(e) };
   }
   volver(empresaId);
   revalidatePath(`/firma/${empresa.firma_id}/solicitudes`);
   // Con tipo se sigue a la solicitud: ahí está lo que hay que pedirle al cliente, con su mensaje listo.
-  if (conTipo) redirect(`/e/${empresaId}/solicitudes/${sid}?nueva=1`);
+  if (conTipo || resultado) redirect(`/e/${empresaId}/solicitudes/${sid}?${[conTipo ? "nueva=1" : "", resultado].filter(Boolean).join("&")}`);
   return { ok: "Solicitud anotada." };
 }
 

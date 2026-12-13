@@ -3,6 +3,7 @@ import { Formulario } from "@/app/formulario";
 import { Pagina, Panel } from "@/app/ui/componentes";
 import { Icono } from "@/app/ui/icono";
 import { accesoFirma, soloCliente } from "@/lib/acceso";
+import { asegurarFormatos } from "@/lib/formatos-de-inicio";
 import { clientesDeFirma } from "@/lib/firma";
 import { CODIGO, formatosDe, type Grupo } from "@/lib/formatos-empresa";
 import { plantillasDeFirma } from "@/lib/plantillas-documento";
@@ -22,6 +23,7 @@ const TEXTOS: Record<Grupo, { ruta: "documentos-empresa" | "cartas-empresa" | "d
 export async function FormatosPorGrupo({ fid, grupo, sp }: { fid: string; grupo: Grupo; sp: Busqueda }) {
   const { firma, usuario } = await accesoFirma(fid, false);
   if (await soloCliente(fid, usuario.id)) notFound();
+  await asegurarFormatos(fid, usuario.id);
   const t = TEXTOS[grupo];
   const clientes = (await clientesDeFirma(fid, usuario.id, firma.administrador)).filter((c) => c.estado_cliente !== "retirado" && c.estado_cliente !== "prospecto");
   const formatos = (await plantillasDeFirma(fid)).filter((p) => p.codigo === CODIGO[grupo]);

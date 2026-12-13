@@ -116,8 +116,8 @@ export const formatosDe = (grupo: Grupo): { nombre: string; descripcion: string;
   : DOCUMENTOS_DOCX.map((d) => ({ nombre: d.nombre, descripcion: "Borrador de la firma para completar y revisar.", bytes: () => bytesDe(d.base64) })));
 
 // Carga en «Documentos y plantillas» los formatos del grupo que todavía no estén (por nombre).
-export async function agregarFormatosDeEmpresa(firmaId: string, usuarioId: string, grupo: Grupo): Promise<string[]> {
-  const ya = new Set((await plantillasDeFirma(firmaId)).map((p) => p.nombre.toLowerCase()));
+export async function agregarFormatosDeEmpresa(firmaId: string, usuarioId: string, grupo: Grupo, menos = new Set<string>()): Promise<string[]> {
+  const ya = new Set([...menos, ...(await plantillasDeFirma(firmaId)).map((p) => p.nombre.toLowerCase())]);
   const agregados: string[] = [];
   for (const f of formatosDe(grupo)) {
     if (ya.has(f.nombre.toLowerCase())) continue;

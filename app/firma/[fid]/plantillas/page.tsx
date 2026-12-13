@@ -3,6 +3,7 @@ import { Formulario } from "@/app/formulario";
 import { Chip, Cifra, Cifras, Pagina, Panel, Vacio } from "@/app/ui/componentes";
 import { Icono } from "@/app/ui/icono";
 import { accesoFirma, soloCliente } from "@/lib/acceso";
+import { asegurarFormatos } from "@/lib/formatos-de-inicio";
 import { CARPETAS } from "@/lib/expediente";
 import { clientesDeFirma } from "@/lib/firma";
 import { formatosParaElegir, tiposDeFormato } from "@/lib/formatos";
@@ -23,6 +24,7 @@ export default async function DocumentosYPlantillas({ params, searchParams }: { 
   const sp = await searchParams;
   const { firma, usuario } = await accesoFirma(fid, false);
   if (await soloCliente(fid, usuario.id)) notFound(); // solo el equipo de la firma
+  await asegurarFormatos(fid, usuario.id);
   const plantillas = await plantillasDeFirma(fid);
   const { formatos: opciones, tipos: tiposUsados } = await formatosParaElegir(fid);
   const tipos = await tiposDeFormato(fid);

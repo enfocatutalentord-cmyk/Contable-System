@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { Estado } from "@/app/acciones-cuenta";
+import { CamposCobro, type DatosParaCobrar } from "@/app/campos-cobro";
 import { CamposCondiciones } from "@/app/campos-condiciones";
 import { CamposFicha } from "@/app/campos-ficha";
 import { CamposLlegada } from "@/app/campos-llegada";
@@ -16,17 +17,16 @@ type Tipo = {
 
 // «+ Nuevo trámite» (Prioridad 1.5 del prompt de Patricia): nombre, cliente (o alta rápida), tiempo en días laborables y estado. Al elegir su
 // tipo (reconstrucción 6a) se llenan su institución y su tiempo, y salen sus pasos y lo que se le pide al cliente. Sin tipo, los pasos se escriben.
-export function NuevoTramite({ accion, tipos, clientes, equipo, instituciones, etapas, crearClientes, hoy, inicial, condiciones, servicios }: {
+export function NuevoTramite({ accion, tipos, clientes, equipo, instituciones, etapas, crearClientes, hoy, inicial, condiciones, cobrar }: {
   accion: (estado: Estado, fd: FormData) => Promise<Estado>;
   tipos: Tipo[]; clientes: { id: string; nombre: string }[]; equipo: { id: string; nombre: string }[];
   instituciones: Record<string, string>; etapas: Record<string, string>; crearClientes: boolean; hoy: string;
   inicial?: { cliente: string; nombre: string; solicitud: string }; // desde la agenda o desde una solicitud
   condiciones: { hayPropia: boolean; servicios: { id: string; nombre: string; precio: string }[] } | null; // solo la administración
-  servicios: { id: string; nombre: string }[] | null; // el catálogo, para decir cómo se cobra; null si no hay empresa que facture
+  cobrar: DatosParaCobrar | null; // el cobro del trabajo; null si no hay empresa que facture
 }) {
   const [tipo, setTipo] = useState<Tipo | null>(null);
   const [etapa, setEtapa] = useState("pendiente");
-  const [cobro, setCobro] = useState("");
   return (
     <Formulario accion={accion} boton="Crear el trámite" className="rejilla-formulario">
       <div className="fila">
@@ -45,26 +45,7 @@ export function NuevoTramite({ accion, tipos, clientes, equipo, instituciones, e
           completo={<><CamposFicha prefijo="cli_" /><CamposLlegada />{condiciones && <CamposCondiciones {...condiciones} hoy={hoy} />}</>} />
         {inicial?.solicitud && <input type="hidden" name="solicitud" value={inicial.solicitud} />}
       </div>
-      {servicios && !inicial?.solicitud && (
-        <div className="fila" style={{ alignItems: "end" }}>
-          <label>Cómo se cobra
-            <select name="cobro" value={cobro} onChange={(e) => setCobro(e.target.value)}>
-              <option value="">Decirlo después</option>
-              <option value="aparte">Se cobra aparte</option>
-              <option value="iguala">Va incluido en la iguala</option>
-            </select>
-          </label>
-          {cobro && (
-            <label style={{ flex: "2 1 260px" }}>Servicio del catálogo
-              <select name="cobro_servicio" defaultValue="" required={cobro === "aparte"}>
-                <option value="">{cobro === "aparte" ? "Elige el servicio" : "Sin elegir"}</option>
-                {servicios.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
-              </select>
-            </label>
-          )}
-          {cobro === "aparte" && <label style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><input type="checkbox" name="generar" defaultChecked style={{ minHeight: 0 }} /> Generar la factura ahora</label>}
-        </div>
-      )}
+      {cobrar && !inicial?.solicitud && <CamposCobro {...cobrar} />}
       <div className="fila">
         <label>Institución
           <select key={`i${tipo?.id}`} name="institucion" defaultValue={tipo?.institucion ?? "otra"}>

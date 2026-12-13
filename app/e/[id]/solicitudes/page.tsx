@@ -21,6 +21,8 @@ import { CamposTipoSolicitud } from "@/app/campos-tipo-solicitud";
 import { tiposDe } from "@/lib/tipos-solicitud";
 import { pasarAClienteAccion } from "../cliente-acciones";
 import { SolicitudesCliente } from "./cliente";
+import { CamposCobro } from "@/app/campos-cobro";
+import { datosParaCobrar } from "@/lib/cobro-al-crear";
 
 const ETIQUETAS: Record<string, string> = {
   nombre: "Razón social", nombre_comercial: "Nombre comercial", rnc: "RNC", direccion: "Dirección", telefono: "Teléfono", correo: "Correo",
@@ -45,7 +47,7 @@ const valor = (v: unknown) => (v === true ? "Sí" : v === false ? "No" : v === "
 export default async function Solicitudes({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ paso_a_cliente?: string }> }) {
   const { id } = await params;
   const { paso_a_cliente } = await searchParams;
-  const { empresa, permisos, usuario, paraClientes } = await accesoEmpresa(id);
+  const { empresa, permisos, usuario, paraClientes, adminFirma } = await accesoEmpresa(id);
   // El cliente o el prospecto ve su propia versión: pedir, llenar sus formularios y ver cómo va (bloque 8a).
   if (paraClientes) return <SolicitudesCliente id={id} firmaId={empresa.firma_id} />;
   const datos = await conEmpresa(id, async (tx) => ({
@@ -60,6 +62,7 @@ export default async function Solicitudes({ params, searchParams }: { params: Pr
   const tipos = (await tiposDe(empresa.firma_id)).map((t) => ({ id: t.id, nombre: t.nombre, responsable: t.responsable, requisitos: t.requisitos.length }));
   const deLaFirma = !(await soloCliente(empresa.firma_id, usuario.id));
   const registra = puede(permisos, "registrar");
+  const cobrar = registra && propia !== id ? await datosParaCobrar(empresa.firma_id, usuario.id, adminFirma) : null;
   const hoy = hoyISO();
   const actual: Record<string, unknown> = { ...datos.ficha.ficha, ...datos.empresa };
   const porRevisar = datos.formularios.filter((f) => f.estado === "recibido");
@@ -199,6 +202,7 @@ export default async function Solicitudes({ params, searchParams }: { params: Pr
             <label>Para cuándo<input type="date" name="fecha_requerida" /></label>
             <label>Prioridad<select name="prioridad" defaultValue="media">{Object.entries(PRIORIDADES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
             <label>Responsable<select name="responsable" defaultValue={tipos.length ? "auto" : usuario.id}>{tipos.length > 0 && <option value="auto">Según el tipo (o yo)</option>}<option value="">—</option>{equipo.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}</select></label>
+            {cobrar && <CamposCobro {...cobrar} />}
           </Formulario></div>
         </details>
       )}

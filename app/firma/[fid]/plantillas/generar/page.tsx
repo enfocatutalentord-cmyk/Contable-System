@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { Pagina } from "@/app/ui/componentes";
 import { accesoFirma, esUuid, soloCliente } from "@/lib/acceso";
+import { asegurarFormatos } from "@/lib/formatos-de-inicio";
 import { FormularioDocumento } from "../formulario-documento";
 
 export const metadata = { title: "Generar un documento · Empire Tax & Legal" };
@@ -10,6 +11,7 @@ export default async function Generar({ params, searchParams }: { params: Promis
   const sp = await searchParams;
   const { firma, usuario } = await accesoFirma(fid, false);
   if (await soloCliente(fid, usuario.id)) notFound();
+  await asegurarFormatos(fid, usuario.id);
   const tramite = esUuid(sp.tramite ?? "") && esUuid(sp.paso ?? "") ? { id: sp.tramite!, paso: sp.paso! } : undefined;
   return (
     <Pagina
