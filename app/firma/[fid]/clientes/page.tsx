@@ -1,3 +1,4 @@
+import { BotonesLista } from "@/app/botones-lista";
 import Link from "next/link";
 import { Formulario } from "@/app/formulario";
 import { Chip, Cifra, Cifras, ListaDetalle, Pagina, Panel, Vacio, type Tono } from "@/app/ui/componentes";
@@ -147,7 +148,10 @@ export default async function Clientes({ params, searchParams }: {
       migas={[{ texto: "Firma", href: `/firma/${fid}` }, { texto: "Clientes" }]}
       titulo="Clientes"
       descripcion="Todos los clientes de la firma. Un cliente inactivo no genera iguala ni avisos y sus datos se conservan."
-      acciones={<Link className="ui-boton primario" href={`/firma/${fid}/clientes/nuevo`}><Icono nombre="mas" />Nuevo cliente</Link>}
+      acciones={<>
+        <BotonesLista tipo="clientes-firma" destino={fid} importar={firma.crear_clientes ? `/firma/${fid}/clientes/importar` : null} />
+        <Link className="ui-boton primario" href={`/firma/${fid}/clientes/nuevo`}><Icono nombre="mas" />Nuevo cliente</Link>
+      </>}
     >
       {sp.fijo && <p className="exito" role="status">Listo: quedó como cliente fijo y su iguala se prepara sola desde su día de facturación.</p>}
       {sp.eliminado && <p className="exito" role="status">«{sp.eliminado.slice(0, 200)}» se eliminó.</p>}

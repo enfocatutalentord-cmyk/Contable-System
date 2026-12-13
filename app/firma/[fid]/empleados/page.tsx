@@ -1,3 +1,4 @@
+import { BotonesLista } from "@/app/botones-lista";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Chip, Cifra, Cifras, Pagina, Panel, Vacio } from "@/app/ui/componentes";
@@ -44,6 +45,9 @@ export default async function Empleados({ params, searchParams }: { params: Prom
       titulo="Empleados por cliente"
       descripcion="Los empleados que tiene cada cliente, con sus datos, su sueldo y su historia: cuándo entraron, cuándo cambiaron de cargo o de sueldo, sus vacaciones y cuándo salieron. Con esta lista, las cartas, la nómina y las prestaciones no vuelven a pedir la cédula. Nadie se borra: quien se va queda como «salió»."
     >
+      {elegido && puedeVer && (
+        <div className="ui-filtros"><BotonesLista tipo="empleados" destino={elegido.id} importar={`/firma/${fid}/empleados/importar?cliente=${elegido.id}`} /></div>
+      )}
       <form method="get" className="ui-filtros">
         <label style={{ flex: "2 1 260px" }}>Cliente
           <select name="empresa" required defaultValue={elegido?.id ?? ""}>

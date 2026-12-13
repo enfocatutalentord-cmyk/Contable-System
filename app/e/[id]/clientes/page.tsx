@@ -1,3 +1,4 @@
+import { BotonesLista } from "@/app/botones-lista";
 import Link from "next/link";
 import { CampoRnc } from "@/app/campo-rnc";
 import { Formulario } from "@/app/formulario";
@@ -44,6 +45,7 @@ export default async function Clientes({ params, searchParams }: {
     <Pagina
       migas={[{ texto: "Facturación" }, { texto: "Clientes y contactos" }]}
       titulo="Clientes y contactos"
+      acciones={<BotonesLista tipo="clientes" destino={id} importar={editable ? `/e/${id}/clientes/importar` : null} />}
       descripcion={"Personas y empresas a las que les facturas. Para crédito fiscal (B01), régimen especial (B14) y gubernamental (B15) el cliente necesita RNC o cédula." + (retiene ? " Las retenciones habituales se sugieren al registrar sus cobros." : "")}
     >
       {editable && (

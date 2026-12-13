@@ -1,3 +1,4 @@
+import { BotonesLista } from "@/app/botones-lista";
 import Link from "next/link";
 import { CampoRnc } from "@/app/campo-rnc";
 import { Formulario } from "@/app/formulario";
@@ -46,6 +47,7 @@ export default async function Proveedores({ params, searchParams }: {
     <Pagina
       migas={[{ texto: "Contabilidad" }, { texto: "Proveedores" }]}
       titulo="Proveedores"
+      acciones={<BotonesLista tipo="proveedores" destino={id} importar={editable ? `/e/${id}/proveedores/importar` : null} />}
       descripcion="A quién le compras. El tipo de gasto, la cuenta y las retenciones habituales se proponen en cada compra y pago. Para crédito fiscal (B01) el proveedor necesita RNC o cédula; para el comprobante de compras (B11), cédula."
     >
       {editable && (

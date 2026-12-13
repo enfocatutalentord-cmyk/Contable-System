@@ -1,3 +1,4 @@
+import { BotonesLista } from "@/app/botones-lista";
 import Link from "next/link";
 import { Descargar } from "@/app/descargar";
 import { Formulario } from "@/app/formulario";
@@ -156,6 +157,7 @@ export default async function Servicios({ params, searchParams }: {
       acciones={
         <>
           {puede(permisos, "exportar") && <Descargar href={`/e/${id}/exportar/lista-precios`} />}
+          <BotonesLista tipo="servicios" destino={id} importar={editable ? `/e/${id}/servicios/importar` : null} />
           {editable && <Link className="ui-boton primario" href={enlace({ nuevo: "1", editar: null })}><Icono nombre="mas" />Nuevo servicio</Link>}
         </>
       }
