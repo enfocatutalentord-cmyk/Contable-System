@@ -7,8 +7,8 @@ import { CATALOGO_RD, nivelDeCodigo, TIPO_POR_CLASE } from "../lib/catalogo-rd.t
 import { guardarBorradorCompra, registrarCompra, registrarPago } from "../lib/compras.ts";
 import { avisosDeCuotas, cuotaPendiente, fechaCuota } from "../lib/cuotas.ts";
 import { autorizaPresupuesto } from "../lib/db.ts";
-import { CATEGORIAS_FISCALES, categoriasDe, realDelAnio, sembrarCategorias } from "../lib/presupuesto.ts";
-import { guardarDeuda, listarDeudas } from "../lib/presupuesto-metas.ts";
+import { CATEGORIAS_FISCALES, categoriasDe, montosDelAnio, montosEscritos, realDelAnio, sembrarCategorias } from "../lib/presupuesto.ts";
+import { aprobarPlan, guardarDeuda, listarDeudas, quitarDeuda } from "../lib/presupuesto-metas.ts";
 import { anularSalida, registrarSalida } from "../lib/salidas.ts";
 
 const url = process.env.DATABASE_URL;
@@ -116,6 +116,22 @@ test("la persona queda como suplidor, cada pago cierra una cuota y anularlo la d
   assert.deepEqual([(await ver(porNombre)).proveedorId, (await ver(porNombre)).acreedor, (await ver(porNombre)).cuota], [proveedorId, "Muebles del Este", null]);
   assert.equal((await suplidores()).length, 2);
   await assert.rejects(guardar({ acreedor: "Otro", pagoMensual: 0n, proxima: "2026-06-30" }), /monto de la cuota/);
+});
+
+test("una deuda nueva espera la aprobación de su plan; aprobada, cada cuota cae en su mes", conBase, async () => {
+  const id = await leer((tx) => guardarDeuda(tx, empresa, {
+    acreedor: "Imprenta del plan", tipo: "Financiamiento negocio", inicial: 900000n, pagoMensual: 300000n, frecuencia: "mensual",
+    cuentaPrestamoId: c["210401"], cuentaInteresId: c["620102"], proxima: "2029-02-10", porAprobar: true,
+  }));
+  const ver = async () => (await leer((tx) => listarDeudas(tx, "2029-01-01"))).find((x) => x.id === id);
+  const delMes = async (mes) => (await leer((tx) => montosDelAnio(tx, 2029))).get(`deuda|Total|${mes}`) ?? 0n;
+  assert.deepEqual([(await ver()).estado, (await ver()).cuota, await delMes(2)], ["Por aprobar", null, 0n]);
+  await leer((tx) => aprobarPlan(tx, id));
+  assert.equal((await ver()).cuota.fecha, "2029-02-10");
+  assert.deepEqual([await delMes(1), await delMes(2), await delMes(4), await delMes(5)], [0n, 300000n, 300000n, 0n]);
+  assert.equal((await leer((tx) => montosEscritos(tx, 2029))).size, 0, "lo del plan no queda escrito a mano");
+  await assert.rejects(leer((tx) => aprobarPlan(tx, id)), /ya estaba aprobado/);
+  await leer((tx) => quitarDeuda(tx, id));
 });
 
 test("cada pago a la DGII o a la TSS tiene su categoría", conBase, async () => {

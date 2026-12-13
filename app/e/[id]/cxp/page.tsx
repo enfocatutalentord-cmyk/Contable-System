@@ -6,6 +6,7 @@ import { TRAMOS } from "@/lib/cxc";
 import { antiguedadCxp } from "@/lib/cxp";
 import { conEmpresa } from "@/lib/db";
 import { hoyISO, verFecha, verMonto } from "@/lib/montos";
+import { listarDeudas } from "@/lib/presupuesto-metas";
 import { fechaValida } from "@/lib/reportes";
 
 export const metadata = { title: "Cuentas por pagar · Empire Tax & Legal" };
@@ -16,10 +17,14 @@ export default async function AntiguedadCxp({ params, searchParams }: {
 }) {
   const { id } = await params;
   const sp = await searchParams;
-  const { empresa } = await accesoEmpresa(id);
+  const { empresa, empire } = await accesoEmpresa(id);
   const corte = fechaValida(sp.corte) ? sp.corte : hoyISO();
   const detalle = sp.detalle === "1";
-  const { filas, totales, total } = await conEmpresa(id, (tx) => antiguedadCxp(tx, corte));
+  const { filas, totales, total, deudas } = await conEmpresa(id, async (tx) => ({
+    ...(await antiguedadCxp(tx, corte)),
+    // Lo que se debe según el Registro del presupuesto (punto 4 del 12-dic): con su suplidor y su saldo.
+    deudas: empire ? (await listarDeudas(tx, hoyISO())).filter((x) => x.activa && x.deNegocio && x.saldo > 0n) : [],
+  }));
 
   return (
     <Pagina
@@ -78,6 +83,26 @@ export default async function AntiguedadCxp({ params, searchParams }: {
           </div>
         )}
       </Panel>
+      {deudas.length > 0 && (
+        <Panel titulo="Deudas con plan de pago">
+          <p className="sub">Las anotadas en el Registro del presupuesto, con su saldo de hoy. No suman en la tabla de arriba, que es de compras.</p>
+          <div className="ui-tabla">
+            <table>
+              <thead><tr><th>A quién</th><th>Próxima cuota</th><th className="num">Cuota (RD$)</th><th className="num">Saldo (RD$)</th></tr></thead>
+              <tbody>
+                {deudas.map((x) => (
+                  <tr key={x.id}>
+                    <td>{x.acreedor}</td>
+                    <td>{x.cuota ? verFecha(x.cuota.fecha) : x.aprobada ? "—" : <Chip tono="aviso">Plan por aprobar</Chip>}</td>
+                    <td className="num">{verMonto(x.pagoMensual)}</td><td className="num">{verMonto(x.saldo)}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot><tr><td colSpan={3}>Total</td><td className="num">{verMonto(deudas.reduce((a, x) => a + x.saldo, 0n))}</td></tr></tfoot>
+            </table>
+          </div>
+        </Panel>
+      )}
     </Pagina>
   );
 }

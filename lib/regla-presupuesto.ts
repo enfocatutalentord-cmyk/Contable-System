@@ -1,6 +1,7 @@
 import type { Tx } from "./db.ts";
 import { aCentavos, deCentavos, verMonto } from "./montos.ts";
 import { agregarCategoria, guardarMonto, MESES, realDelAnio } from "./presupuesto.ts";
+import { planDelAnio } from "./plan-presupuesto.ts";
 
 // Reconstrucción, entrega 4a: no se registra un pago del negocio que no esté en el presupuesto. Un pago está en el presupuesto cuando su
 // categoría tiene monto ese mes y todavía alcanza. No se mira por dónde entró: se compara lo gastado antes y después de registrar, con la
@@ -42,7 +43,10 @@ const filasDelMes = (tx: Tx, anio: number, mes: number, lista: Lista) => tx<{ ca
   SELECT categoria, monto::text FROM presupuesto_montos WHERE anio = ${anio} AND mes = ${mes} AND lista = ${lista}`;
 
 async function presupuestado(tx: Tx, anio: number, mes: number, lista: Lista, categoria: string) {
-  return (await filasDelMes(tx, anio, mes, lista)).reduce((s, f) => (igual(f.categoria) === igual(categoria) ? s + aCentavos(f.monto) : s), 0n);
+  const escrito = (await filasDelMes(tx, anio, mes, lista)).reduce((s, f) => (igual(f.categoria) === igual(categoria) ? s + aCentavos(f.monto) : s), 0n);
+  if (lista !== "deuda") return escrito;
+  const plan = (await planDelAnio(tx, anio)).deuda[mes - 1];
+  return plan > escrito ? plan : escrito;
 }
 
 // Sube el monto del mes de una categoría hasta cubrir lo gastado. Si la categoría no existía, la crea (unida a su cuenta si es una cuenta).
@@ -59,7 +63,7 @@ export async function subirPresupuesto(tx: Tx, empresaId: string, anio: number, 
   }
   const filas = (await filasDelMes(tx, anio, mes, lista)).filter((f) => igual(f.categoria) === igual(nombre));
   const total = filas.reduce((s, f) => s + aCentavos(f.monto), 0n);
-  if (hasta <= total) return;
+  if (hasta <= (await presupuestado(tx, anio, mes, lista, nombre))) return;
   const destino = filas[0];
   await guardarMonto(tx, empresaId, anio, mes, lista, destino?.categoria ?? nombre, (destino ? aCentavos(destino.monto) : 0n) + hasta - total);
 }

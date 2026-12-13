@@ -8,7 +8,7 @@ import { aCentavos, hoyISO, leerMonto } from "@/lib/montos";
 import {
   cambiarCategoria, copiarAnio, guardarMonto, MESES, quitarCategoria, realDelAnio,
 } from "@/lib/presupuesto";
-import { ErrorPresupuesto, guardarDeuda, guardarMeta, quitarDeuda, quitarMeta } from "@/lib/presupuesto-metas";
+import { aprobarPlan, ErrorPresupuesto, guardarDeuda, guardarMeta, quitarDeuda, quitarMeta } from "@/lib/presupuesto-metas";
 import { anotarIngreso, crearCuentasQueFaltan, crearPartida, type TipoPartida } from "@/lib/presupuesto-partidas";
 import { registrarSalida } from "@/lib/salidas";
 import { asentarDeuda } from "@/lib/deuda-asiento";
@@ -113,7 +113,11 @@ export async function agregarCategoriaAccion(firmaId: string, tipo: TipoPartida,
     const { empresaId } = await propia(firmaId);
     if (tipo !== "oficina" && tipo !== "ingreso") return { error: "La lista no es válida." };
     const nombre = texto(fd, "nombre");
-    await conEmpresa(empresaId, (tx) => crearPartida(tx, empresaId, tipo, nombre, opcional(texto(fd, "cuenta"))));
+    await conEmpresa(empresaId, async (tx) => {
+      await crearPartida(tx, empresaId, tipo, nombre, opcional(texto(fd, "cuenta")));
+      const [c] = await tx<{ id: string }[]>`SELECT id FROM presupuesto_categorias WHERE lista = ${tipo} AND lower(btrim(nombre)) = lower(${nombre.trim()})`;
+      if (tipo === "oficina" && c && texto(fd, "clase")) await tx`UPDATE presupuesto_categorias SET clase = ${["fijo", "esporadico"].includes(texto(fd, "clase")) ? texto(fd, "clase") : "variable"} WHERE id = ${c.id}`;
+    });
     revalidatePath(`/firma/${firmaId}/empire/presupuesto`, "layout");
     return { ok: `«${nombre}» agregado.` };
   } catch (e) {
@@ -157,7 +161,7 @@ export async function cambiarCategoriaAccion(firmaId: string, id: string, _: Est
   try {
     const { empresaId } = await propia(firmaId);
     if (!esUuid(id)) return { error: "La categoría no existe." };
-    await conEmpresa(empresaId, (tx) => cambiarCategoria(tx, id, texto(fd, "nombre"), opcional(texto(fd, "cuenta"))));
+    await conEmpresa(empresaId, (tx) => cambiarCategoria(tx, id, texto(fd, "nombre"), opcional(texto(fd, "cuenta")), texto(fd, "clase")));
     revalidatePath(`/firma/${firmaId}/empire/presupuesto`, "layout");
     return { ok: "Guardado." };
   } catch (e) {
@@ -187,7 +191,10 @@ export async function guardarMetaAccion(firmaId: string, id: string | null, _: E
     if (meta === null) return { error: "El monto de la meta no es válido." };
     const objetivo = texto(fd, "objetivo") || null;
     if (objetivo && !fechaValida(objetivo)) return { error: "La fecha objetivo no es válida." };
+    const aporte = montoDe(texto(fd, "aporte") || "0");
+    if (aporte === null) return { error: "El aporte no es válido." };
     await conEmpresa(empresaId, (tx) => guardarMeta(tx, empresaId, {
+      aporte, frecuencia: texto(fd, "frecuencia"),
       id: id ?? undefined, nombre: texto(fd, "nombre"), tipo: texto(fd, "tipo"), meta, objetivo, cuentaId: opcional(texto(fd, "cuenta")),
     }));
     revalidatePath(`/firma/${firmaId}/empire/presupuesto`, "layout");
@@ -236,8 +243,16 @@ export async function anotarAhorroAccion(firmaId: string, _: Estado, fd: FormDat
 export async function guardarDeudaAccion(firmaId: string, id: string | null, _: Estado, fd: FormData): Promise<Estado> {
   try {
     const { usuario, empresaId } = await propia(firmaId);
-    const inicial = montoDe(texto(fd, "inicial") || "0"), pagoMensual = montoDe(texto(fd, "pago") || "0");
+    const inicial = montoDe(texto(fd, "inicial") || "0");
+    let pagoMensual = montoDe(texto(fd, "pago") || "0");
     if (inicial === null || pagoMensual === null) return { error: "Los montos no son válidos." };
+    // Con el número de cuotas y sin monto, se reparte lo que se debe (la última queda con el resto).
+    const cuantas = texto(fd, "cuotas");
+    if (cuantas && pagoMensual <= 0n) {
+      const n = entero(cuantas, 1, 600);
+      if (!n) return { error: "El número de cuotas no es válido." };
+      pagoMensual = (inicial + BigInt(n) - 1n) / BigInt(n);
+    }
     const proxima = texto(fd, "proxima");
     if (proxima && !fechaValida(proxima)) return { error: "La fecha de la próxima cuota no es válida." };
     const suplidor = texto(fd, "suplidor");
@@ -248,12 +263,28 @@ export async function guardarDeudaAccion(firmaId: string, id: string | null, _: 
     await conEmpresa(empresaId, async (tx) => {
       const deudaId = await guardarDeuda(tx, empresaId, {
         id: id ?? undefined, acreedor: texto(fd, "acreedor"), proveedorId: suplidor || null, tipo: texto(fd, "tipo"), inicial, pagoMensual,
-        cuentaPrestamoId: opcional(texto(fd, "prestamo")), cuentaInteresId: opcional(texto(fd, "interes")), proxima: proxima || null,
+        cuentaPrestamoId: opcional(texto(fd, "prestamo")), cuentaInteresId: opcional(texto(fd, "interes")), proxima: proxima || null, frecuencia: texto(fd, "frecuencia"), porAprobar: !id,
       });
       if (!id && contra) await asentarDeuda(tx, empresaId, usuario.id, deudaId, { contraId: contra, fecha: fechaAsiento });
     });
     revalidatePath(`/firma/${firmaId}/empire/presupuesto`, "layout");
-    return { ok: id ? "Deuda cambiada." : "Deuda agregada." };
+    return { ok: id ? "Deuda cambiada." : proxima ? "Deuda agregada. Revisa su plan de cuotas abajo y apruébalo." : "Deuda agregada." };
+  } catch (e) {
+    return { error: msg(e) };
+  }
+}
+
+export async function aprobarPlanAccion(firmaId: string, id: string, _: Estado): Promise<Estado> {
+  try {
+    const { usuario, empresaId } = await propia(firmaId);
+    if (!esUuid(id)) return { error: "La deuda no existe." };
+    await conEmpresa(empresaId, async (tx) => {
+      await aprobarPlan(tx, id);
+      await bitacora(tx, empresaId, usuario.id, "plan_de_deuda_aprobado", { deuda: id });
+    });
+    revalidatePath(`/firma/${firmaId}/empire/presupuesto`, "layout");
+    revalidatePath(`/e/${empresaId}`, "layout");
+    return { ok: "Plan aprobado: cada cuota ya sale en su mes." };
   } catch (e) {
     return { error: msg(e) };
   }

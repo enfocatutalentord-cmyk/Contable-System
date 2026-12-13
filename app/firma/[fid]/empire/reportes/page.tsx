@@ -120,6 +120,19 @@ export default async function ReportesEmpire({ params, searchParams }: { params:
           )}
         </Panel>
 
+        <Panel id="presupuesto" titulo={`Presupuestado contra real · ${nombrePeriodo}`} acciones={<Link className="ui-boton chico" href={`/firma/${fid}/empire/presupuesto`}>Presupuesto del mes</Link>}>
+          {r.presupuesto.length === 0 ? <Vacio icono="documento" titulo="Sin presupuesto ni gastos" texto="No hay montos ni pagos en este período." /> : (
+            <div className="ui-tabla">
+              <table>
+                <thead><tr><th>Concepto</th><th className="num">Presupuestado (RD$)</th><th className="num">Real (RD$)</th><th className="num">Diferencia</th></tr></thead>
+                <tbody>
+                  {r.presupuesto.map((x) => <tr key={x.concepto}><td>{x.concepto}</td><td className="num">{verMonto(x.presupuestado)}</td><td className="num">{verMonto(x.real)}</td><td className="num">{verMonto(x.real - x.presupuestado)}</td></tr>)}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Panel>
+
         <Panel id="resultado" titulo="Estados financieros" acciones={<Link className="ui-boton chico" href={`${e}/estados`}>Ver completos</Link>}>
           <div className="ui-tabla">
             <table>

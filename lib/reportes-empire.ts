@@ -2,8 +2,8 @@ import { deudaPorCliente } from "./cxc.ts";
 import { comprasPendientesAl } from "./cxp.ts";
 import type { Tx } from "./db.ts";
 import type { Celda, Tabla } from "./exportar.ts";
-import { aCentavos, deCentavos, verFecha } from "./montos.ts";
-import { cuentasFiscales } from "./presupuesto.ts";
+import { aCentavos, deCentavos, verFecha, verMonto } from "./montos.ts";
+import { cuentasFiscales, montosDelAnio, realDelAnio } from "./presupuesto.ts";
 import { comprasPorPagar } from "./presupuesto-centro.ts";
 import { listarDeudas } from "./presupuesto-metas.ts";
 import { listarPendientes } from "./presupuesto-pendientes.ts";
@@ -21,6 +21,7 @@ export type ReporteEmpire = {
   porPagar: PorPagar[];
   totalPorPagar: bigint;
   gastos: { codigo: string; cuenta: string; monto: bigint }[];
+  presupuesto: { concepto: string; presupuestado: bigint; real: bigint }[]; // del período, mes a mes sumado
   resultado: { ingresos: bigint; costos: bigint; gastos: bigint; utilidad: bigint };
   situacion: { activos: bigint; pasivos: bigint; patrimonio: bigint };
 };
@@ -66,7 +67,29 @@ export async function reporteEmpire(tx: Tx, d: { desde: string; hasta: string; c
   const activos = final("1"), pasivos = -final("2");
   const patrimonio = -(final("3") + final("4") + final("5") + final("6"));
 
+  // Presupuestado contra real de los meses del período.
+  const anio = Number(d.hasta.slice(0, 4)), meses = Array.from({ length: Number(d.hasta.slice(5, 7)) - Number(d.desde.slice(5, 7)) + 1 }, (_, i) => Number(d.desde.slice(5, 7)) + i);
+  const montos = await montosDelAnio(tx, anio), real = await realDelAnio(tx, anio);
+  const partidas = new Map<string, { concepto: string; presupuestado: bigint; real: bigint }>();
+  const partida = (concepto: string) => {
+    const k = concepto.trim().toUpperCase();
+    const p = partidas.get(k) ?? { concepto, presupuestado: 0n, real: 0n };
+    partidas.set(k, p);
+    return p;
+  };
+  for (const [clave, monto] of montos) {
+    const [lista, categoria, mes] = clave.split("|");
+    if (lista !== "personal" && meses.includes(Number(mes))) partida(lista === "ahorro" ? "Ahorro" : lista === "deuda" ? "Pago de deudas" : categoria).presupuestado += monto;
+  }
+  for (const m of meses) {
+    for (const [categoria, monto] of real[m - 1].oficina) partida(categoria).real += monto;
+    if (real[m - 1].ahorro) partida("Ahorro").real += real[m - 1].ahorro;
+    if (real[m - 1].deuda) partida("Pago de deudas").real += real[m - 1].deuda;
+  }
+  const presupuesto = [...partidas.values()].filter((p) => p.presupuestado || p.real).sort((a, b) => a.concepto.localeCompare(b.concepto, "es"));
+
   return {
+    presupuesto,
     deben, adelantado: aCentavos(adelantado), totalDeben: suma(deben, (x) => x.saldo) + aCentavos(adelantado),
     porPagar, totalPorPagar: suma(porPagar, (x) => x.monto),
     gastos, resultado: { ingresos, costos, gastos: totalGastos, utilidad: ingresos - costos - totalGastos },
@@ -157,6 +180,8 @@ export function tablaReporteEmpire(r: ReporteEmpire, d: { empresa: string; detal
   fila("Activos", "", null, r.situacion.activos);
   fila("Pasivos", "", null, r.situacion.pasivos);
   fila("Patrimonio", "", null, r.situacion.patrimonio);
+  titulo("Presupuestado contra real");
+  for (const p of r.presupuesto) fila(p.concepto, `presupuestado ${verMonto(p.presupuestado)}`, null, p.real);
   titulo("En qué se gastó");
   for (const g of r.gastos) fila(g.cuenta, g.codigo, null, g.monto);
   total("Total gastado", r.resultado.costos + r.resultado.gastos);

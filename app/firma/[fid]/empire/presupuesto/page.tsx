@@ -10,7 +10,7 @@ import { esLaborable } from "@/lib/dias-laborables";
 import { estadoResultados, inicioEjercicio } from "@/lib/estados";
 import { hoyISO, verFecha, verMonto } from "@/lib/montos";
 import {
-  categoriasDe, claveMonto, desviacion, diasDelMes, estadoPartida, GRUPOS_INGRESO, igualasEsperadas, ingresosDelAnio, MESES, metaDiaria, metaQuincenal,
+  categoriasDe, CLASES, claveMonto, type Clase, desviacion, diasDelMes, estadoPartida, GRUPOS_INGRESO, igualasEsperadas, ingresosDelAnio, MESES, metaDiaria, metaQuincenal,
   montosDelAnio, necesidadDelMes, realDelAnio, sembrarCategorias, sumar, totalIngresos, type GrupoIngreso,
 } from "@/lib/presupuesto";
 import { bancosDelPresupuesto, comprasPorPagar, estadoDeBanco } from "@/lib/presupuesto-centro";
@@ -22,7 +22,7 @@ import { cuentasParaSalida } from "@/lib/salidas";
 import { feriadosDe } from "@/lib/tramites";
 import { cuentaDeAhorro, cuentaParaPagar, USOS_BANCO } from "@/lib/uso-banco";
 import {
-  anotarAhorroAccion, anotarIngresoAccion, copiarAnioAccion, guardarPresupuestoAccion, reglaPresupuestoAccion, subirALoGastadoAccion,
+  anotarAhorroAccion, anotarIngresoAccion, reglaPresupuestoAccion, subirALoGastadoAccion,
 } from "../../../presupuesto-acciones";
 import { anotarGastoAccion, descartarPendienteAccion, marcarPagadoAccion, pagarCompraAccion, pagarCuotaAccion } from "../../../pendientes-acciones";
 import { NuevoGasto } from "./nuevo-gasto";
@@ -233,7 +233,7 @@ export default async function Presupuesto({ params, searchParams }: {
         </span>
       </form>
       <nav className="ui-pastillas" aria-label="Ir a una parte del presupuesto" style={{ marginBottom: 14 }}>
-        {[["regla", "Regla de pagos"], ["por-pagar", "Por pagar"], ["anotar-ingreso", "Anotar un ingreso"], ["por-cobrar", "Por cobrar"], ["del-mes", "Presupuesto del mes"], ["resultado", "Resultado"], ["bancos", "Bancos"]].map(([a, t]) => (
+        {[["regla", "Regla de pagos"], ["por-pagar", "Por pagar"], ["anotar-ingreso", "Anotar un ingreso"], ["por-cobrar", "Por cobrar"], ["del-mes", "Contra lo real"], ["resultado", "Resultado"], ["bancos", "Bancos"]].map(([a, t]) => (
           <a key={a} className="ui-pastilla" href={`#${a}`}>{t}</a>
         ))}
       </nav>
@@ -411,17 +411,17 @@ export default async function Presupuesto({ params, searchParams }: {
           </div>
         </Panel>
 
-        <Panel id="del-mes" titulo={`Presupuesto de ${nombreMes}`}>
+        <Panel id="del-mes" titulo={`Presupuestado contra real · ${nombreMes}`}>
           <p className="sub">
-            «Real» es el dinero que de verdad salió en cada categoría: pagos a suplidores, gastos registrados, impuestos, TSS y lo anotado en el banco.
+            Los montos se escriben en el <Link href={`${configurar}?anio=${anio}&mes=${mes}#montos`}>Registro</Link>. «Real» es el dinero que de verdad salió en cada categoría: pagos a suplidores, gastos registrados, impuestos, TSS y lo anotado en el banco.
             A un suplidor con retención le cuenta lo que se le entregó; la retención cuenta al pagarla a la DGII.
             {sinCuenta > 0 && <> {sinCuenta === 1 ? "Hay 1 categoría" : `Hay ${sinCuenta} categorías`} sin cuenta: <Link href={`${configurar}#gastos`}>{sinCuenta === 1 ? "créasela" : "créaselas"}</Link> para que sus pagos caigan solos.</>}
           </p>
-          <Formulario accion={guardarPresupuestoAccion.bind(null, fid, anio, mes)} boton="Guardar el presupuesto del mes" className="">
+          <>
             <h3 style={{ marginTop: 0 }}>Gastos de oficina</h3>
             <div className="ui-tabla">
               <table>
-                <thead><tr><th>Categoría</th><th className="num">Presupuestado (RD$)</th><th className="num">Real (RD$)</th><th className="num">Diferencia</th><th className="num">% desv.</th><th>Estado</th></tr></thead>
+                <thead><tr><th>Categoría</th><th>Tipo</th><th className="num">Presupuestado (RD$)</th><th className="num">Real (RD$)</th><th className="num">Diferencia</th><th className="num">% desv.</th><th>Estado</th></tr></thead>
                 <tbody>
                   {categorias.map((c) => {
                     const p = presup("oficina", c.nombre), r = deCategoria(real.oficina, c.nombre);
@@ -429,7 +429,8 @@ export default async function Presupuesto({ params, searchParams }: {
                     return (
                       <tr key={c.id}>
                         <td>{c.nombre}</td>
-                        <td className="num"><input name={`m|oficina|${c.nombre}`} inputMode="decimal" defaultValue={p ? verMonto(p) : ""} aria-label={`Presupuestado ${c.nombre}`} style={{ width: 130, textAlign: "right" }} /></td>
+                        <td>{CLASES[c.clase]}</td>
+                        <td className="num">{verMonto(p)}</td>
                         <td className="num">{verMonto(r)}</td>
                         <td className="num">{verMonto(r - p)}</td>
                         <td className="num">{dv === null ? "" : `${dv > 0 ? "+" : ""}${dv.toFixed(1)} %`}</td>
@@ -439,11 +440,11 @@ export default async function Presupuesto({ params, searchParams }: {
                   })}
                   {otras.map(([k, v]) => (
                     <tr key={`o-${k}`}>
-                      <td><em>{k}</em> <span className="sub">(no está en la lista)</span></td><td className="num">—</td><td className="num">{verMonto(v)}</td><td className="num">{verMonto(v)}</td><td /><td><Chip tono="peligro">Sin presupuesto</Chip></td>
+                      <td><em>{k}</em> <span className="sub">(no está en la lista)</span></td><td>—</td><td className="num">—</td><td className="num">{verMonto(v)}</td><td className="num">{verMonto(v)}</td><td /><td><Chip tono="peligro">Sin presupuesto</Chip></td>
                     </tr>
                   ))}
                   <tr style={{ fontWeight: 700 }}>
-                    <td>Total</td><td className="num">{verMonto(presOficina)}</td><td className="num">{verMonto(realOficina)}</td><td className="num">{verMonto(realOficina - presOficina)}</td><td /><td />
+                    <td colSpan={2}>Total</td><td className="num">{verMonto(presOficina)}</td><td className="num">{verMonto(realOficina)}</td><td className="num">{verMonto(realOficina - presOficina)}</td><td /><td />
                   </tr>
                 </tbody>
               </table>
@@ -456,7 +457,7 @@ export default async function Presupuesto({ params, searchParams }: {
                   {([["ahorro", "Ahorro del mes", presAhorro, real.ahorro], ["deuda", "Pago de deudas del mes", presDeuda, real.deuda]] as const).map(([lista, nombre, p, r]) => (
                     <tr key={lista}>
                       <td>{nombre}</td>
-                      <td className="num"><input name={`m|${lista}|Total`} inputMode="decimal" defaultValue={p ? verMonto(p) : ""} aria-label={`Presupuestado ${nombre}`} style={{ width: 130, textAlign: "right" }} /></td>
+                      <td className="num">{verMonto(p)}</td>
                       <td className="num">{verMonto(r)}</td>
                       <td><Chip tono={tono[estadoPartida(p, r)]}>{estadoPartida(p, r)}</Chip></td>
                     </tr>
@@ -464,10 +465,20 @@ export default async function Presupuesto({ params, searchParams }: {
                 </tbody>
               </table>
             </div>
-            <label style={{ display: "flex", gap: 8, alignItems: "center", margin: "10px 0 8px" }}>
-              <input type="checkbox" name="todos" style={{ width: "auto" }} /> Repetir estos montos en los 12 meses de {anio}
-            </label>
-          </Formulario>
+            <h3>Fijo, variable y esporádico</h3>
+            <div className="ui-tabla">
+              <table>
+                <thead><tr><th>Tipo de gasto</th><th className="num">Presupuestado (RD$)</th><th className="num">Real (RD$)</th><th className="num">Diferencia</th></tr></thead>
+                <tbody>
+                  {(Object.keys(CLASES) as Clase[]).map((k) => {
+                    const deEsta = categorias.filter((c) => c.clase === k);
+                    const p = deEsta.reduce((a, c) => a + presup("oficina", c.nombre), 0n), r = deEsta.reduce((a, c) => a + deCategoria(real.oficina, c.nombre), 0n);
+                    return <tr key={k}><td>{CLASES[k]}</td><td className="num">{verMonto(p)}</td><td className="num">{verMonto(r)}</td><td className="num">{verMonto(r - p)}</td></tr>;
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         </Panel>
 
         <Panel id="ahorro" titulo="Anotar el ahorro">
@@ -644,15 +655,6 @@ export default async function Presupuesto({ params, searchParams }: {
             </table>
           </div>
         </Panel>
-        <details className="ui-panel">
-          <summary><strong>Empezar {anio} con lo de otro año</strong></summary>
-          <div className="cuerpo">
-            <p className="sub">Copia los montos presupuestados de otro año a {anio} (solo donde {anio} no tiene nada). Los años anteriores quedan guardados para consultar y comparar.</p>
-            <Formulario accion={copiarAnioAccion.bind(null, fid, anio)} boton="Copiar" className="fila">
-              <label>Copiar desde el año<input name="desde" type="number" min={2000} max={2100} defaultValue={anio - 1} style={{ width: 110 }} /></label>
-            </Formulario>
-          </div>
-        </details>
       </div>
     </Pagina>
   );

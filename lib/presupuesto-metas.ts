@@ -1,4 +1,4 @@
-import { cuotaPendiente, type Cuota } from "./cuotas.ts";
+import { cuotaPendiente, esFrecuencia, fechaCuota, type Cuota, type Frecuencia } from "./cuotas.ts";
 import type { Tx } from "./db.ts";
 import { aCentavos, deCentavos } from "./montos.ts";
 import type { GrupoIngreso } from "./presupuesto.ts";
@@ -27,35 +27,45 @@ export const estadoMeta = (acumulado: bigint, meta: bigint, objetivo: string | n
 
 export type Meta = {
   id: string; nombre: string; tipo: string; meta: bigint; objetivo: string | null; cuentaId: string | null; cuenta: string | null; activa: boolean;
+  aportePlan: bigint; frecuencia: Frecuencia; // lo que se decidió apartar y cada cuánto
   acumulado: bigint; falta: bigint; aporte: bigint; estado: EstadoMeta;
 };
 
 export async function listarMetas(tx: Tx, hoy: string): Promise<Meta[]> {
-  const f = await tx<{ id: string; nombre: string; tipo: string; monto_meta: string; objetivo: string | null; cuenta_id: string | null; cuenta: string | null; activa: boolean; acumulado: string }[]>`
-    SELECT m.id, m.nombre, m.tipo, m.monto_meta::text, to_char(m.fecha_objetivo, 'YYYY-MM-DD') AS objetivo, m.cuenta_id, c.codigo || ' · ' || c.nombre AS cuenta, m.activa,
+  const f = await tx<{ id: string; nombre: string; tipo: string; monto_meta: string; objetivo: string | null; cuenta_id: string | null; cuenta: string | null; activa: boolean; acumulado: string; plan: string; frecuencia: Frecuencia }[]>`
+    SELECT m.aporte::text AS plan, m.frecuencia, m.id, m.nombre, m.tipo, m.monto_meta::text, to_char(m.fecha_objetivo, 'YYYY-MM-DD') AS objetivo, m.cuenta_id, c.codigo || ' · ' || c.nombre AS cuenta, m.activa,
            COALESCE((SELECT sum(s.monto) FROM salidas s WHERE s.meta_id = m.id AND NOT s.anulada), 0)::text AS acumulado
       FROM metas_ahorro m LEFT JOIN cuentas c ON c.id = m.cuenta_id ORDER BY m.activa DESC, m.fecha_objetivo NULLS LAST, m.nombre`;
   return f.map((x) => {
     const meta = aCentavos(x.monto_meta), acumulado = aCentavos(x.acumulado), falta = meta > acumulado ? meta - acumulado : 0n;
     return {
       id: x.id, nombre: x.nombre, tipo: x.tipo, meta, objetivo: x.objetivo, cuentaId: x.cuenta_id, cuenta: x.cuenta, activa: x.activa, acumulado, falta,
+      aportePlan: aCentavos(x.plan), frecuencia: x.frecuencia,
       aporte: x.activa ? aporteNecesario(falta, hoy, x.objetivo) : 0n, estado: estadoMeta(acumulado, meta, x.objetivo, hoy, x.activa),
     };
   });
 }
 
-export async function guardarMeta(tx: Tx, empresaId: string, d: { id?: string; nombre: string; tipo: string; meta: bigint; objetivo: string | null; cuentaId: string | null }) {
+export async function guardarMeta(tx: Tx, empresaId: string, d: { id?: string; nombre: string; tipo: string; meta: bigint; objetivo: string | null; cuentaId: string | null; aporte?: bigint; frecuencia?: string }) {
   const nombre = d.nombre.trim(), tipo = d.tipo.trim() || "Otro";
   if (!nombre) throw new ErrorPresupuesto("Escribe el nombre de la meta.");
   if (d.meta <= 0n) throw new ErrorPresupuesto("Escribe el monto de la meta.");
   if (d.id) {
     await tx`UPDATE metas_ahorro SET nombre = ${nombre}, tipo = ${tipo}, monto_meta = ${deCentavos(d.meta)}, fecha_objetivo = ${d.objetivo}, cuenta_id = ${d.cuentaId} WHERE id = ${d.id}`;
+    await fijarAporte(tx, d.id, d);
     return d.id;
   }
   const [{ id }] = await tx<{ id: string }[]>`
     INSERT INTO metas_ahorro (empresa_id, nombre, tipo, monto_meta, fecha_objetivo, cuenta_id)
     VALUES (${empresaId}, ${nombre}, ${tipo}, ${deCentavos(d.meta)}, ${d.objetivo}, ${d.cuentaId}) RETURNING id`;
+  await fijarAporte(tx, id, d);
   return id;
+}
+
+async function fijarAporte(tx: Tx, id: string, d: { aporte?: bigint; frecuencia?: string }) {
+  if (d.aporte === undefined) return;
+  const frecuencia = esFrecuencia(d.frecuencia ?? "") ? d.frecuencia! : "mensual";
+  await tx`UPDATE metas_ahorro SET aporte = ${deCentavos(d.aporte)}, frecuencia = ${frecuencia} WHERE id = ${id}`;
 }
 
 export const quitarMeta = (tx: Tx, id: string) => tx`UPDATE metas_ahorro SET activa = false WHERE id = ${id}`;
@@ -64,23 +74,23 @@ export const TIPOS_DEUDA = ["Tarjeta de crédito", "Préstamo personal", "Prést
 export const TIPO_DEUDA_NEGOCIO = "Financiamiento negocio";
 export const TIPOS_META = ["Fondo de emergencia", "Viajes", "Inversiones", "Vehículo", "Vivienda", "Educación", "Equipo/Negocio", "Otro"];
 
-export type EstadoDeuda = "Al día" | "Saldada" | "Quitada";
+export type EstadoDeuda = "Por aprobar" | "Al día" | "Saldada" | "Quitada";
 export type Deuda = {
   id: string; acreedor: string; tipo: string; deNegocio: boolean; inicial: bigint; pagoMensual: bigint; cuentaPrestamo: string | null; cuentaInteres: string | null;
   pagado: bigint; intereses: bigint; capital: bigint; saldo: bigint; porcentaje: number; liquidacion: string | null; estado: EstadoDeuda; activa: boolean;
-  proveedorId: string | null; cuota: Cuota | null; // 4b: a quién (suplidor o persona) y la cuota que toca, si tiene fechas
+  proveedorId: string | null; frecuencia: Frecuencia; aprobada: boolean; primera: string | null; cuota: Cuota | null; // 4b: a quién (suplidor o persona) y la cuota que toca, si tiene fechas
 };
 
 // Fecha estimada de liquidación (AAAA-MM): meses que faltan según el pago mensual objetivo, desde hoy.
-export function fechaLiquidacion(saldo: bigint, pagoMensual: bigint, hoy: string): string | null {
+export function fechaLiquidacion(saldo: bigint, pagoMensual: bigint, hoy: string, f: Frecuencia = "mensual"): string | null {
   if (saldo <= 0n || pagoMensual <= 0n) return null;
   const n = Number((saldo + pagoMensual - 1n) / pagoMensual);
-  return new Date(Date.UTC(Number(hoy.slice(0, 4)), Number(hoy.slice(5, 7)) - 1 + n, 1)).toISOString().slice(0, 7);
+  return fechaCuota(`${hoy.slice(0, 7)}-01`, n, f).slice(0, 7);
 }
 
 export async function listarDeudas(tx: Tx, hoy: string): Promise<Deuda[]> {
-  const f = await tx<{ id: string; acreedor: string; tipo: string; de_negocio: boolean; balance_inicial: string; pago_mensual: string; prestamo: string | null; interes: string | null; activa: boolean; pagado: string; intereses: string; proveedor_id: string | null; primera: string | null; pagos: number }[]>`
-    SELECT d.id, d.acreedor, d.tipo, d.de_negocio, d.balance_inicial::text, d.pago_mensual::text, p.codigo || ' · ' || p.nombre AS prestamo, i.codigo || ' · ' || i.nombre AS interes, d.activa,
+  const f = await tx<{ id: string; acreedor: string; tipo: string; de_negocio: boolean; balance_inicial: string; pago_mensual: string; prestamo: string | null; interes: string | null; activa: boolean; pagado: string; intereses: string; proveedor_id: string | null; primera: string | null; pagos: number; frecuencia: Frecuencia; aprobada: boolean }[]>`
+    SELECT d.frecuencia, d.aprobada, d.id, d.acreedor, d.tipo, d.de_negocio, d.balance_inicial::text, d.pago_mensual::text, p.codigo || ' · ' || p.nombre AS prestamo, i.codigo || ' · ' || i.nombre AS interes, d.activa,
            COALESCE((SELECT sum(s.monto) FROM salidas s WHERE s.deuda_id = d.id AND NOT s.anulada), 0)::text AS pagado,
            COALESCE((SELECT sum(s.interes) FROM salidas s WHERE s.deuda_id = d.id AND NOT s.anulada), 0)::text AS intereses,
            d.proveedor_id, to_char(d.primera_cuota, 'YYYY-MM-DD') AS primera,
@@ -94,9 +104,10 @@ export async function listarDeudas(tx: Tx, hoy: string): Promise<Deuda[]> {
     return {
       id: x.id, acreedor: x.acreedor, tipo: x.tipo, deNegocio: x.de_negocio, inicial, pagoMensual, cuentaPrestamo: x.prestamo, cuentaInteres: x.interes,
       pagado, intereses, capital, saldo, porcentaje: inicial > 0n ? Math.min(100, Number((capital * 1000n) / inicial) / 10) : 0,
-      liquidacion: fechaLiquidacion(saldo, pagoMensual, hoy), activa: x.activa, proveedorId: x.proveedor_id,
-      cuota: x.activa ? cuotaPendiente({ primera: x.primera, pagos: x.pagos, cuota: pagoMensual, saldo, hoy }) : null,
-      estado: !x.activa ? "Quitada" : saldo <= 0n && inicial > 0n ? "Saldada" : "Al día",
+      liquidacion: fechaLiquidacion(saldo, pagoMensual, hoy, x.frecuencia), activa: x.activa, proveedorId: x.proveedor_id,
+      frecuencia: x.frecuencia, aprobada: x.aprobada, primera: x.primera,
+      cuota: x.activa && x.aprobada ? cuotaPendiente({ primera: x.primera, pagos: x.pagos, cuota: pagoMensual, saldo, hoy, frecuencia: x.frecuencia }) : null,
+      estado: !x.activa ? "Quitada" : saldo <= 0n && inicial > 0n ? "Saldada" : !x.aprobada ? "Por aprobar" : "Al día",
     };
   });
 }
@@ -121,7 +132,9 @@ async function acreedorDe(tx: Tx, empresaId: string, proveedorId: string | null,
 export async function guardarDeuda(tx: Tx, empresaId: string, d: {
   id?: string; acreedor?: string; proveedorId?: string | null; tipo: string; inicial: bigint; pagoMensual: bigint;
   cuentaPrestamoId: string | null; cuentaInteresId: string | null;
-  proxima?: string | null; // la fecha de la próxima cuota; de ahí en adelante, cada mes ese día
+  proxima?: string | null; // la fecha de la próxima cuota; de ahí en adelante, según la frecuencia
+  frecuencia?: string;
+  porAprobar?: boolean; // una deuda nueva: su plan no cuenta hasta que se revisa y se aprueba
 }) {
   const tipo = d.tipo.trim();
   const antes = d.id ? (await listarDeudas(tx, "0000-01-01")).find((x) => x.id === d.id) : undefined;
@@ -149,13 +162,22 @@ export async function guardarDeuda(tx: Tx, empresaId: string, d: {
       VALUES (${empresaId}, ${acreedor}, ${quien?.id ?? null}, ${tipo}, ${deNegocio}, ${deCentavos(d.inicial)}, ${deCentavos(d.pagoMensual)}, ${prestamo}, ${interes})
       RETURNING id`;
   }
+  if (d.frecuencia && esFrecuencia(d.frecuencia)) await tx`UPDATE deudas_presupuesto SET frecuencia = ${d.frecuencia} WHERE id = ${id!}`;
+  if (!d.id && d.porAprobar && d.proxima) await tx`UPDATE deudas_presupuesto SET aprobada = false WHERE id = ${id!}`;
   // El calendario solo se reinicia si la fecha de la próxima cuota cambió; si no se manda, se queda como estaba.
   if (d.proxima !== undefined) {
-    const actual = id === d.id ? (await listarDeudas(tx, "0000-01-01")).find((x) => x.id === id)?.cuota?.fecha ?? null : null;
+    const esta = id === d.id ? (await listarDeudas(tx, "0000-01-01")).find((x) => x.id === id) : undefined;
+    const actual = esta?.cuota?.fecha ?? (esta && !esta.aprobada ? esta.primera : null);
     if (!d.proxima) await tx`UPDATE deudas_presupuesto SET primera_cuota = NULL, cuotas_desde = NULL WHERE id = ${id!}`;
     else if (d.proxima !== actual) await tx`UPDATE deudas_presupuesto SET primera_cuota = ${d.proxima}, cuotas_desde = now() WHERE id = ${id!}`;
   }
   return id!;
+}
+
+// Aprobar el plan: desde ahí las cuotas salen en «Por pagar», en las alertas y en el presupuesto de cada mes.
+export async function aprobarPlan(tx: Tx, id: string) {
+  const r = await tx`UPDATE deudas_presupuesto SET aprobada = true, cuotas_desde = now() WHERE id = ${id} AND activa AND NOT aprobada AND primera_cuota IS NOT NULL RETURNING id`;
+  if (!r.length) throw new ErrorPresupuesto("Ese plan ya estaba aprobado o no tiene fechas.");
 }
 
 export const quitarDeuda = (tx: Tx, id: string) => tx`UPDATE deudas_presupuesto SET activa = false WHERE id = ${id}`;

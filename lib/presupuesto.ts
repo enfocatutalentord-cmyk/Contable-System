@@ -1,6 +1,7 @@
 import type { Tx } from "./db.ts";
 import { cuentaBajo } from "./empresa-propia.ts";
 import { aCentavos, deCentavos } from "./montos.ts";
+import { planDelAnio } from "./plan-presupuesto.ts";
 
 // Prioridad 1.6 del prompt de Patricia (20-nov-2026): el presupuesto de Empire como el Excel «Presupuesto_Empire_12_meses».
 // Rediseño por menú, entrega E (1-dic-2026): es el centro. Cada categoría tiene su cuenta y lo real sale de todo lo que de verdad se pagó
@@ -82,7 +83,10 @@ export const metaQuincenal = (buscar: bigint) => buscar / 2n;
 
 // ───── Base de datos ─────
 
+export const CLASES = { fijo: "Fijo", variable: "Variable", esporadico: "Esporádico" };
+export type Clase = keyof typeof CLASES;
 export type Categoria = {
+  clase: Clase; // fijo, variable o esporádico (12-dic)
   id: string; nombre: string; orden: number; activa: boolean; cuentaId: string | null; cuenta: string | null; aplicacion: boolean;
 };
 
@@ -128,7 +132,7 @@ async function asegurarCategoriaApp(tx: Tx, empresaId: string) {
 }
 
 export const categoriasDe = (tx: Tx, lista: ListaPresupuesto, soloActivas = true) => tx<Categoria[]>`
-  SELECT p.id, p.nombre, p.orden, p.activa, p.cuenta_id AS "cuentaId", c.codigo || ' · ' || c.nombre AS cuenta, p.aplicacion
+  SELECT p.id, p.nombre, p.orden, p.activa, p.cuenta_id AS "cuentaId", c.codigo || ' · ' || c.nombre AS cuenta, p.aplicacion, p.clase
     FROM presupuesto_categorias p LEFT JOIN cuentas c ON c.id = p.cuenta_id
    WHERE p.lista = ${lista} AND (p.activa OR NOT ${soloActivas}) ORDER BY p.orden, p.nombre`;
 
@@ -150,7 +154,8 @@ export async function agregarCategoria(tx: Tx, empresaId: string, lista: ListaPr
 }
 
 // El nombre y la cuenta del catálogo donde cae lo que se paga de esta categoría.
-export async function cambiarCategoria(tx: Tx, id: string, nombre: string, cuentaId: string | null) {
+export async function cambiarCategoria(tx: Tx, id: string, nombre: string, cuentaId: string | null, clase?: string) {
+  if (clase && Object.hasOwn(CLASES, clase)) await tx`UPDATE presupuesto_categorias SET clase = ${clase} WHERE id = ${id}`;
   const n = nombreCategoria(nombre);
   const [antes] = await tx<{ lista: string; nombre: string }[]>`SELECT lista, nombre FROM presupuesto_categorias WHERE id = ${id}`;
   await tx`UPDATE presupuesto_categorias SET nombre = ${n}, cuenta_id = ${cuentaId} WHERE id = ${id}`;
@@ -175,7 +180,20 @@ export async function cuentaDeCategoria(tx: Tx, categoria: string): Promise<stri
 export const quitarCategoria = (tx: Tx, id: string) => tx`UPDATE presupuesto_categorias SET activa = false WHERE id = ${id}`;
 
 // Lo presupuestado de un año: clave «lista|categoria|mes» → centavos.
+// Lo presupuestado. En ahorro y deudas vale lo mayor entre lo escrito a mano y lo que dejó comprometido el Registro.
 export async function montosDelAnio(tx: Tx, anio: number) {
+  const m = await montosEscritos(tx, anio);
+  const plan = await planDelAnio(tx, anio);
+  for (const lista of ["ahorro", "deuda"] as const) {
+    plan[lista].forEach((monto, i) => {
+      const k = `${lista}|Total|${i + 1}`;
+      if (monto > (m.get(k) ?? 0n)) m.set(k, monto);
+    });
+  }
+  return m;
+}
+
+export async function montosEscritos(tx: Tx, anio: number) {
   const filas = await tx<{ lista: string; categoria: string; mes: number; monto: string }[]>`
     SELECT lista, categoria, mes, monto::text FROM presupuesto_montos WHERE anio = ${anio}`;
   const m = new Map<string, bigint>();

@@ -2,8 +2,18 @@
 // tiene) y cada pago registrado cierra la cuota más vieja, aunque el monto cambie. No toca la base: se calcula con lo ya registrado.
 import { verFecha, verMonto } from "./montos.ts";
 
-export function fechaCuota(primera: string, n: number): string {
+// Cada cuánto se paga o se aparta (puntos 4 y 13 del 12-dic).
+export const FRECUENCIAS = { semanal: "Cada semana", quincenal: "Cada quincena", mensual: "Cada mes", trimestral: "Cada tres meses", anual: "Cada año" };
+export type Frecuencia = keyof typeof FRECUENCIAS;
+export const esFrecuencia = (v: string): v is Frecuencia => Object.hasOwn(FRECUENCIAS, v);
+// Lo que toca en un mes promedio por un monto que se repite con esa frecuencia.
+export const alMes = (monto: bigint, f: Frecuencia) =>
+  f === "semanal" ? (monto * 52n) / 12n : f === "quincenal" ? monto * 2n : f === "trimestral" ? monto / 3n : f === "anual" ? monto / 12n : monto;
+
+export function fechaCuota(primera: string, n: number, f: Frecuencia = "mensual"): string {
   const [a, m, d] = primera.split("-").map(Number);
+  if (f === "semanal" || f === "quincenal") return new Date(Date.UTC(a, m - 1, d + n * (f === "semanal" ? 7 : 15))).toISOString().slice(0, 10);
+  if (f !== "mensual") n *= f === "trimestral" ? 3 : 12;
   const ultimo = new Date(Date.UTC(a, m + n, 0)).getUTCDate();
   return new Date(Date.UTC(a, m - 1 + n, Math.min(d, ultimo))).toISOString().slice(0, 10);
 }
@@ -18,12 +28,20 @@ export type Cuota = {
   debe: bigint; // lo atrasado o, si no hay atraso, la próxima cuota
 };
 
-export function cuotaPendiente(d: { primera: string | null; pagos: number; cuota: bigint; saldo: bigint; hoy: string }): Cuota | null {
+// El plan de una deuda: cada cuota con su fecha, hasta cubrir lo que se debe (la última lleva el resto).
+export function planDeCuotas(primera: string | null, total: bigint, cuota: bigint, f: Frecuencia = "mensual"): { fecha: string; monto: bigint }[] {
+  const plan: { fecha: string; monto: bigint }[] = [];
+  if (!primera || cuota <= 0n) return plan;
+  for (let resto = total, n = 0; resto > 0n && n < 600; n++, resto -= cuota) plan.push({ fecha: fechaCuota(primera, n, f), monto: resto < cuota ? resto : cuota });
+  return plan;
+}
+
+export function cuotaPendiente(d: { primera: string | null; pagos: number; cuota: bigint; saldo: bigint; hoy: string; frecuencia?: Frecuencia }): Cuota | null {
   if (!d.primera || d.cuota <= 0n || d.saldo <= 0n) return null;
-  const fecha = fechaCuota(d.primera, d.pagos);
+  const fecha = fechaCuota(d.primera, d.pagos, d.frecuencia);
   const tope = (v: bigint) => (v < d.saldo ? v : d.saldo);
   let atrasadas = 0;
-  while (atrasadas < 600 && fechaCuota(d.primera, d.pagos + atrasadas) < d.hoy) atrasadas++;
+  while (atrasadas < 600 && fechaCuota(d.primera, d.pagos + atrasadas, d.frecuencia) < d.hoy) atrasadas++;
   return { fecha, monto: tope(d.cuota), atrasadas, debe: tope(d.cuota * BigInt(atrasadas || 1)) };
 }
 
