@@ -247,7 +247,7 @@ export default async function Presupuesto({ params, searchParams }: {
       </Cifras>
 
       <div className="ui-pila">
-        <Panel titulo={`Resumen de ${nombreMes} ${anio}`}>
+        <Panel titulo={`Resumen de ${nombreMes} ${anio}`} total={`RD$ ${verMonto(totalIng)} cobrado`}>
           <div className="ui-tabla">
             <table>
               <tbody>
@@ -273,7 +273,7 @@ export default async function Presupuesto({ params, searchParams }: {
           </div>
         </Panel>
 
-        <Panel titulo="Cuánto necesitas cubrir este mes">
+        <Panel titulo="Cuánto necesitas cubrir este mes" total={`RD$ ${verMonto(presOficina + presDeuda + presAhorro)}`}>
           <p className="sub">Ingresos cobrados menos lo presupuestado de oficina, deudas y ahorro. Los días son laborables (lunes a viernes, sin feriados).</p>
           <div className="ui-tabla">
             <table>
@@ -334,7 +334,7 @@ export default async function Presupuesto({ params, searchParams }: {
           <Formulario accion={reglaPresupuestoAccion.bind(null, fid, !d.regla)} boton={d.regla ? "Apagar la regla" : "Encender la regla"} className="fila"><span /></Formulario>
         </Panel>
 
-        <Panel id="por-pagar" titulo="Por pagar" acciones={<Link className="ui-boton chico" href={`${e}/compras/nueva`}>+ Registrar la factura de un suplidor</Link>}>
+        <Panel id="por-pagar" titulo="Por pagar" total={`RD$ ${verMonto(porPagar)}`} abierto={!!(numeroDe(sp.pago) || numeroDe(sp.salida))} acciones={<Link className="ui-boton chico" href={`${e}/compras/nueva`}>+ Registrar la factura de un suplidor</Link>}>
           {numeroDe(sp.pago) && <p className="ui-nota ok" role="status">Pagado: quedó el pago n.º {sp.pago} en Pagos, con su asiento.</p>}
           {numeroDe(sp.salida) && <p className="ui-nota ok" role="status">Pagado: quedó la salida n.º {sp.salida}, con su asiento.</p>}
           <p className="sub">
@@ -383,7 +383,7 @@ export default async function Presupuesto({ params, searchParams }: {
           )}
         </Panel>
 
-        <Panel id="por-cobrar" titulo="Por cobrar" acciones={<>
+        <Panel id="por-cobrar" titulo="Por cobrar" total={`RD$ ${verMonto(porCobrar)}`} acciones={<>
           <Link className="ui-boton chico" href={`${e}/cxc`}>Ver todo</Link>
           <Link className="ui-boton chico" href={`${e}/facturas/nueva`}>Nueva factura</Link>
         </>}>
@@ -411,7 +411,7 @@ export default async function Presupuesto({ params, searchParams }: {
           </div>
         </Panel>
 
-        <Panel id="del-mes" titulo={`Presupuestado contra real · ${nombreMes}`}>
+        <Panel id="del-mes" titulo={`Presupuestado contra real · ${nombreMes}`} total={`RD$ ${verMonto(realOficina)} de ${verMonto(presOficina)}`}>
           <p className="sub">
             Los montos se escriben en el <Link href={`${configurar}?anio=${anio}&mes=${mes}#montos`}>Registro</Link>. «Real» es el dinero que de verdad salió en cada categoría: pagos a suplidores, gastos registrados, impuestos, TSS y lo anotado en el banco.
             A un suplidor con retención le cuenta lo que se le entregó; la retención cuenta al pagarla a la DGII.
@@ -505,7 +505,7 @@ export default async function Presupuesto({ params, searchParams }: {
           {d.metas.some((x) => x.activa && x.cuentaId) && <p className="sub" style={{ marginBottom: 0 }}>Si eliges una meta que tiene cuenta propia, el dinero va a esa cuenta.</p>}
         </Panel>
 
-        <Panel titulo="La aplicación · el 10 %" acciones={<Link className="ui-boton chico" href={`/firma/${fid}/empire/cargo-aplicacion`}>Pasar el 10 % a su cuenta</Link>}>
+        <Panel titulo="La aplicación · el 10 %" total={`RD$ ${verMonto(d.ingresos[mes - 1].cargo_app)} cobrado`} acciones={<Link className="ui-boton chico" href={`/firma/${fid}/empire/cargo-aplicacion`}>Pasar el 10 % a su cuenta</Link>}>
           <p className="sub">
             Lo cobrado por el <Link href={`/firma/${fid}/empire/cargo-aplicacion`}>cargo por la aplicación</Link> entra como ingreso; lo que se paga de
             la aplicación se anota en la categoría «{app?.nombre ?? "Gastos de la aplicación"}».
@@ -522,7 +522,7 @@ export default async function Presupuesto({ params, searchParams }: {
           </div>
         </Panel>
 
-        <Panel id="resultado" titulo={`Resultado de ${nombreMes}: ${neta < 0n ? "se perdió" : "se ganó"} RD$ ${verMonto(neta < 0n ? -neta : neta)}`}
+        <Panel id="resultado" titulo={`Resultado de ${nombreMes}: ${neta < 0n ? "se perdió" : "se ganó"}`} total={`RD$ ${verMonto(neta)}`}
           acciones={<Link className="ui-boton chico" href={`${e}/estados`}>Ver los estados financieros</Link>}>
           <p className="sub">Según la contabilidad: cuenta lo facturado y lo gastado, aunque todavía no se haya cobrado o pagado. Por eso puede ser distinto de lo disponible.</p>
           <div className="ui-tabla">
@@ -540,7 +540,7 @@ export default async function Presupuesto({ params, searchParams }: {
           </div>
         </Panel>
 
-        <Panel id="bancos" titulo={`Bancos · fin de ${nombreMes}`} acciones={<Link className="ui-boton chico" href={`${e}/bancos`}>Agregar o importar cuentas de banco</Link>}>
+        <Panel id="bancos" titulo={`Bancos · fin de ${nombreMes}`} total={`${d.bancos.length} ${d.bancos.length === 1 ? "cuenta" : "cuentas"}`} acciones={<Link className="ui-boton chico" href={`${e}/bancos`}>Agregar o importar cuentas de banco</Link>}>
           <p className="sub">
             «En la contabilidad» es lo que dicen los libros al fin del mes; «según el banco», el último estado de cuenta importado. Una cuenta está
             cuadrada cuando su mes se cierra en la conciliación.
@@ -571,7 +571,7 @@ export default async function Presupuesto({ params, searchParams }: {
           </div>
         </Panel>
 
-        <Panel titulo={`Mes por mes · ${anio}`}>
+        <Panel titulo={`Mes por mes · ${anio}`} total={`${conDatos.length} ${conDatos.length === 1 ? "mes" : "meses"} con movimientos`}>
           <div className="ui-tabla">
             <table>
               <thead><tr><th>Mes</th><th className="num">Ingresos</th><th className="num">Oficina</th><th className="num">Neto oficina</th><th className="num">Ahorro</th><th className="num">Deudas</th><th className="num">Disponible</th></tr></thead>
@@ -594,7 +594,7 @@ export default async function Presupuesto({ params, searchParams }: {
           <p style={{ fontSize: "1.3rem", fontWeight: 700, margin: "6px 0 0" }}>RD$ {verMonto(proyeccion)}</p>
         </Panel>
 
-        <Panel titulo="Ingresos del mes por cliente">
+        <Panel titulo="Ingresos del mes por cliente" total={`RD$ ${verMonto(d.clientes.reduce((a, c) => a + c.cobrado, 0n))}`}>
           <div className="ui-tabla">
             <table>
               <thead><tr><th>Cliente</th><th>Grupo</th><th className="num">Cobrado (RD$)</th></tr></thead>
@@ -606,7 +606,7 @@ export default async function Presupuesto({ params, searchParams }: {
           </div>
         </Panel>
 
-        <Panel titulo="Metas de ahorro" acciones={<Link className="ui-boton chico" href={`${configurar}#metas`}>Crear o cambiar</Link>}>
+        <Panel titulo="Metas de ahorro" total={d.metas.filter((m) => m.activa).length} acciones={<Link className="ui-boton chico" href={`${configurar}#metas`}>Crear o cambiar</Link>}>
           <p className="sub">Cada aporte se registra en <Link href={`${e}/salidas`}>Registrar salidas</Link> como «Ahorro», eligiendo la meta. El acumulado cuenta todo lo aportado, de cualquier año: los saldos pasan solos al año siguiente.</p>
           <div className="ui-tabla">
             <table>
@@ -625,7 +625,7 @@ export default async function Presupuesto({ params, searchParams }: {
             </table>
           </div>
         </Panel>
-        <Panel titulo="Deudas del negocio" acciones={<Link className="ui-boton chico" href={`${configurar}#deudas`}>Crear o cambiar</Link>}>
+        <Panel titulo="Deudas del negocio" total={`RD$ ${verMonto(deudas.reduce((a, x) => a + x.saldo, 0n))}`} acciones={<Link className="ui-boton chico" href={`${configurar}#deudas`}>Crear o cambiar</Link>}>
           <p className="sub">
             Lo que Empire debe con un acuerdo de pago: a un banco, un suplidor o una persona. Con la fecha de la próxima cuota, cada una sale en
             «Por pagar» y en las alertas. De cada pago, el capital baja la deuda y los intereses son gasto. Una factura ya registrada en Compras no

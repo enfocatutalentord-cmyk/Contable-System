@@ -28,7 +28,7 @@ export default async function PreciosPorCliente({ params }: { params: Promise<{ 
       titulo="Precios por cliente"
       descripcion="Pon a uno o varios clientes, hasta una fecha, los precios de otra categoría de la lista o un monto temporal de iguala. Al pasar la fecha vuelven solos a lo normal, y se avisa un mes antes y al volver."
     >
-      <Panel titulo={`Con precio temporal · ${vigentes.length}`}>
+      <Panel titulo={`Con precio temporal`} total={vigentes.length}>
         {vigentes.length === 0 ? <p className="sub" style={{ margin: 0 }}>Ningún cliente tiene un precio temporal.</p> : (
           <ul style={{ margin: 0, paddingLeft: 18 }}>
             {vigentes.map((c) => (

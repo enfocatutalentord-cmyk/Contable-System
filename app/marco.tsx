@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Usuario } from "@/lib/auth";
 import { accesosDirectos, armarMenus } from "@/lib/menu";
 import { salir } from "./acciones-cuenta";
+import { AbrirCajas } from "./abrir-cajas";
 import { AlertasBarra } from "./alertas-barra";
 import { AvisoAgenda } from "./aviso-agenda";
 import { BotonMenu } from "./boton-menu";
@@ -42,7 +43,7 @@ export function Marco({ firma, clientes, actual, usuario, perfil, admin, crearCl
     ...armarMenus(datosMenu).flatMap((m) => m.grupos.flatMap((g) => g.enlaces.map((x) => ({ nombre: x.nombre, href: x.href, seccion: m.titulo }))))];
   return (
     <>
-      <EnPanel />
+      <EnPanel /><AbrirCajas />
       <header className="barra-superior">
         <BotonMenu />
         <Link href="/empresas" className="marca-superior" aria-label="Empire Tax & Legal · Inicio">

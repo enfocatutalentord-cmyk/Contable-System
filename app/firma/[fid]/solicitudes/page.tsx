@@ -113,14 +113,14 @@ export default async function SolicitudesDeLaFirma({ params, searchParams }: { p
           </div>
         </details>
         {formularios.length > 0 && (
-          <Panel titulo={`Formularios por revisar (${formularios.length})`}>
+          <Panel titulo={`Formularios por revisar`} total={formularios.length}>
             <ul style={{ margin: 0, paddingLeft: 18 }}>{formularios.map(({ c, f }) => (
               <li key={f.id}><Link href={`/e/${c.id}/solicitudes`}>{c.nombre}: {TIPOS_FORMULARIO[f.tipo].nombre}</Link> · recibido el {f.recibido_en.toLocaleDateString("es-DO", { timeZone: "America/Santo_Domingo" })}</li>
             ))}</ul>
           </Panel>
         )}
         {entrega.length > 0 && (
-          <Panel titulo={`Listas para enviar (${listas.length})`}>
+          <Panel titulo={`Listas para enviar`} total={listas.length}>
             {entrega.map(({ c, s, enviada }) => (
               <div key={s.id} className="fila" style={{ justifyContent: "space-between", alignItems: "center" }}>
                 <span><Link href={`/e/${c.id}/solicitudes/${s.id}`}>{s.servicio ?? s.descripcion}</Link> · {c.nombre}{enviada && <> <Chip tono="ok">Entregada hoy</Chip></>}</span>

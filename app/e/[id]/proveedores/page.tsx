@@ -2,7 +2,7 @@ import { BotonesLista } from "@/app/botones-lista";
 import Link from "next/link";
 import { CampoRnc } from "@/app/campo-rnc";
 import { Formulario } from "@/app/formulario";
-import { Chip, Pagina, Vacio } from "@/app/ui/componentes";
+import { Cajas, Chip, Pagina, Vacio } from "@/app/ui/componentes";
 import { Icono } from "@/app/ui/icono";
 import { accesoEmpresa } from "@/lib/acceso";
 import { TIPOS_GASTO } from "@/lib/compras";
@@ -106,11 +106,15 @@ export default async function Proveedores({ params, searchParams }: {
       {proveedores.length === 0 ? (
         <div className="ui-panel"><Vacio titulo={q ? "Nada cumple la búsqueda" : "No hay proveedores todavía"} texto={q ? "Prueba con otro nombre o RNC." : "Agrega el primero en «Nuevo proveedor»."} /></div>
       ) : (
+        <Cajas filas={proveedores} abierto={!!q}
+          grupo={(p) => !p.activo ? "Inactivos" : Number(p.saldo) > 0 ? "Con saldo por pagar" : "Al día"}
+          total={(parte) => `RD$ ${verMonto(parte.reduce((a, p) => a + Number(p.saldo), 0))}`}>
+          {(parte) => (
         <div className="ui-tabla">
           <table>
           <thead><tr><th>Proveedor</th><th>Identificación</th><th>Gasto 606</th><th>Le retenemos</th><th>Crédito</th><th className="num">Por pagar (DOP)</th><th /></tr></thead>
           <tbody>
-            {proveedores.map((p) => (
+            {parte.map((p) => (
               <tr key={p.id} className={p.activo ? undefined : "inactivo"}>
                 <td>{p.nombre}{!p.activo && <> <Chip>Inactivo</Chip></>}{p.del_exterior && <> <Chip tono="info">Exterior</Chip></>}</td>
                 <td>{p.rnc && <>{TIPOS_IDENTIFICACION[p.tipo_identificacion ?? "rnc"]} {p.rnc}</>}</td>
@@ -127,6 +131,8 @@ export default async function Proveedores({ params, searchParams }: {
           </tbody>
           </table>
         </div>
+          )}
+        </Cajas>
       )}
     </Pagina>
   );

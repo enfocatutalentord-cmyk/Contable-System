@@ -48,7 +48,7 @@ export default async function AntiguedadCxp({ params, searchParams }: {
         <Cifra etiqueta="Total por pagar" valor={verMonto(total)} nota={`${filas.length} proveedor${filas.length === 1 ? "" : "es"}`} />
         {TRAMOS.map((t, i) => <Cifra key={t} etiqueta={t} valor={verMonto(totales[i])} tono={i >= 3 && totales[i] > 0n ? "peligro" : "neutro"} />)}
       </Cifras>
-      <Panel titulo="Por proveedor">
+      <Panel titulo="Por proveedor" total={`RD$ ${verMonto(total)}`}>
         {filas.length === 0 ? (
           <Vacio icono="check" titulo="No hay cuentas por pagar a esa fecha" />
         ) : (
@@ -84,7 +84,7 @@ export default async function AntiguedadCxp({ params, searchParams }: {
         )}
       </Panel>
       {deudas.length > 0 && (
-        <Panel titulo="Deudas con plan de pago">
+        <Panel titulo="Deudas con plan de pago" total={deudas.length}>
           <p className="sub">Las anotadas en el Registro del presupuesto, con su saldo de hoy. No suman en la tabla de arriba, que es de compras.</p>
           <div className="ui-tabla">
             <table>

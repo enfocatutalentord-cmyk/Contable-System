@@ -86,7 +86,7 @@ export default async function Igualas({ params, searchParams }: {
       acciones={pone && !mostrarFormulario ? <Link className="ui-boton primario" href={`${base}?nuevo=1`}><Icono nombre="mas" />Nuevo acuerdo</Link> : undefined}
     >
       {avisos.length > 0 && (
-        <Panel titulo={`Avisos · ${avisos.length}`}>
+        <Panel titulo={`Avisos`} total={avisos.length}>
           <ul style={{ margin: 0, paddingLeft: 18 }}>
             {avisos.map((a, i) => (
               <li key={i} style={{ marginBottom: 8 }}><strong>{a.acuerdo.cliente}:</strong> {a.texto}</li>
@@ -96,7 +96,7 @@ export default async function Igualas({ params, searchParams }: {
       )}
 
       {datos.ir2.length > 0 && (
-        <Panel titulo={`IR-2 por cobrar aparte · ${datos.ir2.length}`}>
+        <Panel titulo={`IR-2 por cobrar aparte`} total={datos.ir2.length}>
           <p className="sub" style={{ marginTop: 0 }}>La declaración anual no va en la iguala: se cobra aparte, como mínimo una iguala extra. Cuando la factures, márcalo para que no se recuerde más este año.</p>
           <ul style={{ margin: 0, paddingLeft: 18 }}>
             {datos.ir2.map((x) => (
@@ -113,7 +113,7 @@ export default async function Igualas({ params, searchParams }: {
       )}
 
       {datos.suspendidos.length > 0 && (
-        <Panel titulo={`Suspendidos por falta de pago · ${datos.suspendidos.length}`}>
+        <Panel titulo={`Suspendidos por falta de pago`} total={datos.suspendidos.length}>
           <p className="sub" style={{ marginTop: 0 }}>Mientras sigan así no se les prepara iguala ni se les abren trabajos nuevos.</p>
           <ul style={{ margin: 0, paddingLeft: 18 }}>
             {datos.suspendidos.map((s) => (

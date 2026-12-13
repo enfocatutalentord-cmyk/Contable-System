@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Chip, Cifra, Cifras, Pagina, Vacio, type Tono } from "@/app/ui/componentes";
+import { Cajas, Chip, Cifra, Cifras, Pagina, Vacio, type Tono } from "@/app/ui/componentes";
 import { Icono } from "@/app/ui/icono";
 import { accesoEmpresa } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
@@ -49,11 +49,15 @@ export default async function Propuestas({ params }: { params: Promise<{ id: str
             accion={puede(permisos, "registrar") ? <Link className="ui-boton chico primario" href={`/e/${id}/propuestas/nueva`}>Nueva propuesta</Link> : undefined} />
         </div>
       ) : (
+        <Cajas filas={filas} abierto={false}
+          grupo={textoDe}
+          total={(parte) => `RD$ ${verMonto(parte.reduce((a, f) => a + Number(f.final), 0))}`}>
+          {(parte) => (
         <div className="ui-tabla">
           <table>
             <thead><tr><th>N.º</th><th>Cliente</th><th>Fecha</th><th>Válida hasta</th><th>Estado</th><th className="num">Descuento</th><th className="num">Precio final (sin ITBIS)</th></tr></thead>
             <tbody>
-              {filas.map((f) => (
+              {parte.map((f) => (
                 <tr key={f.id}>
                   <td><Link href={`/e/${id}/propuestas/${f.id}`}><strong>{f.numero}</strong></Link></td>
                   <td>{f.cliente}</td>
@@ -70,6 +74,8 @@ export default async function Propuestas({ params }: { params: Promise<{ id: str
             </tbody>
           </table>
         </div>
+          )}
+        </Cajas>
       )}
     </Pagina>
   );

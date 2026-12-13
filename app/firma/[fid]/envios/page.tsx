@@ -59,7 +59,7 @@ export default async function Envios({ params, searchParams }: { params: Promise
       <div className="ui-pila">
         {items.length === 0 && <Vacio icono="check" titulo="No hay nada por enviar" texto="Lo que se termine aparecerá aquí solo." />}
         {visibles.map((g) => (
-          <Panel key={g} titulo={`${GRUPOS_ENVIO[g]} (${cuantos(g)})`}>
+          <Panel key={g} titulo={`${GRUPOS_ENVIO[g]}`} total={cuantos(g)}>
             <div className="ui-tabla">
               <table>
                 <thead><tr><th>Cliente</th><th>Qué se envía</th><th>Desde</th><th></th></tr></thead>
@@ -79,7 +79,7 @@ export default async function Envios({ params, searchParams }: { params: Promise
         ))}
 
         {enviados.length > 0 && (
-          <Panel titulo={`Enviado hoy (${enviados.length})`}>
+          <Panel titulo={`Enviado hoy`} total={enviados.length}>
             <div className="ui-tabla">
               <table>
                 <thead><tr><th>Hora</th><th>Cliente</th><th>Qué se envió</th><th>Por</th><th></th></tr></thead>

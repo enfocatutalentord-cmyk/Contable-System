@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Descargar } from "@/app/descargar";
-import { Chip, Cifra, Cifras, Pagina, Vacio, type Tono } from "@/app/ui/componentes";
+import { Cajas, Chip, Cifra, Cifras, Pagina, Vacio, type Tono } from "@/app/ui/componentes";
 import { Icono } from "@/app/ui/icono";
 import { accesoEmpresa } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
@@ -88,11 +88,15 @@ export default async function Facturas({ params, searchParams }: {
               : puede(permisos, "registrar") ? <Link className="ui-boton chico primario" href={`/e/${id}/facturas/nueva`}>Nueva factura</Link> : undefined} />
         </div>
       ) : (
+        <Cajas filas={filas} abierto={filtrando}
+          grupo={(f) => f.estado === "borrador" ? "Borradores" : f.anulada ? "Anuladas" : esNota(f) ? "Notas de crédito" : Number(f.saldo ?? 0) > 0 ? "Por cobrar" : "Pagadas"}
+          total={(parte) => `RD$ ${verMonto(parte.filter((f) => f.moneda === "DOP").reduce((a, f) => a + Number(f.total), 0))}`}>
+          {(parte) => (
         <div className="ui-tabla">
           <table>
             <thead><tr><th>NCF</th><th>Fecha</th><th>Cliente</th><th>Vence</th><th className="num">Total</th><th className="num">Saldo</th><th>Estado</th></tr></thead>
             <tbody>
-              {filas.map((f) => {
+              {parte.map((f) => {
                 const nota = esNota(f);
                 const borrador = f.estado === "borrador";
                 const texto = estadoFactura(f, hoy);
@@ -112,6 +116,8 @@ export default async function Facturas({ params, searchParams }: {
             </tbody>
           </table>
         </div>
+          )}
+        </Cajas>
       )}
     </Pagina>
   );

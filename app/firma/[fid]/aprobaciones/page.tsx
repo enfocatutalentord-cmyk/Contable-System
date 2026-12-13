@@ -90,7 +90,7 @@ export default async function PorAprobar({ params }: { params: Promise<{ fid: st
       </Cifras>
       <div className="ui-pila">
         {empire && descuentos.length > 0 && (
-          <Panel titulo="Descuentos por autorizar">
+          <Panel titulo="Descuentos por autorizar" total={descuentos.length} abierto>
             <div className="ui-tabla">
               <table>
                 <thead><tr><th>Cliente</th><th className="num">Descuento</th><th className="num">Total con descuento</th><th>Por qué</th><th>Lo pidió</th><th /></tr></thead>
@@ -115,13 +115,13 @@ export default async function PorAprobar({ params }: { params: Promise<{ fid: st
             </div>
           </Panel>
         )}
-        <Panel titulo="Esperan tu aprobación">
+        <Panel titulo="Esperan tu aprobación" total={espera.length} abierto={espera.length > 0}>
           {espera.length ? tabla(espera, true) : <Vacio icono="check" titulo="No hay nada esperando tu aprobación" />}
         </Panel>
-        <Panel titulo="Devueltos para corregir">
+        <Panel titulo="Devueltos para corregir" total={devueltas.length}>
           {devueltas.length ? tabla(devueltas, false) : <p className="sub" style={{ margin: 0 }}>Nada devuelto.</p>}
         </Panel>
-        <Panel titulo="Lo que pediste y espera">
+        <Panel titulo="Lo que pediste y espera" total={mias.length}>
           {mias.length ? tabla(mias, false) : <p className="sub" style={{ margin: 0 }}>No tienes nada esperando.</p>}
         </Panel>
       </div>

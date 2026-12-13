@@ -57,7 +57,7 @@ export default async function Vendario({ params }: { params: Promise<{ fid: stri
     </div>
   );
   const seccion = (titulo: string, lista: Fila[], vacio: string, solicitud = false) => (
-    <Panel titulo={`${titulo} (${lista.length})`}>
+    <Panel titulo={`${titulo}`} total={lista.length}>
       {lista.length === 0 ? <Vacio icono="usuarios" titulo={vacio} /> : tabla(lista, solicitud)}
     </Panel>
   );

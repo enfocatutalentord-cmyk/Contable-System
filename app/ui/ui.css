@@ -160,6 +160,13 @@ dialog.ui-confirmar::backdrop { background: rgba(0, 20, 8, 0.5); }
 details.ui-panel > summary { padding: 12px 16px; cursor: pointer; }
 details.ui-panel[open] > summary { border-bottom: 1px solid var(--borde); }
 details.ui-panel > .cuerpo { padding: 14px 16px; }
+details.ui-caja > summary { display: flex; align-items: center; gap: 10px; list-style: none; }
+details.ui-caja > summary::-webkit-details-marker { display: none; }
+details.ui-caja > summary::before { content: ""; flex: none; width: 7px; height: 7px; border: solid var(--borde); border-color: currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg); opacity: .6; }
+details.ui-caja[open] > summary::before { transform: rotate(45deg); }
+details.ui-caja > summary h2 { margin: 0; font-size: 1rem; flex: 1; min-width: 0; }
+details.ui-caja > summary .total { font-size: 1.15rem; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+details.ui-caja > .cuerpo > .ui-acciones { justify-content: flex-end; margin-bottom: 10px; }
 @media print { .ui-migas, .ui-cabecera { display: none !important; } .ui-factura { display: block; } .ui-tabla { max-height: none; overflow: visible; } .ui-tabla thead th { position: static; } }
 
 details.ui-panel > summary .ui-icono { width: 16px; height: 16px; vertical-align: -3px; margin-right: 4px; }

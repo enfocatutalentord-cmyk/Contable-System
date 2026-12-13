@@ -2,7 +2,7 @@ import { BotonesLista } from "@/app/botones-lista";
 import Link from "next/link";
 import { CampoRnc } from "@/app/campo-rnc";
 import { Formulario } from "@/app/formulario";
-import { Chip, Pagina, Vacio } from "@/app/ui/componentes";
+import { Cajas, Chip, Pagina, Vacio } from "@/app/ui/componentes";
 import { Icono } from "@/app/ui/icono";
 import { accesoEmpresa } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
@@ -115,11 +115,15 @@ export default async function Clientes({ params, searchParams }: {
       {clientes.length === 0 ? (
         <div className="ui-panel"><Vacio titulo={q ? "Nada cumple la búsqueda" : "No hay clientes todavía"} texto={q ? "Prueba con otro nombre o RNC." : "Agrega el primero en «Nuevo cliente»."} /></div>
       ) : (
+        <Cajas filas={clientes} abierto={!!q}
+          grupo={(c) => !c.activo ? "Inactivos" : Number(c.saldo) > 0 ? "Con saldo por cobrar" : "Al día"}
+          total={(parte) => `RD$ ${verMonto(parte.reduce((a, c) => a + Number(c.saldo), 0))}`}>
+          {(parte) => (
         <div className="ui-tabla">
           <table>
           <thead><tr><th>Cliente</th><th>Identificación</th><th>Comprobante</th><th>Categoría</th>{retiene && <th>Retiene</th>}<th>Crédito</th><th className="num">Saldo (DOP)</th><th /></tr></thead>
           <tbody>
-            {clientes.map((c) => (
+            {parte.map((c) => (
               <tr key={c.id} className={c.activo ? undefined : "inactivo"}>
                 <td>{c.nombre}{!c.activo && <> <Chip>Inactivo</Chip></>}{c.email && <div className="sub" style={{ margin: 0 }}>{c.email}</div>}</td>
                 <td>{c.rnc && <>{TIPOS_IDENTIFICACION[c.tipo_identificacion ?? "rnc"]} {c.rnc}</>}</td>
@@ -137,6 +141,8 @@ export default async function Clientes({ params, searchParams }: {
           </tbody>
           </table>
         </div>
+          )}
+        </Cajas>
       )}
     </Pagina>
   );

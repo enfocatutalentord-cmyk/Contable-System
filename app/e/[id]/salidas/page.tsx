@@ -75,7 +75,7 @@ export default async function Salidas({ params, searchParams }: { params: Promis
           </Panel>
         )}
 
-        <Panel titulo="Salidas registradas" acciones={<Descargar href={`/e/${id}/exportar/salidas?${filtros}`} />}>
+        <Panel titulo="Salidas registradas" total={salidas.length} abierto={!!(sp.desde || sp.hasta || sp.tipo)} acciones={<Descargar href={`/e/${id}/exportar/salidas?${filtros}`} />}>
           <form className="ui-filtros" style={{ alignItems: "flex-end" }}>
             <label>Desde<input type="date" name="desde" defaultValue={desde} /></label>
             <label>Hasta<input type="date" name="hasta" defaultValue={hasta} /></label>

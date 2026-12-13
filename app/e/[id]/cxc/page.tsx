@@ -63,7 +63,7 @@ export default async function CuentasPorCobrar({ params, searchParams }: {
       </Cifras>
 
       <div className="ui-pila">
-        <Panel titulo="Por cliente">
+        <Panel titulo="Por cliente" total={`${deudas.length} ${deudas.length === 1 ? "cliente" : "clientes"}`} abierto={!!(sp.corte || detalle)}>
           {deudas.length === 0 ? (
             <Vacio icono="check" titulo="Ningún cliente debe nada a esa fecha" />
           ) : (
@@ -117,7 +117,7 @@ export default async function CuentasPorCobrar({ params, searchParams }: {
         </Panel>
 
         {cargos.length > 0 && (
-          <Panel titulo="Impuestos pagados por cuenta de clientes">
+          <Panel titulo="Impuestos pagados por cuenta de clientes" total={`RD$ ${verMonto(porCobrar.reduce((s, c) => s + aCentavos(c.monto), 0n))} por cobrar`}>
             <p className="sub" style={{ marginTop: 0 }}>
               Impuestos que Empire adelantó por un cliente. No llevan comprobante fiscal: se cobran con un recibo propio. Por cobrar: RD${verMonto(porCobrar.reduce((s, c) => s + aCentavos(c.monto), 0n))}.
             </p>

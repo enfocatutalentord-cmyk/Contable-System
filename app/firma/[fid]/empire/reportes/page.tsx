@@ -68,7 +68,7 @@ export default async function ReportesEmpire({ params, searchParams }: { params:
       </Cifras>
 
       <div className="ui-pila">
-        <Panel id="deben" titulo="Quiénes deben" acciones={<Link className="ui-boton chico" href={`${e}/cxc`}>Cuentas por cobrar</Link>}>
+        <Panel id="deben" titulo="Quiénes deben" total={`RD$ ${verMonto(r.totalDeben)}`} acciones={<Link className="ui-boton chico" href={`${e}/cxc`}>Cuentas por cobrar</Link>}>
           {r.totalDeben === 0n ? <Vacio icono="factura" titulo="Nadie debe" texto="No hay facturas pendientes de cobro." /> : (
             <div className="ui-tabla">
               <table>
@@ -85,7 +85,7 @@ export default async function ReportesEmpire({ params, searchParams }: { params:
           )}
         </Panel>
 
-        <Panel id="pagar" titulo="Qué hay que pagar" acciones={<Link className="ui-boton chico" href={`/firma/${fid}/empire/presupuesto#por-pagar`}>Pagar desde el presupuesto</Link>}>
+        <Panel id="pagar" titulo="Qué hay que pagar" total={`RD$ ${verMonto(r.totalPorPagar)}`} acciones={<Link className="ui-boton chico" href={`/firma/${fid}/empire/presupuesto#por-pagar`}>Pagar desde el presupuesto</Link>}>
           {r.porPagar.length === 0 ? <Vacio icono="factura" titulo="Nada pendiente" texto="No hay facturas de suplidores, gastos anotados, cuotas ni impuestos por pagar." /> : (
             <div className="ui-tabla">
               <table>
@@ -106,7 +106,7 @@ export default async function ReportesEmpire({ params, searchParams }: { params:
           )}
         </Panel>
 
-        <Panel titulo={`En qué se gastó · ${nombrePeriodo}`}>
+        <Panel titulo={`En qué se gastó · ${nombrePeriodo}`} total={`RD$ ${verMonto(r.gastos.reduce((a, g) => a + g.monto, 0n))}`}>
           {r.gastos.length === 0 ? <Vacio icono="documento" titulo="Sin gastos" texto="No hay costos ni gastos en este período." /> : (
             <div className="ui-tabla">
               <table>
@@ -120,7 +120,7 @@ export default async function ReportesEmpire({ params, searchParams }: { params:
           )}
         </Panel>
 
-        <Panel id="presupuesto" titulo={`Presupuestado contra real · ${nombrePeriodo}`} acciones={<Link className="ui-boton chico" href={`/firma/${fid}/empire/presupuesto`}>Presupuesto del mes</Link>}>
+        <Panel id="presupuesto" titulo={`Presupuestado contra real · ${nombrePeriodo}`} total={`RD$ ${verMonto(r.presupuesto.reduce((a, x) => a + x.real, 0n))}`} acciones={<Link className="ui-boton chico" href={`/firma/${fid}/empire/presupuesto`}>Presupuesto del mes</Link>}>
           {r.presupuesto.length === 0 ? <Vacio icono="documento" titulo="Sin presupuesto ni gastos" texto="No hay montos ni pagos en este período." /> : (
             <div className="ui-tabla">
               <table>
@@ -133,7 +133,7 @@ export default async function ReportesEmpire({ params, searchParams }: { params:
           )}
         </Panel>
 
-        <Panel id="resultado" titulo="Estados financieros" acciones={<Link className="ui-boton chico" href={`${e}/estados`}>Ver completos</Link>}>
+        <Panel id="resultado" titulo="Estados financieros" total={`RD$ ${verMonto(r.resultado.utilidad)}`} acciones={<Link className="ui-boton chico" href={`${e}/estados`}>Ver completos</Link>}>
           <div className="ui-tabla">
             <table>
               <thead><tr><th>Resultado de {nombrePeriodo}</th><th className="num">RD$</th></tr></thead>
@@ -153,7 +153,7 @@ export default async function ReportesEmpire({ params, searchParams }: { params:
           </div>
         </Panel>
 
-        <Panel id="revision" titulo="Revisión: que todo tenga su asiento">
+        <Panel id="revision" titulo="Revisión: que todo tenga su asiento" total={porRevisar ? `${porRevisar} por revisar` : "Al día"}>
           {porRevisar === 0 && rev.porTerminar.length === 0 && <p className="ui-nota">Todo lo registrado está en la contabilidad y las cuentas cuadran.</p>}
 
           {rev.sinAsiento.length > 0 && (

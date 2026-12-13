@@ -63,7 +63,7 @@ export default async function Calendario({ params, searchParams }: { params: Pro
 
       <div className="ui-pila">
         {atrasados.length > 0 && (
-          <Panel titulo={`Atrasado (${atrasados.length})`}>
+          <Panel titulo={`Atrasado`} total={atrasados.length}>
             <ul style={{ margin: 0, paddingLeft: 18 }}>
               {atrasados.map((e) => <li key={e.clave}>{verFecha(e.fecha)} · <Link href={e.enlace}>{e.que}: {e.titulo}</Link> · {e.cliente}{!persona && e.responsable && ` · ${e.responsable}`}</li>)}
             </ul>

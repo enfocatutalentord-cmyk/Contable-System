@@ -47,7 +47,7 @@ export default async function Recepcion({ params, searchParams }: {
     >
       <div className="ui-pila">
         {cliente && deLaFirma.length > 0 && (
-          <Panel titulo={`Documentos que tu firma preparó para ti · ${deLaFirma.length}`}>
+          <Panel titulo={`Documentos que tu firma preparó para ti`} total={deLaFirma.length}>
             <div className="ui-tabla">
               <table>
                 <thead><tr><th>Documento</th><th>Fecha</th></tr></thead>

@@ -75,13 +75,13 @@ export default async function CuadreVendario({ params, searchParams }: {
               {" "}Consultado el {fechaHora(ultimo!.consultado_en)}{ultimo!.quien && ` por ${ultimo!.quien}`}.
             </p>
             {q.faltan.length > 0 && (
-              <Panel titulo={`Vendario los tiene y no llegaron a Empire (${q.faltan.length})`}>
+              <Panel titulo={`Vendario los tiene y no llegaron a Empire`} total={q.faltan.length}>
                 <p className="sub" style={{ marginTop: 0 }}>Pídele a Vendario que reenvíe estos eventos (los identificadores son los de su bandeja).</p>
                 <ul>{q.faltan.slice(0, 100).map((id) => <li key={id}><code>{id}</code></li>)}</ul>
               </Panel>
             )}
             {q.sobran.length > 0 && (
-              <Panel titulo={`Llegaron a Empire y Vendario no los cuenta (${q.sobran.length})`}>
+              <Panel titulo={`Llegaron a Empire y Vendario no los cuenta`} total={q.sobran.length}>
                 <p className="sub" style={{ marginTop: 0 }}>Puede ser un evento de otro mes en Vendario o uno que Vendario descartó. Revísalos en la lista de eventos.</p>
                 <ul>{q.sobran.slice(0, 100).map((id) => <li key={id}><code>{id}</code></li>)}</ul>
               </Panel>

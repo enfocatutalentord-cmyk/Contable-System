@@ -85,7 +85,7 @@ export default async function Anticipos({ params, searchParams }: {
             </Formulario>
           </Panel>
         )}
-        <Panel titulo="Anticipos registrados">
+        <Panel titulo="Anticipos registrados" total={anticipos.length}>
           {anticipos.length === 0 ? (
             <Vacio icono="factura" titulo="Todavía no hay anticipos" texto="Desde una propuesta se registra con el monto ya calculado."
               accion={<Link className="ui-boton" href={`/e/${id}/propuestas`}>Ver propuestas</Link>} />

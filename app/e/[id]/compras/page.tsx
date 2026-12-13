@@ -2,7 +2,7 @@ import Link from "next/link";
 import { accesoEmpresa } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
 import { Descargar } from "@/app/descargar";
-import { Chip, Cifra, Cifras, Pagina, Vacio, type Tono } from "@/app/ui/componentes";
+import { Cajas, Chip, Cifra, Cifras, Pagina, Vacio, type Tono } from "@/app/ui/componentes";
 import { Icono } from "@/app/ui/icono";
 import { consultaFiltros, estadoCompra, ESTADOS_COMPRA as ESTADOS, leerFiltrosDocumentos, listarCompras } from "@/lib/listas";
 import { verFecha, verMonto } from "@/lib/montos";
@@ -59,11 +59,15 @@ export default async function Compras({ params, searchParams }: {
       {filas.length === 0 ? (
         <div className="ui-panel"><Vacio icono="factura" titulo="No hay compras con esos filtros" texto="Cambia el mes o el estado para ver otras." /></div>
       ) : (
+        <Cajas filas={filas} abierto={!!(q || (estado && estado !== "todas"))}
+          grupo={(f) => f.estado === "borrador" ? "Borradores" : f.anulada ? "Anuladas" : f.origen !== null ? "Notas de crédito" : Number(f.saldo ?? 0) > 0 ? "Por pagar" : "Pagadas"}
+          total={(parte) => `RD$ ${verMonto(parte.filter((f) => f.moneda === "DOP").reduce((a, f) => a + Number(f.total), 0))}`}>
+          {(parte) => (
         <div className="ui-tabla">
           <table>
             <thead><tr><th>NCF</th><th>Fecha</th><th>Proveedor</th><th>Vence</th><th className="num">Total</th><th className="num">Saldo</th><th>Estado</th><th>Revisión</th></tr></thead>
             <tbody>
-              {filas.map((f) => {
+              {parte.map((f) => {
                 const esNota = f.origen !== null;
                 const borrador = f.estado === "borrador";
                 const texto = estadoCompra(f, hoy);
@@ -86,6 +90,8 @@ export default async function Compras({ params, searchParams }: {
             </tbody>
           </table>
         </div>
+          )}
+        </Cajas>
       )}
     </Pagina>
   );

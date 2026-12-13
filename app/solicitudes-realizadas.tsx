@@ -17,7 +17,7 @@ export type Realizada = { id: string; empresaId: string; cliente?: string; titul
 export function SolicitudesRealizadas({ lista, dia, base }: { lista: Realizada[]; dia: string | null; base: string }) {
   const hoy = hoyISO();
   return (
-    <Panel id="realizadas" titulo={`${dia ? `Realizadas el ${verFecha(dia)}` : "Realizadas este mes"} (${lista.length})`}>
+    <Panel id="realizadas" titulo={`${dia ? `Realizadas el ${verFecha(dia)}` : "Realizadas este mes"}`} total={lista.length} abierto={!!dia}>
       <div className="ui-filtros">
         <SaltoDeDia base={base} valor={dia ?? hoy} etiqueta="Ver las de otro día" />
         {dia && <Link className="ui-boton chico" href={base}>Volver a las de este mes</Link>}

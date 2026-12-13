@@ -2,7 +2,7 @@ import Link from "next/link";
 import { accesoEmpresa } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
 import { Descargar } from "@/app/descargar";
-import { Chip, Cifra, Cifras, Pagina, Vacio } from "@/app/ui/componentes";
+import { Cajas, Chip, Cifra, Cifras, Pagina, Vacio } from "@/app/ui/componentes";
 import { Icono } from "@/app/ui/icono";
 import { consultaFiltros, leerFiltrosPagos, listarPagos } from "@/lib/listas";
 import { verFecha, verMonto } from "@/lib/montos";
@@ -53,11 +53,15 @@ export default async function Pagos({ params, searchParams }: {
       {filas.length === 0 ? (
         <div className="ui-panel"><Vacio icono="factura" titulo={q ? "Ningún pago cumple la búsqueda" : "No hay pagos en este mes"} texto="Los pagos a proveedores que registres aparecen aquí." /></div>
       ) : (
+        <Cajas filas={filas} abierto={!!q}
+          grupo={(f) => f.anulado ? "Anulados" : FORMAS_PAGO[f.forma_pago]}
+          total={(parte) => `RD$ ${verMonto(parte.filter((f) => f.moneda === "DOP").reduce((a, f) => a + Number(f.pagado), 0))}`}>
+          {(parte) => (
         <div className="ui-tabla">
           <table>
             <thead><tr><th>Pago</th><th>Fecha</th><th>Proveedor</th><th>Compras</th><th>Forma</th><th className="num">Pagado</th><th className="num">Retenido</th></tr></thead>
             <tbody>
-              {filas.map((f) => (
+              {parte.map((f) => (
                 <tr key={f.numero} className={f.anulado ? "anulado" : undefined}>
                   <td><Link href={`/e/${id}/pagos/${f.numero}`}><strong>{f.numero}</strong></Link>{f.anulado && <> <Chip>Anulado</Chip></>}</td>
                   <td>{verFecha(f.fecha)}</td>
@@ -71,6 +75,8 @@ export default async function Pagos({ params, searchParams }: {
             </tbody>
           </table>
         </div>
+          )}
+        </Cajas>
       )}
     </Pagina>
   );

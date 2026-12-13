@@ -13,7 +13,7 @@ export const metadata = { title: "Clientes · Empire Tax & Legal" };
 
 function Lista({ titulo, clientes, vacio, fecha }: { titulo: string; clientes: ClienteListado[]; vacio: string; fecha: string }) {
   return (
-    <Panel titulo={`${titulo} (${clientes.length})`}>
+    <Panel titulo={`${titulo}`} total={clientes.length}>
       {clientes.length === 0 ? <p className="sub" style={{ margin: 0 }}>{vacio}</p> : (
         <ul className="ui-partidas">
           {clientes.map((c) => (

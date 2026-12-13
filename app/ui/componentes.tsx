@@ -58,12 +58,34 @@ export function Chip({ tono = "neutro", children, titulo }: { tono?: Tono; child
   return <span className={`ui-chip${tono !== "neutro" ? ` t-${tono}` : ""}`} title={titulo}>{children}</span>;
 }
 
-export function Panel({ titulo, acciones, children, id }: { titulo?: string; acciones?: React.ReactNode; children: React.ReactNode; id?: string }) {
+// Con `total`, el grupo es un cuadro cerrado que muestra su total; al tocarlo se ve el detalle (`abierto` para cuando hay un filtro puesto).
+export function Panel({ titulo, acciones, children, id, total, abierto }: { titulo?: string; acciones?: React.ReactNode; children: React.ReactNode; id?: string; total?: React.ReactNode; abierto?: boolean }) {
+  if (total !== undefined) return (
+    <details className="ui-panel ui-caja ancla" id={id} open={abierto || undefined}>
+      <summary><h2>{titulo}</h2><span className="total">{total}</span></summary>
+      <div className="cuerpo">{acciones && <div className="ui-acciones">{acciones}</div>}{children}</div>
+    </details>
+  );
   return (
     <section className="ui-panel ancla" id={id}>
       {(titulo || acciones) && <header>{titulo && <h2>{titulo}</h2>}{acciones && <div className="ui-acciones">{acciones}</div>}</header>}
       <div className="cuerpo">{children}</div>
     </section>
+  );
+}
+
+// Una lista larga repartida en cuadros: uno por grupo, con su total; al tocarlo se ve su parte de la lista.
+export function Cajas<T>({ filas, grupo, total, abierto, children }: {
+  filas: readonly T[]; grupo: (f: T) => string; total?: (parte: T[]) => React.ReactNode; abierto?: boolean; children: (parte: T[]) => React.ReactNode;
+}) {
+  const grupos = new Map<string, T[]>();
+  for (const f of filas) grupos.set(grupo(f), [...(grupos.get(grupo(f)) ?? []), f]);
+  return (
+    <div className="ui-pila">
+      {[...grupos].map(([nombre, parte]) => (
+        <Panel key={nombre} titulo={`${nombre} (${parte.length})`} total={total ? total(parte) : parte.length} abierto={abierto}>{children(parte)}</Panel>
+      ))}
+    </div>
   );
 }
 

@@ -38,7 +38,7 @@ export default async function DocumentosDeTramites({ params }: { params: Promise
         <Cifra etiqueta="Falta el definitivo" valor={faltan.length} tono={faltan.length ? "aviso" : "neutro"} />
       </Cifras>
       <div className="ui-pila">
-        <Panel titulo="Definitivos">
+        <Panel titulo="Definitivos" total={definitivos.length}>
           {definitivos.length === 0 ? <Vacio icono="documento" titulo="Todavía no hay definitivos" texto="Se cargan dentro de cada trámite, en «Entrega al cliente»." /> : (
             <div className="ui-tabla"><table>
               <thead><tr><th>Documento</th><th>Cliente</th><th>Trámite</th><th>Estado</th></tr></thead>
@@ -54,11 +54,11 @@ export default async function DocumentosDeTramites({ params }: { params: Promise
           )}
         </Panel>
         {faltan.length > 0 && (
-          <Panel titulo="Falta el definitivo">
+          <Panel titulo="Falta el definitivo" total={faltan.length}>
             <ul style={{ margin: 0, paddingLeft: 18 }}>{faltan.map(({ c, t }) => <li key={t.id}><Link href={enlace(c.id, t.id)}><strong>{t.tipo}</strong></Link> · {c.nombre}</li>)}</ul>
           </Panel>
         )}
-        <Panel titulo="En proceso">
+        <Panel titulo="En proceso" total={enProceso.length}>
           {enProceso.length === 0 ? <Vacio icono="documento" titulo="No hay documentos en proceso" /> : (
             <div className="ui-tabla"><table>
               <thead><tr><th>Documento</th><th>Cliente</th><th>Trámite</th></tr></thead>

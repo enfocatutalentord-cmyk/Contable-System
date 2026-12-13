@@ -71,7 +71,7 @@ export default async function MiAgenda({ params, searchParams }: { params: Promi
           </div>
         </details>
 
-        {atrasados.length > 0 && <Panel titulo={`Atrasado (${atrasados.length})`}>{lista(atrasados, true)}</Panel>}
+        {atrasados.length > 0 && <Panel titulo={`Atrasado`} total={atrasados.length}>{lista(atrasados, true)}</Panel>}
 
         <nav className="ui-filtros" aria-label="Mes">
           <Link className="ui-boton chico" href={`${base}?mes=${mas(mes, -1)}`}>← Mes anterior</Link>
@@ -118,7 +118,7 @@ export default async function MiAgenda({ params, searchParams }: { params: Promi
         </Panel>
 
         {asignado.length > 0 && (
-          <Panel titulo={`Lo que asigné (${asignado.length})`}>
+          <Panel titulo={`Lo que asigné`} total={asignado.length}>
             <ul style={{ margin: 0, paddingLeft: 18 }}>
               {asignado.map((a) => <li key={a.id}>{verFecha(a.fecha)} · {a.titulo} <span className="sub">· para {a.para}{a.estado === "en_proceso" ? " · en proceso" : a.estado === "en_espera" ? " · en espera" : ""}</span>
                 <details style={{ display: "inline-block", marginLeft: 8 }}>
