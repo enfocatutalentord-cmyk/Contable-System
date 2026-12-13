@@ -171,7 +171,7 @@ export default async function AgendaAuxiliar({ params, searchParams }: {
   );
 
   const titulo = `${mayuscula(fechaLarga(dia))}${dia === hoy ? " · hoy" : ""}`;
-  const realizados = reporte ? [...reporte.realizado.map((f) => ({ ...f, reabrir: dia === hoy })), ...hechos] : [];
+  const realizados = reporte ? [...reporte.realizado.map((f) => ({ ...f, reabrir: true })), ...hechos] : [];
 
   return (
     <Pagina
@@ -211,6 +211,13 @@ export default async function AgendaAuxiliar({ params, searchParams }: {
       )}
 
       <div className="ui-pila">
+        {reporte && (
+          <details className="ui-panel">
+            <summary><strong>Realizado{dia === hoy ? " hoy" : ""}: {realizados.length}</strong></summary>
+            <div className="cuerpo">{filas("Realizado", realizados)}<p className="sub" style={{ margin: 0 }}>Al reabrir vuelve a pendiente y ahí se puede modificar.</p></div>
+          </details>
+        )}
+
         <details className="ui-panel" open={Boolean(mensaje) || undefined}>
           <summary><strong>Cargar un pendiente</strong></summary>
           <div className="cuerpo">
@@ -292,7 +299,6 @@ export default async function AgendaAuxiliar({ params, searchParams }: {
 
         {reporte && (
           <Panel titulo={`Reporte del día · ${verFecha(dia)}`}>
-            {filas("Realizado", realizados)}
             {filas(dia === hoy ? "Pendiente" : "Quedó pendiente", reporte.pendiente)}
             {filas("En espera", reporte.espera.map((f) => ({ ...f, extra: `hasta el ${verFecha(f.hasta)}` })))}
             {filas("Pasado a otro día", reporte.movido.map((f) => ({ ...f, extra: `del ${verFecha(f.de)} al ${verFecha(f.a)}` })))}

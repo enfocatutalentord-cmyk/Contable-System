@@ -31,6 +31,19 @@ export async function miAgenda(firmaId: string, personaId: string, empresas: str
   ].sort((a, b) => a.fecha.localeCompare(b.fecha) || a.titulo.localeCompare(b.titulo));
 }
 
+// Lo que la persona dio por hecho en un mes (punto 8 del 12-dic): sus pendientes y las citas donde fue.
+export type Hecho = { id: string; clase: "tarea" | "cita"; fecha: string; titulo: string; cliente: string | null; responsable_id: string | null; creado_por: string | null };
+export const hechoEnElMes = (firmaId: string, personaId: string, empresas: string[], mes: string) => db()<Hecho[]>`
+  SELECT t.id, 'tarea' AS clase, to_char(t.hecha_en AT TIME ZONE 'America/Santo_Domingo', 'YYYY-MM-DD') AS fecha, t.titulo, e.nombre AS cliente, t.responsable_id, t.creado_por
+    FROM tareas t LEFT JOIN empresas e ON e.id = t.empresa_id
+   WHERE t.firma_id = ${firmaId} AND t.estado = 'hecha' AND NOT t.cancelada AND COALESCE(t.hecha_por, t.responsable_id) = ${personaId}
+     AND to_char(t.hecha_en AT TIME ZONE 'America/Santo_Domingo', 'YYYY-MM') = ${mes}
+  UNION ALL
+  SELECT c.id, 'cita', to_char(c.fecha, 'YYYY-MM-DD'), c.titulo, e.nombre, NULL, NULL
+    FROM citas c JOIN empresas e ON e.id = c.empresa_id
+   WHERE c.estado = 'realizada' AND c.empresa_id = ANY (${empresas}::uuid[]) AND ${personaId}::uuid = ANY (c.asistentes) AND to_char(c.fecha, 'YYYY-MM') = ${mes}
+  ORDER BY 3 DESC, 4`;
+
 // Lo que la persona le asignó a otra y sigue sin hacer.
 export const loQueAsigne = (firmaId: string, personaId: string) => db()<{ id: string; fecha: string; titulo: string; para: string; para_id: string; estado: string }[]>`
   SELECT t.id, to_char(t.hasta, 'YYYY-MM-DD') AS fecha, t.titulo, u.nombre AS para, t.responsable_id AS para_id, t.estado

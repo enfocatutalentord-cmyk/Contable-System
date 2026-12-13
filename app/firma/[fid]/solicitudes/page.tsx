@@ -10,19 +10,21 @@ import { puede } from "@/lib/permisos";
 import { tiposDe } from "@/lib/tipos-solicitud";
 import { conEmpresa } from "@/lib/db";
 import { clientesDeFirma, equipoDe } from "@/lib/firma";
-import { ESTADOS_SOLICITUD, listarSolicitudes, ORIGENES_SOLICITUD, PRIORIDADES, TIPOS_FORMULARIO } from "@/lib/formularios";
+import { ESTADOS_SOLICITUD, listarRealizadas, listarSolicitudes, ORIGENES_SOLICITUD, PRIORIDADES, TIPOS_FORMULARIO } from "@/lib/formularios";
 import { hoyISO, verFecha } from "@/lib/montos";
 import { empresasSuspendidas } from "@/lib/suspensiones";
 import { CamposCobro } from "@/app/campos-cobro";
 import { datosParaCobrar } from "@/lib/cobro-al-crear";
+import { periodoRealizadas, SolicitudesRealizadas } from "@/app/solicitudes-realizadas";
 import { crearSolicitudAccion, iniciarLevantamientoAccion } from "../../cliente-rapido-acciones";
 
 export const metadata = { title: "Solicitudes · Empire Tax & Legal" };
 
 // Solicitudes abiertas y formularios por revisar de todos los clientes (bloque 6a): lo más urgente arriba.
-export default async function SolicitudesDeLaFirma({ params, searchParams }: { params: Promise<{ fid: string }>; searchParams: Promise<{ ver?: string; nueva?: string }> }) {
+export default async function SolicitudesDeLaFirma({ params, searchParams }: { params: Promise<{ fid: string }>; searchParams: Promise<{ ver?: string; nueva?: string; dia?: string }> }) {
   const { fid } = await params;
-  const { ver, nueva } = await searchParams;
+  const { ver, nueva, dia } = await searchParams;
+  const periodo = periodoRealizadas(dia);
   const { firma, usuario } = await accesoFirma(fid, false);
   if (await soloCliente(fid, usuario.id)) notFound();
   const hoy = hoyISO();
@@ -30,6 +32,7 @@ export default async function SolicitudesDeLaFirma({ params, searchParams }: { p
   const datos = await Promise.all(clientes.map((c) => conEmpresa(c.id, async (tx) => ({
     c,
     solicitudes: await listarSolicitudes(tx, true),
+    realizadas: await listarRealizadas(tx, periodo.desde, periodo.hasta),
     // Lo enviado hoy se queda en «Listas para enviar», marcado: ahí se ve que salió y se puede deshacer.
     enviadas: await tx<{ id: string; servicio: string | null; descripcion: string }[]>`
       SELECT id, servicio, descripcion FROM solicitudes
@@ -58,6 +61,13 @@ export default async function SolicitudesDeLaFirma({ params, searchParams }: { p
   for (const id of new Set(entrega.map(({ c }) => c.id))) {
     if (puede((await accesoEmpresa(id)).permisos, "exportar")) puedeEnviar.add(id);
   }
+
+  const permisosDe = new Map<string, string[]>();
+  for (const d of datos) if (d.realizadas.length) permisosDe.set(d.c.id, (await accesoEmpresa(d.c.id)).permisos);
+  const realizadas = datos.flatMap((d) => d.realizadas.map((s) => ({
+    id: s.id, empresaId: d.c.id, cliente: d.c.nombre, titulo: s.servicio ? `${s.servicio}: ${s.descripcion}` : s.descripcion, entregada: s.entregada,
+    edita: puede(permisosDe.get(d.c.id)!, "registrar"), pdf: puede(permisosDe.get(d.c.id)!, "exportar"),
+  }))).sort((a, b) => b.entregada.localeCompare(a.entregada));
 
   return (
     <Pagina
@@ -147,6 +157,7 @@ export default async function SolicitudesDeLaFirma({ params, searchParams }: { p
             </table>
           </div>
         )}
+        <SolicitudesRealizadas lista={realizadas} dia={periodo.dia} base={`/firma/${fid}/solicitudes`} />
       </div>
     </Pagina>
   );

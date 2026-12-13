@@ -272,6 +272,26 @@ export const listarSolicitudes = (tx: Tx, abiertas = false) => tx<Solicitud[]>`
    WHERE (NOT ${abiertas} OR s.estado NOT IN ('entregada', 'descartada'))
    ORDER BY s.estado IN ('entregada', 'descartada'), array_position(ARRAY['alta', 'media', 'baja'], s.prioridad), s.fecha_requerida NULLS LAST, s.creado`;
 
+// Las ya entregadas, por la fecha en que se entregaron (correcciones del 12-dic, punto 1): se ven las del mes, o las del día que se elija.
+export const listarRealizadas = (tx: Tx, desde: string, hasta: string) => tx<(Solicitud & { entregada: string })[]>`
+  SELECT s.id, s.empresa_id, s.origen, s.tipo, s.servicio_id, s.servicio, s.descripcion, s.para_que, to_char(s.fecha_requerida, 'YYYY-MM-DD') AS fecha_requerida,
+         s.prioridad, s.estado, s.responsable_id, u.nombre AS responsable, s.propuesta_id, s.propuesta_numero, s.creado, s.tipo_solicitud_id, s.documento_id,
+         to_char(s.entregada_en AT TIME ZONE 'America/Santo_Domingo', 'YYYY-MM-DD') AS entregada
+    FROM solicitudes s LEFT JOIN usuarios u ON u.id = s.responsable_id
+   WHERE s.estado = 'entregada' AND (s.entregada_en AT TIME ZONE 'America/Santo_Domingo')::date BETWEEN ${desde}::date AND ${hasta}::date
+   ORDER BY s.entregada_en DESC`;
+
+// Corregir el día en que se entregó; la solicitud sigue entregada y pasa a contar en ese día.
+export async function cambiarEntrega(tx: Tx, id: string, fecha: string, hoy: string): Promise<string> {
+  if (fecha > hoy) throw new ErrorFormulario("La fecha de entrega no puede ser después de hoy.");
+  const [s] = await tx<{ estado: string; antes: string | null }[]>`
+    SELECT estado, to_char(entregada_en AT TIME ZONE 'America/Santo_Domingo', 'YYYY-MM-DD') AS antes FROM solicitudes WHERE id = ${id} FOR UPDATE`;
+  if (s?.estado !== "entregada") throw new ErrorFormulario("Solo se corrige en una solicitud entregada.");
+  if (s.antes === fecha) throw new ErrorFormulario("Esa ya es la fecha en que se entregó.");
+  await tx`UPDATE solicitudes SET entregada_en = (${fecha}::date + time '12:00') AT TIME ZONE 'America/Santo_Domingo' WHERE id = ${id}`;
+  return s.antes ?? fecha;
+}
+
 // «completada» (5b) solo la usan las solicitudes con tipo y se llega cargando su documento, no con un botón.
 export const PASOS_SOLICITUD: Record<string, string[]> = {
   recibida: ["cotizada", "en_proceso", "completada", "entregada", "descartada"], cotizada: ["en_proceso", "completada", "entregada", "descartada", "recibida"],

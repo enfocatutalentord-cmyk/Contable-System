@@ -182,3 +182,17 @@ test("ni el documento de otro cliente ni el tipo de otra firma; sin tipo todo si
   await leer(cliente, (tx) => formularios.cambiarSolicitud(tx, sin, "entregada"));
   assert.equal((await estadoDe(sin)).estado, "entregada");
 });
+
+test("las entregadas salen por el día en que se entregaron, y ese día se puede corregir", conBase, async () => {
+  const [{ id }] = await leer(cliente, (tx) => tx`
+    INSERT INTO solicitudes (empresa_id, origen, tipo, descripcion) VALUES (${cliente}, 'whatsapp', 'requerimiento', 'Carta para el banco') RETURNING id`);
+  await leer(cliente, (tx) => formularios.cambiarSolicitud(tx, id, "entregada"));
+  const ver = async (d, h) => (await leer(cliente, (tx) => formularios.listarRealizadas(tx, d, h))).filter((s) => s.id === id).map((s) => s.entregada);
+  assert.deepEqual(await ver(HOY, HOY), [HOY]);
+  await assert.rejects(leer(cliente, (tx) => formularios.cambiarEntrega(tx, id, "2999-01-01", HOY)), /después de hoy/);
+  assert.equal(await leer(cliente, (tx) => formularios.cambiarEntrega(tx, id, "2026-01-15", HOY)), HOY);
+  assert.deepEqual([await ver(HOY, HOY), await ver("2026-01-15", "2026-01-15")], [[], ["2026-01-15"]]);
+  await leer(cliente, (tx) => formularios.cambiarSolicitud(tx, id, "en_proceso"));
+  assert.deepEqual(await ver("2026-01-01", HOY), []);
+  await assert.rejects(leer(cliente, (tx) => formularios.cambiarEntrega(tx, id, "2026-01-15", HOY)), /entregada/);
+});

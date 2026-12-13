@@ -1,5 +1,6 @@
 "use server";
 
+import { cambiarEntrega, ErrorFormulario } from "@/lib/formularios";
 import { traerSubidas } from "@/lib/subidas";
 import { revalidatePath } from "next/cache";
 import { esUuid, exigirPermiso } from "@/lib/acceso";
@@ -76,4 +77,22 @@ export async function contactoAccion(de: De, empresaId: string, id: string, _: E
   }
   refrescar(empresa.firma_id);
   return { ok: "Contacto guardado." };
+}
+
+export async function entregaRealizadaAccion(empresaId: string, id: string, _: Estado, fd: FormData): Promise<Estado> {
+  const { usuario, empresa } = await permiso("solicitud", empresaId, id);
+  const fecha = String(fd.get("fecha") ?? "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || Number.isNaN(Date.parse(`${fecha}T00:00:00Z`))) return { error: "Elige la fecha." };
+  try {
+    await conEmpresa(empresaId, async (tx) => {
+      const antes = await cambiarEntrega(tx, id, fecha, hoyISO());
+      await tx`INSERT INTO notas_solicitud (empresa_id, solicitud_id, fecha, texto, creado_por)
+               VALUES (${empresaId}, ${id}, ${hoyISO()}, ${`Fecha en que se entregó: ${verFecha(antes)} a ${verFecha(fecha)}.`}, ${usuario.id})`;
+    });
+  } catch (e) {
+    if (e instanceof ErrorFormulario) return { error: e.message };
+    return fallo(e);
+  }
+  refrescar(empresa.firma_id);
+  return { ok: "Fecha corregida." };
 }

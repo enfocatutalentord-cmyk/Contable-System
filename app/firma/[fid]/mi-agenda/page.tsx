@@ -5,10 +5,11 @@ import { Pagina, Panel, Vacio } from "@/app/ui/componentes";
 import { accesoFirma, soloCliente } from "@/lib/acceso";
 import { fechaLarga } from "@/lib/agenda";
 import { clientesDeFirma } from "@/lib/firma";
-import { loQueAsigne, miAgenda, paraQuienes, type Item } from "@/lib/mi-agenda";
+import { veTarea } from "@/lib/tareas";
+import { hechoEnElMes, loQueAsigne, miAgenda, paraQuienes, type Item } from "@/lib/mi-agenda";
 import { hoyISO, verFecha } from "@/lib/montos";
 import { eliminarPendienteAccion } from "../../adjuntos-acciones";
-import { cargarPendienteAccion } from "../../auxiliar-acciones";
+import { anotarPendienteAccion, cargarPendienteAccion } from "../../auxiliar-acciones";
 
 export const metadata = { title: "Mi agenda · Empire Tax & Legal" };
 
@@ -28,8 +29,9 @@ export default async function MiAgenda({ params, searchParams }: { params: Promi
   const dia = /^\d{4}-\d{2}-\d{2}$/.test(sp.dia ?? "") && !Number.isNaN(Date.parse(`${sp.dia}T00:00:00Z`)) ? sp.dia! : hoy;
   const mes = /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.mes ?? "") ? sp.mes! : dia.slice(0, 7);
   const clientes = (await clientesDeFirma(fid, usuario.id, firma.administrador)).filter((c) => c.estado_cliente !== "retirado");
-  const [items, asignado, personas] = await Promise.all([
+  const [items, asignado, personas, hechos] = await Promise.all([
     miAgenda(fid, usuario.id, clientes.map((c) => c.id)), loQueAsigne(fid, usuario.id), paraQuienes(fid, usuario.id, firma.administrador),
+    hechoEnElMes(fid, usuario.id, clientes.map((c) => c.id), mes),
   ]);
   const atrasados = items.filter((i) => i.fecha < hoy);
   const delDia = items.filter((i) => i.fecha === dia);
@@ -91,6 +93,25 @@ export default async function MiAgenda({ params, searchParams }: { params: Promi
             );
           })}
         </div>
+
+        <details className="ui-panel">
+          <summary><strong>Realizado en {MESES[primero.getUTCMonth()].toLowerCase()}: {hechos.length}</strong></summary>
+          <div className="cuerpo">
+            {hechos.length === 0 ? <p className="sub" style={{ margin: 0 }}>Nada todavía.</p> : (
+              <ul style={{ margin: 0, paddingLeft: 18 }}>
+                {hechos.map((h) => (
+                  <li key={h.id}>
+                    {verFecha(h.fecha)} · {h.titulo}{h.cliente && <span className="sub"> · {h.cliente}</span>}
+                    {h.clase === "cita" ? <> · <Link href={`/firma/${fid}/agenda?dia=${h.fecha}`}>Abrir la cita</Link></> : veTarea(h, usuario.id, firma.administrador) && (
+                      <Formulario accion={anotarPendienteAccion.bind(null, fid, h.id, "pendiente")} boton="Reabrir" className="fila boton-chico"><span /></Formulario>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {hechos.length > 0 && <p className="sub" style={{ marginBottom: 0 }}>Al reabrir un pendiente vuelve a tu agenda y ahí se puede modificar.</p>}
+          </div>
+        </details>
 
         <Panel id="dia" titulo={`${fechaLarga(dia).replace(/^./, (c) => c.toUpperCase())}${dia === hoy ? " · hoy" : ""}`}>
           {delDia.length ? lista(delDia, false) : <Vacio icono="calendario" titulo="Nada para este día" />}

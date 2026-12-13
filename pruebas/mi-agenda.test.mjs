@@ -46,3 +46,17 @@ test("una persona sin administración solo puede cargarse a sí misma o a una ad
   assert.deepEqual((await agenda.paraQuienes(firma, rayza, false)).map((p) => p.nombre), ["Rayza", "Jefa"]);
   assert.deepEqual((await agenda.paraQuienes(firma, jefa, true)).map((p) => p.nombre), ["Jefa", "Otra", "Rayza"]);
 });
+
+test("lo dado por hecho se cuenta en el mes de quien lo hizo, sin lo anulado", conBase, async () => {
+  const [{ id }] = await sql`SELECT id FROM tareas WHERE firma_id = ${firma} AND titulo = 'Firmar la carta'`;
+  await sql.begin(async (tx) => {
+    await tx`SELECT set_config('app.usuario_id', ${jefa}, true)`;
+    await tareas.marcarTarea(tx, { firmaId: firma, tareaId: id, hecha: true, usuarioId: jefa });
+  });
+  const mes = hoy.slice(0, 7);
+  assert.deepEqual((await agenda.hechoEnElMes(firma, jefa, [], mes)).map((h) => [h.titulo, h.clase, h.fecha]), [["Firmar la carta", "tarea", hoy]]);
+  assert.deepEqual([...await agenda.hechoEnElMes(firma, rayza, [], mes)], []);
+  assert.deepEqual([...await agenda.hechoEnElMes(firma, jefa, [], "2000-01")], []);
+  await sql`UPDATE tareas SET cancelada = true WHERE id = ${id}`;
+  assert.deepEqual([...await agenda.hechoEnElMes(firma, jefa, [], mes)], []);
+});

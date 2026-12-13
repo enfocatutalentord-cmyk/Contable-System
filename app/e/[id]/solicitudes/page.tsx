@@ -8,7 +8,7 @@ import { conEmpresa, db } from "@/lib/db";
 import { leerFicha } from "@/lib/ficha";
 import { equipoDe } from "@/lib/firma";
 import {
-  categoriaDe, ESTADOS_FORMULARIO, ESTADOS_SOLICITUD, listarFormularios, listarSolicitudes, MAX_SOCIOS_FORMULARIO, ORIGENES_SOLICITUD, PASOS_SOLICITUD,
+  categoriaDe, ESTADOS_FORMULARIO, ESTADOS_SOLICITUD, listarFormularios, listarRealizadas, listarSolicitudes, MAX_SOCIOS_FORMULARIO, ORIGENES_SOLICITUD, PASOS_SOLICITUD,
   PRIORIDADES, SECCIONES_FICHA, TIPOS_FORMULARIO, totalPorcentaje,
 } from "@/lib/formularios";
 import { CATEGORIAS } from "@/lib/ficha";
@@ -20,6 +20,7 @@ import {
 import { CamposTipoSolicitud } from "@/app/campos-tipo-solicitud";
 import { tiposDe } from "@/lib/tipos-solicitud";
 import { pasarAClienteAccion } from "../cliente-acciones";
+import { periodoRealizadas, SolicitudesRealizadas } from "@/app/solicitudes-realizadas";
 import { SolicitudesCliente } from "./cliente";
 import { CamposCobro } from "@/app/campos-cobro";
 import { datosParaCobrar } from "@/lib/cobro-al-crear";
@@ -44,9 +45,10 @@ const valor = (v: unknown) => (v === true ? "Sí" : v === false ? "No" : v === "
 
 // Solicitudes y formularios del cliente (bloque 6a): los formularios en línea que se le envían (Ficha de Registro, Constitución,
 // Solicitud de Servicio), su revisión antes de cargarlos, y todo lo que pide el cliente en una sola lista.
-export default async function Solicitudes({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ paso_a_cliente?: string }> }) {
+export default async function Solicitudes({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ paso_a_cliente?: string; dia?: string }> }) {
   const { id } = await params;
-  const { paso_a_cliente } = await searchParams;
+  const { paso_a_cliente, dia } = await searchParams;
+  const periodo = periodoRealizadas(dia);
   const { empresa, permisos, usuario, paraClientes, adminFirma } = await accesoEmpresa(id);
   // El cliente o el prospecto ve su propia versión: pedir, llenar sus formularios y ver cómo va (bloque 8a).
   if (paraClientes) return <SolicitudesCliente id={id} firmaId={empresa.firma_id} />;
@@ -54,6 +56,7 @@ export default async function Solicitudes({ params, searchParams }: { params: Pr
     estado: (await tx<{ estado_cliente: string; alta_app: Date | null }[]>`SELECT estado_cliente, alta_app FROM empresas WHERE id = ${id}`)[0],
     formularios: await listarFormularios(tx),
     solicitudes: await listarSolicitudes(tx),
+    realizadas: await listarRealizadas(tx, periodo.desde, periodo.hasta),
     ficha: await leerFicha(tx, id, false),
     empresa: (await tx<Record<string, string | null>[]>`SELECT nombre, nombre_comercial, rnc, direccion, telefono, correo FROM empresas WHERE id = ${id}`)[0],
   }));
@@ -67,6 +70,7 @@ export default async function Solicitudes({ params, searchParams }: { params: Pr
   const actual: Record<string, unknown> = { ...datos.ficha.ficha, ...datos.empresa };
   const porRevisar = datos.formularios.filter((f) => f.estado === "recibido");
 
+  const enLista = datos.solicitudes.filter((s) => s.estado !== "entregada"); // las entregadas van en «Realizadas»
   const abiertas = datos.solicitudes.filter((s) => !["entregada", "descartada"].includes(s.estado));
   const atrasadas = abiertas.filter((s) => s.estado !== "completada" && s.fecha_requerida && s.fecha_requerida < hoy).length;
 
@@ -206,14 +210,14 @@ export default async function Solicitudes({ params, searchParams }: { params: Pr
           </Formulario></div>
         </details>
       )}
-      {datos.solicitudes.length === 0 ? (
-        <div className="ui-panel"><Vacio icono="documento" titulo="No hay solicitudes" texto="Lo que pida el cliente por la aplicación, WhatsApp o llamada aparece aquí." /></div>
+      {enLista.length === 0 ? (
+        <div className="ui-panel"><Vacio icono="documento" titulo="No hay solicitudes abiertas" texto="Lo que pida el cliente por la aplicación, WhatsApp o llamada aparece aquí." /></div>
       ) : (
       <div className="ui-tabla">
         <table>
           <thead><tr><th>Solicitud</th><th>Para cuándo</th><th>Prioridad</th><th>Estado</th><th /></tr></thead>
           <tbody>
-            {datos.solicitudes.map((s) => {
+            {enLista.map((s) => {
               const atrasada = s.fecha_requerida && s.fecha_requerida < hoy && !["completada", "entregada", "descartada"].includes(s.estado);
               return (
                 <tr key={s.id} style={["entregada", "descartada"].includes(s.estado) ? { opacity: 0.7 } : undefined}>
@@ -238,6 +242,10 @@ export default async function Solicitudes({ params, searchParams }: { params: Pr
         </table>
       </div>
       )}
+      <SolicitudesRealizadas dia={periodo.dia} base={`/e/${id}/solicitudes`} lista={datos.realizadas.map((s) => ({
+        id: s.id, empresaId: id, titulo: s.servicio ? `${s.servicio}: ${s.descripcion}` : s.descripcion, entregada: s.entregada,
+        edita: registra, pdf: deLaFirma && puede(permisos, "exportar"),
+      }))} />
     </Pagina>
   );
 }
