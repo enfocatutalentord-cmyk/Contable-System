@@ -34,7 +34,7 @@ export default async function IngresosYGastos({ params, searchParams }: { params
         <Evolucion fid={fid} ruta="/gastos" periodo={periodo} meses={r.meses} abierta />
       </Panel>
 
-      <Panel titulo="Presupuesto contra lo gastado">
+      <Panel titulo="Presupuesto contra lo gastado" total={r.categorias.length}>
         {r.categorias.length === 0 ? <p className="sub" style={{ margin: 0 }}>No hay gastos ni presupuesto en este período.</p> : (
           <div className="ui-tabla">
             <table>
@@ -60,7 +60,7 @@ export default async function IngresosYGastos({ params, searchParams }: { params
         <p className="sub" style={{ margin: "10px 0 0" }}>La raya de cada barra marca lo presupuestado.</p>
       </Panel>
 
-      <Panel titulo="Lo que quedó sin pagar">
+      <Panel titulo="Lo que quedó sin pagar" total={r.sinPagar.length}>
         {r.sinPagar.length === 0 ? <p className="sub" style={{ margin: 0 }}>No queda nada por pagar de lo que vence hasta el {verFecha(periodo.hasta)}.</p> : (
           <div className="ui-tabla">
             <table>
@@ -80,7 +80,7 @@ export default async function IngresosYGastos({ params, searchParams }: { params
         )}
       </Panel>
 
-      <Panel titulo="Saldo de cada banco">
+      <Panel titulo="Saldo de cada banco" total={r.bancos.length}>
         {r.bancos.length === 0 ? <p className="sub" style={{ margin: 0 }}>Todavía no hay movimientos en bancos ni en caja.</p> : (
           <div className="ui-tabla">
             <table>

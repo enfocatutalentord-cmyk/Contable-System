@@ -76,14 +76,14 @@ export function Panel({ titulo, acciones, children, id, total, abierto }: { titu
 
 // Una lista larga repartida en cuadros: uno por grupo, con su total; al tocarlo se ve su parte de la lista.
 export function Cajas<T>({ filas, grupo, total, abierto, children }: {
-  filas: readonly T[]; grupo: (f: T) => string; total?: (parte: T[]) => React.ReactNode; abierto?: boolean; children: (parte: T[]) => React.ReactNode;
+  filas: readonly T[]; grupo: (f: T) => string; total?: (parte: T[]) => React.ReactNode; abierto?: boolean | ((parte: T[]) => boolean); children: (parte: T[]) => React.ReactNode;
 }) {
   const grupos = new Map<string, T[]>();
   for (const f of filas) grupos.set(grupo(f), [...(grupos.get(grupo(f)) ?? []), f]);
   return (
     <div className="ui-pila">
       {[...grupos].map(([nombre, parte]) => (
-        <Panel key={nombre} titulo={`${nombre} (${parte.length})`} total={total ? total(parte) : parte.length} abierto={abierto}>{children(parte)}</Panel>
+        <Panel key={nombre} titulo={total ? `${nombre} (${parte.length})` : nombre} total={total ? total(parte) : parte.length} abierto={typeof abierto === "function" ? abierto(parte) : abierto}>{children(parte)}</Panel>
       ))}
     </div>
   );

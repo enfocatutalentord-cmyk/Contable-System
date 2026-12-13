@@ -69,7 +69,7 @@ export default async function Normas({ params, searchParams }: { params: Promise
       )}
 
       <div className="ui-pila">
-      <Panel id="tasas" titulo="Tasas y retenciones de los clientes"
+      <Panel id="tasas" titulo="Tasas y retenciones de los clientes" total={visibles.length} abierto={!!ver}
         acciones={<Link className="ui-boton chico" href={ver === "todas" ? `/firma/${fid}/normas` : `/firma/${fid}/normas?ver=todas#tasas`}>{ver === "todas" ? "Ver solo vigentes y próximas" : "Ver también las cerradas"}</Link>}>
         <div className="ui-tabla">
           <table>
@@ -212,7 +212,7 @@ export default async function Normas({ params, searchParams }: { params: Promise
         </div>
       </Panel>
 
-      <Panel titulo="Tipos de comprobante">
+      <Panel titulo="Tipos de comprobante" total={Object.keys(COMPROBANTES).length}>
         <p className="sub" style={{ marginTop: 0 }}>
           Para consultar (Norma General 06-2018 y sus equivalentes electrónicos). «En uso» cuenta las empresas con un rango activo cargado en
           «Comprobantes NCF». «Crédito del ITBIS»: si el comprobante sirve para sustentar el crédito fiscal.
@@ -236,7 +236,7 @@ export default async function Normas({ params, searchParams }: { params: Promise
         </div>
       </Panel>
 
-      <Panel titulo="Historial de cambios">
+      <Panel titulo="Historial de cambios" total={normas.historial.length}>
         <p className="sub" style={{ marginTop: 0 }}>Cada tasa cargada queda además en el historial de cambios de cada empresa.</p>
         <ul style={{ paddingLeft: 18 }}>
           {normas.historial.map((h, i) => <li key={i}><span className="sub">{verFecha(h.fecha)} · {h.por ?? "—"}:</span> {h.que}</li>)}

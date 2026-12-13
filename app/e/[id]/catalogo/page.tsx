@@ -1,6 +1,6 @@
 import { Descargar } from "@/app/descargar";
 import { Formulario } from "@/app/formulario";
-import { Chip, Cifra, Cifras, Pagina, Panel } from "@/app/ui/componentes";
+import { Cajas, Chip, Cifra, Cifras, Pagina, Panel } from "@/app/ui/componentes";
 import { accesoEmpresa } from "@/lib/acceso";
 import { listarCuentas } from "@/lib/cuentas";
 import { conEmpresa } from "@/lib/db";
@@ -92,11 +92,12 @@ export default async function Catalogo({ params, searchParams }: {
         </div>
       )}
 
-      <div className="ui-tabla">
+      <Cajas filas={cuentas} grupo={(c) => TIPOS[c.tipo]} abierto={!!enEdicion}>{(parte) => (
+<div className="ui-tabla">
         <table>
           <thead><tr><th>Código</th><th>Cuenta</th><th>Tipo</th><th>Uso</th><th>Flujo de efectivo</th><th>IR-2</th>{editable && <th />}</tr></thead>
           <tbody>
-            {cuentas.map((c) => (
+            {parte.map((c) => (
               <tr key={c.id} className={c.de_detalle ? undefined : "grupo"} style={c.activa ? undefined : { opacity: 0.55 }}>
                 <td style={{ fontVariantNumeric: "tabular-nums" }}>{c.codigo}</td>
                 <td style={{ paddingLeft: 12 + (c.nivel - 1) * 18 }}>{c.de_detalle ? c.nombre : <strong>{c.nombre}</strong>}{!c.activa && <> <Chip>Inactiva</Chip></>}</td>
@@ -110,6 +111,7 @@ export default async function Catalogo({ params, searchParams }: {
           </tbody>
         </table>
       </div>
+)}</Cajas>
     </Pagina>
   );
 }

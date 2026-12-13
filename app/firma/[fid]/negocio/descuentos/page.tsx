@@ -38,7 +38,7 @@ export default async function Descuentos({ params, searchParams }: { params: Pro
               <Barras barras={r.porQuien} />
             </Panel>
           </div>
-          <Panel titulo="Uno por uno">
+          <Panel titulo="Uno por uno" total={`RD$ ${verMonto(r.total)}`}>
             <div className="ui-tabla">
               <table>
                 <thead><tr><th>Fecha</th><th>Factura</th><th>Cliente</th><th className="num">Antes</th><th className="num">Descuento</th><th className="num">%</th><th>Motivo</th><th>Autorizó</th></tr></thead>

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Formulario } from "@/app/formulario";
-import { Chip, Cifra, Cifras, Pagina, Panel, Vacio } from "@/app/ui/componentes";
+import { Cajas, Chip, Cifra, Cifras, Pagina, Panel, Vacio } from "@/app/ui/componentes";
 import { Icono } from "@/app/ui/icono";
 import { accesoFirma, esUuid, soloCliente } from "@/lib/acceso";
 import { conEmpresa, db } from "@/lib/db";
@@ -86,7 +86,7 @@ export default async function TramitesAbiertos({ params, searchParams }: {
       </div>
 
       {listos.length > 0 && (
-        <Panel titulo="Listos por entregar" id="listos">
+        <Panel titulo="Listos por entregar" id="listos" total={listos.length}>
           <p className="sub" style={{ marginTop: 0 }}>Ya están terminados: falta enviarlos al cliente.</p>
           <ul style={{ margin: 0, paddingLeft: 18 }}>
             {listos.map(({ c, t }) => <li key={t.id}><Link href={`/firma/${fid}/tramites/${c.id}/${t.id}`}><strong>{t.tipo}</strong></Link> · {c.nombre}</li>)}
@@ -100,11 +100,12 @@ export default async function TramitesAbiertos({ params, searchParams }: {
             accion={<a className="ui-boton chico primario" href="?nuevo=1#nuevo-tramite">Nuevo trámite</a>} />
         </div>
       ) : (
-        <div className="ui-tabla">
+        <Cajas filas={enTabla} grupo={({ t }) => ETAPAS[t.etapa]}>{(parte) => (
+<div className="ui-tabla">
           <table>
             <thead><tr><th>Trámite</th><th>Cliente</th><th>Estado</th><th>Entrega</th><th>Pasos</th><th>Responsable</th></tr></thead>
             <tbody>
-              {enTabla.map(({ c, t }) => {
+              {parte.map(({ c, t }) => {
                 const urgente = t.estado === "abierto" && laborablesEntre(hoy, t.plazo, feriados) <= 2;
                 return (
                   <tr key={t.id}>
@@ -134,6 +135,7 @@ export default async function TramitesAbiertos({ params, searchParams }: {
             </tbody>
           </table>
         </div>
+)}</Cajas>
       )}
 
       {firma.administrador && (

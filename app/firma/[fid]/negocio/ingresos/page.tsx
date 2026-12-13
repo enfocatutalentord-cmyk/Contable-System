@@ -51,7 +51,7 @@ export default async function Ingresos({ params, searchParams }: { params: Promi
         </div>
       </div>
 
-      <Panel titulo="Cliente por cliente">
+      <Panel titulo="Cliente por cliente" total={filas.length}>
         {filas.length === 0 ? <Vacio titulo="No hay clientes con ese filtro" texto="Quita el filtro para ver todos." /> : (
           <div className="ui-tabla">
             <table>
@@ -79,7 +79,7 @@ export default async function Ingresos({ params, searchParams }: { params: Promi
         {r.sinCliente !== 0n && <p className="sub" style={{ margin: "10px 0 0" }}>Además entraron {rd(r.sinCliente)} sin factura (anotados en el banco o en asientos), que no son de ningún cliente.</p>}
       </Panel>
 
-      <Panel titulo="Servicio por servicio">
+      <Panel titulo="Servicio por servicio" total={r.servicios.length}>
         {r.servicios.length === 0 ? <p className="sub" style={{ margin: 0 }}>No se cobró nada en este período.</p> : (
           <div className="ui-tabla">
             <table>

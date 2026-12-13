@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Formulario } from "@/app/formulario";
-import { Chip, Cifra, Cifras, Pagina, Panel, Vacio } from "@/app/ui/componentes";
+import { Cajas, Chip, Cifra, Cifras, Pagina, Panel, Vacio } from "@/app/ui/componentes";
 import { SelectorClienteRapido } from "@/app/selector-cliente-rapido";
 import { CamposTipoSolicitud } from "@/app/campos-tipo-solicitud";
 import { EnviarWhatsApp } from "@/app/whatsapp";
@@ -139,11 +139,12 @@ export default async function SolicitudesDeLaFirma({ params, searchParams }: { p
         {visibles.length === 0 ? (
           <div className="ui-panel"><Vacio icono="check" titulo="No hay solicitudes abiertas" texto="Aquí aparece lo que piden los clientes." /></div>
         ) : (
-          <div className="ui-tabla">
+          <Cajas filas={visibles} grupo={({ s }) => ESTADOS_SOLICITUD[s.estado]} abierto={!!ver}>{(parte) => (
+<div className="ui-tabla">
             <table>
               <thead><tr><th>Cliente</th><th>Solicitud</th><th>Para cuándo</th><th>Prioridad</th><th>Estado</th><th>Responsable</th></tr></thead>
               <tbody>
-                {visibles.map(({ c, s }) => (
+                {parte.map(({ c, s }) => (
                   <tr key={s.id}>
                     <td><Link href={`/e/${c.id}/solicitudes`}>{c.nombre}</Link>{suspendidos.has(c.id) && <div><Chip tono="peligro">Suspendido</Chip></div>}</td>
                     <td><Link href={`/e/${c.id}/solicitudes/${s.id}`}>{s.servicio && <strong>{s.servicio}: </strong>}{s.descripcion}</Link><div className="sub" style={{ margin: 0 }}>{ORIGENES_SOLICITUD[s.origen]}</div></td>
@@ -156,6 +157,7 @@ export default async function SolicitudesDeLaFirma({ params, searchParams }: { p
               </tbody>
             </table>
           </div>
+)}</Cajas>
         )}
         <SolicitudesRealizadas lista={realizadas} dia={periodo.dia} base={`/firma/${fid}/solicitudes`} />
       </div>

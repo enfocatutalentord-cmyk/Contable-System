@@ -1,7 +1,7 @@
 import { BotonesLista } from "@/app/botones-lista";
 import Link from "next/link";
 import { Formulario } from "@/app/formulario";
-import { Chip, Cifra, Cifras, ListaDetalle, Pagina, Panel, Vacio, type Tono } from "@/app/ui/componentes";
+import { Cajas, Chip, Cifra, Cifras, ListaDetalle, Pagina, Panel, Vacio, type Tono } from "@/app/ui/componentes";
 import { Confirmar } from "@/app/ui/confirmar";
 import { Icono } from "@/app/ui/icono";
 import { accesoFirma } from "@/lib/acceso";
@@ -213,8 +213,10 @@ export default async function Clientes({ params, searchParams }: {
         volver={{ href: enlace({ c: null }), texto: "Volver a la lista" }}
         lista={
           lista.length ? (
+            <Cajas filas={lista} grupo={(c) => (c.tipo_cliente ? TIPOS_CLIENTE[c.tipo_cliente] : "Sin tipo")}
+              abierto={(parte) => filtrando || parte.some((c) => c.id === elegido?.id)}>{(parte) => (
             <div className="items" role="list">
-              {lista.map((c) => (
+              {parte.map((c) => (
                 <Link key={c.id} role="listitem" href={enlace({ c: c.id })} className={`ui-item${c.activa ? "" : " apagado"}`} aria-current={elegido?.id === c.id ? "true" : undefined}>
                   <span className="nombre">{c.nombre}</span>
                   <span className="sub-item">{textoRnc(c)}{c.responsable ? ` · ${c.responsable}` : ""}</span>
@@ -227,6 +229,7 @@ export default async function Clientes({ params, searchParams }: {
                 </Link>
               ))}
             </div>
+            )}</Cajas>
           ) : (
             <Vacio icono="usuarios" titulo={filtrando ? "Ningún cliente cumple los filtros" : "Todavía no hay clientes"}
               texto={filtrando ? "Prueba quitando algún filtro." : "Crea el primero y se arma su ficha, su catálogo y su configuración de impuestos."}

@@ -54,7 +54,7 @@ export default async function SaludVendario({ params }: { params: Promise<{ fid:
       {r24.fallidos > 0 && <p className="ui-nota error" role="alert">Hay envíos a Vendario que no llegaron: el cliente no ve esos cambios hasta reenviarlos.</p>}
 
       <div style={{ display: "grid", gap: 14 }}>
-        <Panel titulo="Enviados a Vendario">
+        <Panel titulo="Enviados a Vendario" total={envios.length}>
           {envios.length === 0 ? <Vacio icono="documento" titulo="Todavía no se ha enviado nada" /> : (
             <div className="ui-tabla">
               <table>
@@ -79,7 +79,7 @@ export default async function SaludVendario({ params }: { params: Promise<{ fid:
           )}
         </Panel>
 
-        <Panel titulo="Recibidos de Vendario">
+        <Panel titulo="Recibidos de Vendario" total={recibidos.length}>
           {recibidos.length === 0 ? <Vacio icono="documento" titulo="Todavía no ha llegado nada" /> : (
             <div className="ui-tabla">
               <table>
@@ -99,7 +99,7 @@ export default async function SaludVendario({ params }: { params: Promise<{ fid:
           )}
         </Panel>
 
-        <Panel titulo="Rechazados al llegar">
+        <Panel titulo="Rechazados al llegar" total={rechazos.length}>
           <p className="sub" style={{ marginTop: 0 }}>Firma que no coincide, hora fuera de los 5 minutos o mensaje inválido. No se guarda el contenido.</p>
           {rechazos.length === 0 ? <Vacio icono="check" titulo="Ninguno" /> : (
             <div className="ui-tabla">

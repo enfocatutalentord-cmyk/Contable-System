@@ -40,7 +40,7 @@ export default async function Equipo({ params, searchParams }: Props) {
       )}
 
       {v.tablas.map((t) => (
-        <Panel key={t.titulo} titulo={t.titulo}>
+        <Panel key={t.titulo} titulo={t.titulo} total={t.filas.length}>
           {t.filas.length === 0 ? <p className="sub" style={{ margin: 0 }}>{t.vacio}</p> : (
             <div className="ui-tabla">
               <table>

@@ -47,7 +47,7 @@ export default async function ReportesDelNegocio({ params, searchParams }: { par
         <Panel titulo="En qué se gastó" acciones={<Link href={`${base}/gastos?${q}`}>Contra el presupuesto</Link>}>
           <Barras barras={lasPrimeras(r.porGasto.map((g) => ({ clave: g.categoria, nombre: g.categoria, monto: g.real })))} vacio="No se pagó ningún gasto en este período." />
         </Panel>
-        <Panel titulo="Los bancos al final del período">
+        <Panel titulo="Los bancos al final del período" total={r.bancos.length}>
           {r.bancos.length === 0 ? <p className="sub" style={{ margin: 0 }}>Todavía no hay movimientos en bancos ni en caja.</p> : (
             <div className="ui-tabla">
               <table>

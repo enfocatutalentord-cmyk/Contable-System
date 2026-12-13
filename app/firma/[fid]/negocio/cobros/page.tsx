@@ -51,7 +51,7 @@ export default async function Cobros({ params, searchParams }: { params: Promise
         <Barras barras={lasPrimeras(deudores, 10).map((d) => ({ ...d, href: d.clave === "resto" ? undefined : aCobros(d.clave) }))} vacio="Nadie debe nada." />
       </Panel>
 
-      <Panel titulo="Cliente por cliente">
+      <Panel titulo="Cliente por cliente" total={r.filas.length}>
         {r.filas.length === 0 ? <Vacio titulo="No hay clientes con ese filtro" texto="Quita el filtro para ver todos." /> : (
           <div className="ui-tabla">
             <table>
@@ -74,7 +74,7 @@ export default async function Cobros({ params, searchParams }: { params: Promise
         )}
       </Panel>
 
-      <Panel titulo="Cuántas veces se cobró cada factura">
+      <Panel titulo="Cuántas veces se cobró cada factura" total={r.facturas.length}>
         {r.facturas.length === 0 ? <p className="sub" style={{ margin: 0 }}>No hay facturas de este período ni pendientes.</p> : (
           <div className="ui-tabla">
             <table>
@@ -98,12 +98,12 @@ export default async function Cobros({ params, searchParams }: { params: Promise
       </Panel>
 
       <div className="gf-rejilla">
-        <Panel titulo="Promesas de pago incumplidas">
+        <Panel titulo="Promesas de pago incumplidas" total={r.promesas.length}>
           {r.promesas.length === 0 ? <p className="sub" style={{ margin: 0 }}>Ninguna en este período.</p> : (
             <ul className="ui-partidas">{r.promesas.map((x, i) => <li key={i} className="ui-partida-fija"><strong>{x.cliente}</strong><span className="sub">Para el {verFecha(x.fecha)} · {x.nota}</span></li>)}</ul>
           )}
         </Panel>
-        <Panel titulo="Suspensiones y activaciones">
+        <Panel titulo="Suspensiones y activaciones" total={r.suspensiones.length + r.activaciones.length}>
           {r.suspensiones.length + r.activaciones.length === 0 ? <p className="sub" style={{ margin: 0 }}>Ninguna en este período.</p> : (
             <ul className="ui-partidas">
               {r.suspensiones.map((s) => <li key={`s${s.id}`} className="ui-partida-fija"><strong>{s.cliente}</strong><span className="sub">Suspendido el {verFecha(s.desde)}</span></li>)}

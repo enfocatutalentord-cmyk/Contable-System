@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Formulario } from "@/app/formulario";
-import { Chip, Cifra, Cifras, Pagina, Panel, Vacio, type Tono } from "@/app/ui/componentes";
+import { Cajas, Chip, Cifra, Cifras, Pagina, Panel, Vacio, type Tono } from "@/app/ui/componentes";
 import { Icono } from "@/app/ui/icono";
 import { EnviarWhatsApp } from "@/app/whatsapp";
 import { accesoEmpresa, soloCliente } from "@/lib/acceso";
@@ -213,11 +213,12 @@ export default async function Solicitudes({ params, searchParams }: { params: Pr
       {enLista.length === 0 ? (
         <div className="ui-panel"><Vacio icono="documento" titulo="No hay solicitudes abiertas" texto="Lo que pida el cliente por la aplicación, WhatsApp o llamada aparece aquí." /></div>
       ) : (
-      <div className="ui-tabla">
+      <Cajas filas={enLista} grupo={(s) => ESTADOS_SOLICITUD[s.estado]}>{(parte) => (
+<div className="ui-tabla">
         <table>
           <thead><tr><th>Solicitud</th><th>Para cuándo</th><th>Prioridad</th><th>Estado</th><th /></tr></thead>
           <tbody>
-            {enLista.map((s) => {
+            {parte.map((s) => {
               const atrasada = s.fecha_requerida && s.fecha_requerida < hoy && !["completada", "entregada", "descartada"].includes(s.estado);
               return (
                 <tr key={s.id} style={["entregada", "descartada"].includes(s.estado) ? { opacity: 0.7 } : undefined}>
@@ -241,6 +242,7 @@ export default async function Solicitudes({ params, searchParams }: { params: Pr
           </tbody>
         </table>
       </div>
+)}</Cajas>
       )}
       <SolicitudesRealizadas dia={periodo.dia} base={`/e/${id}/solicitudes`} lista={datos.realizadas.map((s) => ({
         id: s.id, empresaId: id, titulo: s.servicio ? `${s.servicio}: ${s.descripcion}` : s.descripcion, entregada: s.entregada,

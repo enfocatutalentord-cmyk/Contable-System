@@ -250,7 +250,7 @@ export default async function SolicitudVendario({ params }: { params: Promise<{ 
         )}
 
         {(c.historico_totales || recibidoHist.size > 0) && (
-          <Panel titulo="Histórico: lo que dijo Vendario y lo recibido">
+          <Panel titulo="Histórico: lo que dijo Vendario y lo recibido" total={tiposHist.length}>
             {!c.historico_totales && <p className="sub" style={{ marginTop: 0 }}>Vendario todavía no avisa que terminó de mandar el histórico.</p>}
             <div className="ui-tabla">
               <table>
@@ -272,7 +272,7 @@ export default async function SolicitudVendario({ params }: { params: Promise<{ 
           </Panel>
         )}
 
-        <Panel titulo="Lo que se le ha enviado a Vendario">
+        <Panel titulo="Lo que se le ha enviado a Vendario" total={envios.length}>
           {envios.length === 0 ? <p className="sub" style={{ margin: 0 }}>Todavía no se le ha enviado nada.</p> : (
             <div className="ui-tabla">
               <table>

@@ -88,7 +88,7 @@ export default async function CuentaBanco({ params, searchParams }: {
         </Panel>
       )}
 
-      <Panel titulo="Movimientos del banco">
+      <Panel titulo="Movimientos del banco" total={movimientos.length} abierto>
       <nav className="ui-pastillas" aria-label="Filtro" style={{ marginBottom: 10 }}>
         {Object.entries(FILTROS).map(([k, v]) => (
           <Link key={k} className="ui-pastilla" aria-current={k === filtro ? "true" : undefined} href={`/e/${id}/bancos/${cid}?estado=${k}`}>{v}</Link>
@@ -171,7 +171,7 @@ export default async function CuentaBanco({ params, searchParams }: {
       )}
       </Panel>
 
-      <Panel titulo="Archivos importados">
+      <Panel titulo="Archivos importados" total={importaciones.length}>
       {importaciones.length === 0 ? <p className="sub" style={{ margin: 0 }}>Todavía no se ha importado ningún archivo.</p> : (
       <div className="ui-tabla">
         <table>

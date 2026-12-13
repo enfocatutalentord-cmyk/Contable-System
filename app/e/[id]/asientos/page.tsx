@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Descargar } from "@/app/descargar";
-import { Chip, Cifra, Cifras, Pagina, Vacio, type Tono } from "@/app/ui/componentes";
+import { Cajas, Chip, Cifra, Cifras, Pagina, Vacio, type Tono } from "@/app/ui/componentes";
 import { Icono } from "@/app/ui/icono";
 import { accesoEmpresa } from "@/lib/acceso";
 import { buscarAsientos, consultaFiltros, ESTADOS, estadoTexto, leerFiltros, ORIGENES } from "@/lib/busqueda-asientos";
@@ -98,11 +98,12 @@ export default async function Asientos({ params, searchParams }: {
               : puede(permisos, "registrar") ? <Link className="ui-boton chico primario" href={`/e/${id}/asientos/nuevo`}>Nuevo asiento</Link> : undefined} />
         </div>
       ) : (
-        <div className="ui-tabla">
+        <Cajas filas={filas} grupo={estadoTexto} total={(parte) => `RD$ ${verMonto(String(parte.reduce((a, x) => a + Number(x.total ?? 0), 0).toFixed(2)))}`} abierto={!!(sp.q || sp.desde || sp.hasta || sp.origen || sp.cuenta || sp.usuario || sp.min || sp.max || sp.pagina || (sp.estado && sp.estado !== "todos"))}>{(parte) => (
+<div className="ui-tabla">
           <table>
             <thead><tr><th>N.º</th><th>Fecha</th><th>Concepto</th><th>Referencia</th><th>Registró</th><th>Estado</th><th className="num">Total</th></tr></thead>
             <tbody>
-              {filas.map((a) => (
+              {parte.map((a) => (
                 <tr key={a.id} className={a.estado === "anulado" ? "anulado" : undefined}>
                   <td><Link href={`/e/${id}/asientos/${a.id}`}><strong>{a.numero ?? "Borrador"}</strong></Link></td>
                   <td>{verFecha(a.fecha)}</td>
@@ -116,6 +117,7 @@ export default async function Asientos({ params, searchParams }: {
             </tbody>
           </table>
         </div>
+)}</Cajas>
       )}
       {paginas > 1 && (
         <div className="ui-acciones" style={{ marginTop: 12, alignItems: "center" }}>

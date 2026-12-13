@@ -38,7 +38,7 @@ export default async function Origen({ params, searchParams }: { params: Promise
         </Panel>
       </div>
 
-      <Panel titulo="Los números por vía">
+      <Panel titulo="Los números por vía" total={r.vias.length}>
         <div className="ui-tabla">
           <table>
             <thead><tr><th>Vía</th><th className="num">Clientes</th><th className="num">Nuevos en el período</th><th className="num">Facturado en el período</th></tr></thead>
@@ -47,7 +47,7 @@ export default async function Origen({ params, searchParams }: { params: Promise
         </div>
       </Panel>
 
-      <Panel titulo="Quién ha referido más">
+      <Panel titulo="Quién ha referido más" total={r.referidores.length}>
         {r.referidores.length === 0 ? <p className="sub" style={{ margin: 0 }}>Todavía no hay clientes referidos con el nombre de quien los refirió.</p> : (
           <div className="ui-tabla">
             <table>
