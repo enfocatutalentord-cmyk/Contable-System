@@ -7,7 +7,8 @@ import { conEmpresa } from "@/lib/db";
 import { puede } from "@/lib/permisos";
 import { listarUnidades } from "@/lib/empresa-propia";
 import { crearUnidad, guardarUnidad } from "../unidades-acciones";
-import { guardarCuentasEmpresa } from "../ventas-acciones";
+import { usaRetenciones } from "@/lib/uso-retenciones";
+import { guardarCuentasEmpresa, guardarUsoRetenciones } from "../ventas-acciones";
 
 const CLAVES: [clave: string, nombre: string, ayuda: string][] = [
   ["cxc", "Cuentas por cobrar clientes", "Se carga con cada factura y se abona con cada cobro."],
@@ -24,8 +25,9 @@ export const metadata = { title: "Configuración de cuentas · Empire Tax & Lega
 
 export default async function Configuracion({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { permisos } = await accesoEmpresa(id);
-  const { cuentas, actuales, unidades } = await conEmpresa(id, async (tx) => ({
+  const { permisos, empire } = await accesoEmpresa(id);
+  const { cuentas, actuales, unidades, retiene } = await conEmpresa(id, async (tx) => ({
+    retiene: await usaRetenciones(tx, id, !!empire),
     unidades: await listarUnidades(tx, false),
     cuentas: (await listarCuentas(tx)).filter((c) => c.de_detalle && c.activa),
     actuales: Object.fromEntries((await tx<{ clave: string; cuenta_id: string }[]>`SELECT clave, cuenta_id FROM cuentas_empresa`).map((r) => [r.clave, r.cuenta_id])),
@@ -53,6 +55,19 @@ export default async function Configuracion({ params }: { params: Promise<{ id: 
           ))}
         </Formulario>
       </Panel>
+
+      {empire && (
+        <Panel titulo="Retenciones en los cobros">
+          <p className="sub" style={{ marginTop: 0 }}>
+            Apagado, las pantallas de cobro y la ficha de cada cliente no piden retenciones. Enciéndelo si algún cliente te retiene al pagarte.
+          </p>
+          <Formulario accion={guardarUsoRetenciones.bind(null, id)} boton={editable ? "Guardar" : ""}>
+            <label className="casilla">
+              <input type="checkbox" name="usar" defaultChecked={retiene} disabled={!editable} /> Mis clientes me hacen retenciones
+            </label>
+          </Formulario>
+        </Panel>
+      )}
 
       <Panel titulo="Unidades de negocio" id="unidades">
       <p className="sub" style={{ marginTop: 0 }}>

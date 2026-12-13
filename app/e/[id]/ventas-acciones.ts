@@ -502,6 +502,19 @@ export async function anularRecibo(empresaId: string, numero: number, _: Estado,
 
 // ───── Configuración de ventas ─────
 
+// Punto 11 del 12-dic: Empire enciende o apaga las retenciones de sus pantallas de cobro.
+export async function guardarUsoRetenciones(empresaId: string, _: Estado, fd: FormData): Promise<Estado> {
+  const { usuario, empire } = await exigirPermiso(empresaId, "catalogo", "/configuracion");
+  if (!empire) return { error: "Esta opción es de la empresa que factura" };
+  const usar = fd.get("usar") === "on";
+  await conEmpresa(empresaId, async (tx) => {
+    await tx`UPDATE empresas SET usa_retenciones = ${usar} WHERE id = ${empresaId}`;
+    await bitacora(tx, empresaId, usuario.id, "uso_retenciones", { usar });
+  });
+  revalidatePath(`/e/${empresaId}`, "layout");
+  return { ok: usar ? "Las pantallas de cobro vuelven a pedir retenciones" : "Las pantallas de cobro ya no piden retenciones" };
+}
+
 export async function guardarCuentasEmpresa(empresaId: string, _: Estado, fd: FormData): Promise<Estado> {
   const { usuario } = await exigirPermiso(empresaId, "catalogo", "/configuracion");
   try {

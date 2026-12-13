@@ -19,13 +19,14 @@ const cent = (v: string) => {
 };
 const texto = (c: number) => (c / 100).toFixed(2);
 
-export function FormularioCobro({ accion, clientes, pendientes, cuentas, cuentasPermuta = [], retenciones, hoy, clienteInicial, facturaInicial, banco }: {
+export function FormularioCobro({ accion, clientes, pendientes, cuentas, cuentasPermuta = [], retenciones, conRetenciones = true, hoy, clienteInicial, facturaInicial, banco }: {
   accion: (estado: Estado, fd: FormData) => Promise<Estado>;
   clientes: Cliente[];
   pendientes: Pendiente[];
   cuentas: Cuenta[];
   cuentasPermuta?: Cuenta[]; // trueque: gastos y activos donde va lo recibido
   retenciones: Retencion[];
+  conRetenciones?: boolean;
   hoy: string;
   clienteInicial: string;
   facturaInicial: string;
@@ -126,32 +127,34 @@ export function FormularioCobro({ accion, clientes, pendientes, cuentas, cuentas
         <input type="hidden" name="aplicaciones" value={JSON.stringify(aplicaciones)} />
         <input type="hidden" name="retenciones" value={JSON.stringify(retencionesEnviar)} />
 
-        <Panel titulo="Retenciones que te hizo el cliente">
-          <div className="ui-tabla">
-            <table>
-              <thead><tr><th /><th>Retención</th><th className="num">Base</th><th className="num">Sugerido</th><th className="num">Monto</th></tr></thead>
-              <tbody>
-                {vigentes.map((r) => {
-                  const base = r.impuesto === "itbis" ? baseItbis : baseIsr;
-                  return (
-                    <tr key={r.id}>
-                      <td><input type="checkbox" aria-label={`Aplica ${r.nombre}`} checked={marcadas.has(r.id)} onChange={(e) => marcarRetencion(r.id, e.target.checked)} style={{ minHeight: 0 }} /></td>
-                      <td>{r.nombre}<div className="sub" style={{ margin: 0 }}>Sobre {r.impuesto === "itbis" ? "el ITBIS facturado" : "el monto sin impuestos"}</div></td>
-                      <td className="num">{verMonto(Math.round(base) / 100)}</td>
-                      <td className="num">{verMonto(sugerido(r) / 100)}</td>
-                      <td className="num">
-                        <input aria-label={`Monto de ${r.nombre}`} inputMode="decimal" disabled={!marcadas.has(r.id)} style={{ width: 110, textAlign: "right" }}
-                          value={marcadas.has(r.id) ? manual[r.id] ?? texto(sugerido(r)) : ""} onChange={(e) => setManual((m) => ({ ...m, [r.id]: e.target.value }))} />
-                      </td>
-                    </tr>
-                  );
-                })}
-                {vigentes.length === 0 && <tr><td colSpan={5}>No hay retenciones vigentes en esa fecha.</td></tr>}
-              </tbody>
-              <tfoot><tr><td colSpan={4}>Total retenido</td><td className="num">{verMonto(totalRetenido / 100)}</td></tr></tfoot>
-            </table>
-          </div>
-        </Panel>
+        {conRetenciones && (
+          <Panel titulo="Retenciones que te hizo el cliente">
+            <div className="ui-tabla">
+              <table>
+                <thead><tr><th /><th>Retención</th><th className="num">Base</th><th className="num">Sugerido</th><th className="num">Monto</th></tr></thead>
+                <tbody>
+                  {vigentes.map((r) => {
+                    const base = r.impuesto === "itbis" ? baseItbis : baseIsr;
+                    return (
+                      <tr key={r.id}>
+                        <td><input type="checkbox" aria-label={`Aplica ${r.nombre}`} checked={marcadas.has(r.id)} onChange={(e) => marcarRetencion(r.id, e.target.checked)} style={{ minHeight: 0 }} /></td>
+                        <td>{r.nombre}<div className="sub" style={{ margin: 0 }}>Sobre {r.impuesto === "itbis" ? "el ITBIS facturado" : "el monto sin impuestos"}</div></td>
+                        <td className="num">{verMonto(Math.round(base) / 100)}</td>
+                        <td className="num">{verMonto(sugerido(r) / 100)}</td>
+                        <td className="num">
+                          <input aria-label={`Monto de ${r.nombre}`} inputMode="decimal" disabled={!marcadas.has(r.id)} style={{ width: 110, textAlign: "right" }}
+                            value={marcadas.has(r.id) ? manual[r.id] ?? texto(sugerido(r)) : ""} onChange={(e) => setManual((m) => ({ ...m, [r.id]: e.target.value }))} />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {vigentes.length === 0 && <tr><td colSpan={5}>No hay retenciones vigentes en esa fecha.</td></tr>}
+                </tbody>
+                <tfoot><tr><td colSpan={4}>Total retenido</td><td className="num">{verMonto(totalRetenido / 100)}</td></tr></tfoot>
+              </table>
+            </div>
+          </Panel>
+        )}
 
         <Panel titulo="Cómo entró el dinero">
           <div className="ui-form-grilla">
@@ -190,11 +193,11 @@ export function FormularioCobro({ accion, clientes, pendientes, cuentas, cuentas
         <div className="cuerpo">
           <dl>
             <dt>Aplicado a facturas</dt><dd>{verMonto(totalAplicado / 100)}</dd>
-            <dt>Retenciones</dt><dd>{verMonto(totalRetenido / 100)}</dd>
+            {conRetenciones && <><dt>Retenciones</dt><dd>{verMonto(totalRetenido / 100)}</dd></>}
           </dl>
           <label style={{ marginTop: 12 }}>Recibido en banco o caja<input name="recibido" readOnly value={texto(recibido)} aria-describedby="ayuda-recibido" /></label>
           <p className="sub" id="ayuda-recibido" style={{ marginTop: 8, fontSize: ".85rem" }}>
-            Lo aplicado menos las retenciones, que el cliente paga a la DGII a tu nombre (quedan como saldo a tu favor).
+            {conRetenciones ? "Lo aplicado menos las retenciones, que el cliente paga a la DGII a tu nombre (quedan como saldo a tu favor)." : "Lo aplicado a las facturas."}
           </p>
           <div className="botones">
             <button className="ui-boton primario" disabled={enviando || aplicaciones.length === 0 || recibido < 0}>{enviando ? "Guardando…" : "Registrar cobro"}</button>

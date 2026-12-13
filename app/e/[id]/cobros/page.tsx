@@ -7,6 +7,7 @@ import { conEmpresa } from "@/lib/db";
 import { consultaFiltros, leerFiltrosPagos, listarCobros } from "@/lib/listas";
 import { verFecha, verMonto } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
+import { usaRetenciones } from "@/lib/uso-retenciones";
 
 export const metadata = { title: "Abonos y pagos · Empire Tax & Legal" };
 
@@ -17,13 +18,14 @@ export default async function Cobros({ params, searchParams }: {
 }) {
   const { id } = await params;
   const sp = await searchParams;
-  const { permisos } = await accesoEmpresa(id);
+  const { permisos, empire } = await accesoEmpresa(id);
   const filtros = leerFiltrosPagos(sp);
   const { mes, q } = filtros;
-  const filas = await conEmpresa(id, (tx) => listarCobros(tx, filtros));
+  const { filas, retiene } = await conEmpresa(id, async (tx) => ({ filas: await listarCobros(tx, filtros), retiene: await usaRetenciones(tx, id, !!empire) }));
   const vigentes = filas.filter((f) => !f.anulado && f.moneda === "DOP");
   const anulados = filas.filter((f) => f.anulado).length;
   const total = (campo: "recibido" | "retenciones") => vigentes.reduce((s, f) => s + Number(f[campo]), 0);
+  const conRetenciones = retiene || filas.some((f) => Number(f.retenciones) > 0); // lo ya guardado se sigue viendo
 
   return (
     <Pagina
@@ -39,7 +41,7 @@ export default async function Cobros({ params, searchParams }: {
     >
       <Cifras>
         <Cifra etiqueta="Recibido" valor={`RD$ ${verMonto(total("recibido"))}`} nota={`${vigentes.length} ${vigentes.length === 1 ? "cobro" : "cobros"} en pesos`} tono="ok" />
-        <Cifra etiqueta="Retenciones" valor={`RD$ ${verMonto(total("retenciones"))}`} nota="Descontadas por los clientes" />
+        {conRetenciones && <Cifra etiqueta="Retenciones" valor={`RD$ ${verMonto(total("retenciones"))}`} nota="Descontadas por los clientes" />}
         <Cifra etiqueta="Anulados" valor={anulados} tono={anulados ? "aviso" : "neutro"} />
       </Cifras>
 
@@ -55,7 +57,7 @@ export default async function Cobros({ params, searchParams }: {
       ) : (
         <div className="ui-tabla">
           <table>
-            <thead><tr><th>Recibo</th><th>Fecha</th><th>Cliente</th><th>Facturas</th><th>Forma</th><th className="num">Recibido</th><th className="num">Retenciones</th></tr></thead>
+            <thead><tr><th>Recibo</th><th>Fecha</th><th>Cliente</th><th>Facturas</th><th>Forma</th><th className="num">Recibido</th>{conRetenciones && <th className="num">Retenciones</th>}</tr></thead>
             <tbody>
               {filas.map((f) => (
                 <tr key={f.numero} className={f.anulado ? "anulado" : undefined}>
@@ -65,7 +67,7 @@ export default async function Cobros({ params, searchParams }: {
                   <td>{f.facturas}</td>
                   <td style={{ textTransform: "capitalize" }}>{f.forma_pago}</td>
                   <td className="num">{f.moneda === "USD" && "US$ "}{verMonto(f.recibido)}</td>
-                  <td className="num">{verMonto(f.retenciones, true)}</td>
+                  {conRetenciones && <td className="num">{verMonto(f.retenciones, true)}</td>}
                 </tr>
               ))}
             </tbody>

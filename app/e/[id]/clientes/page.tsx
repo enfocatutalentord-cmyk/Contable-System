@@ -9,6 +9,7 @@ import { CATEGORIAS } from "@/lib/ficha";
 import { verMonto } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
 import { listarRetenciones, TIPOS_INGRESO } from "@/lib/fiscal";
+import { usaRetenciones } from "@/lib/uso-retenciones";
 import { TIPOS_IDENTIFICACION } from "@/lib/permisos";
 import { NOMBRE_NCF, TIPOS_FACTURA } from "@/lib/ventas";
 import { guardarCliente } from "../ventas-acciones";
@@ -23,9 +24,10 @@ export default async function Clientes({ params, searchParams }: {
 }) {
   const { id } = await params;
   const sp = await searchParams;
-  const { permisos } = await accesoEmpresa(id);
+  const { permisos, empire } = await accesoEmpresa(id);
   const q = (sp.q ?? "").trim();
-  const { clientes, retenciones } = await conEmpresa(id, async (tx) => ({
+  const { clientes, retenciones, retiene } = await conEmpresa(id, async (tx) => ({
+    retiene: await usaRetenciones(tx, id, !!empire),
     retenciones: (await listarRetenciones(tx)).filter((r) => r.activo),
     clientes: await tx<Cliente[]>`
     SELECT c.*, COALESCE((SELECT sum(s.saldo * f.tasa) FROM saldos_factura s JOIN facturas f ON f.id = s.factura_id
@@ -42,7 +44,7 @@ export default async function Clientes({ params, searchParams }: {
     <Pagina
       migas={[{ texto: "Facturación" }, { texto: "Clientes y contactos" }]}
       titulo="Clientes y contactos"
-      descripcion="Personas y empresas a las que les facturas. Para crédito fiscal (B01), régimen especial (B14) y gubernamental (B15) el cliente necesita RNC o cédula. Las retenciones habituales se sugieren al registrar sus cobros."
+      descripcion={"Personas y empresas a las que les facturas. Para crédito fiscal (B01), régimen especial (B14) y gubernamental (B15) el cliente necesita RNC o cédula." + (retiene ? " Las retenciones habituales se sugieren al registrar sus cobros." : "")}
     >
       {editable && (
         <details className="ui-panel" style={{ marginBottom: 14 }} key={enEdicion?.id ?? "nuevo"} open={!!enEdicion || (clientes.length === 0 && !q)}>
@@ -79,7 +81,9 @@ export default async function Clientes({ params, searchParams }: {
             <label>Correo<input name="email" type="email" defaultValue={enEdicion?.email ?? ""} /></label>
             <label>Teléfono<input name="telefono" defaultValue={enEdicion?.telefono ?? ""} /></label>
             <label>Dirección<input name="direccion" defaultValue={enEdicion?.direccion ?? ""} /></label>
-            {retenciones.length > 0 && (
+            {/* Con las retenciones apagadas, las que el cliente ya tenía se conservan. */}
+            {!retiene && enEdicion?.retenciones.map((r) => <input key={r} type="hidden" name="retenciones" value={r} />)}
+            {retiene && retenciones.length > 0 && (
               <fieldset className="completo" style={{ border: 0, padding: 0, margin: 0 }}>
                 <legend className="sub" style={{ margin: 0 }}>Retenciones que este cliente suele hacerte al pagar</legend>
                 <div className="casillas">
@@ -111,7 +115,7 @@ export default async function Clientes({ params, searchParams }: {
       ) : (
         <div className="ui-tabla">
           <table>
-          <thead><tr><th>Cliente</th><th>Identificación</th><th>Comprobante</th><th>Categoría</th><th>Retiene</th><th>Crédito</th><th className="num">Saldo (DOP)</th><th /></tr></thead>
+          <thead><tr><th>Cliente</th><th>Identificación</th><th>Comprobante</th><th>Categoría</th>{retiene && <th>Retiene</th>}<th>Crédito</th><th className="num">Saldo (DOP)</th><th /></tr></thead>
           <tbody>
             {clientes.map((c) => (
               <tr key={c.id} className={c.activo ? undefined : "inactivo"}>
@@ -119,7 +123,7 @@ export default async function Clientes({ params, searchParams }: {
                 <td>{c.rnc && <>{TIPOS_IDENTIFICACION[c.tipo_identificacion ?? "rnc"]} {c.rnc}</>}</td>
                 <td>{c.ncf_predeterminado ?? (c.rnc ? "B01" : "B02")}</td>
                 <td>{c.categoria ? CATEGORIAS[c.categoria] : "—"}{c.empresa_vinculada_id && <div className="sub" style={{ margin: 0 }}>de la ficha</div>}</td>
-                <td>{c.retenciones.map((r) => nombreRetencion.get(r)).filter(Boolean).join(", ") || "—"}</td>
+                {retiene && <td>{c.retenciones.map((r) => nombreRetencion.get(r)).filter(Boolean).join(", ") || "—"}</td>}
                 <td>{c.dias_credito ? `${c.dias_credito} días` : "Contado"}</td>
                 <td className="num">{verMonto(c.saldo)}</td>
                 <td className="num" style={{ whiteSpace: "nowrap" }}>

@@ -115,6 +115,13 @@ h3 { color: var(--titulo); }
 .menu .seccion-cuerpo, .menu .subgrupo { display: flex; flex-direction: column; gap: 2px; }
 .menu .seccion-cuerpo { padding: 0 0 10px 6px; }
 .menu .seccion-cuerpo .grupo { padding-top: 10px; }
+.menu .subseccion > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 8px; color: var(--dorado); font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
+.menu .subseccion > summary::-webkit-details-marker { display: none; }
+.menu .subseccion > summary::after { content: "▸"; transition: transform 0.15s; }
+.menu .subseccion[open] > summary::after { transform: rotate(90deg); }
+.menu .subseccion > summary:hover { background: rgba(255, 255, 255, 0.08); }
+.menu .subseccion > summary:focus-visible { outline: 2px solid var(--dorado); outline-offset: 2px; }
+.menu .subseccion > .subgrupo { padding-left: 8px; }
 .menu .nota-menu { margin: 0; padding: 4px 10px 8px; font-size: 0.85rem; color: rgba(255, 255, 255, 0.7); }
 .menu .nota-menu a { padding: 0; border: 0; color: var(--dorado); }
 .menu-cabeza { display: flex; align-items: center; gap: 8px; }

@@ -146,7 +146,7 @@ export function FormularioFactura({ accion, clientes, servicios, impuestos, impu
   const invalido = !clienteId || total <= 0 || lineaInvalida;
 
   return (
-    <form onSubmit={alEnviar(enviar)} className="ui-factura">
+    <form onSubmit={alEnviar(enviar)} className="ui-factura ancha">
       <div className="ui-factura-contenido">
         <Panel titulo="Datos del comprobante">
           <div className="ui-form-grilla">
@@ -276,8 +276,8 @@ export function FormularioFactura({ accion, clientes, servicios, impuestos, impu
         </Panel>
       </div>
 
-      <aside className="ui-panel ui-resumen" aria-label="Resumen de la factura">
-        <header><h2>Resumen</h2></header>
+      <section className="ui-panel ui-resumen" aria-label="Totales de la factura">
+        <header><h2>Totales</h2></header>
         <div className="cuerpo">
           <dl>
             {descontado > 0 && <><dt>Precio</dt><dd>{verMonto(r2(subtotal + descontado))}</dd><dt>Descuento</dt><dd>-{verMonto(descontado)}</dd></>}
@@ -300,7 +300,7 @@ export function FormularioFactura({ accion, clientes, servicios, impuestos, impu
           </p>
           {estado.error && <p className="ui-nota error" role="alert">{estado.error}</p>}
         </div>
-      </aside>
+      </section>
     </form>
   );
 }

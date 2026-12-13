@@ -19,7 +19,7 @@ import { Icono } from "./ui/icono";
 // usuarios de los clientes con más de una empresa sí la cambian bajo la barra.
 export function Marco({ firma, clientes, actual, usuario, perfil, admin, crearClientes = false, auditoria, pestanas = null, pestanasPropia = false, soloCliente = false, chatSinLeer = 0, sinNegocio = false, franja, children }: {
   firma: { id: string; nombre: string };
-  clientes: { id: string; nombre: string; propia?: boolean; empire?: boolean }[];
+  clientes: { id: string; nombre: string; propia?: boolean; empire?: boolean; usa_retenciones?: boolean }[];
   actual: string | null;
   usuario: Usuario;
   perfil: string;
@@ -35,7 +35,7 @@ export function Marco({ firma, clientes, actual, usuario, perfil, admin, crearCl
   children: React.ReactNode;
 }) {
   // Las empresas de la dueña van en «Contabilidad» (Prioridad 1.1), sin «SRL» al final para que el menú quede corto.
-  const propias = soloCliente ? [] : clientes.filter((c) => c.propia).map((p) => ({ id: p.id, nombre: nombreCorto(p.nombre), empire: !!p.empire }));
+  const propias = soloCliente ? [] : clientes.filter((c) => c.propia).map((p) => ({ id: p.id, nombre: nombreCorto(p.nombre), empire: !!p.empire, retenciones: !!p.usa_retenciones }));
   const datosMenu = { firmaId: firma.id, empresaId: actual, admin, crearClientes, auditoria, pestanas, propias, pestanasPropia, sinNegocio };
   // Las pantallas del menú también se buscan desde el buscador de arriba.
   const pantallas = soloCliente ? [] : [...accesosDirectos(firma.id).map((x) => ({ ...x, seccion: "A la vista" })),

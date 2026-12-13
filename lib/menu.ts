@@ -7,7 +7,7 @@ import { FUERA_DEL_MENU, GRUPO_PRIVADO, PESTANAS_CLIENTE, PESTANAS_CONTABLES, PE
 // están en el menú: van en los dos íconos de la barra de arriba. Lo que el documento nombra y todavía no existe (Laboratorio de Imperios) llega en su
 // entrega y por ahora no se ofrece.
 
-export type Propia = { id: string; nombre: string; empire: boolean };
+export type Propia = { id: string; nombre: string; empire: boolean; retenciones?: boolean }; // retenciones: se usan en sus cobros (migración 131)
 
 export type DatosMenu = {
   firmaId: string;
@@ -23,7 +23,7 @@ export type DatosMenu = {
 
 // base y ruta: para los enlaces a una pestaña de una empresa, con ellos se sabe cuál está abierta.
 export type Enlace = { href: string; nombre: string; base?: string; ruta?: string };
-export type Grupo = { titulo?: string; enlaces: Enlace[] };
+export type Grupo = { titulo?: string; enlaces: Enlace[]; plegable?: boolean }; // plegable: se abre y se cierra dentro del menú
 export type SeccionMenu = { clave: string; titulo: string; grupos: Grupo[]; nota?: string };
 
 // Pantallas dentro de una pestaña que tienen su propio acceso en el menú.
@@ -127,34 +127,48 @@ function contabilidad(d: DatosMenu, firma: string, empire: Propia | null, e: (ru
     const l = enlaces.filter((x): x is Enlace => !!x);
     if (l.length) grupos.push({ titulo, enlaces: l });
   };
-  // Las pestañas de una empresa de la dueña, con sus grupos.
-  const pestanasDe = (empresa: Propia, ve: string[] | null, conResumen: boolean) => {
-    for (const s of PESTANAS_CLIENTE) {
-      // Lo del día a día de un cliente (documentos, expediente, solicitudes, bitácora) no es de una empresa propia.
-      if (s.grupo === "Cliente elegido") continue;
-      agregar(s.grupo === "Configuración del cliente" ? "Configuración" : s.grupo === GRUPO_PRIVADO ? "Salidas de dinero" : s.grupo,
-        s.enlaces.filter(([r]) => (conResumen || r !== "") && !FUERA_DEL_MENU.includes(r) && puedeVer(ve, r)
-          && (empresa.empire || !PESTANAS_SOLO_PROPIA.includes(r)) && (r !== "/historial" || d.empresaId !== empresa.id || d.auditoria))
-          .map(([r, n]) => ({ href: `/e/${empresa.id}${r}`, nombre: r === "" ? "Resumen" : n, base: `/e/${empresa.id}`, ruta: r })));
-    }
-  };
+  // Las pestañas de una empresa de la dueña que la persona ve. Lo del día a día de un cliente (documentos, expediente, solicitudes,
+  // bitácora) no es de una empresa propia.
+  const pestanas = (empresa: Propia, ve: string[] | null) => PESTANAS_CLIENTE.filter((s) => s.grupo !== "Cliente elegido").flatMap((s) =>
+    s.enlaces.filter(([r]) => r !== "" && !FUERA_DEL_MENU.includes(r) && puedeVer(ve, r)
+      && (empresa.empire || !PESTANAS_SOLO_PROPIA.includes(r)) && (r !== "/historial" || d.empresaId !== empresa.id || d.auditoria)
+      && (r !== "/fiscal/retenciones" || !empresa.empire || empresa.retenciones))
+      .map(([r, n]) => ({ grupo: s.grupo, enlace: { href: `/e/${empresa.id}${r}`, nombre: n, base: `/e/${empresa.id}`, ruta: r } })));
   // Los reportes del negocio son de Empire, así que van aquí (esta sección no sale a quien no ve el negocio).
   const negocio = d.admin ? { href: `${firma}/negocio`, nombre: "Reportes del negocio" } : null;
   if (!(empire && d.pestanasPropia !== false)) agregar(undefined, [negocio]);
-  // Solo quien administra ve la contabilidad y el presupuesto; la facturación tiene su propio menú (11-dic-2026).
+  // Solo quien administra ve la contabilidad y el presupuesto; la facturación tiene su propio menú (11-dic-2026). Va por grupos que se
+  // abren y se cierran, con el presupuesto primero (correcciones del 12-dic).
   if (empire && d.pestanasPropia !== false && d.admin) {
-    agregar(empire.nombre, [e("", "Resumen de Empire"), d.admin ? { href: `${firma}/empire/presupuesto`, nombre: "Presupuesto" } : null,
-      d.admin ? { href: `${firma}/empire/reportes`, nombre: "Reportes de Empire" } : null, negocio]);
-    agregar("Cobros de Empire", [
-      { href: `${firma}/empire/tareas`, nombre: "Tareas de cobro" }, { href: `${firma}/empire/mensajes`, nombre: "Mensajes de cobro" },
-      d.admin ? { href: `${firma}/empire/cargo-aplicacion`, nombre: "Cargo por la aplicación" } : null,
-    ]);
-    pestanasDe(empire, d.pestanasPropia, false);
+    agregar(empire.nombre, [e("", "Resumen de Empire")]);
+    const propias = pestanas(empire, d.pestanasPropia);
+    const de = (...rutas: string[]) => rutas.map((r) => propias.find((p) => p.enlace.ruta === r)?.enlace ?? null);
+    const firmaEnlace = (ruta: string, nombre: string) => ({ href: firma + ruta, nombre });
+    const grupos_: [string, (Enlace | null)[]][] = [
+      ["Presupuesto", [firmaEnlace("/empire/presupuesto", "Presupuesto"), firmaEnlace("/empire/reportes", "Reportes de Empire"), negocio]],
+      ["Facturación y cobros", [...de("/facturas", "/igualas", "/recurrentes", "/propuestas", "/cobros", "/anticipos", "/cxc", "/clientes", "/servicios"),
+        firmaEnlace("/empire/tareas", "Tareas de cobro"), firmaEnlace("/empire/mensajes", "Mensajes de cobro"), firmaEnlace("/empire/cargo-aplicacion", "Cargo por la aplicación")]],
+      ["Compras y pagos", de("/compras", "/pagos", "/cxp", "/proveedores", "/salidas")],
+      ["Bancos", de("/bancos")],
+      ["Asientos y libros", de("/asientos", "/plantillas", "/cierres", "/diario", "/mayor", "/balanza")],
+      ["Estados financieros", de("/estados")],
+      ["Impuestos", de("/dgii", "/comprobantes", "/fiscal", "/certificado", "/fiscal/impuestos", "/fiscal/retenciones")],
+      ["Configuración", de("/empresa", "/catalogo", "/configuracion", "/usuarios", "/historial")],
+    ];
+    const puestas = new Set(grupos_.flatMap(([, l]) => l.map((x) => x?.href)));
+    grupos_[grupos_.length - 1][1].push(...propias.filter((p) => !puestas.has(p.enlace.href)).map((p) => p.enlace)); // una pestaña nueva no se pierde
+    for (const [titulo, enlaces] of grupos_) {
+      const l = enlaces.filter((x): x is Enlace => !!x);
+      if (l.length) grupos.push({ titulo, enlaces: l, plegable: true });
+    }
   }
   const otras = d.propias.filter((p) => !p.empire);
   agregar("Otras empresas", otras.map((p) => ({ href: `/e/${p.id}`, nombre: p.nombre })));
   const abierta = otras.find((p) => p.id === d.empresaId);
-  if (abierta) pestanasDe(abierta, d.pestanas, false);
+  if (abierta) for (const s of PESTANAS_CLIENTE) {
+    agregar(s.grupo === "Configuración del cliente" ? "Configuración" : s.grupo === GRUPO_PRIVADO ? "Salidas de dinero" : s.grupo,
+      pestanas(abierta, d.pestanas).filter((p) => p.grupo === s.grupo).map((p) => p.enlace));
+  }
   const nota = !empire ? (d.admin ? "Falta el RNC de la firma para preparar la contabilidad de Empire. Se escribe en Administración › Empresas Empire." : "La contabilidad la ven quienes tienen acceso a ella.") : undefined;
   return { clave: "contabilidad", titulo: "Contabilidad", grupos, nota };
 }

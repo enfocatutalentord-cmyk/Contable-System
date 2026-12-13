@@ -91,7 +91,11 @@ test("Contabilidad tiene todas las herramientas de Empire, aunque se esté en ot
   const rutas = new Set(enlacesDe(armarMenus(admin), "contabilidad").filter((x) => x.base === "/e/emp").map((x) => x.ruta));
   const todas = PESTANAS_CLIENTE.filter((s) => s.grupo !== "Cliente elegido").flatMap((s) => s.enlaces.map(([r]) => r)).filter((r) => !["/cxc/estado", "/cxp/estado", "/socia"].includes(r));
   assert.ok(!rutas.has("/socia"), "la cuenta de la socia ya no está en el menú: lo personal va aparte");
-  assert.deepEqual(todas.filter((r) => !rutas.has(r)), []);
+  assert.deepEqual(todas.filter((r) => !rutas.has(r)), ["/fiscal/retenciones"], "apagadas, las retenciones no salen");
+  const con = armarMenus({ ...admin, propias: [{ ...empire, retenciones: true }] });
+  assert.ok(enlacesDe(con, "contabilidad").some((x) => x.ruta === "/fiscal/retenciones"));
+  assert.deepEqual(con.find((s) => s.clave === "contabilidad").grupos.filter((g) => g.plegable).map((g) => g.titulo),
+    ["Presupuesto", "Facturación y cobros", "Compras y pagos", "Bancos", "Asientos y libros", "Estados financieros", "Impuestos", "Configuración"]);
 });
 
 test("ninguna pantalla de un cliente se queda sin su lugar en los menús", () => {

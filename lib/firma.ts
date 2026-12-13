@@ -9,6 +9,7 @@ export type ClienteFirma = {
   id: string; nombre: string; rnc: string | null; activa: boolean; fecha_bloqueo: string | null;
   responsable_id: string | null; responsable: string | null;
   propia: boolean; // una empresa de la dueña: va en Contabilidad, no es un cliente (Prioridad 1.1)
+  usa_retenciones?: boolean; // Empire: sus pantallas de cobro piden retenciones (migración 131)
   empire: boolean; // la propia que factura a los clientes de la firma (bloque 1b)
   // Lista maestra (ficha del cliente, bloque 1a).
   categoria: string | null; tipo_cliente: string | null; estado_cliente: string; modalidad: string | null; origen: "vendario" | "aplicacion" | "manual"; nombre_provisional: boolean; en_constitucion: boolean;
@@ -31,7 +32,7 @@ export const equipoDe = (firmaId: string) => db()<{ id: string; nombre: string }
 export async function clientesDeFirma(firmaId: string, usuarioId: string, administrador: boolean, conInactivos = false): Promise<ClienteFirma[]> {
   return db()<ClienteFirma[]>`
     SELECT e.id, e.nombre, e.rnc, e.activa, to_char(e.fecha_bloqueo, 'YYYY-MM-DD') AS fecha_bloqueo, e.responsable_id, r.nombre AS responsable,
-           e.contabilidad_propia AS propia, e.id IS NOT DISTINCT FROM f.empresa_propia_id AS empire, e.categoria, e.tipo_cliente, e.estado_cliente, e.modalidad, e.como_llego, e.referido_por,
+           e.contabilidad_propia AS propia, e.id IS NOT DISTINCT FROM f.empresa_propia_id AS empire, e.usa_retenciones, e.categoria, e.tipo_cliente, e.estado_cliente, e.modalidad, e.como_llego, e.referido_por,
            CASE WHEN EXISTS (SELECT 1 FROM vendario_clientes v WHERE v.empresa_id = e.id) THEN 'vendario' WHEN e.alta_app IS NOT NULL THEN 'aplicacion' ELSE 'manual' END AS origen,
            e.nombre_provisional, e.en_constitucion, to_char(e.fecha_inicio_contrato, 'YYYY-MM-DD') AS fecha_inicio_contrato,
            (e.ficha_firmada IS NOT NULL AND e.hoja_firmada IS NOT NULL AND e.contrato_firmado IS NOT NULL) AS formalizado,

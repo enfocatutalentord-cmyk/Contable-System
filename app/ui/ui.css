@@ -141,6 +141,10 @@ dialog.ui-confirmar::backdrop { background: rgba(0, 20, 8, 0.5); }
 .ui-resumen .total { font-size: 1.25rem; font-weight: 700; border-top: 1px solid var(--borde); padding-top: 8px; margin-top: 4px; }
 .ui-resumen .botones { display: grid; gap: 8px; margin-top: 14px; }
 .ui-resumen .botones .ui-boton { justify-content: center; }
+.ui-factura.ancha { grid-template-columns: minmax(0, 1fr); }
+.ui-factura.ancha .ui-resumen { position: static; }
+.ui-factura.ancha .ui-resumen .cuerpo { width: 100%; max-width: 420px; margin-left: auto; }
+.contenido:has(.ui-factura.ancha) { max-width: none; }
 .ui-nota { margin: 0; padding: 8px 12px; border-radius: var(--radio); border: 1px solid var(--borde); font-size: .9rem; }
 .ui-nota.aviso { border-color: #d9a21b; background: rgba(217, 162, 27, .12); }
 .ui-nota.error { border-color: #c0392b; background: rgba(192, 57, 43, .1); }

@@ -7,6 +7,7 @@ import { listarCuentas } from "@/lib/cuentas";
 import { deudaPorCliente, pendientesAl, type DeudaCliente } from "@/lib/cxc";
 import { conEmpresa } from "@/lib/db";
 import { listarRetenciones } from "@/lib/fiscal";
+import { usaRetenciones } from "@/lib/uso-retenciones";
 import { deCentavos, hoyISO, verFecha, verMonto } from "@/lib/montos";
 import { registrarPagoVoucher } from "../../pago-voucher-acciones";
 
@@ -19,7 +20,7 @@ export default async function PagarConVoucher({ params, searchParams }: {
 }) {
   const { id } = await params;
   const sp = await searchParams;
-  await exigirPermiso(id, "contabilizar", "/cobros");
+  const { empire } = await exigirPermiso(id, "contabilizar", "/cobros");
   const hoy = hoyISO();
   // Desde el menú «Pagos de clientes» se llega sin cliente: se elige aquí mismo.
   if (!sp.cliente) return <ElegirQuienPago id={id} deudas={await conEmpresa(id, (tx) => deudaPorCliente(tx, hoy))} />;
@@ -28,7 +29,7 @@ export default async function PagarConVoucher({ params, searchParams }: {
     cliente: (await tx<{ nombre: string }[]>`SELECT nombre FROM clientes WHERE id = ${sp.cliente!}`)[0],
     pendientes: await pendientesAl(tx, "9999-12-31", sp.cliente),
     cuentas: (await listarCuentas(tx)).filter((c) => c.de_detalle && c.activa && c.codigo.startsWith("1101")),
-    retenciones: (await listarRetenciones(tx, hoy)).filter((r) => r.activo),
+    retenciones: (await usaRetenciones(tx, id, !!empire)) ? (await listarRetenciones(tx, hoy)).filter((r) => r.activo) : [],
   }));
   if (!d.cliente) notFound();
   const enPesos = d.pendientes.filter((f) => f.moneda === "DOP");
@@ -92,9 +93,11 @@ export default async function PagarConVoucher({ params, searchParams }: {
                 <label style={{ flex: "1 1 180px" }}>Referencia<input name="referencia" maxLength={60} placeholder="N.º de transferencia o cheque" /></label>
               </div>
               <label>Voucher (foto o PDF, hasta 25 MB)<input type="file" data-grande name="voucher" accept="image/jpeg,image/png,application/pdf" required /></label>
-              {retencion(1)}
-              {retencion(2)}
-              <p className="sub" style={{ margin: 0 }}>Lo que se abona a las facturas es lo que entró más lo retenido.</p>
+              {d.retenciones.length > 0 && <>
+                {retencion(1)}
+                {retencion(2)}
+                <p className="sub" style={{ margin: 0 }}>Lo que se abona a las facturas es lo que entró más lo retenido.</p>
+              </>}
             </Formulario>
           </Panel>
         )}
