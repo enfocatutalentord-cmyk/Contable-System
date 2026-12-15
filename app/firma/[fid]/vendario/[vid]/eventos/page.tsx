@@ -5,6 +5,7 @@ import { Chip, Cifra, Cifras, Pagina, Vacio, type Tono } from "@/app/ui/componen
 import { accesoFirma, esUuid, soloCliente } from "@/lib/acceso";
 import { db } from "@/lib/db";
 import { verFecha, verMonto } from "@/lib/montos";
+import { MOTIVOS_608 } from "@/lib/ventas";
 import { NOMBRE_EVENTO } from "@/lib/vendario-contable";
 import { reprocesarVendario } from "../../../../vendario-acciones";
 
@@ -33,9 +34,9 @@ export default async function EventosVendario({ params, searchParams }: {
   const mes = sp.mes && /^\d{4}-\d{2}$/.test(sp.mes) ? sp.mes : meses[0]?.mes ?? null;
   const soloPendientes = sp.estado === "pendientes";
   const eventos = await db()<{ id: string; seq: string | null; tipo: string; fecha: string | null; historico: boolean; total: string | null; estado: string; motivo: string | null;
-    factura_id: string | null; compra_id: string | null; asiento_id: string | null; ncf: string | null; numero: string | null; asiento: number | null }[]>`
+    factura_id: string | null; compra_id: string | null; asiento_id: string | null; ncf: string | null; numero: string | null; asiento: number | null; anula: string | null }[]>`
     SELECT x.id, x.seq::text, x.tipo, to_char(x.fecha, 'YYYY-MM-DD') AS fecha, x.historico, x.total::text, x.estado, x.motivo, x.factura_id, x.compra_id,
-           x.asiento_id, x.datos->'fiscal'->>'ncf' AS ncf, x.datos->'source'->>'number' AS numero, a.numero AS asiento
+           x.asiento_id, x.datos->'fiscal'->>'ncf' AS ncf, x.datos->'source'->>'number' AS numero, a.numero AS asiento, x.datos->>'void_reason' AS anula
       FROM vendario_eventos x LEFT JOIN asientos a ON a.id = x.asiento_id
      WHERE x.vendario_cliente_id = ${vid}
        AND (${soloPendientes} OR ${mes}::text IS NULL OR to_char(x.fecha, 'YYYY-MM') = ${mes})
@@ -77,7 +78,7 @@ export default async function EventosVendario({ params, searchParams }: {
                 <tr key={x.id}>
                   <td>{x.seq ?? "—"}</td>
                   <td>{x.fecha ? verFecha(x.fecha) : "—"}{x.historico && <div className="sub">histórico</div>}</td>
-                  <td>{NOMBRE_EVENTO[x.tipo] ?? x.tipo}<div className="sub">{[x.ncf, x.numero].filter(Boolean).join(" · ")}</div></td>
+                  <td>{NOMBRE_EVENTO[x.tipo] ?? x.tipo}<div className="sub">{[x.ncf, x.numero].filter(Boolean).join(" · ")}</div>{x.anula && <div className="sub">Motivo de la anulación: {x.anula}</div>}</td>
                   <td className="num">{x.total ? verMonto(x.total) : "—"}</td>
                   <td><Chip tono={TONO[x.estado] ?? "neutro"}>{ESTADO[x.estado] ?? x.estado}</Chip>{x.motivo && <div className="sub">{x.motivo}</div>}</td>
                   <td>
@@ -86,7 +87,14 @@ export default async function EventosVendario({ params, searchParams }: {
                     {e && x.asiento_id && <div><Link href={`${e}/asientos/${x.asiento_id}`}>Asiento {x.asiento ?? ""}</Link></div>}
                   </td>
                   <td>{(x.estado === "pendiente" || x.estado === "esperando") && c.empresa_id && (
-                    <Formulario accion={reprocesarVendario.bind(null, fid, vid, x.id)} boton="Reprocesar" className="fila"><span /></Formulario>
+                    <Formulario accion={reprocesarVendario.bind(null, fid, vid, x.id)} boton="Reprocesar" className="fila">
+                      {x.tipo === "purchase.voided" && /608/.test(x.motivo ?? "") ? (
+                        <select name="motivo608" aria-label="Tipo de anulación del 608" required defaultValue="">
+                          <option value="" disabled>Tipo de anulación (608)</option>
+                          {Object.entries(MOTIVOS_608).map(([k, v]) => <option key={k} value={k}>{k} · {v}</option>)}
+                        </select>
+                      ) : <span />}
+                    </Formulario>
                   )}</td>
                 </tr>
               ))}

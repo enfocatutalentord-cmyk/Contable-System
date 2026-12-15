@@ -103,7 +103,7 @@ export async function guardarMapeoVendario(firmaId: string, clienteId: string, _
   return { ok: `Mapeo guardado.${n ? ` Se reprocesaron ${n} eventos pendientes.` : ""}` };
 }
 
-export async function reprocesarVendario(firmaId: string, clienteId: string, eventoId: string | null): Promise<Estado> {
+export async function reprocesarVendario(firmaId: string, clienteId: string, eventoId: string | null, _previo?: Estado, fd?: FormData): Promise<Estado> {
   await equipo(firmaId);
   const c = await clienteDeFirma(firmaId, clienteId);
   if (!c) return { error: "El cliente no existe." };
@@ -111,7 +111,7 @@ export async function reprocesarVendario(firmaId: string, clienteId: string, eve
     if (!esUuid(eventoId)) return { error: "El evento no existe." };
     const [x] = await db()`SELECT 1 FROM vendario_eventos WHERE id = ${eventoId} AND vendario_cliente_id = ${clienteId}`;
     if (!x) return { error: "El evento no existe." };
-    const r = await contabilizarEvento(eventoId);
+    const r = await contabilizarEvento(eventoId, { motivo608: String(fd?.get("motivo608") ?? "") || null });
     revalidar(firmaId);
     return r.estado === "contabilizado" ? { ok: "Contabilizado." } : { error: r.motivo ?? "Sigue pendiente." };
   }

@@ -1,4 +1,7 @@
-# Integración Vendario ↔ Empire — acuerdo v1.0 (aprobado el 13-nov-2026)
+# Integración Vendario ↔ Empire — acuerdo v1.0.1 (v1.0 aprobada el 13-nov-2026)
+
+Cambios de la v1.0.1 (14-dic-2026): evento nuevo `purchase.voided`, anulación de una compra ya enviada (secciones 8 y 9). El sobre de los
+mensajes sigue con `"version": "1.0"`.
 
 Este documento lo usan **las dos plataformas**. Si algo cambia, cambia aquí primero y sube la versión.
 Vendario es la fuente de los datos de ventas, compras, gastos, caja y NCF; Empire lleva la contabilidad.
@@ -164,6 +167,17 @@ Campos comunes de `data`:
 - `party` es `null` en ventas a consumidor final sin documento.
 - `reverses`: en anulaciones, el `id` del evento original. El asiento es el inverso del original.
 
+**`purchase.voided`** (anulación de una compra): `reverses` = `id` del `purchase.received` original · `date` = fecha de la anulación ·
+`void_reason` = motivo · `entry` = el asiento ya invertido · `fiscal`, `party`, `amounts` y `source` = los de la compra original.
+
+Qué hace Empire:
+- Anula la compra (sale del 606) y deja el asiento inverso enlazado al original.
+- Si la compra no tenía NCF, registra solo el asiento.
+- Si la compra ya tiene pagos o notas de crédito en Empire, o el período está cerrado, no anula nada: el evento queda pendiente con el motivo.
+- Con comprobante propio (B11, B13, B17), el contable elige en Empire el tipo de anulación del formato 608.
+- Si la anulación llega antes de que se registre la compra, espera y se reprocesa sola.
+- Si el contable necesita más datos, los pide con el estado `necesita_info` (sección 6).
+
 ## 9. Eventos contables y su asiento sugerido
 
 Cuentas neutrales; Empire las mapea al catálogo de cada cliente.
@@ -199,6 +213,7 @@ Por forma de pago (`payment_methods.kind`): `cash` → CAJA · `transfer` → BA
 | `customer.advance` / `customer.advance_refund` | Saldo a favor recibido o devuelto | D CAJA · C ANTICIPOS_CLIENTES (y el inverso) |
 | `purchase.received` | Recepción de compra | D INVENTARIO (base) · D ITBIS_ADELANTADO · C CXP_SUPLIDORES — con NCF y RNC del suplidor |
 | `purchase.returned` | Devolución a suplidor | Inverso proporcional de la compra |
+| `purchase.voided` | Anulación de una compra ya enviada | Inverso exacto de la compra (`reverses`) |
 | `payable.paid` | Pago a suplidor | D CXP_SUPLIDORES · C CAJA/BANCO |
 | `expense.posted` / `expense.voided` | Gasto y su anulación | D GASTO:<categoría> · D ITBIS_ADELANTADO · C CAJA/BANCO (y el inverso) — con NCF, RNC y tipo 606 |
 | `inventory.adjusted` | Ajuste, daño o pérdida (no transferencias) | Pérdida: D AJUSTE_INVENTARIO · C INVENTARIO; sobrante: el inverso — valorado al costo |

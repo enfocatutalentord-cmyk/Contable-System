@@ -2,24 +2,28 @@
 // pasado a las cuentas del cliente; siempre crea los documentos que necesitan el 606, 607, 608 e IT-1 (decisión del 13-nov-2026: con solo
 // itbis_606_607_608 no hay asiento, como en el rediseño R3). Lo que no se puede todavía queda «pendiente» con el motivo, sin perderse.
 import { bitacora, ErrorContable, insertarAsiento, type LineaAsiento } from "./asientos.ts";
+import { esPropio } from "./compras.ts";
 import { conEmpresa, db, type Tx } from "./db.ts";
 import {
   centavos, contraparte, FORMA_606, FORMA_COBRO, impuestos, leerEntry, leerNcf, mapearLineas, NOMBRE_EVENTO, pagos, Pendiente, tasaDe, texto,
   tipoGasto, type PorTasa,
 } from "./vendario-contable.ts";
+import { MOTIVOS_608 } from "./ventas.ts";
 
 type Evento = {
   id: string; vendario_cliente_id: string; seq: string | null; tipo: string; fecha: string | null; revierte: string | null; datos: Record<string, unknown>;
   estado: string; cliente_estado: string; empresa_id: string | null; servicios: string[]; usuario_id: string | null;
+  asiento_id: string | null;       // ya registrado antes (una anulación que solo quedó como asiento): no se repite
+  motivo608?: string | null;       // lo elige el contable al anular un B11, B13 o B17
 };
 type Hecho = { asiento_id?: string | null; factura_id?: string | null; compra_id?: string | null; cobro_id?: string | null; pago_id?: string | null; venta_sin_comprobante_id?: string | null; nota?: string };
 
 const d2 = (c: bigint) => texto(c);
 
 // Contabiliza un evento. Devuelve su estado final.
-export async function contabilizarEvento(eventoId: string): Promise<{ estado: string; motivo?: string }> {
+export async function contabilizarEvento(eventoId: string, o: { motivo608?: string | null } = {}): Promise<{ estado: string; motivo?: string }> {
   const [e] = await db()<Evento[]>`
-    SELECT x.id, x.vendario_cliente_id, x.seq::text, x.tipo, to_char(x.fecha, 'YYYY-MM-DD') AS fecha, x.revierte, x.datos, x.estado,
+    SELECT x.id, x.vendario_cliente_id, x.seq::text, x.tipo, to_char(x.fecha, 'YYYY-MM-DD') AS fecha, x.revierte, x.datos, x.estado, x.asiento_id,
            v.estado AS cliente_estado, v.empresa_id, v.servicios, coalesce(v.aceptada_por, v.responsable_id) AS usuario_id
       FROM vendario_eventos x JOIN vendario_clientes v ON v.id = x.vendario_cliente_id WHERE x.id = ${eventoId}`;
   if (!e || !["esperando", "pendiente"].includes(e.estado)) return { estado: e?.estado ?? "no existe" };
@@ -31,7 +35,7 @@ export async function contabilizarEvento(eventoId: string): Promise<{ estado: st
   if (e.cliente_estado === "suspendida") return pendiente("Servicio suspendido");
   if (!e.fecha) return pendiente("El evento no trae la fecha");
   try {
-    const h = await conEmpresa(e.empresa_id, (tx) => aplicar(tx, e as Evento & { empresa_id: string; usuario_id: string; fecha: string }));
+    const h = await conEmpresa(e.empresa_id, (tx) => aplicar(tx, { ...e, motivo608: o.motivo608 } as Evento & { empresa_id: string; usuario_id: string; fecha: string }));
     await db()`
       UPDATE vendario_eventos SET estado = 'contabilizado', motivo = ${h.nota ?? null}, empresa_id = ${e.empresa_id}, asiento_id = ${h.asiento_id ?? null},
              factura_id = ${h.factura_id ?? null}, compra_id = ${h.compra_id ?? null}, cobro_id = ${h.cobro_id ?? null}, pago_id = ${h.pago_id ?? null},
@@ -70,9 +74,12 @@ async function aplicar(tx: Tx, e: Evento & { empresa_id: string; usuario_id: str
   const ref = leerNcf(fiscal.ncf)?.ncf ?? (typeof fuente.number === "string" ? fuente.number : null);
   const concepto = `${NOMBRE_EVENTO[e.tipo] ?? e.tipo}${ref ? ` ${ref}` : ""} (Vendario)`;
 
+  // Se revisa antes del asiento: la base no deja invertir dos veces el mismo y daría un motivo que no se entiende.
+  if (e.tipo === "purchase.voided" && e.revierte) await revisarAnulacionCompra(e);
+
   // El asiento del «entry», si el cliente lleva contabilidad. Una anulación queda enlazada al asiento del evento original.
-  let asientoId: string | null = null;
-  if (lleva) {
+  let asientoId: string | null = e.asiento_id;
+  if (lleva && !asientoId) {
     const lineas = mapearLineas(leerEntry(d.entry), mapeo);
     if (lineas.length) {
       let revierteA: string | null = null;
@@ -100,6 +107,7 @@ async function aplicar(tx: Tx, e: Evento & { empresa_id: string; usuario_id: str
     case "purchase.received":
     case "expense.posted": return { ...h, ...(await compra(con)) };
     case "expense.voided": return { ...h, ...(await anularGasto(con)) };
+    case "purchase.voided": return { ...h, ...(await anularCompraRecibida(con)) };
     case "payable.paid": return { ...h, ...(await pagoCxp(con)) };
     // Solo asiento (no hay documento fiscal): anticipos, devolución a suplidor sin NCF, ajustes y caja.
     default: return { ...h, nota: lleva ? undefined : "Sin contabilidad en Empire: este evento solo lleva asiento" };
@@ -352,7 +360,8 @@ async function pagoCxp(c: Con): Promise<Hecho> {
   const numero = String(((e.datos.source ?? {}) as Record<string, unknown>).number ?? "");
   const o = numero ? await documentoPorNumero(e.vendario_cliente_id, ["purchase.received"], numero) : null;
   if (!o?.compra_id) return { nota: "Pago sin compra con NCF en Empire: solo asiento" };
-  const [cp] = await tx<{ proveedor_id: string }[]>`SELECT proveedor_id FROM compras WHERE id = ${o.compra_id}`;
+  const [cp] = await tx<{ proveedor_id: string; anulada: boolean }[]>`SELECT proveedor_id, anulada FROM compras WHERE id = ${o.compra_id}`;
+  if (cp.anulada) throw new Pendiente(`La compra ${numero} ya está anulada: no se le puede aplicar este pago`);
   let pagoId: string | null = null;
   for (const p of pagos(e.datos.payments)) pagoId = await pago(c, { compraId: o.compra_id, proveedorId: cp.proveedor_id, pago: p });
   return { pago_id: pagoId, compra_id: o.compra_id };
@@ -365,6 +374,51 @@ async function anularGasto(c: Con): Promise<Hecho> {
   await tx`UPDATE pagos SET anulado = true, motivo_anulacion = 'Gasto anulado en Vendario', anulado_por = ${e.usuario_id}, anulado_en = now()
             WHERE vendario_evento_id = ${e.revierte} AND NOT anulado`;
   await tx`UPDATE compras SET anulada = true, anulada_por = ${e.usuario_id}, anulada_en = now() WHERE id = ${o.compra_id}`;
+  return { compra_id: o.compra_id };
+}
+
+async function revisarAnulacionCompra(e: Con["e"]) {
+  const [x] = await db()<{ tipo: string; vendario_cliente_id: string; repetida: boolean }[]>`
+    SELECT tipo, vendario_cliente_id,
+           EXISTS (SELECT 1 FROM vendario_eventos y WHERE y.revierte = ${e.revierte} AND y.tipo = 'purchase.voided'
+                      AND y.estado = 'contabilizado' AND y.id <> ${e.id}) AS repetida
+      FROM vendario_eventos WHERE id = ${e.revierte}`;
+  if (!x) return; // todavía no llegó la compra: lo dice «original»
+  if (x.tipo !== "purchase.received" || x.vendario_cliente_id !== e.vendario_cliente_id) throw new Pendiente("El evento que dice anular no es una compra de este cliente");
+  if (x.repetida) throw new Pendiente("Esta compra ya se anuló con otro evento");
+}
+
+// Anulación de una compra ya enviada: sale del 606. El «entry» ya viene invertido y queda enlazado al de la compra. Si algo impide
+// anularla (pagos, notas, período cerrado), no se toca nada y queda pendiente con el motivo.
+async function anularCompraRecibida(c: Con): Promise<Hecho> {
+  const { tx, e } = c;
+  const o = await original(e);
+  if (!o.compra_id) return { nota: "La compra original no tenía NCF: no estaba en el 606, solo asiento" };
+  const [cp] = await tx<{ ncf: string; tipo_comprobante: string; anulada: boolean; fecha: string; mes: string; cerrado: string | null }[]>`
+    SELECT c.ncf, c.tipo_comprobante, c.anulada, to_char(c.fecha, 'YYYY-MM-DD') AS fecha, to_char(c.fecha, 'DD/MM/YYYY') AS mes,
+           to_char(e.fecha_bloqueo, 'YYYY-MM-DD') AS cerrado
+      FROM compras c JOIN empresas e ON e.id = c.empresa_id WHERE c.id = ${o.compra_id} FOR UPDATE OF c`;
+  if (!cp) throw new Pendiente("No está en Empire la compra que se anula");
+  if (cp.anulada) throw new Pendiente(`La compra ${cp.ncf} ya está anulada`);
+  if (cp.cerrado && (cp.fecha <= cp.cerrado || e.fecha <= cp.cerrado)) {
+    throw new Pendiente(`No se anuló la compra ${cp.ncf} (del ${cp.mes}): el período está cerrado`);
+  }
+  const [u] = await tx<{ pagos: number; notas: number }[]>`
+    SELECT (SELECT count(*)::int FROM aplicaciones_pago a JOIN pagos p ON p.id = a.pago_id WHERE a.compra_id = ${o.compra_id} AND NOT p.anulado) AS pagos,
+           (SELECT count(*)::int FROM compras WHERE compra_origen_id = ${o.compra_id} AND estado = 'registrada' AND NOT anulada) AS notas`;
+  if (u.pagos || u.notas) {
+    const que = [u.pagos && "pagos", u.notas && "notas de crédito"].filter(Boolean).join(" y ");
+    throw new Pendiente(`No se anuló la compra ${cp.ncf}: tiene ${que} en Empire. Hay que anularlos primero`);
+  }
+  // Comprobante propio (B11, B13, B17): va al 608 y, como en la anulación manual, el contable elige el tipo de anulación.
+  const motivo608 = esPropio(cp.tipo_comprobante) ? e.motivo608 ?? null : null;
+  if (esPropio(cp.tipo_comprobante) && !(motivo608 && motivo608 in MOTIVOS_608)) {
+    throw new Pendiente(`Elige el tipo de anulación del formato 608 para anular el ${cp.ncf}`);
+  }
+  const motivo = typeof e.datos.void_reason === "string" && e.datos.void_reason.trim() ? e.datos.void_reason.trim() : "Compra anulada en Vendario";
+  await tx`UPDATE compras SET anulada = true, motivo_anulacion = ${motivo}, motivo_608 = ${motivo608}, anulada_por = ${e.usuario_id}, anulada_en = now()
+            WHERE id = ${o.compra_id}`;
+  await bitacora(tx, e.empresa_id, e.usuario_id, "compra_anulada", { ncf: cp.ncf, motivo, vendario: e.id });
   return { compra_id: o.compra_id };
 }
 

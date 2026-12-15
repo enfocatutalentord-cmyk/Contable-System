@@ -3,6 +3,7 @@
 // cuenta sin mapear (pendiente y reproceso), cliente no aceptado y cliente con solo el servicio de ITBIS (sin asiento).
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
 import postgres from "postgres";
 import { centavos, impuestos, leerEntry, leerNcf, mapearLineas, Pendiente, tasaDe, tipoGasto } from "../lib/vendario-contable.ts";
@@ -126,7 +127,7 @@ test("cliente no aceptado: el evento queda pendiente; al aceptar y mapear se con
   const id = (codigo) => cuentas.find((x) => x.codigo === codigo).id;
   await r.guardarMapeo(empresa, ana, [["CAJA", id("110101")], ["BANCO", id("110103")], ["CXC_CLIENTES", id("110201")], ["VENTAS", id("410102")],
     ["DEVOLUCIONES_VENTAS", id("410103")], ["ITBIS_POR_PAGAR", id("210201")], ["ITBIS_ADELANTADO", id("110401")], ["COSTO_VENTAS", id("510101")],
-    ["INVENTARIO", id("110301")], ["GASTO:Luz", id("610202")], ["FALTANTE_CAJA", id("610214")]]);
+    ["INVENTARIO", id("110301")], ["CXP_SUPLIDORES", id("210101")], ["GASTO:Luz", id("610202")], ["FALTANTE_CAJA", id("610214")]]);
   assert.equal(await r.contabilizarPendientes({ clienteId: cliente }), 1);
   const x = await evento(temprana.id);
   assert.equal(x.estado, "contabilizado");
@@ -228,6 +229,125 @@ test("cliente con solo el servicio de ITBIS: factura y cobro para el 607, sin as
   assert.equal(x.asiento_id, null);
   const [f] = await ver(e2, (tx) => tx`SELECT estado, ncf, asiento_id FROM facturas WHERE id = ${x.factura_id}`);
   assert.deepEqual([f.estado, f.ncf, f.asiento_id], ["emitida", "B0200000001", null]);
+});
+
+// ───── Anulación de compra (purchase.voided) ─────
+const ENTRY_COMPRA = [{ account: "INVENTARIO", debit: "200.00", credit: "0" }, { account: "ITBIS_ADELANTADO", debit: "36.00", credit: "0" },
+  { account: "CXP_SUPLIDORES", debit: "0", credit: "236.00" }];
+const compraV = (ncf, numero) => sobre(ORG, RNC, "accounting.event", {
+  event_type: "purchase.received", source: { kind: "purchase", id: randomUUID(), number: numero }, date: "2026-11-15",
+  fiscal: { ncf, ncf_type: ncf?.slice(1, 3) ?? null, modified_ncf: null }, party: { kind: "supplier", doc_type: "RNC", doc: "101820217", name: "Suplidor X" },
+  amounts: { subtotal: "200.00", discount: "0.00", taxes: [{ code: "ITBIS18", rate: "18.00", base: "200.00", tax: "36.00" }], total: "236.00" },
+  entry: ENTRY_COMPRA,
+});
+const anulaDe = (s) => sobre(ORG, RNC, "accounting.event", { ...s.data, event_type: "purchase.voided", reverses: s.id, date: "2026-11-16",
+  void_reason: "Se recibió dos veces", entry: ENTRY_COMPRA.map((l) => ({ account: l.account, debit: l.credit, credit: l.debit })) });
+const compraDe = async (id) => (await ver(empresa, (tx) => tx`SELECT anulada, anulada_por, anulada_en, motivo_anulacion, motivo_608 FROM compras WHERE id = ${id}`))[0];
+const asientosDe = async () => (await ver(empresa, (tx) => tx`SELECT count(*)::int AS n FROM asientos`))[0].n;
+
+test("anular compra con NCF: sale del 606, asiento inverso enlazado y el evento repetido no hace nada", conBase, async () => {
+  const s = compraV("B0100000501", "C-1");
+  await recibir(s);
+  const o = await evento(s.id);
+  const an = anulaDe(s);
+  await recibir(an);
+  const x = await evento(an.id);
+  assert.equal(x.estado, "contabilizado", x.motivo);
+  assert.equal(x.compra_id, o.compra_id);
+  const c = await compraDe(o.compra_id);
+  assert.deepEqual([c.anulada, c.motivo_anulacion, c.motivo_608, c.anulada_por, c.anulada_en !== null], [true, "Se recibió dos veces", null, ana, true]);
+  const [a] = await ver(empresa, (tx) => tx`SELECT revierte_a FROM asientos WHERE id = ${x.asiento_id}`);
+  assert.equal(a.revierte_a, o.asiento_id);
+  // El mismo mensaje otra vez, y otra anulación con distinto id: ningún asiento nuevo.
+  const n = await asientosDe();
+  await recibir(an);
+  const otra = anulaDe(s);
+  assert.match((await recibir(otra)).motivo, /ya se anuló/);
+  assert.equal(await asientosDe(), n);
+});
+
+test("anular compra sin NCF: solo asiento, con nota", conBase, async () => {
+  const s = compraV(null, "C-2");
+  await recibir(s);
+  const an = anulaDe(s);
+  await recibir(an);
+  const x = await evento(an.id);
+  assert.equal(x.estado, "contabilizado", x.motivo);
+  assert.match(x.motivo, /no tenía NCF/);
+  assert.equal(x.compra_id, null);
+  await cuadra(empresa, x.asiento_id);
+});
+
+test("anular compra con pagos o con el período cerrado: no se toca nada y queda pendiente", conBase, async () => {
+  const s = compraV("B0100000502", "C-3");
+  await recibir(s);
+  const o = await evento(s.id);
+  const pagoEv = sobre(ORG, RNC, "accounting.event", { event_type: "payable.paid", source: { kind: "purchase", number: "C-3" }, date: "2026-11-15",
+    payments: [{ kind: "cash", amount: "236.00" }], entry: [{ account: "CXP_SUPLIDORES", debit: "236.00", credit: "0" }, { account: "CAJA", debit: "0", credit: "236.00" }] });
+  await recibir(pagoEv);
+  const n = await asientosDe();
+  const an = anulaDe(s);
+  assert.match((await recibir(an)).motivo, /tiene pagos/);
+  assert.equal((await compraDe(o.compra_id)).anulada, false);
+  assert.equal(await asientosDe(), n);
+
+  const s2 = compraV("B0100000503", "C-4");
+  await recibir(s2);
+  await sql`UPDATE empresas SET fecha_bloqueo = '2026-11-15' WHERE id = ${empresa}`;
+  try {
+    const an2 = anulaDe(s2);
+    assert.match((await recibir(an2)).motivo, /período está cerrado/);
+    assert.equal((await compraDe((await evento(s2.id)).compra_id)).anulada, false);
+  } finally {
+    await sql`UPDATE empresas SET fecha_bloqueo = NULL WHERE id = ${empresa}`;
+  }
+});
+
+test("la anulación llega antes de contabilizar la compra: espera y después se aplica", conBase, async () => {
+  const s = compraV("B0100000504", "C-5");
+  const an = anulaDe(s);
+  assert.match((await recibir(an)).motivo, /Falta el evento original/);
+  await recibir(s);
+  assert.equal((await r.contabilizarEvento(an.id)).estado, "contabilizado");
+  assert.equal((await compraDe((await evento(s.id)).compra_id)).anulada, true);
+});
+
+test("comprobante propio: se pide el tipo de anulación del 608, como en la anulación manual", conBase, async () => {
+  const s = compraV("B1100000001", "C-6");
+  s.data.party = { kind: "supplier", doc_type: "CEDULA", doc: "00112345678", name: "Informal" };
+  await recibir(s);
+  const o = await evento(s.id);
+  assert.equal(o.estado, "contabilizado", o.motivo);
+  const an = anulaDe(s);
+  assert.match((await recibir(an)).motivo, /608/);
+  assert.equal((await r.contabilizarEvento(an.id, { motivo608: "04" })).estado, "contabilizado");
+  const c = await compraDe(o.compra_id);
+  assert.deepEqual([c.anulada, c.motivo_608], [true, "04"]);
+});
+
+test("anulación que antes quedó solo como asiento: la migración la reabre y anula la compra sin repetir el asiento", conBase, async () => {
+  const s = compraV("B0100000505", "C-7");
+  await recibir(s);
+  const an = anulaDe(s);
+  await recibir(an);
+  const previo = await evento(an.id);
+  // Como lo dejaba la versión anterior: evento registrado, con su asiento, pero sin tocar la compra.
+  const viejo = compraV("B0100000506", "C-8");
+  await recibir(viejo);
+  const anVieja = anulaDe(viejo);
+  await recibir({ ...anVieja, data: { ...anVieja.data, event_type: "inventory.adjusted" } });
+  await sql`UPDATE vendario_eventos SET tipo = 'purchase.voided' WHERE id = ${anVieja.id}`;
+  const antesDe = await evento(anVieja.id);
+  assert.deepEqual([antesDe.estado, antesDe.compra_id, antesDe.asiento_id !== null], ["contabilizado", null, true]);
+  const n = await asientosDe();
+  await sql.unsafe(readFileSync(new URL("../migraciones/133_vendario_compras_anuladas.sql", import.meta.url), "utf8"));
+  assert.equal((await evento(anVieja.id)).estado, "pendiente");
+  assert.equal((await evento(previo.id)).estado, "contabilizado", "las ya anuladas no se tocan");
+  assert.equal((await r.contabilizarEvento(anVieja.id)).estado, "contabilizado");
+  const x = await evento(anVieja.id);
+  assert.equal(x.asiento_id, antesDe.asiento_id);
+  assert.equal(await asientosDe(), n);
+  assert.equal((await compraDe((await evento(viejo.id)).compra_id)).anulada, true);
 });
 
 // ───── Parte 3: cuadre con Vendario (acuerdo, sección 10) ─────
