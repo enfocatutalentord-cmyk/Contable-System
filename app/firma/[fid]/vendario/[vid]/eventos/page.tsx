@@ -36,7 +36,7 @@ export default async function EventosVendario({ params, searchParams }: {
   const eventos = await db()<{ id: string; seq: string | null; tipo: string; fecha: string | null; historico: boolean; total: string | null; estado: string; motivo: string | null;
     factura_id: string | null; compra_id: string | null; asiento_id: string | null; ncf: string | null; numero: string | null; asiento: number | null; anula: string | null }[]>`
     SELECT x.id, x.seq::text, x.tipo, to_char(x.fecha, 'YYYY-MM-DD') AS fecha, x.historico, x.total::text, x.estado, x.motivo, x.factura_id, x.compra_id,
-           x.asiento_id, x.datos->'fiscal'->>'ncf' AS ncf, x.datos->'source'->>'number' AS numero, a.numero AS asiento, x.datos->>'void_reason' AS anula
+           x.asiento_id, x.datos->'fiscal'->>'ncf' AS ncf, x.datos->'source'->>'number' AS numero, a.numero AS asiento, coalesce(x.datos->>'void_reason', x.datos->>'correction_reason') AS anula
       FROM vendario_eventos x LEFT JOIN asientos a ON a.id = x.asiento_id
      WHERE x.vendario_cliente_id = ${vid}
        AND (${soloPendientes} OR ${mes}::text IS NULL OR to_char(x.fecha, 'YYYY-MM') = ${mes})
@@ -78,7 +78,7 @@ export default async function EventosVendario({ params, searchParams }: {
                 <tr key={x.id}>
                   <td>{x.seq ?? "—"}</td>
                   <td>{x.fecha ? verFecha(x.fecha) : "—"}{x.historico && <div className="sub">histórico</div>}</td>
-                  <td>{NOMBRE_EVENTO[x.tipo] ?? x.tipo}<div className="sub">{[x.ncf, x.numero].filter(Boolean).join(" · ")}</div>{x.anula && <div className="sub">Motivo de la anulación: {x.anula}</div>}</td>
+                  <td>{NOMBRE_EVENTO[x.tipo] ?? x.tipo}<div className="sub">{[x.ncf, x.numero].filter(Boolean).join(" · ")}</div>{x.anula && <div className="sub">{x.tipo === "purchase.corrected" ? "Motivo de la corrección" : "Motivo de la anulación"}: {x.anula}</div>}</td>
                   <td className="num">{x.total ? verMonto(x.total) : "—"}</td>
                   <td><Chip tono={TONO[x.estado] ?? "neutro"}>{ESTADO[x.estado] ?? x.estado}</Chip>{x.motivo && <div className="sub">{x.motivo}</div>}</td>
                   <td>

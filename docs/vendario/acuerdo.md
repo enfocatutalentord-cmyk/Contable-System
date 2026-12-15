@@ -1,4 +1,6 @@
-# Integración Vendario ↔ Empire — acuerdo v1.0.1 (v1.0 aprobada el 13-nov-2026)
+# Integración Vendario ↔ Empire — acuerdo v1.0.2 (v1.0 aprobada el 13-nov-2026)
+
+Cambios de la v1.0.2 (15-dic-2026): evento nuevo `purchase.corrected`, corrección del costo de una compra ya enviada (secciones 8 y 9).
 
 Cambios de la v1.0.1 (14-dic-2026): evento nuevo `purchase.voided`, anulación de una compra ya enviada (secciones 8 y 9). El sobre de los
 mensajes sigue con `"version": "1.0"`.
@@ -178,6 +180,21 @@ Qué hace Empire:
 - Si la anulación llega antes de que se registre la compra, espera y se reprocesa sola.
 - Si el contable necesita más datos, los pide con el estado `necesita_info` (sección 6).
 
+**`purchase.corrected`** (corrección del costo de una compra ya enviada): `reverses` = `id` del `purchase.received` original · `date` = fecha de la
+corrección · `correction_reason` = motivo · `previous_amounts` {`subtotal`, `tax_total`, `total`} = importes anteriores · `cost_correction` {`old_cost`,
+`new_cost`} · `returns` [{`number`, `old_total`, `new_total`}] = devoluciones recalculadas · `amounts` = importes **nuevos y completos** de la compra ·
+`entry` = **solo el ajuste neto** (la diferencia, ya neta de devoluciones), no el asiento completo. `fiscal`, `party` y `source` = los de la compra original.
+
+Qué hace Empire:
+- Cambia los importes de la compra (subtotal, ITBIS y total, y su línea) para que el 606 salga con el costo nuevo.
+- Registra `entry` tal cual como asiento de ajuste; no lo invierte ni lo recalcula. No es una anulación: el asiento no se enlaza como reversión.
+- Si la compra no tenía NCF, registra solo el asiento.
+- Si la compra ya tiene pagos o notas de crédito en Empire, está anulada o el período está cerrado, no cambia nada: el evento queda pendiente con el motivo.
+- Si llega antes de que se registre la compra, espera y se procesa sola.
+- Varias correcciones de la misma compra: cada una trae los importes completos y su ajuste; Empire las aplica en el orden de `seq`. Una que llega tarde,
+  cuando ya se aplicó una más nueva, solo deja su asiento y no devuelve la compra a importes anteriores.
+- Si `previous_amounts.total` no coincide con el total que Empire tiene, aplica los nuevos y deja una nota.
+
 ## 9. Eventos contables y su asiento sugerido
 
 Cuentas neutrales; Empire las mapea al catálogo de cada cliente.
@@ -214,6 +231,7 @@ Por forma de pago (`payment_methods.kind`): `cash` → CAJA · `transfer` → BA
 | `purchase.received` | Recepción de compra | D INVENTARIO (base) · D ITBIS_ADELANTADO · C CXP_SUPLIDORES — con NCF y RNC del suplidor |
 | `purchase.returned` | Devolución a suplidor | Inverso proporcional de la compra |
 | `purchase.voided` | Anulación de una compra ya enviada | Inverso exacto de la compra (`reverses`) |
+| `purchase.corrected` | Corrección del costo de una compra ya enviada | Solo el ajuste neto que trae `entry`, tal cual |
 | `payable.paid` | Pago a suplidor | D CXP_SUPLIDORES · C CAJA/BANCO |
 | `expense.posted` / `expense.voided` | Gasto y su anulación | D GASTO:<categoría> · D ITBIS_ADELANTADO · C CAJA/BANCO (y el inverso) — con NCF, RNC y tipo 606 |
 | `inventory.adjusted` | Ajuste, daño o pérdida (no transferencias) | Pérdida: D AJUSTE_INVENTARIO · C INVENTARIO; sobrante: el inverso — valorado al costo |

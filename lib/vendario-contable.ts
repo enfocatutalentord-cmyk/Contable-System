@@ -23,7 +23,7 @@ export const SUGERIDAS: Record<string, string> = {
 export const NOMBRE_EVENTO: Record<string, string> = {
   "sale.posted": "Venta", "sale.voided": "Anulación de venta", "sale.returned": "Devolución de venta", "receivable.paid": "Cobro de cuenta por cobrar",
   "customer.advance": "Saldo a favor recibido", "customer.advance_refund": "Saldo a favor devuelto", "purchase.received": "Compra recibida",
-  "purchase.voided": "Anulación de compra", "purchase.returned": "Devolución a suplidor", "payable.paid": "Pago a suplidor", "expense.posted": "Gasto", "expense.voided": "Anulación de gasto",
+  "purchase.voided": "Anulación de compra", "purchase.corrected": "Corrección de compra", "purchase.returned": "Devolución a suplidor", "payable.paid": "Pago a suplidor", "expense.posted": "Gasto", "expense.voided": "Anulación de gasto",
   "inventory.adjusted": "Ajuste de inventario", "cash.movement": "Movimiento de caja", "cash.closed": "Cierre de caja",
 };
 

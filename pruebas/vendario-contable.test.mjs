@@ -350,6 +350,159 @@ test("anulación que antes quedó solo como asiento: la migración la reabre y a
   assert.equal((await compraDe((await evento(viejo.id)).compra_id)).anulada, true);
 });
 
+// ───── Corrección de compra (purchase.corrected) ─────
+// Cada corrección trae los importes completos nuevos y, en «entry», solo el ajuste respecto a lo anterior.
+const corrige = (s, sub, entry, razon = "Costo mal digitado") => {
+  const base = Number(sub), itbis = Math.round(base * 18) / 100;
+  return sobre(ORG, RNC, "accounting.event", { ...s.data, event_type: "purchase.corrected", reverses: s.id, date: "2026-11-17", correction_reason: razon,
+    amounts: { subtotal: base.toFixed(2), discount: "0.00", taxes: [{ code: "ITBIS18", rate: "18.00", base: base.toFixed(2), tax: itbis.toFixed(2) }], total: (base + itbis).toFixed(2) },
+    previous_amounts: { subtotal: "200.00", tax_total: "36.00", total: "236.00" }, cost_correction: { old_cost: "200.00", new_cost: base.toFixed(2) }, returns: [], entry });
+};
+const SUBE = [{ account: "INVENTARIO", debit: "100.00", credit: "0" }, { account: "ITBIS_ADELANTADO", debit: "18.00", credit: "0" }, { account: "CXP_SUPLIDORES", debit: "0", credit: "118.00" }];
+const BAJA = [{ account: "INVENTARIO", debit: "0", credit: "50.00" }, { account: "ITBIS_ADELANTADO", debit: "0", credit: "9.00" }, { account: "CXP_SUPLIDORES", debit: "59.00", credit: "0" }];
+const importesDe = async (id) => {
+  const [c] = await ver(empresa, (tx) => tx`SELECT subtotal::text, itbis::text, total::text FROM compras WHERE id = ${id}`);
+  const [l] = await ver(empresa, (tx) => tx`SELECT count(*)::int AS n, sum(subtotal)::text AS sub, sum(itbis)::text AS itbis FROM lineas_compra WHERE compra_id = ${id}`);
+  const [t] = await ver(empresa, (tx) => tx`SELECT count(*)::int AS n, sum(monto)::text AS monto FROM impuestos_linea_compra WHERE compra_id = ${id}`);
+  return { compra: [c.subtotal, c.itbis, c.total], lineas: [l.n, l.sub, l.itbis], impuestos: [t.n, t.monto] };
+};
+
+test("corregir compra con NCF: la compra toma los importes nuevos, el ajuste se registra tal cual y el evento repetido no hace nada", conBase, async () => {
+  const s = compraV("B0100000601", "K-1");
+  await recibir(s);
+  const o = await evento(s.id);
+  const co = corrige(s, "300.00", SUBE);
+  await recibir(co);
+  const x = await evento(co.id);
+  assert.equal(x.estado, "contabilizado", x.motivo);
+  assert.equal(x.compra_id, o.compra_id);
+  assert.deepEqual(await importesDe(o.compra_id), { compra: ["300.00", "54.00", "354.00"], lineas: [1, "300.00", "54.00"], impuestos: [1, "54.00"] });
+  assert.equal((await compraDe(o.compra_id)).anulada, false);
+  // El asiento es el ajuste (100 + 18 = 118 al debe), no el inverso, y no se enlaza como reversión.
+  assert.equal(await cuadra(empresa, x.asiento_id), "118.00");
+  const [a] = await ver(empresa, (tx) => tx`SELECT revierte_a, concepto FROM asientos WHERE id = ${x.asiento_id}`);
+  assert.equal(a.revierte_a, null);
+  assert.match(a.concepto, /Corrección de compra/);
+  const n = await asientosDe();
+  await recibir(co);
+  assert.equal(await asientosDe(), n);
+  assert.deepEqual((await importesDe(o.compra_id)).compra, ["300.00", "54.00", "354.00"]);
+  // La protección de la base sigue: fuera de una corrección, una compra registrada no se modifica.
+  await assert.rejects(ver(empresa, (tx) => tx`UPDATE compras SET total = 1, subtotal = 1, itbis = 0 WHERE id = ${o.compra_id}`), /no se modifica/);
+  await assert.rejects(ver(empresa, (tx) => tx`DELETE FROM lineas_compra WHERE compra_id = ${o.compra_id}`), /no se modifican/);
+});
+
+test("corregir compra sin NCF: solo asiento, con nota", conBase, async () => {
+  const s = compraV(null, "K-2");
+  await recibir(s);
+  const co = corrige(s, "300.00", SUBE);
+  await recibir(co);
+  const x = await evento(co.id);
+  assert.equal(x.estado, "contabilizado", x.motivo);
+  assert.match(x.motivo, /no tenía NCF/);
+  assert.equal(x.compra_id, null);
+  assert.equal(await cuadra(empresa, x.asiento_id), "118.00");
+});
+
+test("corregir compra con pagos o con el período cerrado: no se toca nada y queda pendiente", conBase, async () => {
+  const s = compraV("B0100000602", "K-3");
+  await recibir(s);
+  const o = await evento(s.id);
+  await recibir(sobre(ORG, RNC, "accounting.event", { event_type: "payable.paid", source: { kind: "purchase", number: "K-3" }, date: "2026-11-15",
+    payments: [{ kind: "cash", amount: "236.00" }], entry: [{ account: "CXP_SUPLIDORES", debit: "236.00", credit: "0" }, { account: "CAJA", debit: "0", credit: "236.00" }] }));
+  const n = await asientosDe();
+  const co = corrige(s, "300.00", SUBE);
+  const res = await recibir(co);
+  assert.equal(res.estado, "pendiente");
+  assert.match(res.motivo, /tiene pagos/);
+  assert.deepEqual((await importesDe(o.compra_id)).compra, ["200.00", "36.00", "236.00"]);
+  assert.equal(await asientosDe(), n);
+
+  const s2 = compraV("B0100000603", "K-4");
+  await recibir(s2);
+  await sql`UPDATE empresas SET fecha_bloqueo = '2026-11-15' WHERE id = ${empresa}`;
+  try {
+    const res2 = await recibir(corrige(s2, "300.00", SUBE));
+    assert.match(res2.motivo, /período está cerrado/);
+    assert.deepEqual((await importesDe((await evento(s2.id)).compra_id)).compra, ["200.00", "36.00", "236.00"]);
+  } finally {
+    await sql`UPDATE empresas SET fecha_bloqueo = NULL WHERE id = ${empresa}`;
+  }
+});
+
+test("dos correcciones seguidas: cada una deja sus importes y la compra termina con los de la última", conBase, async () => {
+  const s = compraV("B0100000604", "K-5");
+  await recibir(s);
+  const o = await evento(s.id);
+  const c1 = corrige(s, "300.00", SUBE);
+  const c2 = corrige(s, "250.00", BAJA, "Se bajó el costo");
+  c2.data.previous_amounts = { subtotal: "300.00", tax_total: "54.00", total: "354.00" };
+  assert.equal((await recibir(c1)).estado, "contabilizado");
+  assert.equal((await recibir(c2)).estado, "contabilizado");
+  assert.deepEqual(await importesDe(o.compra_id), { compra: ["250.00", "45.00", "295.00"], lineas: [1, "250.00", "45.00"], impuestos: [1, "45.00"] });
+  assert.equal(await cuadra(empresa, (await evento(c2.id)).asiento_id), "59.00");
+  assert.equal((await evento(c2.id)).motivo, null, "los importes anteriores coinciden: sin nota");
+});
+
+test("las correcciones se aplican en orden: la segunda espera a la primera", conBase, async () => {
+  const s = compraV("B0100000605", "K-6");
+  await recibir(s);
+  const o = await evento(s.id);
+  const c1 = corrige(s, "300.00", SUBE);
+  const c2 = corrige(s, "250.00", BAJA);
+  // Las dos llegan antes de que se registre nada de la primera: se guardan sin aplicar.
+  await recibir({ ...c1, data: { ...c1.data, event_type: "inventory.adjusted" } }).catch(() => null);
+  await sql`UPDATE vendario_eventos SET tipo = 'purchase.corrected', estado = 'pendiente', asiento_id = NULL, motivo = NULL WHERE id = ${c1.id}`;
+  const res = await recibir(c2);
+  assert.match(res.motivo, /corrección anterior/);
+  assert.deepEqual((await importesDe(o.compra_id)).compra, ["200.00", "36.00", "236.00"]);
+  assert.equal(await r.contabilizarPendientes({ clienteId: cliente }) >= 2, true);
+  assert.equal((await evento(c1.id)).estado, "contabilizado");
+  assert.equal((await evento(c2.id)).estado, "contabilizado");
+  assert.deepEqual((await importesDe(o.compra_id)).compra, ["250.00", "45.00", "295.00"]);
+});
+
+test("una corrección vieja que llega tarde deja solo su asiento y no devuelve la compra a importes anteriores", conBase, async () => {
+  const s = compraV("B0100000606", "K-7");
+  await recibir(s);
+  const o = await evento(s.id);
+  const c1 = corrige(s, "300.00", SUBE);
+  const c2 = corrige(s, "250.00", BAJA);
+  assert.equal((await recibir(c2)).estado, "contabilizado");
+  assert.deepEqual((await importesDe(o.compra_id)).compra, ["250.00", "45.00", "295.00"]);
+  assert.equal((await recibir(c1)).estado, "contabilizado");
+  assert.match((await evento(c1.id)).motivo, /corrección más nueva/);
+  assert.deepEqual((await importesDe(o.compra_id)).compra, ["250.00", "45.00", "295.00"]);
+});
+
+test("la corrección llega antes de contabilizar la compra: espera y después se aplica", conBase, async () => {
+  const s = compraV("B0100000607", "K-8");
+  const co = corrige(s, "300.00", SUBE);
+  assert.match((await recibir(co)).motivo, /Falta el evento de la compra que se corrige/);
+  await recibir(s);
+  assert.equal((await r.contabilizarEvento(co.id)).estado, "contabilizado");
+  assert.deepEqual((await importesDe((await evento(s.id)).compra_id)).compra, ["300.00", "54.00", "354.00"]);
+});
+
+test("corrección que antes quedó solo como asiento: la migración la reabre y corrige la compra sin repetir el asiento", conBase, async () => {
+  const s = compraV("B0100000608", "K-9");
+  await recibir(s);
+  const o = await evento(s.id);
+  const co = corrige(s, "300.00", SUBE);
+  // Como lo dejaba la versión anterior: evento registrado, con su asiento, pero sin tocar la compra.
+  await recibir({ ...co, data: { ...co.data, event_type: "inventory.adjusted" } });
+  await sql`UPDATE vendario_eventos SET tipo = 'purchase.corrected' WHERE id = ${co.id}`;
+  const antes = await evento(co.id);
+  assert.deepEqual([antes.estado, antes.compra_id, antes.asiento_id !== null], ["contabilizado", null, true]);
+  const n = await asientosDe();
+  await sql.unsafe(readFileSync(new URL("../migraciones/134_vendario_compras_corregidas.sql", import.meta.url), "utf8"));
+  assert.equal((await evento(co.id)).estado, "pendiente");
+  assert.equal((await r.contabilizarEvento(co.id)).estado, "contabilizado");
+  assert.equal((await evento(co.id)).asiento_id, antes.asiento_id);
+  assert.equal(await asientosDe(), n);
+  assert.deepEqual((await importesDe(o.compra_id)).compra, ["300.00", "54.00", "354.00"]);
+});
+
 // ───── Parte 3: cuadre con Vendario (acuerdo, sección 10) ─────
 test("cuadre: por tipo, por cuenta y evento por evento; lo que falta y lo que sobra", async () => {
   const { comparar, leerLedger } = await import("../lib/vendario-cuadre.ts");

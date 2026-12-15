@@ -76,6 +76,7 @@ async function aplicar(tx: Tx, e: Evento & { empresa_id: string; usuario_id: str
 
   // Se revisa antes del asiento: la base no deja invertir dos veces el mismo y daría un motivo que no se entiende.
   if (e.tipo === "purchase.voided" && e.revierte) await revisarAnulacionCompra(e);
+  if (e.tipo === "purchase.corrected") await revisarCorreccionCompra(e);
 
   // El asiento del «entry», si el cliente lleva contabilidad. Una anulación queda enlazada al asiento del evento original.
   let asientoId: string | null = e.asiento_id;
@@ -85,9 +86,10 @@ async function aplicar(tx: Tx, e: Evento & { empresa_id: string; usuario_id: str
       let revierteA: string | null = null;
       if (e.revierte) {
         const [o] = await db()<{ asiento_id: string | null; estado: string }[]>`SELECT asiento_id, estado FROM vendario_eventos WHERE id = ${e.revierte}`;
-        if (!o) throw new Pendiente("Falta el evento original de esta anulación");
+        if (!o) throw new Pendiente(e.tipo === "purchase.corrected" ? "Falta el evento de la compra que se corrige" : "Falta el evento original de esta anulación");
         if (o.estado !== "contabilizado") throw new Pendiente("El evento original todavía no está contabilizado");
-        revierteA = o.asiento_id;
+        // El «entry» de una corrección es solo el ajuste: se registra tal cual, no invierte el asiento de la compra.
+        if (e.tipo !== "purchase.corrected") revierteA = o.asiento_id;
       }
       const a = await insertarAsiento(tx, {
         empresaId: e.empresa_id, usuarioId: e.usuario_id, fecha: e.fecha, concepto, referencia: ref, origen: "vendario",
@@ -108,6 +110,7 @@ async function aplicar(tx: Tx, e: Evento & { empresa_id: string; usuario_id: str
     case "expense.posted": return { ...h, ...(await compra(con)) };
     case "expense.voided": return { ...h, ...(await anularGasto(con)) };
     case "purchase.voided": return { ...h, ...(await anularCompraRecibida(con)) };
+    case "purchase.corrected": return { ...h, ...(await corregirCompraRecibida(con)) };
     case "payable.paid": return { ...h, ...(await pagoCxp(con)) };
     // Solo asiento (no hay documento fiscal): anticipos, devolución a suplidor sin NCF, ajustes y caja.
     default: return { ...h, nota: lleva ? undefined : "Sin contabilidad en Empire: este evento solo lleva asiento" };
@@ -324,15 +327,10 @@ async function compra(c: Con): Promise<Hecho> {
     VALUES (${e.empresa_id}, ${n.tipo}, ${n.ncf}, ${proveedorId}, ${e.fecha}, ${vence}, 'DOP', 1, ${gasto}, ${["B02", "E32", "B13", "E43"].includes(n.tipo)},
             ${d2(imp.subtotal)}, ${d2(itbis)}, 0, ${d2(imp.total)}, ${typeof d.description === "string" ? d.description : `Vendario ${(d.source as Record<string, unknown>)?.number ?? ""}`},
             ${e.usuario_id}, ${e.id}) RETURNING id`;
-  for (const [i, t] of imp.tasas.entries()) {
-    const im = await impuestoPara(tx, t, e.fecha);
-    const [{ id: lineaId }] = await tx<{ id: string }[]>`
-      INSERT INTO lineas_compra (compra_id, empresa_id, orden, descripcion, clase, cantidad, precio, cuenta_id, subtotal, itbis, otros)
-      VALUES (${id}, ${e.empresa_id}, ${i + 1}, ${categoria ? String(categoria) : e.tipo === "purchase.received" ? "Mercancía (Vendario)" : "Gasto (Vendario)"},
-              ${e.tipo === "purchase.received" ? "bien" : "servicio"}, 1, ${d2(t.base)}, ${cuenta}, ${d2(t.base)}, ${d2(t.itbis)}, 0) RETURNING id`;
-    await tx`INSERT INTO impuestos_linea_compra (linea_id, compra_id, empresa_id, impuesto_id, tipo, tasa, monto)
-             VALUES (${lineaId}, ${id}, ${e.empresa_id}, ${im.id}, ${im.tipo}, ${im.tasa}, ${d2(t.itbis)})`;
-  }
+  await lineasDeCompra(tx, e.empresa_id, id, imp, e.fecha, {
+    cuenta, clase: e.tipo === "purchase.received" ? "bien" : "servicio",
+    descripcion: categoria ? String(categoria) : e.tipo === "purchase.received" ? "Mercancía (Vendario)" : "Gasto (Vendario)",
+  });
   await tx`UPDATE compras SET estado = 'registrada', asiento_id = ${c.asientoId}, registrada_por = ${e.usuario_id}, registrada_en = now() WHERE id = ${id}`;
   await bitacora(tx, e.empresa_id, e.usuario_id, "compra_registrada", { ncf: n.ncf, total: d2(imp.total), vendario: e.id });
   // Un gasto se paga al registrarlo (sus formas de pago); una compra de mercancía queda en cuentas por pagar hasta payable.paid.
@@ -341,6 +339,18 @@ async function compra(c: Con): Promise<Hecho> {
     for (const p of pagos(d.payments).filter((p) => p.kind !== "credit")) pagoId = await pago(c, { compraId: id, proveedorId, pago: p }) ?? pagoId;
   }
   return { compra_id: id, pago_id: pagoId };
+}
+
+// Una línea por tasa de ITBIS con su impuesto; lo comparten el registro de la compra y su corrección.
+async function lineasDeCompra(tx: Tx, empresaId: string, compraId: string, imp: ReturnType<typeof impuestos>, fecha: string, o: { cuenta: string; clase: string; descripcion: string }) {
+  for (const [i, t] of imp.tasas.entries()) {
+    const im = await impuestoPara(tx, t, fecha);
+    const [{ id: lineaId }] = await tx<{ id: string }[]>`
+      INSERT INTO lineas_compra (compra_id, empresa_id, orden, descripcion, clase, cantidad, precio, cuenta_id, subtotal, itbis, otros)
+      VALUES (${compraId}, ${empresaId}, ${i + 1}, ${o.descripcion}, ${o.clase}, 1, ${d2(t.base)}, ${o.cuenta}, ${d2(t.base)}, ${d2(t.itbis)}, 0) RETURNING id`;
+    await tx`INSERT INTO impuestos_linea_compra (linea_id, compra_id, empresa_id, impuesto_id, tipo, tasa, monto)
+             VALUES (${lineaId}, ${compraId}, ${empresaId}, ${im.id}, ${im.tipo}, ${im.tasa}, ${d2(t.itbis)})`;
+  }
 }
 
 async function pago(c: Con, o: { compraId: string; proveedorId: string; pago: { kind: string; amount: bigint; reference: string | null } }): Promise<string> {
@@ -420,6 +430,73 @@ async function anularCompraRecibida(c: Con): Promise<Hecho> {
             WHERE id = ${o.compra_id}`;
   await bitacora(tx, e.empresa_id, e.usuario_id, "compra_anulada", { ncf: cp.ncf, motivo, vendario: e.id });
   return { compra_id: o.compra_id };
+}
+
+async function revisarCorreccionCompra(e: Con["e"]) {
+  if (!e.revierte) throw new Pendiente("La corrección no dice qué compra corrige («reverses»)");
+  const [x] = await db()<{ tipo: string; vendario_cliente_id: string }[]>`SELECT tipo, vendario_cliente_id FROM vendario_eventos WHERE id = ${e.revierte}`;
+  if (!x) return; // todavía no llegó la compra: lo dice «original»
+  if (x.tipo !== "purchase.received" || x.vendario_cliente_id !== e.vendario_cliente_id) throw new Pendiente("El evento que dice corregir no es una compra de este cliente");
+}
+
+// Corrección del costo de una compra ya enviada: la compra toma los importes nuevos (para el 606) y el «entry», que ya es solo el ajuste,
+// se registra tal cual. Si algo impide tocar la compra (pagos, notas, período cerrado), no se toca nada y queda pendiente con el motivo.
+// Las correcciones de una misma compra se aplican en orden: cada una trae los importes completos.
+async function corregirCompraRecibida(c: Con): Promise<Hecho> {
+  const { tx, e } = c;
+  const o = await original(e);
+  if (!o.compra_id) return { nota: "La compra original no tenía NCF: no estaba en el 606, solo asiento" };
+  const [cp] = await tx<{ ncf: string; anulada: boolean; fecha: string; mes: string; cerrado: string | null; subtotal: string; itbis: string; total: string }[]>`
+    SELECT c.ncf, c.anulada, to_char(c.fecha, 'YYYY-MM-DD') AS fecha, to_char(c.fecha, 'DD/MM/YYYY') AS mes, to_char(e.fecha_bloqueo, 'YYYY-MM-DD') AS cerrado,
+           c.subtotal::text, c.itbis::text, c.total::text
+      FROM compras c JOIN empresas e ON e.id = c.empresa_id WHERE c.id = ${o.compra_id} FOR UPDATE OF c`;
+  if (!cp) throw new Pendiente("No está en Empire la compra que se corrige");
+  if (cp.anulada) throw new Pendiente(`La compra ${cp.ncf} está anulada: no se puede corregir`);
+  if (cp.cerrado && (cp.fecha <= cp.cerrado || e.fecha <= cp.cerrado)) {
+    throw new Pendiente(`No se corrigió la compra ${cp.ncf} (del ${cp.mes}): el período está cerrado`);
+  }
+  const [u] = await tx<{ pagos: number; notas: number }[]>`
+    SELECT (SELECT count(*)::int FROM aplicaciones_pago a JOIN pagos p ON p.id = a.pago_id WHERE a.compra_id = ${o.compra_id} AND NOT p.anulado) AS pagos,
+           (SELECT count(*)::int FROM compras WHERE compra_origen_id = ${o.compra_id} AND estado = 'registrada' AND NOT anulada) AS notas`;
+  if (u.pagos || u.notas) {
+    const que = [u.pagos && "pagos", u.notas && "notas de crédito"].filter(Boolean).join(" y ");
+    throw new Pendiente(`No se corrigió la compra ${cp.ncf}: tiene ${que} en Empire. Hay que anularlos primero`);
+  }
+  // En orden: una corrección anterior que no se ha aplicado va primero; si ya se aplicó una posterior, esta solo deja su asiento.
+  const [r] = await db()<{ falta_anterior: boolean; hay_posterior: boolean }[]>`
+    SELECT EXISTS (SELECT 1 FROM vendario_eventos y, vendario_eventos z
+                    WHERE z.id = ${e.id} AND y.tipo = 'purchase.corrected' AND y.revierte = ${e.revierte} AND y.id <> z.id
+                      AND y.estado IN ('esperando', 'pendiente')
+                      AND (CASE WHEN y.seq IS NOT NULL AND z.seq IS NOT NULL THEN y.seq < z.seq ELSE y.recibido_en < z.recibido_en END)) AS falta_anterior,
+           EXISTS (SELECT 1 FROM vendario_eventos y, vendario_eventos z
+                    WHERE z.id = ${e.id} AND y.tipo = 'purchase.corrected' AND y.revierte = ${e.revierte} AND y.id <> z.id AND y.estado = 'contabilizado'
+                      AND (CASE WHEN y.seq IS NOT NULL AND z.seq IS NOT NULL THEN y.seq > z.seq ELSE y.recibido_en > z.recibido_en END)) AS hay_posterior`;
+  if (r.falta_anterior) throw new Pendiente(`Antes hay que aplicar una corrección anterior de la compra ${cp.ncf}`);
+  if (r.hay_posterior) return { compra_id: o.compra_id, nota: "Ya se aplicó una corrección más nueva de esta compra: los importes no se cambian, solo el asiento" };
+
+  const imp = impuestos(e.datos.amounts);
+  const itbis = imp.tasas.reduce((s, t) => s + t.itbis, 0n);
+  if (imp.total <= 0n || imp.subtotal + itbis !== imp.total) throw new Pendiente("Los importes nuevos de la compra no son válidos");
+  const ant = (e.datos.previous_amounts ?? {}) as Record<string, unknown>;
+  const antes = typeof ant.total === "number" || typeof ant.total === "string" ? centavos(ant.total) : null;
+  const nota = antes !== null && antes !== centavos(cp.total)
+    ? `Los importes anteriores de Vendario (${d2(antes)}) no coinciden con los de Empire (${cp.total}): se aplicaron los nuevos` : undefined;
+
+  const [l] = await tx<{ cuenta_id: string; descripcion: string; clase: string }[]>`
+    SELECT cuenta_id, descripcion, clase FROM lineas_compra WHERE compra_id = ${o.compra_id} ORDER BY orden LIMIT 1`;
+  const cuenta = l?.cuenta_id ?? c.mapeo.get("INVENTARIO")
+    ?? (await tx<{ cuenta_id: string }[]>`SELECT cuenta_id FROM cuentas_empresa WHERE clave = 'gasto_general'`)[0]?.cuenta_id;
+  if (!cuenta) throw new Pendiente("El cliente no tiene cuenta de gastos en su configuración");
+  // Permiso de la base para tocar solo esta compra, solo en esta transacción.
+  await tx`SELECT set_config('app.vendario_corrige', ${o.compra_id}, true)`;
+  await tx`DELETE FROM lineas_compra WHERE compra_id = ${o.compra_id}`;
+  await tx`UPDATE compras SET subtotal = ${d2(imp.subtotal)}, itbis = ${d2(itbis)}, total = ${d2(imp.total)}, modificado_por = ${e.usuario_id}, modificado_en = now()
+            WHERE id = ${o.compra_id}`;
+  await lineasDeCompra(tx, e.empresa_id, o.compra_id, imp, cp.fecha, { cuenta, clase: l?.clase ?? "bien", descripcion: l?.descripcion ?? "Mercancía (Vendario)" });
+  await tx`SELECT set_config('app.vendario_corrige', '', true)`;
+  const motivo = typeof e.datos.correction_reason === "string" ? e.datos.correction_reason.trim() : "";
+  await bitacora(tx, e.empresa_id, e.usuario_id, "compra_corregida", { ncf: cp.ncf, antes: cp.total, ahora: d2(imp.total), motivo: motivo || null, vendario: e.id });
+  return { compra_id: o.compra_id, nota };
 }
 
 // ───── Mapeo de cuentas ─────
