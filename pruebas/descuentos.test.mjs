@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import postgres from "postgres";
 import { conEmpresa, db } from "../lib/db.ts";
-import { autorizarDescuento, avisosDeDescuentos, descuentosPorAutorizar, leerDescuento, precioDeCatalogo, revisarPrecios } from "../lib/descuentos.ts";
+import { autorizarDescuento, avisosDeDescuentos, descuentosPorAutorizar, leerDescuento, precioDeCatalogo, ajustarPrecios } from "../lib/descuentos.ts";
 import { crearEmpresa, crearFirma, leerFicha } from "../lib/empresas.ts";
 import { estadoFactura, leerFiltrosDocumentos, ESTADOS_FACTURA, listarFacturas } from "../lib/listas.ts";
 import { emitir, guardarBorradorFactura, rechazarDescuento, registrarCobro } from "../lib/ventas.ts";
@@ -74,20 +74,27 @@ const ver = async (id) => (await conEmpresa(propia, (tx) => tx`
          (SELECT sum(l.descuento) FROM lineas_factura l WHERE l.factura_id = f.id)::numeric(18,2)::text AS descuento
     FROM facturas f WHERE f.id = ${id}`))[0];
 const emite = (id) => conEmpresa(propia, (tx) => emitir(tx, { empresaId: propia, usuarioId: duena, facturaId: id }));
-const revisar = (lineas, extra = {}) => conEmpresa(propia, (tx) => revisarPrecios(tx, { clienteId: cliente, moneda: "DOP", hoy, autoriza: false, facturaId: null, lineas, ...extra }));
+const revisar = (lineas, extra = {}) => conEmpresa(propia, (tx) => ajustarPrecios(tx, { clienteId: cliente, moneda: "DOP", hoy, autoriza: false, facturaId: null, lineas: lineas.map((l) => ({ cantidad: 10000n, ...l })), ...extra }));
 
 test("el precio es el del catálogo para todos; sin precio en el catálogo se escribe; una línea libre solo la pone quien autoriza", conBase, async () => {
   assert.equal(await conEmpresa(propia, (tx) => precioDeCatalogo(tx, { servicioId: conPrecio, clienteId: cliente, hoy })), 100000n);
   await revisar([{ servicioId: conPrecio, precio: 100000n }, { servicioId: sinPrecio, precio: 777n }]);
-  await assert.rejects(revisar([{ servicioId: conPrecio, precio: 90000n }]), /el precio es el del catálogo \(RD\$1,000\.00\)/);
-  await assert.rejects(revisar([{ servicioId: conPrecio, precio: 90000n }], { autoriza: true }), /precio es el del catálogo/);
+  // Más bajo que la lista: queda el precio de lista y la diferencia pasa a descuento (lo autoriza la dueña).
+  const baja = await revisar([{ servicioId: conPrecio, precio: 90000n }]);
+  assert.equal(baja.rebaja, true);
+  assert.deepEqual([baja.lineas[0].precio, baja.lineas[0].descuento], [100000n, 10000n]);
+  assert.equal((await revisar([{ servicioId: conPrecio, precio: 90000n, cantidad: 20000n }])).lineas[0].descuento, 20000n);
+  // Más alto: pasa tal cual y avisa que hace falta el motivo.
+  const alta = await revisar([{ servicioId: conPrecio, precio: 120000n }]);
+  assert.deepEqual([alta.aumento, alta.lineas[0].precio], [true, 120000n]);
+  assert.equal((await revisar([{ servicioId: conPrecio, precio: 100000n }])).aumento, false);
   await assert.rejects(revisar([{ servicioId: null, precio: 500n }]), /elige el servicio del catálogo/);
   await revisar([{ servicioId: null, precio: 500n }], { autoriza: true });
   await assert.rejects(revisar([{ servicioId: conPrecio, precio: 100000n }], { moneda: "USD" }), /en dólares/);
   // Un precio acordado que ya venía en el borrador se respeta.
   const acordado = await guardar([linea({ precio: 80000n })]);
   await revisar([{ servicioId: conPrecio, precio: 80000n }], { facturaId: acordado });
-  await assert.rejects(revisar([{ servicioId: conPrecio, precio: 70000n }], { facturaId: acordado }), /precio es el del catálogo/);
+  assert.equal((await revisar([{ servicioId: conPrecio, precio: 70000n }], { facturaId: acordado })).lineas[0].descuento, 30000n);
 });
 
 test("el descuento se pide con motivo, el ITBIS sale sobre lo rebajado y sin autorizar no se emite", conBase, async () => {

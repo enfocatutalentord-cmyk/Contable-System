@@ -1,7 +1,8 @@
 import { ErrorContable } from "./asientos.ts";
 import { cargoDelCliente, conCargo } from "./cargo-aplicacion.ts";
 import { db, type Tx } from "./db.ts";
-import { aCentavos, deCentavos, leerMonto, verMonto } from "./montos.ts";
+import { redondearDiv } from "./calculos.ts";
+import { aCentavos, leerMonto, verMonto } from "./montos.ts";
 import { preciosVigentes } from "./precios.ts";
 
 // Facturar en Empire (reconstrucción 3c): el precio es el del catálogo y no se cambia al facturar; un descuento se pone aparte, la factura lo
@@ -32,28 +33,40 @@ export async function precioDeCatalogo(tx: Tx, d: { servicioId: string; clienteI
 }
 
 // Revisa los precios de una factura hecha a mano en Empire. Lo que ya venía en el borrador (una iguala, un trabajo con precio acordado) se
-// respeta. En una línea nueva o cambiada: con precio en el catálogo, es ese; sin precio en el catálogo, se escribe; una línea libre o en
-// dólares solo la pone quien autoriza descuentos.
-export async function revisarPrecios(tx: Tx, d: {
-  clienteId: string; moneda: string; hoy: string; autoriza: boolean; facturaId: string | null;
-  lineas: { servicioId: string | null; precio: bigint }[];
-}): Promise<void> {
+// respeta. En una línea nueva o cambiada con precio en el catálogo: igual al catálogo pasa; más alto pasa, pero hace falta decir por qué
+// (`aumento`); más bajo se convierte en un descuento sobre el precio de lista (entonces lo autoriza la dueña, con su motivo). Sin precio en el
+// catálogo se escribe; una línea libre o en dólares solo la pone quien autoriza descuentos.
+export async function ajustarPrecios<T extends { servicioId: string | null; precio: bigint; cantidad: bigint; descuento?: bigint }>(tx: Tx, d: {
+  clienteId: string; moneda: string; hoy: string; autoriza: boolean; facturaId: string | null; lineas: T[];
+}): Promise<{ lineas: T[]; aumento: boolean; rebaja: boolean }> {
   const previas = new Set(d.facturaId
     ? (await tx<{ servicio_id: string | null; precio: string }[]>`SELECT servicio_id, precio::text FROM lineas_factura WHERE factura_id = ${d.facturaId}`)
       .map((l) => `${l.servicio_id ?? ""}|${aCentavos(l.precio)}`)
     : []);
+  let aumento = false, rebaja = false;
+  const lineas: T[] = [];
   for (const [n, l] of d.lineas.entries()) {
-    if (previas.has(`${l.servicioId ?? ""}|${l.precio}`)) continue;
     const donde = `Línea ${n + 1}`;
     if (!l.servicioId || d.moneda !== "DOP") {
-      if (d.autoriza) continue;
-      throw new ErrorContable(l.servicioId ? `${donde}: en dólares el precio lo pone quien autoriza descuentos` : `${donde}: elige el servicio del catálogo`);
+      if (!previas.has(`${l.servicioId ?? ""}|${l.precio}`) && !d.autoriza) {
+        throw new ErrorContable(l.servicioId ? `${donde}: en dólares el precio lo pone quien autoriza descuentos` : `${donde}: elige el servicio del catálogo`);
+      }
+      lineas.push(l);
+      continue;
     }
     const catalogo = await precioDeCatalogo(tx, { servicioId: l.servicioId, clienteId: d.clienteId, hoy: d.hoy });
-    if (catalogo > 0n && l.precio !== catalogo) {
-      throw new ErrorContable(`${donde}: el precio es el del catálogo (RD$${verMonto(deCentavos(catalogo))}). Para cobrar menos, pon un descuento`);
+    if (catalogo <= 0n || l.precio === catalogo) { lineas.push(l); continue; }
+    if (l.precio > catalogo) {
+      if (!previas.has(`${l.servicioId}|${l.precio}`)) aumento = true;
+      lineas.push(l);
+      continue;
     }
+    // Por debajo del catálogo: queda el precio de lista y la diferencia va como descuento (suma al que ya hubiera).
+    const lista = redondearDiv(l.cantidad * catalogo, 10000n), pedido = redondearDiv(l.cantidad * l.precio, 10000n);
+    rebaja = true;
+    lineas.push({ ...l, precio: catalogo, descuento: (l.descuento ?? 0n) + (lista - pedido) });
   }
+  return { lineas, aumento, rebaja };
 }
 
 export type DescuentoPendiente = { id: string; cliente: string; moneda: string; descuento: string; total: string; motivo: string | null; pedido_por: string | null; fecha: string };

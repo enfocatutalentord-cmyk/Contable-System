@@ -17,7 +17,7 @@ import { afectadosPorPrecio } from "@/lib/condiciones-precio";
 import { esQuienAutoriza } from "@/lib/suspensiones";
 import { redondearDiv } from "@/lib/calculos";
 import { clienteDeFormulario, ErrorClienteRapido } from "@/lib/cliente-rapido";
-import { autorizarDescuento, leerDescuento, revisarPrecios } from "@/lib/descuentos";
+import { ajustarPrecios, autorizarDescuento, leerDescuento } from "@/lib/descuentos";
 import { verificarSiEsIguala } from "@/lib/igualas-db";
 import { aCentavos, hoyISO, leerMonto } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
@@ -224,20 +224,29 @@ export async function guardarFactura(empresaId: string, facturaId: string | null
   if (!fechaValida(fecha)) return { error: "La fecha no es válida." };
   if (!fechaValida(vence)) vence = fecha;
   if (tasa === null) return { error: "Escribe la tasa del dólar." };
-  const lineas = leerLineas(fd);
-  if (typeof lineas === "string") return { error: lineas };
-  if (!empire && lineas.some((l) => (l.descuento ?? 0n) > 0n)) return { error: "Los descuentos son de la facturación de Empire." };
+  const leidas = leerLineas(fd);
+  if (typeof leidas === "string") return { error: leidas };
+  if (!empire && leidas.some((l) => (l.descuento ?? 0n) > 0n)) return { error: "Los descuentos son de la facturación de Empire." };
+  let lineas = leidas;
   let id: string;
   let ncf: string | null = null;
   try {
     ({ id, ncf } = await conEmpresa(empresaId, async (tx) => {
       // Empire (3c): el precio es el del catálogo; se revisa antes de reemplazar las líneas del borrador.
-      if (empire) await revisarPrecios(tx, { clienteId, moneda, hoy: hoyISO(), autoriza: !!autorizaDescuentos, facturaId, lineas });
+      let aumento = false;
+      if (empire) {
+        const r = await ajustarPrecios(tx, { clienteId, moneda, hoy: hoyISO(), autoriza: !!autorizaDescuentos, facturaId, lineas });
+        lineas = r.lineas;
+        aumento = r.aumento;
+        if (aumento && !autorizaDescuentos && !texto(fd, "motivo_aumento").trim()) throw new ErrorContable("Escribe por qué cobras más que el precio de lista.");
+      }
       const id = await guardarBorradorFactura(tx, {
         facturaId, empresaId, usuarioId: usuario.id, clienteId, tipo, fecha, vence, moneda, tasa, notas: texto(fd, "notas") || null, lineas,
         autorizaDescuento: autorizaDescuentos, motivoDescuento: texto(fd, "motivo_descuento"),
         tipoIngreso: texto(fd, "tipo_ingreso") || "01", cargoAppPct: await cargoDelCliente(tx, clienteId), // el formulario ya mostró los precios con el cargo
       });
+      // El porqué de un precio más alto que el de lista: solo lo lee la dueña (no sale en la factura ni en lo que ve el cliente).
+      if (empire) await tx`UPDATE facturas SET precio_motivo = ${aumento ? texto(fd, "motivo_aumento").trim().slice(0, 300) || null : null} WHERE id = ${id}`;
       // Si ya se emite factura electrónica, «emitir» deja el borrador: en la factura está dónde emitirla y cómo registrarla.
       // Con un descuento sin autorizar también queda en borrador, esperando.
       const [{ descuento_estado }] = await tx<{ descuento_estado: string | null }[]>`SELECT descuento_estado FROM facturas WHERE id = ${id}`;

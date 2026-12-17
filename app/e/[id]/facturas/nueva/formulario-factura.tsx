@@ -28,7 +28,7 @@ export type ImpuestoFactura = { id: string; nombre: string; tipo: string; tasa: 
 export type Linea = { servicioId: string; descripcion: string; cantidad: string; precio: string; impuesto: string; adicional: string; unidad?: string; descuento?: string };
 export type InicialFactura = {
   cliente: string; tipo: string; fecha: string; vence: string; moneda: string; tasa: string; notas: string; lineas: Linea[]; tipoIngreso: string;
-  motivoDescuento?: string;
+  motivoDescuento?: string; motivoAumento?: string;
 };
 
 const TIPOS: [string, string][] = [
@@ -92,12 +92,12 @@ export function FormularioFactura({ accion, clientes, servicios, impuestos, impu
     const propio = servicios.find((x) => x.id === l.servicioId)?.impuesto_id ?? impuestoPorDefecto;
     return { ...l, impuesto: sin ? exento! : propio };
   }));
-  // En Empire el precio de un servicio con precio en el catálogo no se cambia; una línea libre o en dólares la pone quien autoriza.
-  const precioFijo = (l: Linea) => {
-    if (!empire) return false;
+  // En Empire el precio de lista de un servicio se puede cambiar: más bajo pide la autorización de la dueña (con su motivo) y más alto pide
+  // decir por qué (ese motivo solo lo lee la dueña). Devuelve el precio de lista de la línea, o 0 si no aplica.
+  const lista = (l: Linea) => {
+    if (!empire || moneda !== "DOP") return 0;
     const s = servicios.find((x) => x.id === l.servicioId);
-    if (!s || moneda !== "DOP") return !autoriza;
-    return num(precioDe(s, cliente?.categoria)) > 0;
+    return s ? num(precioDe(s, cliente?.categoria, cliente?.cargo_pct)) : 0;
   };
 
   const elegirCliente = (id: string) => {
@@ -126,8 +126,10 @@ export function FormularioFactura({ accion, clientes, servicios, impuestos, impu
 
   // Vista previa; el servidor recalcula todo con centavos exactos y las tasas vigentes.
   const calc = lineas.map((l) => {
-    const importe = r2(num(l.cantidad) * num(l.precio));
-    const desc = empire ? rebaja(l.descuento, importe) : 0;
+    const catalogo = lista(l);
+    const bajaPrecio = catalogo > 0 && num(l.precio) < catalogo ? r2(num(l.cantidad) * (catalogo - num(l.precio))) : 0;
+    const importe = r2(num(l.cantidad) * (bajaPrecio > 0 ? catalogo : num(l.precio)));
+    const desc = empire ? Math.min(r2(bajaPrecio + rebaja(l.descuento, importe)), importe) : 0;
     const sub = r2(importe - desc);
     const imp = (id: string) => (porId.get(id) ? r2((sub * Number(porId.get(id)!.tasa)) / 100) : 0);
     const esItbis = (id: string) => porId.get(id)?.tipo === "itbis";
@@ -139,6 +141,7 @@ export function FormularioFactura({ accion, clientes, servicios, impuestos, impu
   const total = subtotal + itbis + otros;
   const descontado = calc.reduce((s, c) => s + c.desc, 0);
   const pideAutorizacion = descontado > 0 && !autoriza;
+  const pideMotivoAumento = !autoriza && lineas.some((l) => { const c = lista(l); return c > 0 && num(l.precio) > c; });
   const sinRnc = cliente && !cliente.rnc && CON_RNC.includes(tipo);
   const lineaInvalida = lineas.some((l) => (l.descripcion || l.precio) && !principales.some((p) => p.id === l.impuesto));
 
@@ -195,8 +198,9 @@ export function FormularioFactura({ accion, clientes, servicios, impuestos, impu
           <div style={{ display: "grid", gap: 8, marginBottom: 10 }}>
             {empire && (
               <p className="ui-nota">
-                El precio es el del catálogo y no se cambia aquí. Para cobrar menos, escribe un descuento (un monto, o un porcentaje como 10%)
-                {autoriza ? "." : ": la factura queda en espera hasta que la dueña lo autorice."}
+                El precio es el de la lista y se puede cambiar. Si cobras menos, la diferencia queda como descuento
+                {autoriza ? "." : " y la factura espera hasta que la dueña lo autorice (tienes que decir por qué)."}
+                {!autoriza && " Si cobras más, solo escribe por qué: no necesita autorización."} También puedes poner un descuento aparte (un monto, o un porcentaje como 10%).
               </p>
             )}
             {empire && exento && (
@@ -237,7 +241,7 @@ export function FormularioFactura({ accion, clientes, servicios, impuestos, impu
                     </td>
                     <td><input aria-label={`Descripción de la línea ${i + 1}`} value={l.descripcion} onChange={(e) => cambiar(i, "descripcion", e.target.value)} style={{ width: "100%" }} /></td>
                     <td className="num"><input aria-label={`Cantidad de la línea ${i + 1}`} inputMode="decimal" value={l.cantidad} onChange={(e) => cambiar(i, "cantidad", e.target.value)} style={{ width: 80, textAlign: "right" }} /></td>
-                    <td className="num"><input aria-label={`Precio de la línea ${i + 1}`} inputMode="decimal" value={l.precio} readOnly={precioFijo(l)} title={precioFijo(l) ? "Precio del catálogo" : undefined} onChange={(e) => cambiar(i, "precio", e.target.value)} style={{ width: 120, textAlign: "right", opacity: precioFijo(l) ? 0.7 : 1 }} /></td>
+                    <td className="num"><input aria-label={`Precio de la línea ${i + 1}`} inputMode="decimal" value={l.precio} title={lista(l) > 0 ? `Precio de lista: ${verMonto(lista(l))}` : undefined} onChange={(e) => cambiar(i, "precio", e.target.value)} style={{ width: 120, textAlign: "right" }} /></td>
                     {empire && <td className="num"><input aria-label={`Descuento de la línea ${i + 1}`} value={l.descuento ?? ""} placeholder="0 o 10%" onChange={(e) => cambiar(i, "descuento", e.target.value)} style={{ width: 100, textAlign: "right" }} /></td>}
                     <td>
                       <select aria-label={`ITBIS de la línea ${i + 1}`} value={l.impuesto} onChange={(e) => cambiar(i, "impuesto", e.target.value)}>
@@ -268,6 +272,11 @@ export function FormularioFactura({ accion, clientes, servicios, impuestos, impu
         {pideAutorizacion && (
           <Panel titulo="Pedir el descuento">
             <label>Por qué se pide (lo lee la dueña)<input name="motivo_descuento" required maxLength={300} defaultValue={inicial?.motivoDescuento ?? ""} /></label>
+          </Panel>
+        )}
+        {pideMotivoAumento && (
+          <Panel titulo="Precio más alto que el de lista">
+            <label>Por qué cobras más (solo lo lee la dueña; el cliente no lo ve)<input name="motivo_aumento" required maxLength={300} defaultValue={inicial?.motivoAumento ?? ""} /></label>
           </Panel>
         )}
 

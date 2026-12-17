@@ -70,8 +70,8 @@ export default async function VerFactura({ params, searchParams }: {
         LEFT JOIN saldos_factura s ON s.factura_id = f.id
        WHERE f.id = ${fid}`;
     if (!f) return null;
-    const [desc] = await tx<{ estado: string | null; motivo: string | null; pedido_por: string | null; resuelto_por: string | null }[]>`
-      SELECT f.descuento_estado AS estado, f.descuento_motivo AS motivo, up.nombre AS pedido_por, ur.nombre AS resuelto_por
+    const [desc] = await tx<{ estado: string | null; motivo: string | null; precio_motivo: string | null; pedido_por: string | null; resuelto_por: string | null }[]>`
+      SELECT f.descuento_estado AS estado, f.descuento_motivo AS motivo, f.precio_motivo, up.nombre AS pedido_por, ur.nombre AS resuelto_por
         FROM facturas f LEFT JOIN usuarios up ON up.id = f.descuento_pedido_por LEFT JOIN usuarios ur ON ur.id = f.descuento_resuelto_por
        WHERE f.id = ${fid}`;
     const lineas = await tx<{ descripcion: string; cantidad: string; precio: string; descuento: string; subtotal: string; impuestos: string | null; unidad: string | null }[]>`
@@ -221,6 +221,7 @@ export default async function VerFactura({ params, searchParams }: {
               </div>
             </div>
           )}
+          {autorizaDescuentos && desc.precio_motivo && <p className="ui-nota no-imprimir"><strong>Precio más alto que el de lista.</strong> Motivo: {desc.precio_motivo}. Solo lo ves tú; no sale en la factura.</p>}
           {borrador && desc.estado === "rechazado" && <p className="ui-nota aviso no-imprimir">{desc.resuelto_por ?? "La dueña"} no autorizó el descuento: la factura quedó al precio completo.</p>}
           {desc.estado === "autorizado" && <p className="ui-nota ok no-imprimir">Descuento autorizado por {desc.resuelto_por}.{desc.motivo ? ` Motivo: ${desc.motivo}.` : ""}</p>}
           {borrador && (
