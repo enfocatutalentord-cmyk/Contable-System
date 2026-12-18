@@ -16,7 +16,7 @@ import { generarFacturaTrabajo } from "../../../trabajo-acciones";
 
 export const metadata = { title: "Generar la factura · Empire Tax & Legal" };
 
-type Busqueda = { servicio?: string; precio?: string; descuento?: string; motivo?: string; sin_itbis?: string; abono?: string; ver?: string };
+type Busqueda = { servicio?: string; precio?: string; descuento?: string; motivo?: string; sin_itbis?: string; abono?: string; ver?: string; fiscal?: string };
 
 // Facturar un trabajo (reconstrucción 3d): primero se escoge, después se ve la factura completa y solo entonces se genera.
 export default async function FacturarTrabajo({ params, searchParams }: { params: Promise<{ id: string; sid: string }>; searchParams: Promise<Busqueda> }) {
@@ -35,18 +35,19 @@ export default async function FacturarTrabajo({ params, searchParams }: { params
     SELECT servicio_id, servicio, descripcion, precio::text FROM solicitudes WHERE id = ${sid}`);
   if (!trabajo) notFound();
   const catalogo = await conEmpresa(propia, async (tx) => {
-    const [cliente] = await tx<{ id: string }[]>`SELECT id FROM clientes WHERE empresa_vinculada_id = ${id}`;
+    const [cliente] = await tx<{ id: string; ncf_predeterminado: string | null }[]>`SELECT id, ncf_predeterminado FROM clientes WHERE empresa_vinculada_id = ${id}`;
     const servicios = await tx<{ id: string; nombre: string }[]>`SELECT id, nombre FROM servicios WHERE activo ORDER BY grupo NULLS LAST, nombre`;
     return {
       servicios: cliente ? await Promise.all(servicios.map(async (s) => ({ ...s, precio: await precioDeCatalogo(tx, { servicioId: s.id, clienteId: cliente.id, hoy }) }))) : [],
       cuentas: (await listarCuentas(tx)).filter((c) => c.de_detalle && c.activa && c.codigo.startsWith("1101")),
       hayCliente: !!cliente,
+      fiscal: !!cliente?.ncf_predeterminado && cliente.ncf_predeterminado !== "SC" ? "1" : "0",
     };
   });
 
   const volver = `/e/${id}/solicitudes/${sid}`;
   const servicio = sp.ver ? sp.servicio ?? "" : trabajo.servicio_id ?? "";
-  const campos = { servicio, precio: sp.precio ?? "", descuento: sp.descuento ?? "", motivo: sp.motivo ?? "", sin_itbis: sp.sin_itbis === "1" ? "1" : "", abono: sp.abono ?? "" };
+  const campos = { servicio, precio: sp.precio ?? "", descuento: sp.descuento ?? "", motivo: sp.motivo ?? "", sin_itbis: sp.sin_itbis === "1" ? "1" : "", abono: sp.abono ?? "", fiscal: sp.ver ? (sp.fiscal === "1" ? "1" : "0") : catalogo.fiscal };
 
   // La factura tal como va a quedar.
   let previa: Awaited<ReturnType<typeof previaDeVenta>> | null = null;
@@ -96,6 +97,12 @@ export default async function FacturarTrabajo({ params, searchParams }: { params
               <label>Abono recibido (RD$)<input name="abono" inputMode="decimal" defaultValue={campos.abono} placeholder="0.00" /></label>
             </div>
             {!autoriza && <label>Por qué se pide el descuento (si lo hay)<input name="motivo" maxLength={300} defaultValue={campos.motivo} /></label>}
+            <label>Comprobante
+              <select name="fiscal" defaultValue={campos.fiscal}>
+                <option value="0">Al contado, sin comprobante fiscal</option>
+                <option value="1">Con valor fiscal (usa un NCF)</option>
+              </select>
+            </label>
             <label style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><input type="checkbox" name="sin_itbis" value="1" defaultChecked={campos.sin_itbis === "1"} style={{ minHeight: 0 }} /> Factura sin ITBIS</label>
             <div><button className={previa ? "" : "primario"}>Ver la factura</button></div>
           </form>
@@ -109,7 +116,7 @@ export default async function FacturarTrabajo({ params, searchParams }: { params
               <table>
                 <tbody>
                   <tr><th>Cliente</th><td>{previa.cliente}{previa.rnc && ` · RNC o cédula ${previa.rnc}`}</td></tr>
-                  <tr><th>Comprobante</th><td>{previa.tipo} · vence el {verFecha(previa.vence)}</td></tr>
+                  <tr><th>Comprobante</th><td>{previa.tipo === "SC" ? "Sin comprobante fiscal" : previa.tipo} · vence el {verFecha(previa.vence)}</td></tr>
                   <tr><th>Servicio</th><td>{previa.descripcion}</td></tr>
                   <tr><th>Precio</th><td className="num">RD${dinero(previa.precio)}</td></tr>
                   {previa.descuento > 0n && <tr><th>Descuento</th><td className="num">− RD${dinero(previa.descuento)}</td></tr>}
@@ -124,7 +131,7 @@ export default async function FacturarTrabajo({ params, searchParams }: { params
             </div>
             {enBorrador
               ? <p className="ui-nota aviso">Quedará en borrador: {EN_BORRADOR[enBorrador]}.{bloqueaAbono && " Quita el abono: se anota cuando la factura esté emitida."}</p>
-              : <p className="ui-nota">Al generarla se emite con su comprobante y pasa a cuentas por cobrar.</p>}
+              : <p className="ui-nota">{previa.tipo === "SC" ? "Al generarla se emite sin NCF y pasa a cuentas por cobrar." : "Al generarla se emite con su comprobante y pasa a cuentas por cobrar."}</p>}
             {!bloqueaAbono && (
               <Formulario accion={generarFacturaTrabajo.bind(null, id, sid)} boton="Generar la factura">
                 {Object.entries(campos).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}

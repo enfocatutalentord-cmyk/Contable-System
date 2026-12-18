@@ -4,7 +4,7 @@ import type { Tx } from "./db";
 import { aplicarTasa, leerPorcentaje } from "./fiscal.ts";
 import { aCentavos, deCentavos } from "./montos.ts";
 import { cargoDelCliente, conCargo } from "./cargo-aplicacion.ts";
-import { guardarBorradorFactura, type TipoFactura } from "./ventas.ts";
+import { comprobanteHabitual, guardarBorradorFactura, type TipoFactura } from "./ventas.ts";
 
 // Bloque 2, entrega 2c: propuestas de servicios (Documento maestro, sección 4). El descuento se ve aparte: precio de lista,
 // descuento y precio final por línea. Aceptada, se convierte en factura (servicio extra) o en iguala (cliente fijo).
@@ -136,7 +136,7 @@ export async function convertirEnFactura(tx: Tx, d: { empresaId: string; usuario
     descripcion: l.descuento > 0n ? `${l.descripcion} (precio de lista RD$${deCentavos(l.precioLista)}, descuento RD$${deCentavos(l.descuento)})` : l.descripcion,
   }));
   const facturaId = await guardarBorradorFactura(tx, {
-    empresaId: d.empresaId, usuarioId: d.usuarioId, clienteId: p.cliente_id, tipo: c.ncf_predeterminado ?? (c.rnc ? "B01" : "B02"),
+    empresaId: d.empresaId, usuarioId: d.usuarioId, clienteId: p.cliente_id, tipo: comprobanteHabitual(c),
     fecha: d.fecha, vence: vence.toISOString().slice(0, 10), moneda: "DOP", tasa: 10000n, notas: `Según la propuesta n.º ${p.numero}`,
     lineas, tipoIngreso: c.tipo_ingreso, cargoAppPct: cargo,
   });

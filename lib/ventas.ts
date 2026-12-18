@@ -10,15 +10,19 @@ import { llevaContabilidad } from "./reportes.ts";
 export { aPesos, calcularLinea, cantidadTexto, leerCantidad, leerTasa, redondearDiv, tasaDeTexto, tasaTexto } from "./calculos.ts";
 
 // Comprobantes que se emiten desde ventas con el rango del sistema.
-export const TIPOS_FACTURA = ["B01", "B02", "B14", "B15", "B16"] as const;
+export const TIPOS_FACTURA = ["SC", "B01", "B02", "B14", "B15", "B16"] as const;
 // Sus equivalentes electrónicos (e-CF, entrega E1): se emiten fuera (Facturador Gratuito o proveedor) y aquí se registran con su e-NCF.
 export const TIPOS_FACTURA_ECF = ["E31", "E32", "E44", "E45", "E46"] as const;
 export type TipoFactura = (typeof TIPOS_FACTURA)[number] | (typeof TIPOS_FACTURA_ECF)[number];
 export const NOTAS_VENTA = ["B04", "E34"] as const;
 export type TipoNcf = TipoFactura | (typeof NOTAS_VENTA)[number];
 export const NOMBRE_NCF: Record<TipoNcf, string> = Object.fromEntries(
-  [...TIPOS_FACTURA, ...TIPOS_FACTURA_ECF, ...NOTAS_VENTA].map((t) => [t, COMPROBANTES[t].nombre + (t.startsWith("E") ? " electrónica" : "")]),
+  [...TIPOS_FACTURA, ...TIPOS_FACTURA_ECF, ...NOTAS_VENTA].map((t) => [t, t === "SC" ? "Sin comprobante fiscal" : COMPROBANTES[t].nombre + (t.startsWith("E") ? " electrónica" : "")]),
 ) as Record<TipoNcf, string>;
+// «SC» es una factura sin comprobante fiscal (numeración interna, no usa rango de la DGII). Es lo habitual mientras no se
+// escoja un comprobante con valor fiscal, en la factura o en la ficha del cliente.
+export const comprobanteHabitual = (c: { ncf_predeterminado: string | null }): TipoFactura => (c.ncf_predeterminado ?? "SC") as TipoFactura;
+
 // Tipos que exigen RNC o cédula del cliente.
 export const NCF_CON_RNC: TipoNcf[] = ["B01", "B14", "B15", "E31", "E44", "E45"];
 export const esTipoFactura = (t: string): t is TipoFactura => (TIPOS_FACTURA as readonly string[]).includes(t);
@@ -64,7 +68,12 @@ export async function cuentasVentas(tx: Tx): Promise<CuentasVentas> {
 }
 
 // Toma el siguiente NCF del rango activo y vigente de ese tipo (bloqueando el rango).
-export async function tomarNcf(tx: Tx, tipo: TipoNcf, fecha: string): Promise<{ ncf: string; vence: string }> {
+export async function tomarNcf(tx: Tx, tipo: TipoNcf, fecha: string): Promise<{ ncf: string; vence: string | null }> {
+  if (tipo === "SC") {
+    await tx`SELECT pg_advisory_xact_lock(hashtext('factura-sc-' || empresa_actual()::text))`;
+    const [u] = await tx<{ n: number }[]>`SELECT COALESCE(max(substr(ncf, 3)::int), 0)::int AS n FROM facturas WHERE empresa_id = empresa_actual() AND tipo_ncf = 'SC' AND ncf IS NOT NULL`;
+    return { ncf: "SC" + String(u.n + 1).padStart(8, "0"), vence: null };
+  }
   const [s] = await tx<{ id: string; siguiente: string; vence: string }[]>`
     SELECT id, siguiente::text, to_char(vence, 'YYYY-MM-DD') AS vence FROM secuencias_ncf
      WHERE tipo = ${tipo} AND activa AND siguiente <= hasta AND vence >= ${fecha}
@@ -440,6 +449,7 @@ export async function emitirNotaCredito(
   if (!f || esNotaVenta(f.tipo_ncf) || f.estado !== "emitida") throw new ErrorContable("La factura no existe o no está emitida");
   const encf = d.encf ? leerEncf(d.encf) : null;
   if (d.encf && (!encf || !encf.startsWith("E34"))) throw new ErrorContable("El e-NCF de la nota debe ser E34 seguido de 10 dígitos");
+  if (f.tipo_ncf === "SC") throw new ErrorContable("Una factura sin comprobante fiscal no lleva nota de crédito: anúlala y haz una nueva");
   if (esEcf(f.tipo_ncf) && !encf) {
     throw new ErrorContable("La nota de una factura electrónica es una E34: emítela en el Facturador Gratuito o con el proveedor y escribe aquí su e-NCF");
   }

@@ -7,7 +7,7 @@ import {
 } from "./igualas.ts";
 import { aCentavos } from "./montos.ts";
 import { cargoDelCliente, conCargo } from "./cargo-aplicacion.ts";
-import { dondeEmiteEcf, emisorEcf, emitir, guardarBorradorFactura, type LineaEntrada, type TipoFactura, tocaEcf } from "./ventas.ts";
+import { comprobanteHabitual, dondeEmiteEcf, emisorEcf, emitir, guardarBorradorFactura, type LineaEntrada, type TipoFactura, tocaEcf } from "./ventas.ts";
 
 // Bloque 2, entrega 2b, y reconstrucción 3a: lo que toca la base. Las igualas, la mensualidad del sistema y las recurrentes se preparan como
 // borradores (decisión de Patricia del 4-nov-2026), con el comprobante habitual del cliente; toman su NCF cuando alguien las revisa y emite.
@@ -109,7 +109,7 @@ async function aplicarAumento(tx: Tx, empresaId: string, a: Acuerdo, aniversario
 // ───── Preparar el mes ─────
 
 export type ClienteFactura = { activo: boolean; rnc: string | null; ncf_predeterminado: TipoFactura | null; dias_credito: number; tipo_ingreso: string };
-export const tipoHabitual = (c: ClienteFactura): TipoFactura => c.ncf_predeterminado ?? (c.rnc ? "B01" : "B02");
+export const tipoHabitual = (c: ClienteFactura): TipoFactura => comprobanteHabitual(c);
 const vence = (fecha: string, dias: number) => sumarDias(fecha, dias);
 
 export type Preparacion = { creadas: number; yaEstaban: number; gratis: string[]; errores: string[]; inactivos: string[]; noFijos?: string[]; suspendidos?: string[] };

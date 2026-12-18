@@ -63,8 +63,8 @@ export default async function Clientes({ params, searchParams }: {
             <CampoRnc etiqueta="Número" name="rnc" defaultValue={enEdicion?.rnc ?? ""} placeholder="Opcional para consumo (B02)" llena={{ nombre: "nombre" }} />
             <label>Comprobante habitual
               <select name="ncf_predeterminado" defaultValue={enEdicion?.ncf_predeterminado ?? ""}>
-                <option value="">Según tenga RNC o no</option>
-                {TIPOS_FACTURA.map((t) => <option key={t} value={t}>{t} · {NOMBRE_NCF[t]}</option>)}
+                <option value="">Sin comprobante fiscal (lo habitual)</option>
+                {TIPOS_FACTURA.filter((t) => t !== "SC").map((t) => <option key={t} value={t}>{t} · {NOMBRE_NCF[t]}</option>)}
               </select>
             </label>
             <label>Tipo de ingreso (607)
@@ -127,7 +127,7 @@ export default async function Clientes({ params, searchParams }: {
               <tr key={c.id} className={c.activo ? undefined : "inactivo"}>
                 <td>{c.nombre}{!c.activo && <> <Chip>Inactivo</Chip></>}{c.email && <div className="sub" style={{ margin: 0 }}>{c.email}</div>}</td>
                 <td>{c.rnc && <>{TIPOS_IDENTIFICACION[c.tipo_identificacion ?? "rnc"]} {c.rnc}</>}</td>
-                <td>{c.ncf_predeterminado ?? (c.rnc ? "B01" : "B02")}</td>
+                <td>{c.ncf_predeterminado && c.ncf_predeterminado !== "SC" ? c.ncf_predeterminado : "Sin comprobante"}</td>
                 <td>{c.categoria ? CATEGORIAS[c.categoria] : "—"}{c.empresa_vinculada_id && <div className="sub" style={{ margin: 0 }}>de la ficha</div>}</td>
                 {retiene && <td>{c.retenciones.map((r) => nombreRetencion.get(r)).filter(Boolean).join(", ") || "—"}</td>}
                 <td>{c.dias_credito ? `${c.dias_credito} días` : "Contado"}</td>

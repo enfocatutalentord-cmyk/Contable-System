@@ -23,7 +23,7 @@ export default async function NuevaFactura({ params, searchParams }: { params: P
   const vence = new Date(`${hoy}T00:00:00Z`);
   vence.setUTCDate(vence.getUTCDate() + (c?.dias_credito ?? 0));
   const inicial: InicialFactura | undefined = c ? {
-    cliente: c.id, tipo: c.ncf_predeterminado ?? (c.rnc ? "B01" : "B02"), fecha: hoy, vence: vence.toISOString().slice(0, 10),
+    cliente: c.id, tipo: c.ncf_predeterminado ?? "SC", fecha: hoy, vence: vence.toISOString().slice(0, 10),
     moneda: "DOP", tasa: "", notas: "", lineas: [], tipoIngreso: c.tipo_ingreso,
   } : undefined;
   return (

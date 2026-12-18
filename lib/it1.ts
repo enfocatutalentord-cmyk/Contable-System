@@ -228,7 +228,7 @@ export async function calcularIt1(tx: Tx, p: Periodo, manuales: Record<string, s
      WHERE NOT c.anulado AND c.fecha <= ${p.fin}
        AND c.id IN (SELECT a2.cobro_id FROM aplicaciones_cobro a2 WHERE a2.factura_id = ANY(${ids}::uuid[]))`);
   const dias = (a: string, b: string) => (Date.parse(a) - Date.parse(b)) / 86_400_000;
-  let tardias = 0n, nTardias = 0n, exportaciones = 0n;
+  let tardias = 0n, nTardias = 0n, exportaciones = 0n, sinNcf = 0n, nSinNcf = 0n;
   for (const f of facturas) {
     const tasa = tasaDeTexto(f.tasa);
     const pesos = (x: string) => aPesos(aCentavos(x), tasa);
@@ -236,6 +236,7 @@ export async function calcularIt1(tx: Tx, p: Periodo, manuales: Record<string, s
     const serie = f.tipo.slice(1);
     const casilla = CASILLA_NCF[serie];
     if (casilla) { sumar(`A${casilla}c`, 100n); sumar(`A${casilla}`, sub); }
+    if (f.tipo === "SC") { sinNcf += sub; nSinNcf += 100n; } // sin comprobante fiscal: casilla 9, como las de Vendario
     const nota = serie === "04" || serie === "34";
     // Notas de crédito con más de 30 días desde la factura: no reducen las operaciones (Art. 338 CT); van en la
     // casilla 43 y se devuelven en «otras operaciones (positivas)» (instructivo, casilla 9).
@@ -268,7 +269,6 @@ export async function calcularIt1(tx: Tx, p: Periodo, manuales: Record<string, s
   }
   // Ventas sin comprobante (integración con Vendario): no van al 607, pero son operaciones del mes. Van en «otras operaciones
   // (positivas)», casilla 9 del Anexo A, con su ITBIS por tasa, sus formas de cobro y el tipo de ingreso 01.
-  let sinNcf = 0n, nSinNcf = 0n;
   for (const v of await tx<{ subtotal: string; total: string; gravado: Record<string, string>; exento: string; formas: Record<string, string> }[]>`
       SELECT subtotal::text, total::text, gravado, exento::text, formas FROM ventas_sin_comprobante
        WHERE NOT anulada AND fecha BETWEEN ${p.inicio} AND ${p.fin}`) {
@@ -289,7 +289,7 @@ export async function calcularIt1(tx: Tx, p: Periodo, manuales: Record<string, s
   }
   s.A9 = tardias + sinNcf; s.A9c = nTardias + nSinNcf; s.A43 = tardias;
   if (tardias > 0n) origen.A9 = origen.A43 = "Notas de crédito emitidas con más de 30 días desde su factura";
-  if (sinNcf !== 0n) origen.A9 = `${tardias > 0n ? "Notas de crédito con más de 30 días y v" : "V"}entas sin comprobante recibidas de Vendario`;
+  if (sinNcf !== 0n) origen.A9 = `${tardias > 0n ? "Notas de crédito con más de 30 días y v" : "V"}entas sin comprobante fiscal`;
   // Exportaciones (B16): el sistema no sabe si son de bienes (casilla 2) o de servicios (casilla 3).
   s.I2 = 0n; s.I3 = 0n;
   if (exportaciones !== 0n) avisos.push({ nivel: "aviso", texto: `Hay ${deCentavos(exportaciones)} en facturas de exportación (B16): repártelos entre la casilla 2 (bienes) y la 3 (servicios) del IT-1.` });

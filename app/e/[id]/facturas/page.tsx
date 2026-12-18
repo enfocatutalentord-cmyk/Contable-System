@@ -103,7 +103,7 @@ export default async function Facturas({ params, searchParams }: {
                 const clave = texto.startsWith("Nota") ? "Nota" : texto;
                 return (
                   <tr key={f.id} className={f.anulada ? "anulado" : undefined}>
-                    <td><Link href={`/e/${id}/facturas/${f.id}`}><strong>{f.ncf ?? `Borrador ${f.tipo_ncf}`}</strong></Link></td>
+                    <td><Link href={`/e/${id}/facturas/${f.id}`}><strong>{f.ncf ?? (f.tipo_ncf === "SC" ? "Borrador" : `Borrador ${f.tipo_ncf}`)}</strong></Link></td>
                     <td>{verFecha(f.fecha)}</td>
                     <td>{f.cliente}{f.rnc && <div className="sub" style={{ margin: 0, fontSize: "0.8rem" }}>{f.rnc}</div>}</td>
                     <td>{nota ? "" : verFecha(f.vence)}</td>

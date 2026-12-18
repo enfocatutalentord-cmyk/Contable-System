@@ -8,7 +8,7 @@ import { aCentavos, deCentavos, leerMonto, verMonto } from "./montos.ts";
 import { registrarPagoConVoucher, revisarVoucher, type Voucher } from "./pago-voucher.ts";
 import { precioPara, preciosVigentes } from "./precios.ts";
 import { ErrorTrabajo } from "./trabajos.ts";
-import { calcularLineas, emisorEcf, emitir, guardarBorradorFactura, tocaEcf, totales, type LineaEntrada, type TipoFactura } from "./ventas.ts";
+import { comprobanteHabitual, calcularLineas, emisorEcf, emitir, guardarBorradorFactura, tocaEcf, totales, type LineaEntrada, type TipoFactura } from "./ventas.ts";
 
 // La factura de un trabajo (la solicitud de un cliente) vive en la empresa propia. Se genera desde el trabajo, viéndola antes (reconstrucción
 // 3d), o sola en borrador cuando el trabajo se marca entregado. Un trabajo «incluido en la iguala» no se factura. Todo corre en una transacción de dos empresas (conEmpresas): `en` cambia la empresa activa.
@@ -73,7 +73,7 @@ async function crearBorrador(tx: Tx, en: En, d: DatosFactura, s: Trabajo, p: Non
   const { precio, descuento } = deLista ? { precio: conSuCargo, descuento: 0n } : precioPactado(catalogo, conSuCargo);
   const vence = new Date(Date.parse(`${d.hoy}T00:00:00Z`) + c.dias_credito * 86400000).toISOString().slice(0, 10);
   const facturaId = await guardarBorradorFactura(tx, {
-    empresaId: d.propiaId, usuarioId: d.usuarioId, clienteId: c.id, tipo: c.ncf_predeterminado ?? (c.rnc ? "B01" : "B02"), fecha: d.hoy, vence,
+    empresaId: d.propiaId, usuarioId: d.usuarioId, clienteId: c.id, tipo: comprobanteHabitual(c), fecha: d.hoy, vence,
     moneda: "DOP", tasa: 10000n, notas: `Trabajo: ${s.descripcion}`.slice(0, 500), tipoIngreso: c.tipo_ingreso, cargoAppPct: cargo,
     autorizaDescuento: false, motivoDescuento: descuento > 0n ? PACTADO : null,
     lineas: [{ servicioId: sv?.id ?? null, cantidad: 10000n, precio, descuento, unidadId: sv?.unidad_id ?? null,
@@ -129,13 +129,14 @@ export async function solicitudDeTramite(tx: Tx, d: { empresaId: string; tramite
 }
 
 // Lo que se escoge al generar la factura: el servicio, el precio solo si el catálogo no lo tiene, el descuento y si lleva ITBIS.
-export type Venta = { servicioId: string | null; precio: string; descuento: string; motivo: string; sinItbis: boolean };
+export type Venta = { servicioId: string | null; precio: string; descuento: string; motivo: string; sinItbis: boolean; fiscal?: boolean };
 type DatosVenta = DatosFactura & { venta: Venta; autoriza: boolean };
 
 // Los mismos nombres de campo en la dirección (para verla) y en el formulario (para generarla).
 export const leerVenta = (c: Record<string, string | undefined>): Venta => ({
   servicioId: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(c.servicio ?? "") ? c.servicio! : null,
   precio: String(c.precio ?? "").trim(), descuento: String(c.descuento ?? "").trim(), motivo: String(c.motivo ?? "").trim(), sinItbis: c.sin_itbis === "1",
+  ...(c.fiscal === "1" || c.fiscal === "0" ? { fiscal: c.fiscal === "1" } : {}),
 });
 
 async function armarVenta(tx: Tx, en: En, d: DatosVenta, s: Trabajo) {
@@ -168,7 +169,9 @@ async function armarVenta(tx: Tx, en: En, d: DatosVenta, s: Trabajo) {
   };
   return {
     cliente, linea, pactado: rebaja > 0n, servicio: sv as Servicio | undefined, cargo: catalogo > 0n && precio === catalogo ? await cargoDelCliente(tx, cliente.id) : null,
-    tipo: cliente.ncf_predeterminado ?? (cliente.rnc ? ("B01" as const) : ("B02" as const)),
+    // «Con valor fiscal» usa el comprobante del cliente o, si no tiene, crédito fiscal con RNC y consumo sin él.
+    tipo: v.fiscal && comprobanteHabitual(cliente) === "SC" ? (cliente.rnc ? ("B01" as const) : ("B02" as const))
+      : v.fiscal === false ? ("SC" as const) : comprobanteHabitual(cliente),
     vence: new Date(Date.parse(`${d.hoy}T00:00:00Z`) + cliente.dias_credito * 86400000).toISOString().slice(0, 10),
   };
 }

@@ -90,7 +90,10 @@ after(async () => {
 const crear = async (nombre, condiciones) => {
   const datos = leerClienteCompleto(fd({ cli_nombre: nombre, llegada_tipo: condiciones.cond_monto ? "iguala" : "por_trabajo", llegada_como: "web", ...condiciones }), true, "2026-12-07");
   assert.equal(typeof datos, "object", String(datos));
-  return crearClienteCompleto({ firmaId: firma, usuarioId: ana, administrador: true, propiaId: propia, ...datos });
+  const r = await crearClienteCompleto({ firmaId: firma, usuarioId: ana, administrador: true, propiaId: propia, ...datos });
+  // Estas pruebas siguen el camino con valor fiscal: el cliente queda con comprobante de consumo.
+  await conEmpresa(propia, (tx) => tx`UPDATE clientes SET ncf_predeterminado = 'B02' WHERE nombre = ${nombre}`);
+  return r;
 };
 const preparar = (periodo, hoy, soloHastaHoy = true) => conEmpresa(propia, (tx) => prepararIgualas(tx, { empresaId: propia, usuarioId: ana, periodo, hoy, soloHastaHoy }));
 const facturas = (periodo) => conEmpresa(propia, (tx) => tx`

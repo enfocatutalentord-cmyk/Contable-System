@@ -259,7 +259,7 @@ export async function formato607(tx: Tx, p: Periodo): Promise<{ filas: Detalle60
            (SELECT COALESCE(sum(i.monto) FILTER (WHERE i.tipo = 'otro'), 0) FROM impuestos_linea_factura i WHERE i.factura_id = f.id)::text AS otro,
            f.fecha < ${p.inicio}::date AS reenvio
       FROM facturas f JOIN clientes cl ON cl.id = f.cliente_id LEFT JOIN facturas o ON o.id = f.factura_origen_id
-     WHERE f.estado = 'emitida' AND NOT f.anulada AND f.ncf NOT LIKE 'E%'
+     WHERE f.estado = 'emitida' AND NOT f.anulada AND f.ncf NOT LIKE 'E%' AND f.tipo_ncf <> 'SC'
        AND (f.fecha BETWEEN ${p.inicio} AND ${p.fin}
             OR (f.fecha < ${p.inicio} AND EXISTS (
                  SELECT 1 FROM aplicaciones_cobro a JOIN cobros c ON c.id = a.cobro_id
@@ -349,7 +349,7 @@ export async function formato608(tx: Tx, p: Periodo): Promise<{ filas: Detalle60
   const anulados = await tx<{ id: string; origen: "factura" | "compra"; ncf: string; fecha: string; motivo: string | null; detalle: string }[]>`
     SELECT f.id, 'factura' AS origen, f.ncf, to_char(f.fecha, 'YYYY-MM-DD') AS fecha, f.motivo_anulacion AS motivo, cl.nombre AS detalle
       FROM facturas f JOIN clientes cl ON cl.id = f.cliente_id
-     WHERE f.anulada AND f.ncf IS NOT NULL AND f.ncf NOT LIKE 'E%'
+     WHERE f.anulada AND f.ncf IS NOT NULL AND f.ncf NOT LIKE 'E%' AND f.tipo_ncf <> 'SC'
        AND to_char(f.anulada_en AT TIME ZONE 'America/Santo_Domingo', 'YYYYMM') = ${p.periodo}
     UNION ALL
     SELECT c.id, 'compra', c.ncf, to_char(c.fecha, 'YYYY-MM-DD'), c.motivo_608, pr.nombre

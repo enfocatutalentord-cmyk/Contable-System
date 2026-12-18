@@ -324,7 +324,7 @@ export type FilaJ = { c: string; texto: string; cantidad: number; monto: bigint;
 export async function anexoJ(tx: Tx, inicio: string, fin: string): Promise<{ filas: FilaJ[]; avisos: string[] }> {
   const ventas = await tx<{ tipo: string; subtotal: string; tasa: string }[]>`
     SELECT tipo_ncf AS tipo, subtotal::text, tasa::text FROM facturas
-     WHERE estado = 'emitida' AND NOT anulada AND fecha BETWEEN ${inicio} AND ${fin}`;
+     WHERE estado = 'emitida' AND NOT anulada AND tipo_ncf <> 'SC' AND fecha BETWEEN ${inicio} AND ${fin}`;
   const compras = await tx<{ tipo: string; subtotal: string; tasa: string }[]>`
     SELECT tipo_comprobante AS tipo, subtotal::text, tasa::text FROM compras
      WHERE estado = 'registrada' AND NOT anulada AND fecha BETWEEN ${inicio} AND ${fin}`;

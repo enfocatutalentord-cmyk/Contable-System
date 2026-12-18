@@ -81,7 +81,8 @@ test("la factura se ve antes de generarla: precio del catálogo, con o sin ITBIS
   const id = await cliente("Cliente Vista SRL");
   const s = await trabajo(id);
   const v = await ver(id, s);
-  assert.deepEqual([v.cliente, v.tipo, v.precio, v.itbis, v.total], ["Cliente Vista SRL", "B02", 100000n, 18000n, 118000n]);
+  assert.deepEqual([v.cliente, v.tipo, v.precio, v.itbis, v.total], ["Cliente Vista SRL", "SC", 100000n, 18000n, 118000n], "sin escoger nada no lleva comprobante fiscal");
+  assert.equal((await ver(id, s, { fiscal: true })).tipo, "B02", "con valor fiscal, consumo si no tiene RNC");
   assert.equal((await ver(id, s, { sinItbis: true })).total, 100000n);
   const rebajada = await ver(id, s, { descuento: "10%" });
   assert.deepEqual([rebajada.descuento, rebajada.total], [10000n, 106200n]);
@@ -144,6 +145,16 @@ test("sin permiso, con descuento sin autorizar o con aprobación queda en borrad
   assert.equal((await generar(id, await trabajo(id), { venta: { descuento: "100", motivo: "Cliente de años" } })).enBorrador, "descuento");
   assert.equal((await generar(id, await trabajo(id), { puedeEmitir: false, pideAprobacion: true })).enBorrador, "aprobacion");
   assert.deepEqual((await facturasDe(id)).map((f) => f.estado), ["borrador", "borrador", "borrador"]);
+});
+
+test("sin comprobante fiscal: se emite sin rango de NCF, con su número interno", conBase, async () => {
+  const id = await cliente("Cliente Al Contado SRL");
+  const r = await generar(id, await trabajo(id));
+  const [f] = await en(propia, (tx) => tx`SELECT estado, tipo_ncf, ncf, ncf_vence FROM facturas WHERE id = ${r.facturaId}`);
+  assert.deepEqual([r.enBorrador, f.estado, f.tipo_ncf, /^SC\d{8}$/.test(f.ncf), f.ncf_vence], [null, "emitida", "SC", true, null]);
+  const otra = await generar(id, await trabajo(id));
+  const [g] = await en(propia, (tx) => tx`SELECT ncf FROM facturas WHERE id = ${otra.facturaId}`);
+  assert.equal(Number(g.ncf.slice(2)), Number(f.ncf.slice(2)) + 1, "la numeración interna sigue corrida");
 });
 
 test("la cotización no se factura dos veces ni se pierde su descuento", conBase, async () => {

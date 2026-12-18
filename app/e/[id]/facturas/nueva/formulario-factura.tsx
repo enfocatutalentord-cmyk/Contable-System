@@ -32,7 +32,7 @@ export type InicialFactura = {
 };
 
 const TIPOS: [string, string][] = [
-  ["B01", "B01 · Crédito fiscal"], ["B02", "B02 · Consumo"], ["B14", "B14 · Régimen especial"],
+  ["SC", "Sin comprobante fiscal"], ["B01", "B01 · Crédito fiscal"], ["B02", "B02 · Consumo"], ["B14", "B14 · Régimen especial"],
   ["B15", "B15 · Gubernamental"], ["B16", "B16 · Exportaciones"],
 ];
 const CON_RNC = ["B01", "B14", "B15"];
@@ -110,7 +110,7 @@ export function FormularioFactura({ accion, clientes, servicios, impuestos, impu
         return s ? { ...l, precio: precioDe(s, c.categoria, moneda === "DOP" ? c.cargo_pct : null) } : l;
       }));
       setVence(sumarDias(fecha, c.dias_credito));
-      setTipo(c.ncf_predeterminado ?? (c.rnc ? "B01" : "B02"));
+      setTipo(c.ncf_predeterminado ?? "SC");
       setTipoIngreso(c.tipo_ingreso);
     }
   };
@@ -178,7 +178,7 @@ export function FormularioFactura({ accion, clientes, servicios, impuestos, impu
               </select>
             </label>
           </div>
-          {(cliente || (disponibles[tipo] ?? 0) === 0 || sinRnc) && (
+          {(cliente || (tipo !== "SC" && (disponibles[tipo] ?? 0) === 0) || sinRnc) && (
             <div style={{ display: "grid", gap: 8, marginTop: 12 }}>
               {cliente && (
                 <p className="ui-nota">
@@ -188,7 +188,7 @@ export function FormularioFactura({ accion, clientes, servicios, impuestos, impu
                     : <>Este cliente no tiene tipo (fijo con iguala, por trabajo o esporádico). Se pone en la ficha de su empresa.</>}
                 </p>
               )}
-              {(disponibles[tipo] ?? 0) === 0 && <p className="ui-nota aviso">No tienes comprobantes {tipo} disponibles. Puedes guardar el borrador; para emitir, agrega el rango en Comprobantes fiscales.</p>}
+              {tipo !== "SC" && (disponibles[tipo] ?? 0) === 0 && <p className="ui-nota aviso">No tienes comprobantes {tipo} disponibles. Puedes guardar el borrador; para emitir, agrega el rango en Comprobantes fiscales.</p>}
               {sinRnc && <p className="ui-nota aviso">Este cliente no tiene RNC ni cédula. Para {tipo} hace falta: usa B02 (consumo) o agrega su identificación.</p>}
             </div>
           )}

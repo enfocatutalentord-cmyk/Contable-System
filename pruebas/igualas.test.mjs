@@ -101,7 +101,7 @@ before(async () => {
   await leer(empresa, async (tx) => {
     const [i] = await tx`SELECT id FROM impuestos WHERE nombre = 'ITBIS 18 %'`;
     [{ id: servicio }] = await tx`INSERT INTO servicios (empresa_id, nombre, precio, impuesto_id) VALUES (${empresa}, 'Iguala contable mensual', 15000, ${i.id}) RETURNING id`;
-    [{ id: conRnc }] = await tx`INSERT INTO clientes (empresa_id, nombre, rnc, tipo_identificacion, dias_credito) VALUES (${empresa}, 'Ferretería Iguala', '130000041', 'rnc', 5) RETURNING id`;
+    [{ id: conRnc }] = await tx`INSERT INTO clientes (empresa_id, nombre, rnc, tipo_identificacion, dias_credito, ncf_predeterminado) VALUES (${empresa}, 'Ferretería Iguala', '130000041', 'rnc', 5, 'B01') RETURNING id`;
     [{ id: nuevo }] = await tx`INSERT INTO clientes (empresa_id, nombre) VALUES (${empresa}, 'Colmado Nuevo') RETURNING id`;
     [{ id: acuerdoId }] = await tx`INSERT INTO acuerdos_cliente (empresa_id, cliente_id, tipo, servicio_id, monto, inicio, dia_facturacion)
       VALUES (${empresa}, ${conRnc}, 'normal', ${servicio}, 15000, '2025-11-10', 30) RETURNING id`;

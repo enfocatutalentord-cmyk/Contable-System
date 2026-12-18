@@ -121,7 +121,7 @@ export default async function VerFactura({ params, searchParams }: {
   const electronica = esEcf(f.tipo_ncf);
   // Entrega E1: la empresa emite e-CF fuera del sistema; el borrador se registra con su e-NCF.
   const dondeEmite = dondeEmiteEcf(ecf);
-  const ecfVigente = ecf.emisor_ecf && (!ecf.ecf_desde || f.fecha >= ecf.ecf_desde);
+  const ecfVigente = f.tipo_ncf !== "SC" && (ecf.emisor_ecf && (!ecf.ecf_desde || f.fecha >= ecf.ecf_desde));
   const simbolo = f.moneda === "USD" ? "US$" : "RD$";
   const saldo = Number(f.saldo ?? 0);
   const fueraDeCierre = !empresa.fecha_bloqueo || f.fecha > empresa.fecha_bloqueo;
@@ -130,7 +130,7 @@ export default async function VerFactura({ params, searchParams }: {
   const pideApr = conAprobacion.includes("contabilizar");
   const apr = borrador || f.anulada === false ? await conEmpresa(id, async (tx) => { const a = await aprobacionDe(tx, "factura", fid); return { a, h: a ? await historialDe(tx, a.id) : [] }; }) : { a: null, h: [] };
   const enEspera = apr.a?.estado === "pendiente";
-  const titulo = esNota ? `Nota de crédito${electronica ? " electrónica" : ""}` : `Factura de ${NOMBRE_NCF[f.tipo_ncf].toLowerCase()}`;
+  const titulo = esNota ? `Nota de crédito${electronica ? " electrónica" : ""}` : f.tipo_ncf === "SC" ? "Factura" : `Factura de ${NOMBRE_NCF[f.tipo_ncf].toLowerCase()}`;
   // WhatsApp (bloque 3c): las facturas de la empresa propia a sus clientes (igualas y demás servicios).
   const propia = (await misFirmas(usuario.id)).some((x) => x.empresa_propia_id === id);
   const cotejo = borrador && propia && !esNota && !paraClientes
@@ -156,7 +156,7 @@ export default async function VerFactura({ params, searchParams }: {
 
   const estadoTexto = borrador ? "Borrador" : f.anulada ? "Anulada" : "Emitida";
   const estadoTono = borrador ? "aviso" : f.anulada ? "peligro" : "ok";
-  const identificador = f.ncf ? `${electronica ? "e-NCF" : "NCF"} ${f.ncf}` : borrador ? "Sin NCF todavía" : "";
+  const identificador = f.tipo_ncf === "SC" ? (f.ncf ? `Factura n.º ${f.ncf}` : "Sin comprobante fiscal") : f.ncf ? `${electronica ? "e-NCF" : "NCF"} ${f.ncf}` : borrador ? "Sin NCF todavía" : "";
 
   return (
     <Pagina
@@ -175,9 +175,9 @@ export default async function VerFactura({ params, searchParams }: {
       }
     >
       <div className="no-imprimir" style={{ display: "grid", gap: 8, marginBottom: 12 }}>
-        {sp.guardada && <p className="ui-nota ok">Borrador guardado. No tiene NCF ni asiento hasta que se emita.</p>}
-        {sp.emitida && !borrador && <p className="ui-nota ok">{esNota ? "Nota de crédito emitida" : "Factura emitida"} con NCF {f.ncf}{f.asiento && <> y asiento n.º {f.asiento}</>}.</p>}
-        {sp.anulada && <p className="ui-nota ok">Comprobante anulado. Va en el formato 608 del mes.</p>}
+        {sp.guardada && <p className="ui-nota ok">Borrador guardado. {f.tipo_ncf === "SC" ? "No tiene número ni asiento hasta que se emita." : "No tiene NCF ni asiento hasta que se emita."}</p>}
+        {sp.emitida && !borrador && <p className="ui-nota ok">{esNota ? "Nota de crédito emitida" : "Factura emitida"} {f.tipo_ncf === "SC" ? "sin comprobante fiscal, n.º" : "con NCF"} {f.ncf}{f.asiento && <> y asiento n.º {f.asiento}</>}.</p>}
+        {sp.anulada && <p className="ui-nota ok">Comprobante anulado.{f.tipo_ncf !== "SC" && " Va en el formato 608 del mes."}</p>}
         {sp.cobrado && <p className="ui-nota ok">Cobro (<Link href={`/e/${id}/cobros/${sp.cobrado}`}>recibo n.º {sp.cobrado}</Link>) registrado: va al 607 y al IT-1 con su fecha, forma y retenciones. El resto queda en cuentas por cobrar.</p>}
         {sp.cobro_anulado && <p className="ui-nota ok">Recibo n.º {sp.cobro_anulado} anulado.</p>}
         {f.anulada && (
@@ -286,6 +286,7 @@ export default async function VerFactura({ params, searchParams }: {
                     {f.ecf_firmada && <div>Firmada el {f.ecf_firmada}</div>}
                     <div className="sub" style={{ margin: 0 }}>e-CF emitida fuera del sistema</div>
                   </>
+                  : f.tipo_ncf === "SC" ? <>{f.ncf && <div>N.º <strong>{f.ncf}</strong></div>}<div className="sub" style={{ margin: 0 }}>Sin comprobante fiscal</div></>
                   : f.ncf ? <><div>NCF <strong>{f.ncf}</strong></div>{f.ncf_vence ? <div>Válido hasta {verFecha(f.ncf_vence)}</div> : <div className="sub" style={{ margin: 0 }}>NCF del talonario del cliente</div>}</>
                   : f.ncf_externo ? <div className="sub" style={{ margin: 0 }}>Hecha fuera del sistema: al emitirla conserva el NCF {f.ncf_externo}</div>
                   : <div className="sub" style={{ margin: 0 }}>Sin NCF: se asigna al emitir ({f.tipo_ncf})</div>}
@@ -370,7 +371,7 @@ export default async function VerFactura({ params, searchParams }: {
 
           {!borrador && !f.anulada && puedeOPide(permisos, conAprobacion, "revertir") && (
             <div className="no-imprimir" style={{ display: "grid", gap: 14 }}>
-              {!esNota && (saldo > 0 || (puedeDevolver && cuentasEfectivo.length > 0)) && (
+              {!esNota && f.tipo_ncf !== "SC" && (saldo > 0 || (puedeDevolver && cuentasEfectivo.length > 0)) && (
                 <Panel titulo={`Nota de crédito (${electronica ? "E34" : ecfVigente ? "E34 o B04" : "B04"})`}>
                   <p className="sub">
                     Para descuentos, devoluciones o corregir un monto. Rebaja el saldo de esta factura (pendiente: {simbolo} {verMonto(f.saldo)}) y usa la tasa de impuesto de la factura.
@@ -411,7 +412,7 @@ export default async function VerFactura({ params, searchParams }: {
                     <p className="sub">
                       {electronica
                         ? `Una e-CF no se anula con el 608${esNota ? "" : ": ante la DGII se corrige con una nota de crédito E34 (o con la anulación del Facturador o del proveedor)"}. Anúlala aquí solo si se registró por error. `
-                        : `El NCF queda anulado (va en el 608)${f.asiento ? " y su asiento también" : ""}. `}
+                        : f.tipo_ncf === "SC" ? `La factura queda anulada${f.asiento ? " y su asiento también" : ""}. ` : `El NCF queda anulado (va en el 608)${f.asiento ? " y su asiento también" : ""}. `}
                       {esNota ? "" : "Solo se puede si no tiene cobros ni notas de crédito vigentes."}
                     </p>
                     <Formulario accion={anularComprobante.bind(null, id, f.id)} boton="Anular comprobante" className="fila">
