@@ -117,6 +117,7 @@ export default async function SetPruebas({ params, searchParams }: { params: Pro
                 <Link className="boton" href={`${base}?${q}`}>Todos (.zip)</Link>
                 {rfce.length > 0 && <Link className="boton" href={`${base}?${q}grupo=rfce`}>Resúmenes (.zip)</Link>}
                 {consumo.length > 0 && <Link className="boton" href={`${base}?${q}grupo=consumo`}>Facturas de consumo íntegras (.zip)</Link>}
+                {paso === 4 && ecf.length > 0 && <Link className="boton" href={`${base}?paso=4&grupo=impresas`}>Representaciones impresas (.zip)</Link>}
               </span>
             }>
               <div className="ui-tabla">
