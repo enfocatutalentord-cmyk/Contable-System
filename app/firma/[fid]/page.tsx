@@ -86,7 +86,7 @@ export default async function InicioFirma({ params, searchParams }: {
         {citas.map((c) => (
           <p key={c.id} className="ui-nota aviso">
             Tienes cita {c.fecha === hoy ? "hoy" : `mañana (${verFecha(c.fecha)})`} a las {c.hora} con <strong>{c.cliente}</strong>: {c.titulo}.{" "}
-            <Link href={`/firma/${fid}/agenda?dia=${c.fecha}`}>Ver la agenda</Link>
+            <Link href={`/firma/${fid}/mi-agenda?dia=${c.fecha}`}>Ver la agenda</Link>
           </p>
         ))}
         {sp.bienvenida && <p className="ui-nota ok">Listo, tu contraseña quedó guardada. Desde ahora entras con tu correo y esa contraseña.</p>}

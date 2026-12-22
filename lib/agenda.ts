@@ -3,7 +3,7 @@ import type { Tx } from "./db";
 // Prioridad 3 · P3c: agenda de citas. Reuniones con clientes y prospectos, ligadas a su ficha: hora, lugar o enlace, asistentes del equipo y notas.
 // Se pueden mover y cancelar (no se borran) y marcar como realizadas. El recordatorio sale por WhatsApp con el mensaje «Confirmación de cita».
 
-export const MODALIDADES: Record<string, string> = { presencial: "Presencial", virtual: "Virtual", llamada: "Llamada" };
+export const MODALIDADES: Record<string, string> = { presencial: "En la oficina", visita: "Visita", virtual: "Virtual", llamada: "Llamada" };
 export const ESTADOS_CITA: Record<string, string> = { programada: "Programada", realizada: "Realizada", cancelada: "Cancelada" };
 export const DURACIONES = [15, 30, 45, 60, 90, 120, 180, 240];
 
@@ -36,7 +36,7 @@ const esHora = (v: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 const esUuid = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 
 export type DatosCita = {
-  titulo: string; fecha: string; hora: string; duracion: number; modalidad: string; lugar: string | null; asistentes: string[]; notas: string | null;
+  titulo: string; fecha: string; hora: string; duracion: number; modalidad: string; lugar: string | null; asistentes: string[]; notas: string | null; contacto?: string | null; telefono?: string | null;
 };
 
 const t = (fd: FormData, c: string, max: number) => String(fd.get(c) ?? "").trim().replace(/[ \t]+/g, " ").slice(0, max);
@@ -52,14 +52,17 @@ function leerFechaHora(fd: FormData, hoy: string): { fecha: string; hora: string
 export function leerCita(fd: FormData, hoy: string): DatosCita {
   const titulo = t(fd, "titulo", 200) || "Reunión";
   const { fecha, hora } = leerFechaHora(fd, hoy);
-  const duracion = Number(t(fd, "duracion", 4) || 60);
+  // Con hora de fin, la duración sale de ahí.
+  const fin = t(fd, "fin", 5);
+  if (fin && (!esHora(fin) || fin <= hora)) throw new ErrorAgenda("La hora de fin tiene que ser después de la de inicio.");
+  const duracion = fin ? Number(fin.slice(0, 2)) * 60 + Number(fin.slice(3)) - Number(hora.slice(0, 2)) * 60 - Number(hora.slice(3)) : Number(t(fd, "duracion", 4) || 60);
   if (!Number.isInteger(duracion) || duracion < 5 || duracion > 720) throw new ErrorAgenda("La duración va de 5 a 720 minutos.");
   const modalidad = t(fd, "modalidad", 20) || "presencial";
-  if (!(modalidad in MODALIDADES)) throw new ErrorAgenda("Elige si es presencial, virtual o llamada.");
+  if (!(modalidad in MODALIDADES)) throw new ErrorAgenda("Elige dónde es la cita.");
   const asistentes = [...new Set(fd.getAll("asistentes").map(String).filter(Boolean))];
   if (asistentes.length > 20 || asistentes.some((a) => !esUuid(a))) throw new ErrorAgenda("Elige los asistentes de la lista.");
   const lugar = t(fd, "lugar", 300), notas = String(fd.get("notas") ?? "").trim().slice(0, 2000);
-  return { titulo, fecha, hora, duracion, modalidad, lugar: lugar || null, asistentes, notas: notas || null };
+  return { titulo, fecha, hora, duracion, modalidad, lugar: lugar || null, asistentes, notas: notas || null, contacto: t(fd, "contacto", 120) || null, telefono: t(fd, "telefono", 40) || null };
 }
 
 export const leerMovimiento = (fd: FormData, hoy: string) => leerFechaHora(fd, hoy);
@@ -79,8 +82,8 @@ export const listarCitas = (tx: Tx, desde: string | null, hasta: string | null) 
 
 export async function crearCita(tx: Tx, d: { empresaId: string; usuarioId: string } & DatosCita): Promise<string> {
   const [{ id }] = await tx<{ id: string }[]>`
-    INSERT INTO citas (empresa_id, titulo, fecha, hora, duracion_min, modalidad, lugar, asistentes, notas, creado_por)
-    VALUES (${d.empresaId}, ${d.titulo}, ${d.fecha}, ${d.hora}, ${d.duracion}, ${d.modalidad}, ${d.lugar}, ${d.asistentes}::uuid[], ${d.notas}, ${d.usuarioId})
+    INSERT INTO citas (empresa_id, titulo, fecha, hora, duracion_min, modalidad, lugar, asistentes, notas, contacto_nombre, contacto_telefono, creado_por)
+    VALUES (${d.empresaId}, ${d.titulo}, ${d.fecha}, ${d.hora}, ${d.duracion}, ${d.modalidad}, ${d.lugar}, ${d.asistentes}::uuid[], ${d.notas}, ${d.contacto ?? null}, ${d.telefono ?? null}, ${d.usuarioId})
     RETURNING id`;
   return id;
 }

@@ -1819,3 +1819,10 @@ Ojo: con FORCE RLS, consultar las tablas con `psql` como dueño devuelve 0 filas
   `FichaLateral` (`app/ui/ficha-lateral.tsx`, panel a la derecha; la línea no lleva botones); `RangoFechas` (`app/ui/rango-fechas.tsx`,
   «Desde – Hasta» con atajos, ya puesto en los filtros que tenían las dos fechas); sin mayúsculas completas en pantalla. Estrenado en la
   Bandeja de envíos (cuadritos que filtran, una línea por envío, el detalle y las acciones en la ficha).
+  **Entrega 3 · Agenda** («sí, empieza la 3», 22-dic; **migración 141**; rama, **sin publicar**). Todo en `/firma/[fid]/mi-agenda`: «Mi
+  agenda» (solo la propia; día, semana y mes; cuadritos atrasado, pendiente, en espera y realizado en `lib/agenda-estado.ts`), ficha al lado
+  con historial, contacto, detalle y archivos, «Asignar agenda» (cualquiera a cualquiera; citas con espacios libres), «Calendario general» y
+  «Horario de citas» (solo administradoras; `lib/horario-citas.ts`, tablas `horario_citas` y `citas_no_disponible`, `firmas.citas_de`).
+  Descartado por el cliente (queda en el expediente) y cancelado por la firma (solo administradora). `/auxiliar` y `/agenda` redirigen.
+  **Quedan para otras entregas:** «crear solicitud» desde la tarea (4), aviso 30 minutos antes de la cita y «enviar a aprobación» (6), las
+  tareas del cronograma dentro de la agenda (8). La cita se ve en la agenda de «con quién» y la ve en «Asignar agenda» quien la anotó.

@@ -32,7 +32,7 @@ export function AvisoAgenda({ firmaId, usuarioId }: { firmaId: string; usuarioId
   const ruta = usePathname();
   const router = useRouter();
   const enLaAgenda = useRef(false);
-  enLaAgenda.current = ruta.startsWith(`/firma/${firmaId}/auxiliar`);
+  enLaAgenda.current = ruta.startsWith(`/firma/${firmaId}/mi-agenda`);
 
   useEffect(() => {
     const preparar = () => { try { audio.current ??= new AudioContext(); void audio.current.resume(); } catch { /* sin sonido */ } };
@@ -68,7 +68,7 @@ export function AvisoAgenda({ firmaId, usuarioId }: { firmaId: string; usuarioId
 
   return (
     <>
-      <Link href={`/firma/${firmaId}/auxiliar`} className="icono-barra" aria-label={abiertas ? `Agenda: ${abiertas} pendientes` : "Agenda"}>
+      <Link href={`/firma/${firmaId}/mi-agenda`} className="icono-barra" aria-label={abiertas ? `Agenda: ${abiertas} pendientes` : "Agenda"}>
         <Icono nombre="calendario" /><span className="texto-icono">Agenda</span>
         {abiertas !== null && abiertas > 0 && <span className="contador-barra">{abiertas}</span>}
       </Link>

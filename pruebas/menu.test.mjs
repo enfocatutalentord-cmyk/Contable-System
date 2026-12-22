@@ -21,7 +21,7 @@ test("dieciséis menús: Trámites y solicitudes entre los tres primeros (ajuste
 test("cada menú despliega lo suyo: el chat no está en ninguno, la ficha va en Clientes y la rentabilidad en Firma", () => {
   const m = armarMenus(admin);
   // Las alertas ya no están en el menú: van en los dos íconos de la barra de arriba.
-  assert.deepEqual(nombresDe(m, "firma"), ["Inicio de la firma", "Por aprobar", "Agenda de citas", "Tareas del mes", "Reportes del mes",
+  assert.deepEqual(nombresDe(m, "firma"), ["Inicio de la firma", "Por aprobar", "Tareas del mes", "Reportes del mes",
     "Bitácora de la firma", "Mensajes predeterminados", "Rentabilidad por cliente"]);
   assert.deepEqual(nombresDe(m, "clientes"), ["Resumen del cliente", "Ficha del cliente", "Documentos del cliente", "Nuevo cliente", "Modificar, activar o inactivar",
     "Lista de cobros", "Cuentas por cobrar", "Facturación al cliente", "Pago de impuestos del cliente", "Pagos de clientes", "Bienvenida del cliente", "Firma digital", "Expediente", "Bitácora del cliente"]);
@@ -147,8 +147,8 @@ test("se marca la pantalla abierta y su menú", () => {
   assert.equal(seccionActual(dentro, enlaceActivo(dentro, "/e/emp/documentos/x"), true), "contabilidad");
 });
 
-test("la agenda de la auxiliar y la bandeja de envíos están a la vista, fuera de los menús", () => {
-  assert.deepEqual(accesosDirectos("f").map((x) => x.href), ["/firma/f/mi-agenda", "/firma/f/auxiliar", "/firma/f/envios"]);
+test("la agenda y la bandeja de envíos están a la vista, fuera de los menús", () => {
+  assert.deepEqual(accesosDirectos("f").map((x) => x.href), ["/firma/f/mi-agenda", "/firma/f/envios"]);
   assert.equal(todos(armarMenus(admin)).some((x) => x.href === "/firma/f/envios" || x.href === "/firma/f/auxiliar"), false);
 });
 

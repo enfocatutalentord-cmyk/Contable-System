@@ -46,7 +46,7 @@ test("las alertas: lo de hoy y lo atrasado (urgente); las entregas avisan desde 
     ["urgente", "viejo · viene del 09/12/2026"], ["urgente", "Volver a ver: volver · viene del 10/12/2026"], ["aviso", "hoy"],
   ]);
   assert.equal(avisos[0].cliente, "Mi agenda");
-  assert.equal(avisos[0].enlace, "/firma/f1/auxiliar");
+  assert.equal(avisos[0].enlace, "/firma/f1/mi-agenda");
 });
 
 test("en la campana, la agenda propia va antes que lo urgente de los clientes", () => {

@@ -209,7 +209,7 @@ export async function alertasDeEmpresa(tx: Tx, d: { empresaId: string; hoy: stri
   for (const c of await tx<{ id: string; titulo: string; fecha: string; hora: string; avisada: boolean }[]>`
       SELECT id, titulo, to_char(fecha, 'YYYY-MM-DD') AS fecha, to_char(hora, 'HH24:MI') AS hora, recordatorio_enviado IS NOT NULL AS avisada
         FROM citas WHERE estado = 'programada' AND fecha <= ${hoy}::date + 1 ORDER BY fecha, hora`) {
-    const enlace = `/firma/${firmaTramites}/agenda?dia=${c.fecha}`;
+    const enlace = `/firma/${firmaTramites}/mi-agenda?dia=${c.fecha}`;
     if (c.fecha < hoy) poner("cita", "urgente", `Cita «${c.titulo}» del ${verFecha(c.fecha)}: márcala como realizada o cancélala`, enlace, c.fecha);
     else {
       poner("cita", "aviso", `Cita «${c.titulo}» ${c.fecha === hoy ? "hoy" : "mañana"} a las ${verHora(c.hora)}${c.avisada ? "" : ": falta enviarle el recordatorio"}`, enlace, c.fecha,

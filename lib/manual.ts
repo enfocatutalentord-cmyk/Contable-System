@@ -24,18 +24,11 @@ export const MANUAL: Capitulo[] = [
     ] },
   ] },
   { titulo: "El día a día", pantallas: [
-    { imagen: "mi-agenda", titulo: "Mi agenda", donde: "Menú de la izquierda, arriba", para: "Tu mes en calendario: pendientes, pasos, entregas y citas.", pasos: [
-      "Arriba sale lo atrasado. Pulsa un día para ver lo que tiene.",
-      "Para anotar algo, abre «Anotar un pendiente»: puede ser para ti o para una administradora.",
-      "Lo que asignaste sale abajo, en «Lo que asigné».",
-    ] },
-    { imagen: "agenda", titulo: "Pendientes del día", donde: "Menú de la izquierda, arriba", para: "Lo que tienes asignado cada día.", pasos: [
-      "Usa «Día anterior», «Día siguiente» o el calendario para cambiar de día.",
-      "En cada tarea marca «Realizado», «En espera» o «Pasar a otra fecha», y escribe un comentario si hace falta.",
-      "Lo que no se hace pasa solo al siguiente día laborable.",
-      "Para anotar algo nuevo, abre «Cargar un pendiente».",
-      "Con «Foto o documento» anexas una constancia: sirve también en Tareas del mes y en las citas.",
-      "«Anular» deja constancia. Lo que tú creaste y no se ha hecho lo puedes eliminar.",
+    { imagen: "mi-agenda", titulo: "Mi agenda", donde: "Menú de la izquierda, arriba", para: "Tus pendientes y citas, por día, semana o mes.", pasos: [
+      "Para anotar un pendiente llena «Anotar pendiente»: título, cliente, fecha, contacto y detalle.",
+      "Los cuadritos (atrasado, pendiente, en espera, realizado) se tocan para ver solo eso.",
+      "Toca una línea para abrir su ficha: comentar, cambiar la fecha, marcar realizado o descartar.",
+      "En «Asignar agenda» le anotas algo a otra persona o agendas una cita dentro del horario.",
     ] },
     { imagen: "envios", titulo: "Bandeja de envíos", donde: "Menú de la izquierda, arriba", para: "Lo que está listo para mandarle al cliente.", pasos: [
       "Revisa la lista y elige por dónde enviar: el chat del cliente, su grupo o el correo.",

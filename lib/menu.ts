@@ -34,7 +34,6 @@ const NOMBRES = new Map(PESTANAS_CLIENTE.flatMap((s) => s.enlaces));
 // A la vista, sin abrir ningún menú: lo que la secretaria usa todo el día.
 export const accesosDirectos = (firmaId: string): Enlace[] => [
   { href: `/firma/${firmaId}/mi-agenda`, nombre: "Mi agenda" },
-  { href: `/firma/${firmaId}/auxiliar`, nombre: "Pendientes del día" },
   { href: `/firma/${firmaId}/envios`, nombre: "Bandeja de envíos" },
 ];
 
@@ -67,7 +66,7 @@ export function armarMenus(d: DatosMenu): SeccionMenu[] {
 
   const secciones: SeccionMenu[] = [
     seccion("firma", "Firma", [
-      f("", "Inicio de la firma"), f("/aprobaciones", "Por aprobar"), f("/agenda", "Agenda de citas"),
+      f("", "Inicio de la firma"), f("/aprobaciones", "Por aprobar"),
       f("/tareas", "Tareas del mes"), f("/reportes", "Reportes del mes"), f("/bitacora", "Bitácora de la firma"), f("/mensajes", "Mensajes predeterminados"),
       ...si(d.admin && !d.sinNegocio, f("/rentabilidad", "Rentabilidad por cliente")),
     ]),

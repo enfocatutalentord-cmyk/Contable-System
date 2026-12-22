@@ -27,13 +27,13 @@ test("la fecha y la hora se dicen en palabras", () => {
 
 test("el formulario de la cita: asunto por defecto, duración, modalidad y asistentes del equipo", () => {
   const c = leerCita(form({ fecha: "2026-11-24", hora: "10:00" }), HOY);
-  assert.deepEqual(c, { titulo: "Reunión", fecha: "2026-11-24", hora: "10:00", duracion: 60, modalidad: "presencial", lugar: null, asistentes: [], notas: null });
+  assert.deepEqual(c, { titulo: "Reunión", fecha: "2026-11-24", hora: "10:00", duracion: 60, modalidad: "presencial", lugar: null, asistentes: [], notas: null, contacto: null, telefono: null });
   const d = leerCita(form({ titulo: "  Firma de contrato ", fecha: "2026-11-21", hora: "08:30", duracion: "90", modalidad: "virtual", lugar: " https://meet.example/x ", asistentes: [U, U, V], notas: "Traer cédulas" }), HOY);
   assert.deepEqual([d.titulo, d.duracion, d.modalidad, d.lugar, d.asistentes, d.notas], ["Firma de contrato", 90, "virtual", "https://meet.example/x", [U, V], "Traer cédulas"], "hoy vale y los repetidos no se duplican");
   for (const [mal, texto] of [
     [{ fecha: "2026-11-20", hora: "10:00" }, /anterior a hoy/], [{ fecha: "", hora: "10:00" }, /fecha/], [{ fecha: "2026-02-31", hora: "10:00" }, /fecha/],
     [{ fecha: "2026-11-24", hora: "25:00" }, /hora/], [{ fecha: "2026-11-24", hora: "" }, /hora/], [{ fecha: "2026-11-24", hora: "10:00", duracion: "0" }, /duración/],
-    [{ fecha: "2026-11-24", hora: "10:00", modalidad: "zoom" }, /presencial/], [{ fecha: "2026-11-24", hora: "10:00", asistentes: "no-es-uuid" }, /asistentes/],
+    [{ fecha: "2026-11-24", hora: "10:00", modalidad: "zoom" }, /dónde es/], [{ fecha: "2026-11-24", hora: "10:00", asistentes: "no-es-uuid" }, /asistentes/],
   ]) assert.throws(() => leerCita(form(mal), HOY), (e) => e instanceof ErrorAgenda && texto.test(e.message), JSON.stringify(mal));
   assert.deepEqual(leerMovimiento(form({ fecha: "2026-11-25", hora: "15:00" }), HOY), { fecha: "2026-11-25", hora: "15:00" });
   assert.throws(() => leerMovimiento(form({ fecha: "2026-11-01", hora: "15:00" }), HOY), ErrorAgenda);
@@ -156,7 +156,7 @@ test("las alertas avisan de las citas de hoy y mañana con su recordatorio, y de
   assert.equal(por("de mañana").mensaje, undefined, "ya tiene recordatorio: no ofrece enviarlo");
   assert.equal(por("pasada").nivel, "urgente");
   assert.match(por("pasada").texto, /márcala como realizada o cancélala/);
-  assert.ok(por("de hoy").enlace.includes(`/firma/${firma}/agenda?dia=${HOY}`));
+  assert.ok(por("de hoy").enlace.includes(`/firma/${firma}/mi-agenda?dia=${HOY}`));
   await leer((tx) => realizarCita(tx, { citaId: pasada, usuarioId: ana, resultado: null }));
   const despues = (await leer((tx) => alertasDeEmpresa(tx, { empresaId: empresa, hoy: HOY, propia: false }))).filter((a) => a.tipo === "cita");
   assert.equal(despues.length, 2, "al marcarla realizada deja de avisar");

@@ -18,7 +18,7 @@ export async function NotaConFecha({ firmaId, empresaId, origen, origenId }: { f
   const hoy = hoyISO();
   return (
     <Panel titulo="Nota con fecha">
-      <p className="sub" style={{ marginTop: 0 }}>Escribe qué hay que hacer o revisar y cuándo: ese día sale en la <Link href={`/firma/${firmaId}/auxiliar`}>agenda</Link> con su alerta.</p>
+      <p className="sub" style={{ marginTop: 0 }}>Escribe qué hay que hacer o revisar y cuándo: ese día sale en la <Link href={`/firma/${firmaId}/mi-agenda`}>agenda</Link> con su alerta.</p>
       <Formulario accion={anotarConFechaAccion.bind(null, firmaId, empresaId, origen, origenId)} boton="Poner en la agenda" className="fila">
         <label style={{ flex: "3 1 220px" }}>Nota<input name="que" required maxLength={200} placeholder="Ej.: preguntar si ya firmó" /></label>
         <label>Fecha<input type="date" name="fecha" min={hoy} defaultValue={hoy} required /></label>

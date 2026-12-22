@@ -172,6 +172,6 @@ export async function marcarTarea(tx: Tx, d: { firmaId: string; tareaId: string;
                 WHERE NOT EXISTS (SELECT 1 FROM gestiones WHERE empresa_id = ${t.empresa_id} AND origen = 'manual' AND descripcion = ${texto} AND fecha = current_date)`;
     }
   } else {
-    await tx`UPDATE tareas SET estado = 'pendiente', cancelada = false, hecha_por = NULL, hecha_en = NULL, comentario = COALESCE(${comentario}, comentario) WHERE id = ${d.tareaId}`;
+    await tx`UPDATE tareas SET estado = 'pendiente', cancelada = false, descartada = false, hecha_por = NULL, hecha_en = NULL, comentario = COALESCE(${comentario}, comentario) WHERE id = ${d.tareaId}`;
   }
 }

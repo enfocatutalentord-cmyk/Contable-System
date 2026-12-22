@@ -256,7 +256,7 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
         {seccion === "citas" && (
           <>
             <p className="sub">
-              Las reuniones con este cliente. <Link href={`/firma/${empresa.firma_id}/agenda?cliente=${id}&nueva=1`}>+ Nueva cita</Link> · <Link href={`/firma/${empresa.firma_id}/agenda?cliente=${id}`}>Abrir en la agenda</Link> (ahí se mueven, se cancelan y se envía el recordatorio).
+              Las reuniones con este cliente. <Link href={`/firma/${empresa.firma_id}/mi-agenda/asignar?tipo=cita&cliente=${id}`}>+ Nueva cita</Link> · <Link href={`/firma/${empresa.firma_id}/agenda?cliente=${id}`}>Abrir en la agenda</Link> (ahí se mueven, se cancelan y se envía el recordatorio).
             </p>
             <div className="ui-tabla">
               <table>

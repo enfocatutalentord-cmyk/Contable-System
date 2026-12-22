@@ -335,3 +335,16 @@ dialog.ui-ficha::backdrop { background: rgba(0, 20, 8, 0.4); }
 /* Atajos de fechas */
 button.ui-pastilla { min-height: 30px; font: inherit; font-size: 0.82rem; cursor: pointer; }
 .ui-atajos { align-self: flex-end; align-items: center; }
+
+/* Agenda */
+.ui-lineas-estado > li.t-dorado { border-left-color: var(--dorado); }
+a.ui-linea { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 10px 14px; color: var(--texto); }
+a.ui-linea:hover { background: var(--fila-alterna); text-decoration: none; }
+.ui-linea .hora { font-variant-numeric: tabular-nums; font-weight: 650; white-space: nowrap; }
+.cal-chip.cal-atrasado { border-left: 3px solid var(--peligro); }
+.cal-chip.cal-espera { border-left: 3px solid var(--espera); }
+.cal-chip.cal-movido { opacity: 0.6; border-style: dashed; }
+.ui-horario { display: grid; grid-template-columns: minmax(70px, 100px) repeat(2, minmax(0, 160px)); gap: 8px; align-items: end; }
+.ui-horario > strong { align-self: center; }
+.ui-horario input { width: 100%; min-width: 0; padding-inline: 4px; }
+@media (max-width: 480px) { .ui-horario { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ui-horario > strong { grid-column: 1 / -1; } }
