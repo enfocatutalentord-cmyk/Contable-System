@@ -117,6 +117,20 @@ test("DGII simulada: token con la semilla firmada, envío con Bearer y resultado
   assert.deepEqual(res, { estado: "aceptado_condicional", secuenciaUtilizada: true, mensajes: [{ codigo: 1, valor: "Observación de prueba" }] });
 });
 
+test("La semilla real de la DGII viene con saltos de línea y sangría: se firma compacta, sin espacios entre etiquetas", async () => {
+  const semilla = `\uFEFF<?xml version="1.0" encoding="utf-8"?>\r\n<SemillaModel xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">\r\n  <valor>3fPA/2s+==</valor>\r\n  <fecha>2026-12-22T10:39:34.3216038-04:00</fecha>\r\n</SemillaModel>`;
+  const r = [];
+  const pedir = async (url, o) => {
+    if (url.endsWith("/semilla")) return new Response(semilla, { status: 200 });
+    r.push(await o.body.get("xml").text());
+    return new Response(JSON.stringify({ token: "t" }), { status: 200 });
+  };
+  await obtenerToken("testecf", CERT, { pedir });
+  assert.ok(!/>\s+</.test(r[0]), "no quedan espacios entre etiquetas");
+  assert.ok(firmaValida(r[0], CERT.certPem));
+  assert.match(r[0], /<valor>3fPA\/2s\+==<\/valor><fecha>2026-12-22T10:39:34\.3216038-04:00<\/fecha>/);
+});
+
 test("DGII que rechaza la conexión: mensaje claro de que no acepta el servidor", async () => {
   const pedir = async () => { const e = new TypeError("fetch failed"); e.cause = { code: "ECONNREFUSED" }; throw e; };
   await assert.rejects(obtenerToken("testecf", CERT, { pedir }), (e) => e instanceof ErrorDgii && e.tipo === "conexion" && /fuera del país/.test(e.message));

@@ -60,7 +60,10 @@ export async function obtenerToken(a: Ambiente, cert: Firma, o: Opciones = {}): 
   const u = urls(a, o.base);
   const semilla = await cuerpo(await llamar(u.semilla, { method: "GET", headers: { accept: "application/xml" } }, o));
   if (!/<SemillaModel[\s>]/i.test(semilla)) throw new ErrorDgii("La DGII no devolvió una semilla válida", "respuesta");
-  const firmada = firmarXml(semilla.replace(/^﻿/, "").trim(), cert);
+  // El servidor de la DGII lee el XML sin los espacios entre etiquetas (la semilla viene con saltos de línea y sangría): si se firma
+  // con ellos, el resumen no coincide y responde «Firma del certificado invalida». Se firma la semilla compacta.
+  const compacta = semilla.replace(/^\uFEFF/, "").trim().replace(/>\s+</g, "><");
+  const firmada = firmarXml(compacta, cert);
   const t = await cuerpo(await llamar(u.validarSemilla, { method: "POST", headers: { accept: "application/json" }, body: archivo(firmada, "semilla.xml") }, o));
   let j: { token?: string; expira?: string };
   try { j = JSON.parse(t); } catch { throw new ErrorDgii("La DGII no devolvió el token", "respuesta"); }
