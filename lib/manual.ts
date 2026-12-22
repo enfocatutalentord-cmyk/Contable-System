@@ -66,8 +66,8 @@ export const MANUAL: Capitulo[] = [
   ] },
   { titulo: "Trámites y solicitudes", pantallas: [
     { imagen: "tramites", titulo: "Trámites abiertos", donde: "Trámites y solicitudes › Trámites abiertos", para: "Seguir cada trámite hasta entregarlo.", pasos: [
-      "Para crear uno, pulsa «Nuevo trámite» y elige el tipo y el cliente.",
-      "Dentro del trámite cierra los pasos en orden; cada paso pide su documento.",
+      "Para crear uno, pulsa «Nuevo trámite», elige el cliente y el trámite: los pasos y lo que se pide salen solos y se pueden cambiar.",
+      "Dentro del trámite marca cada paso al hacerlo. Los pasos se cambian, agregan o quitan cuando haga falta; el documento es opcional.",
       "Los comentarios pueden sumar días a la fecha de entrega.",
       "Al terminar carga el documento definitivo y envíaselo al cliente.",
       "En «Cobro» di cómo se cobra y pon el precio pactado. Si es menor que el de la lista, sale como descuento y necesita autorización.",

@@ -6,12 +6,14 @@ export type Evento = { clave: string; fecha: string; que: "Entrega" | "Paso" | "
 export async function calendarioDeTrabajo(firmaId: string, empresas: string[], persona: string | null): Promise<Evento[]> {
   const sql = db();
   const filas = await sql<{ clave: string; fecha: string; que: Evento["que"]; titulo: string; cliente: string; responsable: string | null; empresa_id: string; id: string }[]>`
-    WITH t AS (SELECT * FROM tramites WHERE estado = 'abierto' AND empresa_id = ANY (${empresas}::uuid[]) AND (${persona}::uuid IS NULL OR responsable_id = ${persona}::uuid)),
+    WITH t AS (SELECT * FROM tramites WHERE estado = 'abierto' AND empresa_id = ANY (${empresas}::uuid[]) AND (${persona}::uuid IS NULL OR responsable_id = ${persona}::uuid
+                  OR EXISTS (SELECT 1 FROM pendientes_tramite p WHERE p.tramite_id = tramites.id AND NOT p.hecho AND p.responsable_id = ${persona}::uuid))),
     f AS (
       SELECT 'e' || id AS clave, plazo AS fecha, 'Entrega' AS que, tipo AS titulo, empresa_id, id, responsable_id FROM t
       UNION ALL SELECT 'w' || id, espera_hasta, 'Espera', tipo, empresa_id, id, responsable_id FROM t WHERE etapa = 'en_espera' AND espera_hasta IS NOT NULL
-      UNION ALL SELECT 'p' || p.id, p.vence, 'Paso', p.texto || ' (' || t.tipo || ')', t.empresa_id, t.id, t.responsable_id
-                  FROM pendientes_tramite p JOIN t ON t.id = p.tramite_id WHERE NOT p.hecho AND p.vence IS NOT NULL
+      UNION ALL SELECT 'p' || p.id, p.vence, 'Paso', p.texto || ' (' || t.tipo || ')', t.empresa_id, t.id, COALESCE(p.responsable_id, t.responsable_id)
+                  FROM pendientes_tramite p JOIN t ON t.id = p.tramite_id
+                 WHERE NOT p.hecho AND p.vence IS NOT NULL AND (${persona}::uuid IS NULL OR COALESCE(p.responsable_id, t.responsable_id) = ${persona}::uuid)
       UNION ALL SELECT 's' || id, fecha_requerida, 'Solicitud', COALESCE(NULLIF(btrim(servicio), ''), left(descripcion, 80)), empresa_id, id, responsable_id
                   FROM solicitudes WHERE estado NOT IN ('entregada', 'descartada', 'cancelada') AND fecha_requerida IS NOT NULL
                    AND empresa_id = ANY (${empresas}::uuid[]) AND (${persona}::uuid IS NULL OR responsable_id = ${persona}::uuid)

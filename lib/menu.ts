@@ -27,7 +27,7 @@ export type Grupo = { titulo?: string; enlaces: Enlace[]; plegable?: boolean }; 
 export type SeccionMenu = { clave: string; titulo: string; grupos: Grupo[]; nota?: string };
 
 // Pantallas dentro de una pestaña que tienen su propio acceso en el menú.
-const SUBRUTAS = ["/cxc/pagar", "/cxc/lista", "/facturas/nueva", "/facturas/electronica", "/expediente/legales", "/dgii/fuera-606", "/igualas/precios", "/tramites/calendario"];
+const SUBRUTAS = ["/cxc/pagar", "/cxc/lista", "/facturas/nueva", "/facturas/electronica", "/expediente/legales", "/dgii/fuera-606", "/igualas/precios", "/tramites/calendario", "/tramites/nuevo", "/tramites/reportes"];
 const RUTAS = [...PESTANAS_CLIENTE.flatMap((s) => s.enlaces.map(([r]) => r)), ...SUBRUTAS];
 const NOMBRES = new Map(PESTANAS_CLIENTE.flatMap((s) => s.enlaces));
 
@@ -80,7 +80,7 @@ export function armarMenus(d: DatosMenu): SeccionMenu[] {
       ...si(d.admin, f("/bienvenida", "Bienvenida del cliente")), f("/firmas", "Firma digital"), c("/expediente"), c("/bitacora", "Bitácora del cliente"),
     ]),
     // Trámites y solicitudes es menú propio, entre los tres primeros (ajustes del 11-dic-2026).
-    seccion("tramites", "Trámites y solicitudes", [f("/tramites", "Trámites abiertos"), f("/solicitudes", "Solicitudes"), f("/tramites/calendario", "Calendario de trabajo"), f("/documentos-tramites", "Documentos de los trámites"), c("/solicitudes", "Formularios"), ...si(d.admin, f("/tipos-tramite", "Tipos de trámite"), f("/tipos-solicitud", "Tipos de solicitud"))]),
+    seccion("tramites", "Trámites y solicitudes", [f("/tramites", "Trámites abiertos"), f("/solicitudes", "Solicitudes"), f("/tramites/calendario", "Calendario de trabajo"), f("/documentos-tramites", "Documentos de los trámites"), c("/solicitudes", "Formularios"), ...si(d.admin, f("/tipos-tramite", "Configuración de trámites"), f("/tipos-solicitud", "Tipos de solicitud"))]),
     // Lo que Empire le factura a sus clientes (no su contabilidad): el catálogo de servicios, facturar, las facturas emitidas, las igualas y los abonos.
     seccion("facturacion", "Facturación", [
       e("/servicios", "Catálogo de servicios"), e("/facturas/nueva", "Facturar", "/facturas"), e("/facturas", "Facturas emitidas"),

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Formulario } from "@/app/formulario";
 import { Chip, Panel } from "@/app/ui/componentes";
 import type { NombreDeEmpresa } from "@/lib/empresa-nueva";
-import { aprobarNombreAccion, cambiarNombreAccion } from "../../../../tramites-acciones";
+import { aprobarNombreAccion, cambiarNombreAccion, guardarRncAccion } from "../../../../tramites-acciones";
 
 const fechaHora = (d: Date) => d.toLocaleString("es-DO", { timeZone: "America/Santo_Domingo", dateStyle: "short", timeStyle: "short" });
 
@@ -18,8 +18,13 @@ export function NombreEmpresa({ fid, eid, tid, n, edita, completado, administrad
         {n.provisional ? <Chip tono="aviso">Nombre provisional · falta que ONAPI lo apruebe</Chip> : <Chip tono="ok">Nombre aprobado</Chip>}
       </p>
       <p className="sub" style={{ marginTop: 0 }}>
-        {n.rnc ? <>RNC: {n.rnc}.</> : <>Todavía no tiene RNC: se escribe en <Link href={`/e/${eid}/empresa`}>su ficha</Link> cuando la DGII lo dé.</>}
+        {n.rnc ? <>RNC: {n.rnc}.</> : <>Todavía no tiene RNC. Con el nombre definitivo y el RNC pasa a ser cliente sola.</>}
       </p>
+      {!n.rnc && edita && (
+        <Formulario accion={guardarRncAccion.bind(null, fid, eid, tid)} boton="Guardar el RNC" className="fila boton-chico">
+          <label>RNC que dio la DGII<input name="rnc" required inputMode="numeric" maxLength={13} /></label>
+        </Formulario>
+      )}
 
       {n.provisional && edita && (
         <div style={{ display: "grid", gap: 14 }}>
@@ -52,7 +57,7 @@ export function NombreEmpresa({ fid, eid, tid, n, edita, completado, administrad
 
       {completado && (
         <p className="ui-nota ok" style={{ marginBottom: 0, marginTop: 12 }}>
-          La empresa quedó creada y figura como cliente por trabajo realizado, con sus documentos en <Link href={`/e/${eid}/expediente/legales`}>Documentos del cliente</Link>.
+          El trámite de la empresa quedó completado; sus documentos están en <Link href={`/e/${eid}/expediente/legales`}>Documentos del cliente</Link>.
           {administradora && n.tipo_cliente !== "iguala" && <> Si contrata la iguala, <Link href={`/firma/${fid}/clientes/${eid}/fijo`}>pásala a fija</Link>.</>}
         </p>
       )}

@@ -1,16 +1,21 @@
 import Link from "next/link";
 import { Formulario } from "@/app/formulario";
 import { Chip, Pagina, Panel, Vacio } from "@/app/ui/componentes";
+import { Icono } from "@/app/ui/icono";
 import { accesoFirma } from "@/lib/acceso";
+import { db } from "@/lib/db";
+import { serviciosDeLaFirma } from "@/lib/formularios";
+import { hoyISO, verFecha } from "@/lib/montos";
 import { formatosParaElegir } from "@/lib/formatos";
 import { requisitosEnTexto } from "@/lib/tipos-solicitud";
 import { tiposDeTramite, type TipoTramite } from "@/lib/tipos-tramite";
-import { pideDocumento } from "@/lib/tramites-pasos";
 import { INSTITUCIONES } from "@/lib/tramites";
 import { cambiarActivoTipoTramiteAccion, guardarTipoTramiteAccion } from "../../tipos-tramite-acciones";
+import { agregarFeriadoAccion, quitarFeriadoAccion } from "../../tramites-acciones";
+import { PestanasTramites } from "../tramites/pestanas";
 import { PasosDelTipo } from "./pasos-del-tipo";
 
-export const metadata = { title: "Tipos de trámite · Empire Tax & Legal" };
+export const metadata = { title: "Configuración de trámites · Empire Tax & Legal" };
 
 const cuantos = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 
@@ -19,6 +24,11 @@ export default async function TiposDeTramite({ params }: { params: Promise<{ fid
   const { fid } = await params;
   await accesoFirma(fid);
   const [tipos, { formatos, tipos: tiposDeFormatos }] = await Promise.all([tiposDeTramite(fid, true), formatosParaElegir(fid)]);
+  const [[f], feriados] = await Promise.all([
+    db()<{ propia: string | null }[]>`SELECT empresa_propia_id AS propia FROM firmas WHERE id = ${fid}`,
+    db()<{ fecha: string; nombre: string }[]>`SELECT to_char(fecha, 'YYYY-MM-DD') AS fecha, nombre FROM feriados WHERE firma_id = ${fid} AND fecha >= ${hoyISO()}::date - 31 ORDER BY fecha`,
+  ]);
+  const servicios = f?.propia ? await serviciosDeLaFirma(f.propia) : [];
   const activos = tipos.filter((t) => t.activo);
   const quitados = tipos.filter((t) => !t.activo);
 
@@ -31,6 +41,14 @@ export default async function TiposDeTramite({ params }: { params: Promise<{ fid
         </select>
       </label>
       <label style={{ width: 220 }}>Tiempo estimado (días laborables)<input name="dias" type="number" min={1} max={365} defaultValue={t?.dias_estimados ?? ""} /></label>
+      {servicios.length > 0 && (
+        <label style={{ flex: "1 1 240px" }}>Servicio del catálogo con que se cobra
+          <select name="servicio" defaultValue={t?.servicio_id ?? ""}>
+            <option value="">Sin elegir</option>
+            {servicios.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
+          </select>
+        </label>
+      )}
       <PasosDelTipo pasos={t?.pasos ?? []} formatos={formatos} tiposDeFormato={tiposDeFormatos} />
       <label style={{ flex: "1 1 100%", flexDirection: "row", alignItems: "center", gap: 6 }}>
         <input type="checkbox" name="sin_definitivo" defaultChecked={t ? !t.entrega_documento : false} style={{ minHeight: 0 }} /> Al final no entrega documento (se completa sin definitivo)
@@ -50,25 +68,25 @@ export default async function TiposDeTramite({ params }: { params: Promise<{ fid
 
   return (
     <Pagina
-      migas={[{ texto: "Trámites y solicitudes" }, { texto: "Trámites abiertos", href: `/firma/${fid}/tramites` }, { texto: "Tipos de trámite" }]}
-      titulo="Tipos de trámite"
-      descripcion="Cada trámite definido una vez: sus pasos con sus tiempos, qué documento pide cada uno y qué se le pide al cliente. Al crear un trámite de un tipo, los pasos van en orden y no se cierran sin su documento."
-      acciones={<Link className="ui-boton" href={`/firma/${fid}/tramites`}>Ver los trámites</Link>}
+      migas={[{ texto: "Trámites", href: `/firma/${fid}/tramites` }, { texto: "Configuración" }]}
+      titulo="Configuración de trámites"
+      descripcion="Las plantillas de los trámites que se hacen seguido (pasos, tiempos, qué se le pide al cliente y con qué servicio se cobra) y los feriados. Al crear un trámite se elige la plantilla y todo sale solo."
     >
+      <PestanasTramites fid={fid} actual="config" administrador />
       <div className="ui-pila">
         <details className="ui-panel" open={activos.length === 0}>
-          <summary><strong>Nuevo tipo</strong></summary>
-          <div className="cuerpo"><Formulario accion={guardarTipoTramiteAccion.bind(null, fid, null)} boton="Crear el tipo" className="fila">{campos()}</Formulario></div>
+          <summary><strong>Nueva plantilla</strong></summary>
+          <div className="cuerpo"><Formulario accion={guardarTipoTramiteAccion.bind(null, fid, null)} boton="Crear la plantilla" className="fila">{campos()}</Formulario></div>
         </details>
 
         {activos.length === 0 ? (
-          <div className="ui-panel"><Vacio icono="documento" titulo="Todavía no hay tipos" texto="Crea el primero con sus pasos." /></div>
+          <div className="ui-panel"><Vacio icono="documento" titulo="Todavía no hay plantillas" texto="Crea la primera con sus pasos." /></div>
         ) : activos.map((t) => (
           <details key={t.id} className="ui-panel">
             <summary>
               <strong>{t.nombre}</strong>
               <span className="sub">
-                {" "}· {cuantos(t.pasos.length, "paso", "pasos")} · {t.pasos.filter(pideDocumento).length} con documento
+                {" "}· {cuantos(t.pasos.length, "paso", "pasos")}
                 {t.requisitos.length > 0 && ` · ${cuantos(t.requisitos.length, "requisito", "requisitos")}`}
                 {t.dias_estimados ? ` · ${cuantos(t.dias_estimados, "día laborable", "días laborables")}` : ""}
               </span>
@@ -79,7 +97,7 @@ export default async function TiposDeTramite({ params }: { params: Promise<{ fid
             </summary>
             <div className="cuerpo">
               <Formulario accion={guardarTipoTramiteAccion.bind(null, fid, t.id)} boton="Guardar los cambios" className="fila">{campos(t)}</Formulario>
-              <Formulario accion={cambiarActivoTipoTramiteAccion.bind(null, fid, t.id, false)} boton="Quitar este tipo" className="fila boton-chico"><span /></Formulario>
+              <Formulario accion={cambiarActivoTipoTramiteAccion.bind(null, fid, t.id, false)} boton="Quitar esta plantilla" className="fila boton-chico"><span /></Formulario>
             </div>
           </details>
         ))}
@@ -94,8 +112,23 @@ export default async function TiposDeTramite({ params }: { params: Promise<{ fid
             ))}
           </Panel>
         )}
+        <Panel titulo="Feriados" total={feriados.length}>
+          <p className="sub" style={{ marginTop: 0 }}><Icono nombre="calendario" /> Para contar los días laborables (lunes a viernes). Vienen los de 2026 del Ministerio de Trabajo; agrega los de 2027 cuando se publiquen.</p>
+          <ul style={{ margin: "0 0 12px", paddingLeft: 18 }}>
+            {feriados.map((x) => (
+              <li key={x.fecha} className="fila" style={{ alignItems: "center", gap: 8 }}>
+                <span>{verFecha(x.fecha)} · {x.nombre}</span>
+                <Formulario accion={quitarFeriadoAccion.bind(null, fid, x.fecha)} boton="Quitar" className="fila boton-chico"><></></Formulario>
+              </li>
+            ))}
+          </ul>
+          <Formulario accion={agregarFeriadoAccion.bind(null, fid)} boton="Agregar feriado" className="fila">
+            <label>Fecha<input type="date" name="fecha" required /></label>
+            <label style={{ flex: "2 1 240px" }}>Nombre<input name="nombre" required maxLength={120} placeholder="Ej.: Año Nuevo" /></label>
+          </Formulario>
+        </Panel>
         <p className="sub">
-          Cambiar un tipo no cambia los trámites que ya se crearon. Los formatos de Word salen de <Link href={`/firma/${fid}/plantillas`}>Documentos y plantillas</Link> y el mensaje predeterminado para
+          Cambiar una plantilla no cambia los trámites que ya se crearon. Los formatos de Word salen de <Link href={`/firma/${fid}/plantillas`}>Documentos y plantillas</Link> y el mensaje predeterminado para
           pedir requisitos se cambia en <Link href={`/firma/${fid}/mensajes`}>Mensajes predeterminados</Link>.
         </p>
       </div>

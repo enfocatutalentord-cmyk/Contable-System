@@ -151,7 +151,7 @@ export default async function Expediente({ params, searchParams }: {
             {deLaFirma && <> <Link href={`/firma/${empresa.firma_id}/tramites`}>Ver los de todos los clientes</Link>.</>}
           </p>
           {deLaFirma && registra && (
-            <p><Link className="ui-boton primario" href={`/firma/${empresa.firma_id}/tramites?${new URLSearchParams({ nuevo: "1", cliente: id })}`}>Nuevo trámite</Link></p>
+            <p><Link className="ui-boton primario" href={`/firma/${empresa.firma_id}/tramites/nuevo?${new URLSearchParams({ cliente: id })}`}>Nuevo trámite</Link></p>
           )}
           {tramites.length === 0 ? <Vacio icono="documento" titulo="Todavía no hay trámites" /> : (
           <div className="ui-tabla">

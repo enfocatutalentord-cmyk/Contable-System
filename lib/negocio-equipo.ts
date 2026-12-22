@@ -61,7 +61,7 @@ async function solicitudes(d: DatosEquipo): Promise<Vista> {
     SELECT t.empresa_id, t.tipo, t.estado = 'abierto' AS abierto, to_char(t.fecha, 'YYYY-MM-DD') AS inicio, to_char(t.plazo, 'YYYY-MM-DD') AS plazo,
            ${dia("t.cerrado_en")} AS cerrado,
            (SELECT p.texto FROM pendientes_tramite p WHERE p.tramite_id = t.id AND p.estado NOT IN ('hecho', 'no_aplica') ORDER BY p.orden LIMIT 1) AS paso
-      FROM tramites t WHERE t.empresa_id = ANY (${ids}::uuid[]) ORDER BY t.fecha`;
+      FROM tramites t WHERE t.empresa_id = ANY (${ids}::uuid[]) AND t.etapa NOT IN ('descartado', 'cancelado') ORDER BY t.fecha`;
   // Atrasado: pasó su fecha sin quedar listo (aunque después se haya terminado). Sin fecha, no cuenta.
   const tarde = (limite: string | null, listo: string | null) => !!limite && (listo ?? d.hoy) > limite;
   const enPeriodo = (f: string) => f >= desde && f <= hasta;
@@ -249,7 +249,7 @@ async function trabajo(d: DatosEquipo): Promise<Vista> {
     SELECT empresa_id FROM solicitudes WHERE empresa_id = ANY (${ids}::uuid[]) AND estado NOT IN ('descartada', 'cancelada')
        AND (COALESCE(completada_en, entregada_en) AT TIME ZONE 'America/Santo_Domingo')::date BETWEEN ${desde} AND ${hasta}`;
   const terminados = await db()<{ empresa_id: string }[]>`
-    SELECT empresa_id FROM tramites WHERE empresa_id = ANY (${ids}::uuid[]) AND estado = 'cerrado'
+    SELECT empresa_id FROM tramites WHERE empresa_id = ANY (${ids}::uuid[]) AND etapa = 'completado'
        AND (cerrado_en AT TIME ZONE 'America/Santo_Domingo')::date BETWEEN ${desde} AND ${hasta}`;
   const declaraciones = await declaracionesDe(d);
   const enviados = await mensajesDe(d);

@@ -28,7 +28,7 @@ test("cada menú despliega lo suyo: el chat no está en ninguno, la ficha va en 
   assert.deepEqual(nombresDe(m, "facturacion"), ["Catálogo de servicios", "Facturar", "Facturas emitidas", "Igualas", "Precios por cliente", "Facturas recurrentes", "Propuestas", "Abonos y pagos", "Factura electrónica"]);
   assert.deepEqual(nombresDe(m, "impuestos"), ["Impuestos del mes", "Calendario fiscal", "Reportes DGII", "Facturas fuera del 606", "Consultas DGII", "Notificaciones y pago de impuestos", "Comprobantes NCF",
     "Perfil fiscal", "Firmantes de e-CF", "Tasas", "Retenciones"]);
-  assert.deepEqual(nombresDe(m, "tramites"), ["Trámites abiertos", "Solicitudes", "Calendario de trabajo", "Documentos de los trámites", "Formularios", "Tipos de trámite", "Tipos de solicitud"]);
+  assert.deepEqual(nombresDe(m, "tramites"), ["Trámites abiertos", "Solicitudes", "Calendario de trabajo", "Documentos de los trámites", "Formularios", "Configuración de trámites", "Tipos de solicitud"]);
   assert.deepEqual(nombresDe(m, "documentos"), ["Ver documentos del cliente", "Documentos y plantillas", "Documentos de empresa", "Cartas", "Documentos de Empire", "Formatos guardados"]);
   assert.equal(todos(m).some((x) => x.nombre === "Alertas"), false);
   assert.ok(nombresDe(m, "contabilidad").includes("Reportes del negocio"));

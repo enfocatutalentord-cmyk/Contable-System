@@ -9,7 +9,7 @@ export async function misPasosDeTramite(firmaId: string, usuarioId: string, admi
   const listas = await Promise.all(clientes.map((c) => conEmpresa(c.id, async (tx) => (await tx<{ tramite: string; nombre: string; paso: string; vence: string; espera: boolean }[]>`
     SELECT t.id AS tramite, t.tipo AS nombre, p.texto AS paso, to_char(p.vence, 'YYYY-MM-DD') AS vence, p.estado = 'espera_cliente' AS espera
       FROM pendientes_tramite p JOIN tramites t ON t.id = p.tramite_id
-     WHERE t.estado = 'abierto' AND t.responsable_id = ${usuarioId} AND NOT p.hecho AND p.vence <= ${hoy}::date + 5`)
+     WHERE t.estado = 'abierto' AND COALESCE(p.responsable_id, t.responsable_id) = ${usuarioId} AND NOT p.hecho AND p.vence <= ${hoy}::date + 5`)
     .map((x) => ({ ...x, empresa: c.id, cliente: c.nombre })))));
   return listas.flat().sort((a, b) => a.vence.localeCompare(b.vence) || a.cliente.localeCompare(b.cliente));
 }

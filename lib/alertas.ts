@@ -247,7 +247,9 @@ export async function alertasDeEmpresa(tx: Tx, d: { empresaId: string; hoy: stri
     SELECT count(*)::int AS fuera FROM verificaciones_compra v JOIN compras c ON c.id = v.compra_id WHERE v.fuera_606 AND NOT c.anulada AND v.gestion <> 'descartada'`;
   if (fuera) poner("fuera_606", "aviso", `${fuera} ${fuera === 1 ? "factura de gasto fuera" : "facturas de gasto fuera"} del 606 por no pasar la verificación`, `${base}/dgii/fuera-606`);
   // Prospecto que se registró por la aplicación (bloque 8a): solo el seguimiento; lo demás empieza cuando pase a cliente.
-  if (!d.propia && e?.estado_cliente === "prospecto") {
+  // La empresa que se está constituyendo en un trámite no es un prospecto al que dar seguimiento: se sigue en su trámite.
+  const constituyendo = e?.estado_cliente === "prospecto" && (await tx`SELECT 1 FROM tramites WHERE crea_empresa AND etapa NOT IN ('descartado', 'cancelado') LIMIT 1`).length > 0;
+  if (constituyendo) { /* nada */ } else if (!d.propia && e?.estado_cliente === "prospecto") {
     poner("prospecto", "aviso", "Prospecto: dar seguimiento y, cuando firme el contrato, pasarlo a cliente", `${base}/solicitudes`);
   } else if (!d.propia && e && e.estado_cliente !== "retirado") {
     // Documentos del cliente no recibidos: desde el día 10, nada subido en el mes.

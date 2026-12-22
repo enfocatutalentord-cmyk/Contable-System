@@ -13,7 +13,7 @@ const filasDe = (pasos: PasoPlantilla[]): Fila[] =>
     documento: p.documento !== false, formato: p.formato ?? "",
   }));
 
-// Los pasos de un tipo de trámite, uno por fila: qué se hace, cuándo toca, cuánto se espera, si pide documento y con qué formato.
+// Los pasos de un tipo de trámite, uno por fila: qué se hace, cuándo toca, cuánto se espera y con qué formato. El documento de cada paso es opcional.
 // Viajan juntos en el campo «pasos».
 export function PasosDelTipo({ pasos, formatos, tiposDeFormato }: { pasos: PasoPlantilla[]; formatos: { id: string; nombre: string; tipoId: string | null }[]; tiposDeFormato: { id: string; nombre: string }[] }) {
   const [filas, setFilas] = useState<Fila[]>(() => filasDe(pasos));
@@ -53,9 +53,6 @@ export function PasosDelTipo({ pasos, formatos, tiposDeFormato }: { pasos: PasoP
               </label>
               <label style={{ width: 150 }}>Espera después (días)
                 <input type="number" min={1} max={365} value={x.espera} onChange={(e) => cambiar(i, { espera: e.target.value })} />
-              </label>
-              <label style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 38 }}>
-                <input type="checkbox" checked={x.documento} onChange={(e) => cambiar(i, { documento: e.target.checked })} style={{ minHeight: 0 }} /> Pide documento
               </label>
               {formatos.length > 0 && (
                 <label style={{ flex: "1 1 220px" }}>Se prepara con el formato

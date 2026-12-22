@@ -200,7 +200,7 @@ function FichaCita({ x, ctx }: { x: Entrada; ctx: Contexto }) {
         </>
       )}
       <Adjuntos firmaId={fid} destino={{ tipo: "cita", id: x.id }} lista={ctx.archivos.get(x.id)} usuarioId={usuarioId} administrador={administrador} />
-      <p style={{ margin: 0 }}><Link href={`/firma/${fid}/tramites?${new URLSearchParams({ nuevo: "1", cliente: x.empresaId!, nombre: x.titulo.slice(0, 120) })}`}>Crear un trámite de esta cita</Link></p>
+      <p style={{ margin: 0 }}><Link href={`/firma/${fid}/tramites/nuevo?${new URLSearchParams({ cliente: x.empresaId!, nombre: x.titulo.slice(0, 120) })}`}>Crear un trámite de esta cita</Link></p>
     </>
   );
 }

@@ -162,7 +162,7 @@ export async function datosDeEmpresa(tx: Tx, c: { id: string; nombre: string; cr
     SELECT t.id, t.tipo, to_char(t.plazo, 'YYYY-MM-DD') AS plazo, t.etapa, t.etapa_avisada, t.entrega_documento_id, t.entrega_enviada,
            COALESCE((SELECT json_agg(json_build_object('texto', p.texto, 'vence', to_char(p.vence, 'YYYY-MM-DD')) ORDER BY p.vence)
                        FROM pendientes_tramite p WHERE p.tramite_id = t.id AND NOT p.hecho AND p.vence IS NOT NULL), '[]') AS pasos
-      FROM tramites t WHERE t.estado = 'abierto' OR t.plazo >= now() - interval '12 months'`;
+      FROM tramites t WHERE t.etapa NOT IN ('descartado', 'cancelado') AND (t.estado = 'abierto' OR t.plazo >= now() - interval '12 months')`;
   const { activas } = await obligacionesActivas(tx);
   const [presentados, ncf, vencimientos, certificados, tss] = await Promise.all([
     tx<{ formato: string; periodo: string }[]>`SELECT formato, periodo FROM envios_dgii`,

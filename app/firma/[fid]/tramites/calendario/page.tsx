@@ -5,6 +5,7 @@ import { accesoFirma, soloCliente } from "@/lib/acceso";
 import { equipoDe, clientesDeFirma } from "@/lib/firma";
 import { hoyISO, verFecha } from "@/lib/montos";
 import { calendarioDeTrabajo } from "@/lib/calendario-trabajo";
+import { PestanasTramites } from "../pestanas";
 
 export const metadata = { title: "Calendario de trabajo · Empire Tax & Legal" };
 
@@ -42,6 +43,7 @@ export default async function Calendario({ params, searchParams }: { params: Pro
       titulo="Calendario de trabajo"
       descripcion={firma.administrador ? "Pasos, esperas y entregas de los trámites y solicitudes del equipo." : "Pasos, esperas y entregas de lo que tienes asignado."}
     >
+      <PestanasTramites fid={fid} actual="calendario" administrador={firma.administrador} />
       <nav className="ui-filtros" aria-label="Mes">
         <Link className="ui-boton chico" href={enlace(mas(mes, -1))}>← Mes anterior</Link>
         <strong>{MESES[primero.getUTCMonth()]} {primero.getUTCFullYear()}</strong>

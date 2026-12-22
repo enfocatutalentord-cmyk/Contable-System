@@ -231,7 +231,7 @@ export default async function TrabajoPantalla({ params, searchParams }: { params
                 </p>
               ))}
               {registra && !cerrada && (
-                <Link className="ui-boton" href={`/firma/${empresa.firma_id}/tramites?${new URLSearchParams({ nuevo: "1", cliente: id, nombre: (t.servicio ?? t.descripcion).slice(0, 120), solicitud: t.id })}`}>
+                <Link className="ui-boton" href={`/firma/${empresa.firma_id}/tramites/nuevo?${new URLSearchParams({ cliente: id, nombre: (t.servicio ?? t.descripcion).slice(0, 120), solicitud: t.id })}`}>
                   {tramites.length ? "Crear otro trámite" : "Crear el trámite de este trabajo"}
                 </Link>
               )}

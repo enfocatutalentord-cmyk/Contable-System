@@ -7,6 +7,7 @@ import { clientesDeFirma } from "@/lib/firma";
 import { verFecha } from "@/lib/montos";
 import { CLASES_LEGALES } from "@/lib/legales";
 import { documentosDeTramites, ETAPAS } from "@/lib/tramites";
+import { PestanasTramites } from "../tramites/pestanas";
 
 export const metadata = { title: "Documentos de los trámites · Empire Tax & Legal" };
 
@@ -31,6 +32,7 @@ export default async function DocumentosDeTramites({ params }: { params: Promise
       descripcion="Lo que se va trabajando en cada trámite abierto y, aparte, los definitivos. Los documentos fijos del cliente están en Clientes › Documentos del cliente."
       acciones={<Link className="ui-boton" href={`/firma/${fid}/documentos-cliente`}>Ver documentos del cliente</Link>}
     >
+      <PestanasTramites fid={fid} actual="documentos" administrador={firma.administrador} />
       <Cifras>
         <Cifra etiqueta="En proceso" valor={enProceso.length} />
         <Cifra etiqueta="Definitivos" valor={definitivos.length} />

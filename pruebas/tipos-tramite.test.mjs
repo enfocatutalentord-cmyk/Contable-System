@@ -1,4 +1,4 @@
-// Reconstrucción 6a: tipos de trámite. Pasos en orden y con su documento, lo que se le pide al cliente, y el trámite que completa su
+// Reconstrucción 6a: tipos de trámite. Pasos con su documento opcional, lo que se le pide al cliente, y el trámite que completa su
 // solicitud y se envía una sola vez. Crea su propia firma y la borra al final.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -111,16 +111,12 @@ test("«Creación de empresa» arranca con los 9 pasos del manual, sin tiempo es
   assert.throws(() => tipos.leerTipoTramite(fd), /de 0 a 365/);
 });
 
-test("los pasos van en orden y no se cierran sin su documento; «No aplica» solo quien autoriza y con motivo", conBase, async () => {
+test("los pasos se cierran en cualquier orden y sin documento; «No aplica» solo quien autoriza y con motivo", conBase, async () => {
   const id = await nuevoTramite();
   const p = (await detalle(id)).pendientes;
-  assert.deepEqual(p.map((x) => x.pide_documento), [false, true, true]);
-  await assert.rejects(marcar(id, p[1].id, "hecho", { documentoId: await subir(cliente, "adelantado") }), /Los pasos van en orden: primero termina «Llamar al cliente»/);
-  await marcar(id, p[1].id, "en_proceso"); // trabajarlo antes sí se puede; cerrarlo no
-  await marcar(id, p[0].id, "hecho");
-  await assert.rejects(marcar(id, p[1].id, "hecho"), /no se cierra sin su documento/);
-  await assert.rejects(marcar(id, p[1].id, "hecho", { documentoId: await subir(otro, "de-otro") }), /no es de este cliente/);
-  await marcar(id, p[1].id, "hecho", { documentoId: await subir(cliente, "solicitud") });
+  await marcar(id, p[1].id, "hecho"); // antes que el primero y sin papel
+  await assert.rejects(marcar(id, p[2].id, "hecho", { documentoId: await subir(otro, "de-otro") }), /no es de este cliente/);
+  await marcar(id, p[0].id, "hecho", { documentoId: await subir(cliente, "solicitud") });
 
   await assert.rejects(etapa(id, "completado"), /falta 1 paso por cerrar/);
   await assert.rejects(marcar(id, p[2].id, "no_aplica", { motivo: "Ya no hace falta" }), /Solo quien autoriza/);
@@ -128,7 +124,7 @@ test("los pasos van en orden y no se cierran sin su documento; «No aplica» sol
   await marcar(id, p[2].id, "no_aplica", { autoriza: true, motivo: "La institución respondió en línea" });
   const d = await detalle(id);
   assert.deepEqual(d.pendientes.map((x) => [x.estado, x.hecho]), [["hecho", true], ["hecho", true], ["no_aplica", true]]);
-  assert.equal(d.pendientes[1].documento, "solicitud.pdf");
+  assert.equal(d.pendientes[0].documento, "solicitud.pdf");
   assert.equal(d.volantes.length, 1, "el documento del paso sale en los del trámite");
   assert.equal(await etapa(id, "completado"), null);
 });

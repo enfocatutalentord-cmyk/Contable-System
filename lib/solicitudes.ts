@@ -80,6 +80,11 @@ export const tiemposDe = (tx: Tx, solicitudId: string) => tx<Tiempo[]>`
     FROM tiempos_solicitud t JOIN usuarios u ON u.id = t.usuario_id
    WHERE t.solicitud_id = ${solicitudId} AND NOT t.anulado ORDER BY t.creado`;
 
+export const tiemposDeTramite = (tx: Tx, tramiteId: string) => tx<Tiempo[]>`
+  SELECT t.id, t.usuario_id, u.nombre AS quien, to_char(t.fecha, 'YYYY-MM-DD') AS fecha, t.dias, t.minutos_dia
+    FROM tiempos_solicitud t JOIN usuarios u ON u.id = t.usuario_id
+   WHERE t.tramite_id = ${tramiteId} AND NOT t.anulado ORDER BY t.creado`;
+
 export const minutosDe = (t: { dias: number; minutos_dia: number }[]) => t.reduce((s, x) => s + x.dias * x.minutos_dia, 0);
 export const enHoras = (minutos: number) => `${Math.floor(minutos / 60)} h${minutos % 60 ? ` ${minutos % 60} min` : ""}`;
 

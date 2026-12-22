@@ -313,6 +313,7 @@ export async function registrarEnvio(tx: Tx, d: {
   }
   // Pedirle los datos al cliente deja la solicitud «esperando al cliente».
   if (d.ref?.tipo === "pedido") await tx`UPDATE solicitudes SET estado = 'esperando' WHERE id = ${d.ref.id} AND estado IN ('recibida', 'en_proceso')`;
+  if (d.ref?.tipo === "pedido_tramite") await tx`UPDATE tramites SET etapa = 'esperando' WHERE id = ${d.ref.id} AND etapa IN ('pendiente', 'en_proceso')`;
   if (d.ref?.tipo === "cita") await tx`UPDATE citas SET recordatorio_enviado = now() WHERE id = ${d.ref.id}`;
   if (d.ref?.tipo === "propuesta" && entregado) await tx`UPDATE propuestas SET estado = 'enviada' WHERE id = ${d.ref.id} AND estado = 'borrador'`;
   if (d.ref?.tipo === "reporte") await tx`UPDATE reportes_mensuales SET estado = 'enviado', enviado_en = now() WHERE id = ${d.ref.id} AND estado = 'aprobado'`;

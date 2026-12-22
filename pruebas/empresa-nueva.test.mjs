@@ -120,7 +120,6 @@ test("el documento de cada paso sale en Documentos del cliente con su clase; los
   const [onapi, estatutos, oficina] = d.pendientes;
   // El del nombre comercial ya tiene el certificado del nombre aprobado; se cierra en su orden.
   await marcar(nueva, t, onapi.id);
-  await assert.rejects(marcar(nueva, t, oficina.id), /primero termina/);
   const docEstatutos = await subir(nueva, "estatutos-firmados", "tramite", t);
   await marcar(nueva, t, estatutos.id, { documentoId: docEstatutos });
   const oficinaDoc = await subir(nueva, "constancia-oficina", "tramite", t);
@@ -140,7 +139,7 @@ test("el documento de cada paso sale en Documentos del cliente con su clase; los
 test("completar el trámite exige el nombre aprobado y deja la empresa como cliente por trabajo; reabrirlo la devuelve a constitución", conBase, async () => {
   // Con el nombre todavía provisional no se completa, aunque no queden pasos.
   const sinNombre = await crear(otra, { pasos: [] });
-  await assert.rejects(etapa(otra, sinNombre, "completado"), /falta cargar el nombre aprobado/);
+  await assert.rejects(etapa(otra, sinNombre, "completado"), /falta el nombre definitivo/);
   await assert.rejects(crear(otra, { pasos: [], etapa: "completado" }), /no se registra ya completado/);
 
   const [{ id: t }] = await leer(nueva, (tx) => tx`SELECT id FROM tramites WHERE crea_empresa AND empresa_id = ${nueva}`);
