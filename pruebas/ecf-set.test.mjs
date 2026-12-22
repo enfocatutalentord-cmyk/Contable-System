@@ -117,7 +117,7 @@ test("casos firmados: firma válida y el resumen lleva el código de seguridad d
   const resumen = casos.find((c) => c.clase === "rfce");
   assert.equal(codigoSeguridad(integra.xmlFirmado), integra.codigoSeguridad);
   assert.equal(resumen.codigoSeguridad, integra.codigoSeguridad);
-  assert.match(resumen.xmlFirmado, new RegExp(`<CodigoSeguridadeCF>${integra.codigoSeguridad}</CodigoSeguridadeCF>`));
+  assert.ok(resumen.xmlFirmado.includes(`<CodigoSeguridadeCF>${integra.codigoSeguridad}</CodigoSeguridadeCF>`)); // el código puede traer «+»
   assert.equal(resumen.archivo, `${RNC}E320000000012.xml`);
 });
 
