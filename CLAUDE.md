@@ -1813,7 +1813,7 @@ Ojo: con FORCE RLS, consultar las tablas con `psql` como dueño devuelve 0 filas
   contando y el reporte del día cuadra con los contadores; «Sin formalizar» se cuenta solo entre los activos y «Activos» ya no lista
   inactivos; el presupuesto muestra el resultado por lo cobrado y por lo facturado; Bancos muestra el disponible y las cuentas del
   catálogo sin conectar; la Bandeja de envíos tiene la pestaña «Enviados» (`enviadosDe`).
-  **Entrega 2 · Base visual** («sí, empieza la 2», 22-dic; sin migración; rama, **sin publicar**). Piezas para las entregas que siguen:
+  **Entrega 2 · Base visual** («sí, empieza la 2», 22-dic; sin migración; **en `main` y producción el 22-dic-2026**, «Sí, publícala», `22b8f82`; comprobado sin sesión; falta revisarla con la cuenta real). Piezas para las entregas que siguen:
   colores de estado en `Chip`/`Cifra` (peligro, aviso, info = azul, espera = morado, ok, neutro); cuadritos en gris cuando van en cero;
   `Pagina` pone detrás de «?» las descripciones de más de 110 letras (`aLaVista` para las que llevan datos); `ListaEstado` +
   `FichaLateral` (`app/ui/ficha-lateral.tsx`, panel a la derecha; la línea no lleva botones); `RangoFechas` (`app/ui/rango-fechas.tsx`,
