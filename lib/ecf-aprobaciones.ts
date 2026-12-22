@@ -9,7 +9,7 @@ import { abrirCertificado } from "./ecf-emision.ts";
 import { firmarXml } from "./ecf-firma.ts";
 import { escapar } from "./ecf-xml.ts";
 
-export type FilaAprobacion = { encf: string; emisor: string; fecha: string; monto: string; comprador: string; estado: 1 | 2; motivo: string | null };
+export type FilaAprobacion = { encf: string; emisor: string; fecha: string; monto: string; comprador: string; estado: 1 | 2; motivo: string | null; hora: string | null };
 
 const fechaHoraRD = (d: Date) => {
   const r = new Date(d.getTime() - 4 * 3600_000), p = (n: number) => String(n).padStart(2, "0");
@@ -23,6 +23,16 @@ const texto = (v: unknown): string => {
   return String(v).trim();
 };
 
+// La DGII compara la hora de la aprobación con la que entrega en el Excel: se manda esa misma, no la de ahora.
+function horaDelExcel(v: unknown): string | null {
+  if (v instanceof Date) return fechaHoraRD(new Date(v.getTime() + 4 * 3600_000));
+  const t = texto(v);
+  const m = /^(\d{1,2})[-/](\d{1,2})[-/](\d{4})\s+(\d{1,2}):(\d{2}):(\d{2})$/.exec(t);
+  if (!m) return t || null;
+  const p = (x: string) => x.padStart(2, "0");
+  return `${p(m[1])}-${p(m[2])}-${m[3]} ${p(m[4])}:${m[5]}:${m[6]}`;
+}
+
 export async function leerAprobaciones(datos: ArrayBuffer | Uint8Array): Promise<FilaAprobacion[]> {
   const libro = new ExcelJS.Workbook();
   try { await libro.xlsx.load(datos as ArrayBuffer); } catch { throw new ErrorContable("No se pudo abrir el Excel de aprobaciones comerciales"); }
@@ -32,6 +42,7 @@ export async function leerAprobaciones(datos: ArrayBuffer | Uint8Array): Promise
   hoja.getRow(1).eachCell((c, i) => cab.set(texto(c.value).toLowerCase(), i));
   const col = (n: string) => { const i = cab.get(n.toLowerCase()); if (!i) throw new ErrorContable(`Al Excel le falta la columna «${n}»: ¿es el de Aprobaciones Comerciales?`); return i; };
   const [ce, cr, cf, cm, cc, cs, cd] = ["eNCF", "RNCEmisor", "FechaEmision", "MontoTotal", "RNCComprador", "Estado", "DetalleMotivoRechazo"].map(col);
+  const ch = cab.get("fechahoraaprobacioncomercial");
   const filas: FilaAprobacion[] = [];
   hoja.eachRow((r, n) => {
     if (n === 1) return;
@@ -42,14 +53,15 @@ export async function leerAprobaciones(datos: ArrayBuffer | Uint8Array): Promise
     const monto = Number(texto(r.getCell(cm).value));
     if (!Number.isFinite(monto)) throw new ErrorContable(`Fila ${n}: el monto no es un número`);
     filas.push({ encf, emisor: texto(r.getCell(cr).value).replace(/\D/g, ""), fecha: texto(r.getCell(cf).value), monto: monto.toFixed(2),
-      comprador: texto(r.getCell(cc).value).replace(/\D/g, ""), estado: estado as 1 | 2, motivo: texto(r.getCell(cd).value) || null });
+      comprador: texto(r.getCell(cc).value).replace(/\D/g, ""), estado: estado as 1 | 2, motivo: texto(r.getCell(cd).value) || null,
+      hora: ch ? horaDelExcel(r.getCell(ch).value) : null });
   });
   if (!filas.length) throw new ErrorContable("El Excel no trae aprobaciones");
   return filas;
 }
 
 export const armarAcecf = (f: FilaAprobacion, ahora: Date) =>
-  `<?xml version="1.0" encoding="utf-8"?><ACECF><DetalleAprobacionComercial><Version>1.0</Version><RNCEmisor>${f.emisor}</RNCEmisor><eNCF>${escapar(f.encf)}</eNCF><FechaEmision>${f.fecha}</FechaEmision><MontoTotal>${f.monto}</MontoTotal><RNCComprador>${f.comprador}</RNCComprador><Estado>${f.estado}</Estado>${f.motivo ? `<DetalleMotivoRechazo>${escapar(f.motivo.slice(0, 250))}</DetalleMotivoRechazo>` : ""}<FechaHoraAprobacionComercial>${fechaHoraRD(ahora)}</FechaHoraAprobacionComercial></DetalleAprobacionComercial></ACECF>`;
+  `<?xml version="1.0" encoding="utf-8"?><ACECF><DetalleAprobacionComercial><Version>1.0</Version><RNCEmisor>${f.emisor}</RNCEmisor><eNCF>${escapar(f.encf)}</eNCF><FechaEmision>${f.fecha}</FechaEmision><MontoTotal>${f.monto}</MontoTotal><RNCComprador>${f.comprador}</RNCComprador><Estado>${f.estado}</Estado>${f.motivo ? `<DetalleMotivoRechazo>${escapar(f.motivo.slice(0, 250))}</DetalleMotivoRechazo>` : ""}<FechaHoraAprobacionComercial>${f.hora ?? fechaHoraRD(ahora)}</FechaHoraAprobacionComercial></DetalleAprobacionComercial></ACECF>`;
 
 export type ResultadoAprobacion = { encf: string; ok: boolean; respuesta: string };
 
