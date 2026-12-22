@@ -29,7 +29,7 @@ export const MANUAL: Capitulo[] = [
       "Para anotar algo, abre «Anotar un pendiente»: puede ser para ti o para una administradora.",
       "Lo que asignaste sale abajo, en «Lo que asigné».",
     ] },
-    { imagen: "agenda", titulo: "Agenda de la auxiliar", donde: "Menú de la izquierda, arriba", para: "Lo que tienes asignado cada día.", pasos: [
+    { imagen: "agenda", titulo: "Pendientes del día", donde: "Menú de la izquierda, arriba", para: "Lo que tienes asignado cada día.", pasos: [
       "Usa «Día anterior», «Día siguiente» o el calendario para cambiar de día.",
       "En cada tarea marca «Realizado», «En espera» o «Pasar a otra fecha», y escribe un comentario si hace falta.",
       "Lo que no se hace pasa solo al siguiente día laborable.",

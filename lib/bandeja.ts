@@ -119,3 +119,49 @@ export const enviadosHoy = (sql: Tx, empresas: string[], usuarioId: string, hoy:
     LEFT JOIN facturas f ON m.ref_tipo = 'factura' AND f.id = m.ref_id LEFT JOIN clientes c ON c.id = f.cliente_id
    WHERE m.empresa_id = ANY (${empresas}::uuid[]) AND (m.enviado_en AT TIME ZONE 'America/Santo_Domingo')::date = ${hoy}
    ORDER BY m.enviado_en DESC LIMIT 50`;
+
+// Historial (rediseño del 21-dic-2026): todo lo que ya se mandó por WhatsApp o correo, con su comprobante. No guarda nada nuevo: lee
+// los mensajes y los correos que cada pantalla ya registraba.
+export type Enviado = {
+  id: string; empresa_id: string; cliente: string; que: string; texto: string; medio: "correo" | "whatsapp"; destino: string;
+  fecha: string; hora: string; orden: string; quien: string; salio: boolean; error: string | null;
+};
+export type FiltrosEnviados = { desde: string | null; hasta: string | null; medio: "" | "correo" | "whatsapp" };
+
+export const LIMITE_ENVIADOS = 300;
+
+// Lo de una empresa. Corre dentro de conEmpresa. En la que factura, el cliente es el de la factura, el cobro o la propuesta.
+export async function enviadosDe(tx: Tx, empresaId: string, f: FiltrosEnviados): Promise<Enviado[]> {
+  const DIA = (c: string) => tx.unsafe(`(${c} AT TIME ZONE 'America/Santo_Domingo')::date`);
+  const HORA = (c: string) => tx.unsafe(`to_char(${c} AT TIME ZONE 'America/Santo_Domingo', 'HH12:MI:SS AM')`);
+  const mensajes = await tx<Enviado[]>`
+    SELECT m.id, m.empresa_id, COALESCE(cf.nombre, cc.nombre, cp.nombre, e.nombre) AS cliente,
+           m.nombre || COALESCE(' · ' || d.titulo, '') AS que, m.texto,
+           CASE WHEN m.destino = 'correo' THEN 'correo' ELSE 'whatsapp' END AS medio,
+           CASE m.destino WHEN 'correo' THEN COALESCE(m.correo, '') WHEN 'contacto' THEN COALESCE(m.telefono, '') ELSE 'chat o grupo elegido' END AS destino,
+           to_char(${DIA("m.enviado_en")}, 'YYYY-MM-DD') AS fecha, ${HORA("m.enviado_en")} AS hora, m.enviado_en::text AS orden,
+           u.nombre AS quien, true AS salio, NULL AS error
+      FROM mensajes_enviados m
+      JOIN empresas e ON e.id = m.empresa_id JOIN usuarios u ON u.id = m.enviado_por
+      LEFT JOIN enlaces_documento d ON d.id = m.enlace_id
+      LEFT JOIN facturas fa ON m.ref_tipo = 'factura' AND fa.id = m.ref_id LEFT JOIN clientes cf ON cf.id = fa.cliente_id
+      LEFT JOIN cobros co ON m.ref_tipo = 'cobro' AND co.id = m.ref_id LEFT JOIN clientes cc ON cc.id = co.cliente_id
+      LEFT JOIN propuestas pr ON m.ref_tipo = 'propuesta' AND pr.id = m.ref_id LEFT JOIN clientes cp ON cp.id = pr.cliente_id
+     WHERE m.empresa_id = ${empresaId}
+       AND (${f.desde}::date IS NULL OR ${DIA("m.enviado_en")} >= ${f.desde}::date)
+       AND (${f.hasta}::date IS NULL OR ${DIA("m.enviado_en")} <= ${f.hasta}::date)
+       AND (${f.medio} = '' OR ${f.medio} = CASE WHEN m.destino = 'correo' THEN 'correo' ELSE 'whatsapp' END)
+     ORDER BY m.enviado_en DESC LIMIT ${LIMITE_ENVIADOS}`;
+  const correos = f.medio === "whatsapp" ? [] : await tx<Enviado[]>`
+    SELECT c.id, c.empresa_id, COALESCE(cl.nombre, e.nombre) AS cliente, c.asunto AS que, c.texto, 'correo' AS medio, c.para AS destino,
+           to_char(${DIA("c.enviado_en")}, 'YYYY-MM-DD') AS fecha, ${HORA("c.enviado_en")} AS hora, c.enviado_en::text AS orden,
+           u.nombre AS quien, c.estado = 'enviado' AS salio, c.error
+      FROM correos_enviados c
+      JOIN empresas e ON e.id = c.empresa_id JOIN usuarios u ON u.id = c.enviado_por
+      LEFT JOIN facturas fa ON fa.id = c.ref_id LEFT JOIN clientes cl ON cl.id = fa.cliente_id
+     WHERE c.empresa_id = ${empresaId}
+       AND (${f.desde}::date IS NULL OR ${DIA("c.enviado_en")} >= ${f.desde}::date)
+       AND (${f.hasta}::date IS NULL OR ${DIA("c.enviado_en")} <= ${f.hasta}::date)
+     ORDER BY c.enviado_en DESC LIMIT ${LIMITE_ENVIADOS}`;
+  return [...mensajes, ...correos];
+}

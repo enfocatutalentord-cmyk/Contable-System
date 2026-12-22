@@ -29,7 +29,7 @@ export function filtrarClientes<T extends ClienteLista>(clientes: T[], f: Filtro
   const buscar = sinAcentos(f.buscar);
   return clientes.filter((c) =>
     coincide(f.categoria, c.categoria) && coincide(f.tipo, c.tipo_cliente) && coincide(f.modalidad, c.modalidad) && coincide(f.llego, c.como_llego ?? null)
-    && coincide(f.responsable, c.responsable_id) && (!f.origen || c.origen === f.origen) && (!f.estado || c.estado_cliente === f.estado)
+    && coincide(f.responsable, c.responsable_id) && (!f.origen || c.origen === f.origen) && (!f.estado || (c.estado_cliente === f.estado && (f.estado !== "activo" || c.activa)))
     && (!f.formalizacion || c.formalizado === (f.formalizacion === "si"))
     && (!buscar || sinAcentos(c.nombre).includes(buscar) || (c.rnc ?? "").includes(buscar.replace(/\D/g, "") || "\0")));
 }
@@ -44,7 +44,8 @@ export function resumenLista(clientes: ClienteLista[], hoy: string): ResumenList
     activos: deLaFirma.filter((c) => c.activa && c.estado_cliente === "activo").length,
     nuevos: deLaFirma.filter((c) => c.estado_cliente !== "prospecto" && (c.fecha_inicio_contrato ?? c.creada).slice(0, 7) === mes).length,
     retiradosOEnCero: deLaFirma.filter((c) => c.estado_cliente === "retirado" || c.estado_cliente === "en_cero").length,
-    noFormalizados: deLaFirma.filter((c) => c.estado_cliente !== "retirado" && c.estado_cliente !== "prospecto" && !c.formalizado).length,
+    // Solo entre los activos, para que nunca sea más que «Clientes activos».
+    noFormalizados: deLaFirma.filter((c) => c.activa && c.estado_cliente === "activo" && !c.formalizado).length,
     prospectos: deLaFirma.filter((c) => c.estado_cliente === "prospecto").length,
   };
 }

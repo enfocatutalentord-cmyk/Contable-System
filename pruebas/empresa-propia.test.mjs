@@ -31,10 +31,13 @@ test("lista maestra: resumen sin la empresa propia y filtros", () => {
     cli({ nombre: "Taller Gómez", estado_cliente: "retirado", responsable_id: "r1" }),
     cli({ nombre: "Farmacia Sur", activa: false }),
   ];
-  assert.deepEqual(resumenLista(lista, "2026-11-04"), { activos: 1, nuevos: 2, retiradosOEnCero: 2, noFormalizados: 2, prospectos: 0 });
+  assert.deepEqual(resumenLista(lista, "2026-11-04"), { activos: 1, nuevos: 2, retiradosOEnCero: 2, noFormalizados: 0, prospectos: 0 });
+  // «Sin formalizar» se cuenta solo entre los activos: nunca puede pasar de «Clientes activos».
+  const conUnoSinFirmar = resumenLista([...lista, cli({ nombre: "Nuevo" })], "2026-11-04");
+  assert.deepEqual([conUnoSinFirmar.activos, conUnoSinFirmar.noFormalizados], [2, 1]);
   const f = (sp) => filtrarClientes(lista, leerFiltrosLista(sp)).map((c) => c.nombre);
   assert.deepEqual(f({ categoria: "mediana" }), ["Ferretería Higüey"]);
-  assert.deepEqual(f({ categoria: "ninguno", estado: "activo" }), ["Empire Tax’N Legal SRL", "Farmacia Sur"]);
+  assert.deepEqual(f({ categoria: "ninguno", estado: "activo" }), ["Empire Tax’N Legal SRL"], "un cliente inactivo no sale en «Activos»");
   assert.deepEqual(f({ formalizacion: "si" }), ["Ferretería Higüey"]);
   assert.deepEqual(f({ responsable: "r1" }), ["Taller Gómez"]);
   assert.deepEqual(f({ buscar: "higuey" }), ["Ferretería Higüey"], "sin acentos ni mayúsculas");

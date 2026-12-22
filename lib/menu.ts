@@ -34,7 +34,7 @@ const NOMBRES = new Map(PESTANAS_CLIENTE.flatMap((s) => s.enlaces));
 // A la vista, sin abrir ningún menú: lo que la secretaria usa todo el día.
 export const accesosDirectos = (firmaId: string): Enlace[] => [
   { href: `/firma/${firmaId}/mi-agenda`, nombre: "Mi agenda" },
-  { href: `/firma/${firmaId}/auxiliar`, nombre: "Agenda de la auxiliar" },
+  { href: `/firma/${firmaId}/auxiliar`, nombre: "Pendientes del día" },
   { href: `/firma/${firmaId}/envios`, nombre: "Bandeja de envíos" },
 ];
 

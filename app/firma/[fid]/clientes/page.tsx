@@ -160,8 +160,8 @@ export default async function Clientes({ params, searchParams }: {
         <Cifra etiqueta="Clientes activos" valor={r.activos} tono="ok" href={enlace({ estado: "activo", c: null })} activa={f.estado === "activo"} />
         <Cifra etiqueta="Nuevos este mes" valor={r.nuevos} />
         <Cifra etiqueta="Retirados o en cero" valor={r.retiradosOEnCero} href={enlace({ estado: "en_cero", c: null })} activa={f.estado === "en_cero"} />
-        <Cifra etiqueta="Sin formalizar" valor={r.noFormalizados} tono={r.noFormalizados ? "aviso" : "neutro"} nota="Falta ficha, hoja de acuerdo o contrato firmados"
-          href={enlace({ formalizacion: "no", c: null })} activa={f.formalizacion === "no"} />
+        <Cifra etiqueta="Sin formalizar" valor={r.noFormalizados} tono={r.noFormalizados ? "aviso" : "neutro"} nota="De los activos: falta ficha, hoja de acuerdo o contrato firmados"
+          href={enlace({ formalizacion: "no", estado: "activo", c: null })} activa={f.formalizacion === "no"} />
         {r.prospectos > 0 && <Cifra etiqueta="Prospectos" valor={r.prospectos} tono="aviso" href={enlace({ estado: "prospecto", c: null })} activa={f.estado === "prospecto"} />}
       </Cifras>
 

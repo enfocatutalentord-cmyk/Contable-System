@@ -522,9 +522,13 @@ export default async function Presupuesto({ params, searchParams }: {
           </div>
         </Panel>
 
-        <Panel id="resultado" titulo={`Resultado de ${nombreMes}: ${neta < 0n ? "se perdió" : "se ganó"}`} total={`RD$ ${verMonto(neta)}`}
+        <Panel id="resultado" titulo={`Resultado de ${nombreMes} por lo cobrado: ${netoOficina < 0n ? "se perdió" : "se ganó"}`} total={`RD$ ${verMonto(netoOficina)}`}
           acciones={<Link className="ui-boton chico" href={`${e}/estados`}>Ver los estados financieros</Link>}>
-          <p className="sub">Según la contabilidad: cuenta lo facturado y lo gastado, aunque todavía no se haya cobrado o pagado. Por eso puede ser distinto de lo disponible.</p>
+          <Cifras>
+            <Cifra etiqueta="Por lo cobrado" valor={verMonto(netoOficina)} nota="lo que entró menos los gastos de oficina" tono={netoOficina < 0n ? "peligro" : "ok"} />
+            <Cifra etiqueta="Por lo facturado" valor={verMonto(neta)} nota="según la contabilidad" tono={neta < 0n ? "peligro" : "neutro"} />
+          </Cifras>
+          <p className="sub">«Por lo cobrado» es el dinero que de verdad entró. «Por lo facturado» cuenta lo facturado y lo gastado aunque todavía no se haya cobrado o pagado; es el detalle de abajo.</p>
           <div className="ui-tabla">
             <table className="estado-financiero">
               <thead><tr><th />{d.resultado.columnas.map((c) => <th key={c.titulo} className="num">{c.titulo}</th>)}</tr></thead>

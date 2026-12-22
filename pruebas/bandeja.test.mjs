@@ -85,3 +85,14 @@ test("lo enviado hoy se lista con quién y por dónde", conBase, async () => {
   const l = await bandeja.enviadosHoy(sql, [empresa], ana, hoyReal);
   assert.ok(l.some((x) => x.destino === "correo" && x.quien === "Ana" && x.mio));
 });
+
+test("el historial de enviados trae el comprobante: cuándo, quién, por dónde y a quién, y filtra por medio y fecha", conBase, async () => {
+  const todos = { desde: null, hasta: null, medio: "" };
+  const l = await leer((tx) => bandeja.enviadosDe(tx, empresa, todos));
+  const correo = l.find((x) => x.medio === "correo");
+  assert.deepEqual([correo.destino, correo.quien, correo.salio], ["ficha@cliente.do", "Ana", true]);
+  assert.match(correo.hora, /^\d\d:\d\d:\d\d (AM|PM)$/);
+  assert.ok(l.some((x) => x.medio === "whatsapp"));
+  assert.ok((await leer((tx) => bandeja.enviadosDe(tx, empresa, { ...todos, medio: "correo" }))).every((x) => x.medio === "correo"));
+  assert.deepEqual(await leer((tx) => bandeja.enviadosDe(tx, empresa, { ...todos, hasta: "2020-01-01" })), []);
+});

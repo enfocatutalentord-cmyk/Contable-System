@@ -21,13 +21,13 @@ import { anotarCobroAccion } from "@/app/e/[id]/cobranza-acciones";
 import { eliminarPendienteAccion } from "../../adjuntos-acciones";
 import { anotarPendienteAccion, cargarPendienteAccion } from "../../auxiliar-acciones";
 
-export const metadata = { title: "Agenda de la auxiliar · Empire Tax & Legal" };
+export const metadata = { title: "Pendientes del día · Empire Tax & Legal" };
 
 const sumar = (f: string, n: number) => { const d = new Date(`${f}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const mayuscula = (t: string) => t.replace(/^./, (c) => c.toUpperCase());
 
-// Agenda de la auxiliar (reconstrucción 5a): los pendientes de cada persona, día por día, y el reporte de lo que pasó. Cada quien ve la
-// suya; una administradora, la de cualquiera.
+// Pendientes del día (reconstrucción 5a): los pendientes de cada persona y el reporte de lo que pasó. Cada quien abre la suya; una
+// administradora puede elegir la de otra persona, pero nunca le sale sola (rediseño del 21-dic-2026).
 export default async function AgendaAuxiliar({ params, searchParams }: {
   params: Promise<{ fid: string }>; searchParams: Promise<{ persona?: string; dia?: string; de?: string }>;
 }) {
@@ -39,7 +39,7 @@ export default async function AgendaAuxiliar({ params, searchParams }: {
   const dia = /^\d{4}-\d{2}-\d{2}$/.test(sp.dia ?? "") && !Number.isNaN(Date.parse(`${sp.dia}T00:00:00Z`)) ? sp.dia! : hoy;
   const [equipo, auxiliar, feriados, todos] = await Promise.all([equipoDe(fid), auxiliarDe(fid), feriadosDe(fid), clientesDeFirma(fid, usuario.id, firma.administrador)]);
   const clientes = todos.filter((c) => !c.propia && c.estado_cliente !== "retirado");
-  const persona = firma.administrador ? (equipo.find((p) => p.id === sp.persona)?.id ?? auxiliar?.id ?? usuario.id) : usuario.id;
+  const persona = firma.administrador ? (equipo.find((p) => p.id === sp.persona)?.id ?? usuario.id) : usuario.id;
   const nombre = equipo.find((p) => p.id === persona)?.nombre ?? "";
   const mia = persona === usuario.id;
 
@@ -67,8 +67,11 @@ export default async function AgendaAuxiliar({ params, searchParams }: {
     if (mensaje?.empresa_id && !todos.some((c) => c.id === mensaje!.empresa_id)) mensaje = undefined;
   }
 
+  // Los cobros por seguir cuentan arriba como «Para hoy», así que también van en lo pendiente del reporte.
+  const pendientesReporte = reporte ? [...reporte.pendiente, ...(dia === hoy ? porSeguir.map((s) => ({ id: s.id, titulo: "Seguimiento de cobro", cliente: s.cliente, comentario: s.nota })) : [])] : [];
+
   const archivos = await adjuntosDe(fid, items.map((i) => i.id));
-  const rotulo = persona === auxiliar?.id ? "Agenda de la auxiliar" : mia ? "Mis pendientes del día" : `Agenda de ${nombre}`;
+  const rotulo = mia ? "Mis pendientes del día" : `Agenda de ${nombre}`;
   const paraElegir = firma.administrador ? equipo : await paraQuienes(fid, usuario.id, false);
   const enlace = (d: string) => `/firma/${fid}/auxiliar?${new URLSearchParams({ ...(firma.administrador ? { persona } : {}), dia: d })}`;
 
@@ -299,7 +302,7 @@ export default async function AgendaAuxiliar({ params, searchParams }: {
 
         {reporte && (
           <Panel titulo={`Reporte del día · ${verFecha(dia)}`}>
-            {filas(dia === hoy ? "Pendiente" : "Quedó pendiente", reporte.pendiente)}
+            {filas(dia === hoy ? "Pendiente" : "Quedó pendiente", pendientesReporte)}
             {filas("En espera", reporte.espera.map((f) => ({ ...f, extra: `hasta el ${verFecha(f.hasta)}` })))}
             {filas("Pasado a otro día", reporte.movido.map((f) => ({ ...f, extra: `del ${verFecha(f.de)} al ${verFecha(f.a)}` })))}
           </Panel>

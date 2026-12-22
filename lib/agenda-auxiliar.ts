@@ -22,7 +22,7 @@ export const pendientesDe = (tx: Tx, firmaId: string, personaId: string) => tx<P
 
 export type Agenda = {
   deAntes: Pendiente[]; deHoy: Pendiente[]; espera: Pendiente[]; proximos: Pendiente[];
-  // Un día que no es laborable no arrastra lo atrasado: dice cuántos son y a qué día pasan.
+  // Un día que no es laborable lo atrasado también se cuenta (los números de arriba cuadran con el reporte) y se dice a qué día pasa.
   pasan: { cuantos: number; dia: string } | null;
 };
 
@@ -33,7 +33,7 @@ export function repartirAgenda(items: Pendiente[], dia: string, hoy: string, fer
   const atrasados = tocan.filter((p) => p.hasta < hoy);
   const laborable = esLaborable(hoy, feriados);
   return {
-    deAntes: laborable ? atrasados : [],
+    deAntes: atrasados,
     deHoy: tocan.filter((p) => p.hasta >= hoy),
     espera: items.filter((p) => p.estado === "en_espera" && p.desde > hoy),
     proximos: items.filter((p) => p.estado !== "en_espera" && p.desde > hoy),
@@ -138,7 +138,8 @@ export async function reporteDelDia(tx: Tx, firmaId: string, personaId: string, 
     let estado = antes?.estado_antes ?? f.estado;
     if (estado === "hecha") estado = "pendiente";
     const desde = antes?.desde_antes ?? f.desde;
-    if (estado === "en_espera") r.espera.push({ ...corta(f), hasta: antes?.hasta_antes ?? desde });
+    // Lo que estaba en espera y ya llegó su día cuenta como pendiente, igual que arriba en la agenda.
+    if (estado === "en_espera" && desde > dia) r.espera.push({ ...corta(f), hasta: antes?.hasta_antes ?? desde });
     else if (desde <= dia) r.pendiente.push({ ...corta(f), ...(estado === "en_proceso" ? { extra: "en proceso" } : {}) });
   }
   r.movido = [...await tx<(FilaReporte & { de: string; a: string })[]>`

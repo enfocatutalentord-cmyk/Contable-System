@@ -25,9 +25,9 @@ test("lo no hecho viene de antes; lo que está en espera no aparece hasta su fec
   assert.equal(a.pasan, null);
 });
 
-test("un fin de semana o un feriado no arrastra: pasa al siguiente día laborable", () => {
+test("un fin de semana o un feriado lo atrasado se sigue contando y se dice a qué día pasa", () => {
   const sabado = repartirAgenda(LISTA, "2026-12-12", "2026-12-12", new Set());
-  assert.deepEqual(nombres(sabado.deAntes), []);
+  assert.deepEqual(nombres(sabado.deAntes), ["viejo", "hoy", "volver"], "los números de arriba cuadran con el reporte");
   assert.deepEqual(sabado.pasan, { cuantos: 3, dia: "2026-12-14" });
   const feriado = repartirAgenda(LISTA, "2026-12-11", "2026-12-11", new Set(["2026-12-11", "2026-12-14"]));
   assert.deepEqual(feriado.pasan, { cuantos: 2, dia: "2026-12-15" });
