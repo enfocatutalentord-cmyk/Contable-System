@@ -178,7 +178,7 @@ async function armarVenta(tx: Tx, en: En, d: DatosVenta, s: Trabajo) {
 
 // Que el trabajo se pueda facturar: lo revisan la vista previa y el momento de generarla. Devuelve la cotización que quedará facturada.
 async function sePuedeFacturar(tx: Tx, en: En, d: DatosFactura, s: Trabajo): Promise<string | null> {
-  if (s.estado === "descartada") throw new ErrorTrabajo("Un trabajo descartado no se factura.");
+  if (s.estado === "descartada" || s.estado === "cancelada") throw new ErrorTrabajo("Un trabajo descartado o cancelado no se factura.");
   if (s.cobro === "iguala") throw new ErrorTrabajo("Está marcado como incluido en la iguala: márcalo «Se cobra aparte» para facturarlo.");
   // Una factura anulada no cuenta: se puede generar otra.
   if (s.factura_id) {
@@ -225,7 +225,7 @@ export async function generarFactura(tx: Tx, en: En, d: DatosVenta): Promise<{ f
   if (cotizacion) await tx`UPDATE propuestas SET factura_id = ${facturaId}, estado = 'aceptada' WHERE id = ${cotizacion}`;
   await en(d.empresaId);
   await tx`UPDATE solicitudes SET factura_id = ${facturaId}, facturado_en = now(), cobro = 'aparte', precio = ${deCentavos(a.linea.precio - a.linea.descuento!)},
-                                  servicio_id = ${a.servicio?.id ?? s.servicio_id}, servicio = ${a.servicio?.nombre.slice(0, 200) ?? s.servicio}
+                                  servicio_id = ${a.servicio?.id ?? s.servicio_id}, servicio = ${s.servicio ?? a.servicio?.nombre.slice(0, 200) ?? null}
             WHERE id = ${d.solicitudId}`;
   return { facturaId, clienteId: a.cliente.id, descuentoPendiente: a.linea.descuento! > 0n && !d.autoriza };
 }
@@ -286,7 +286,7 @@ export async function abonosSinAplicar(tx: Tx, solicitudId: string): Promise<big
 
 export async function abonarTrabajo(tx: Tx, en: En, d: DatosFactura & { abono: Abono }): Promise<number> {
   const s = await trabajoDe(tx, en, d);
-  if (s.estado === "descartada") throw new ErrorTrabajo("Un trabajo descartado no recibe abonos.");
+  if (s.estado === "descartada" || s.estado === "cancelada") throw new ErrorTrabajo("Un trabajo descartado o cancelado no recibe abonos.");
   if (s.cobro === "iguala") throw new ErrorTrabajo("Está incluido en la iguala: márcalo «Se cobra aparte» para recibir abonos.");
   const tipo = revisarVoucher(d.abono.voucher);
   await en(d.propiaId);

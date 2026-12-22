@@ -13,7 +13,7 @@ export async function calendarioDeTrabajo(firmaId: string, empresas: string[], p
       UNION ALL SELECT 'p' || p.id, p.vence, 'Paso', p.texto || ' (' || t.tipo || ')', t.empresa_id, t.id, t.responsable_id
                   FROM pendientes_tramite p JOIN t ON t.id = p.tramite_id WHERE NOT p.hecho AND p.vence IS NOT NULL
       UNION ALL SELECT 's' || id, fecha_requerida, 'Solicitud', COALESCE(NULLIF(btrim(servicio), ''), left(descripcion, 80)), empresa_id, id, responsable_id
-                  FROM solicitudes WHERE estado NOT IN ('entregada', 'descartada') AND fecha_requerida IS NOT NULL
+                  FROM solicitudes WHERE estado NOT IN ('entregada', 'descartada', 'cancelada') AND fecha_requerida IS NOT NULL
                    AND empresa_id = ANY (${empresas}::uuid[]) AND (${persona}::uuid IS NULL OR responsable_id = ${persona}::uuid)
     )
     SELECT f.clave, to_char(f.fecha, 'YYYY-MM-DD') AS fecha, f.que, f.titulo, e.nombre AS cliente, u.nombre AS responsable, f.empresa_id, f.id

@@ -105,6 +105,7 @@ function FichaTarea({ x, ctx }: { x: Entrada; ctx: Contexto }) {
   return (
     <>
       <Datos x={x} hoy={hoy} />
+      {!cerrado && !x.enlace && x.tipo !== "cronograma" && <p style={{ margin: 0 }}><Link className="ui-boton chico" href={`/firma/${fid}/solicitudes/nueva?tarea=${x.id}`}>Crear solicitud con esto</Link></p>}
       <Adjuntos firmaId={fid} destino={{ tipo: "tarea", id: x.id }} lista={ctx.archivos.get(x.id)} usuarioId={usuarioId} administrador={administrador} />
       {cerrado ? (
         <Formulario accion={accion("pendiente")} boton="Reabrir" className="fila"><span /></Formulario>

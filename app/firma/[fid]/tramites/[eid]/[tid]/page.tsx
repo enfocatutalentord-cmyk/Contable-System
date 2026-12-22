@@ -168,7 +168,7 @@ export default async function Tramite({ params, searchParams }: {
               <>
                 <p style={{ margin: 0 }}><Chip tono="ok">Entregado</Chip> el {fechaHora(t.entrega_enviada)}{documento && <> · <a href={`/e/${eid}/documentos/${documento.id}`} target="_blank" rel="noreferrer">{documento.nombre}</a></>}.</p>
                 {/* El trámite nació de una solicitud: al cerrar ese trabajo sale su factura. */}
-                {t.solicitud_id && d.trabajo && !["entregada", "descartada"].includes(d.trabajo) && edita && veSolicitudes && (
+                {t.solicitud_id && d.trabajo && !["entregada", "descartada", "cancelada"].includes(d.trabajo) && edita && veSolicitudes && (
                   <div style={{ marginTop: 12 }}>
                     <p className="sub" style={{ marginTop: 0 }}>El trabajo del que nació sigue abierto. Al marcarlo entregado, si se cobra aparte y no tiene factura, queda en borrador.</p>
                     <Formulario accion={cambiarEstadoSolicitud.bind(null, eid, t.solicitud_id, "entregada")} boton="Marcar el trabajo como entregado" className="fila boton-chico"><></></Formulario>

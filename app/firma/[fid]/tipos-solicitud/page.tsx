@@ -8,14 +8,15 @@ import { serviciosDeLaFirma } from "@/lib/formularios";
 import { formatosParaElegir } from "@/lib/formatos";
 import { SelectorFormato } from "@/app/selector-formato";
 import { requisitosEnTexto, tiposDe, type TipoSolicitud } from "@/lib/tipos-solicitud";
-import { cambiarActivoTipoAccion, guardarTipoAccion } from "../../tipos-solicitud-acciones";
+import { cambiarActivoTipoAccion, guardarTipoAccion, unirTiposAccion } from "../../tipos-solicitud-acciones";
+import { PestanasSolicitudes } from "../solicitudes/pestanas";
 
 export const metadata = { title: "Tipos de solicitud · Empire Tax & Legal" };
 
 // Los tipos de solicitud de la firma (reconstrucción 5b): cada uno dice a quién le toca, qué se le pide al cliente, con qué mensaje y con qué formato.
 export default async function TiposDeSolicitud({ params }: { params: Promise<{ fid: string }> }) {
   const { fid } = await params;
-  await accesoFirma(fid);
+  const { firma } = await accesoFirma(fid);
   const [{ propia }] = await db()<{ propia: string | null }[]>`SELECT empresa_propia_id AS propia FROM firmas WHERE id = ${fid}`;
   const [tipos, equipo, { formatos: plantillas, tipos: tiposDeFormatos }, servicios] = await Promise.all([
     tiposDe(fid, true), equipoDe(fid), formatosParaElegir(fid), propia ? serviciosDeLaFirma(propia) : Promise.resolve([]),
@@ -53,11 +54,11 @@ export default async function TiposDeSolicitud({ params }: { params: Promise<{ f
 
   return (
     <Pagina
-      migas={[{ texto: "Firma", href: `/firma/${fid}` }, { texto: "Solicitudes", href: `/firma/${fid}/solicitudes` }, { texto: "Tipos de solicitud" }]}
-      titulo="Tipos de solicitud"
+      migas={[{ texto: "Firma", href: `/firma/${fid}` }, { texto: "Solicitudes", href: `/firma/${fid}/solicitudes` }, { texto: "Configuración" }]}
+      titulo="Configuración de solicitudes"
       descripcion="Lo que más piden los clientes, definido una vez: a quién le toca, qué se le pide y con qué mensaje. Una solicitud con tipo no se completa sin su documento."
-      acciones={<Link className="ui-boton" href={`/firma/${fid}/solicitudes`}>Ver las solicitudes</Link>}
     >
+      <PestanasSolicitudes fid={fid} actual="config" administrador={firma.administrador} />
       <div className="ui-pila">
         <details className="ui-panel" open={activos.length === 0}>
           <summary><strong>Nuevo tipo</strong></summary>
@@ -79,6 +80,19 @@ export default async function TiposDeSolicitud({ params }: { params: Promise<{ f
             </div>
           </details>
         ))}
+
+        {activos.length > 1 && (
+          <details className="ui-panel">
+            <summary><strong>Unir dos tipos</strong><span className="sub"> · para los que quedaron repetidos al escribirlos</span></summary>
+            <div className="cuerpo">
+              <Formulario accion={unirTiposAccion.bind(null, fid)} boton="Unirlos" className="fila">
+                <label>Este sobra<select name="sobra" required defaultValue=""><option value="" disabled>Elige</option>{activos.map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}</select></label>
+                <label>Se queda este<select name="queda" required defaultValue=""><option value="" disabled>Elige</option>{activos.map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}</select></label>
+              </Formulario>
+              <p className="sub">Las solicitudes del que sobra pasan al que se queda, y el que sobra se quita.</p>
+            </div>
+          </details>
+        )}
 
         {quitados.length > 0 && (
           <Panel titulo="Quitados">

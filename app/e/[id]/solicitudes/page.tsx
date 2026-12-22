@@ -6,7 +6,6 @@ import { EnviarWhatsApp } from "@/app/whatsapp";
 import { accesoEmpresa, soloCliente } from "@/lib/acceso";
 import { conEmpresa, db } from "@/lib/db";
 import { leerFicha } from "@/lib/ficha";
-import { equipoDe } from "@/lib/firma";
 import {
   categoriaDe, ESTADOS_FORMULARIO, ESTADOS_SOLICITUD, listarFormularios, listarRealizadas, listarSolicitudes, MAX_SOCIOS_FORMULARIO, ORIGENES_SOLICITUD, PASOS_SOLICITUD,
   PRIORIDADES, SECCIONES_FICHA, TIPOS_FORMULARIO, totalPorcentaje,
@@ -15,15 +14,11 @@ import { CATEGORIAS } from "@/lib/ficha";
 import { hoyISO, verFecha } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
 import {
-  aceptarFormularioAccion, cambiarEstadoSolicitud, cotizarSolicitud, crearFormulario, descartarFormularioAccion, enlaceParaCopiar, registrarSolicitud,
+  aceptarFormularioAccion, cambiarEstadoSolicitud, cotizarSolicitud, crearFormulario, descartarFormularioAccion, enlaceParaCopiar, 
 } from "../solicitudes-acciones";
-import { CamposTipoSolicitud } from "@/app/campos-tipo-solicitud";
-import { tiposDe } from "@/lib/tipos-solicitud";
 import { pasarAClienteAccion } from "../cliente-acciones";
 import { periodoRealizadas, SolicitudesRealizadas } from "@/app/solicitudes-realizadas";
 import { SolicitudesCliente } from "./cliente";
-import { CamposCobro } from "@/app/campos-cobro";
-import { datosParaCobrar } from "@/lib/cobro-al-crear";
 
 const ETIQUETAS: Record<string, string> = {
   nombre: "Razón social", nombre_comercial: "Nombre comercial", rnc: "RNC", direccion: "Dirección", telefono: "Teléfono", correo: "Correo",
@@ -38,7 +33,7 @@ const POR_SECCION: Record<string, string[]> = {
   operaciones: ["ventas_mes", "facturas_mes", "empleados_mes", "tiene_tss", "emite_ecf", "sistema_usa"],
 };
 const tonoFormulario = (e: string): Tono => (e === "aceptado" ? "ok" : e === "recibido" ? "aviso" : e === "descartado" ? "neutro" : "info");
-const tonoSolicitud = (e: string): Tono => (e === "entregada" ? "ok" : e === "descartada" ? "neutro" : e === "recibida" || e === "completada" ? "aviso" : "info");
+const tonoSolicitud = (e: string): Tono => (e === "entregada" ? "ok" : e === "descartada" || e === "cancelada" ? "neutro" : e === "recibida" || e === "completada" ? "aviso" : "info");
 const tonoPrioridad = (p: string): Tono => (p === "alta" ? "peligro" : p === "media" ? "aviso" : "neutro");
 const fechaHora = (d: Date | null) => d?.toLocaleString("es-DO", { timeZone: "America/Santo_Domingo", dateStyle: "short", timeStyle: "short" }) ?? "";
 const valor = (v: unknown) => (v === true ? "Sí" : v === false ? "No" : v === "si" ? "Sí" : v === "no" ? "No" : v === null || v === undefined || v === "" ? "—" : String(v));
@@ -49,7 +44,7 @@ export default async function Solicitudes({ params, searchParams }: { params: Pr
   const { id } = await params;
   const { paso_a_cliente, dia } = await searchParams;
   const periodo = periodoRealizadas(dia);
-  const { empresa, permisos, usuario, paraClientes, adminFirma } = await accesoEmpresa(id);
+  const { empresa, permisos, usuario, paraClientes } = await accesoEmpresa(id);
   // El cliente o el prospecto ve su propia versión: pedir, llenar sus formularios y ver cómo va (bloque 8a).
   if (paraClientes) return <SolicitudesCliente id={id} firmaId={empresa.firma_id} />;
   const datos = await conEmpresa(id, async (tx) => ({
@@ -61,17 +56,14 @@ export default async function Solicitudes({ params, searchParams }: { params: Pr
     empresa: (await tx<Record<string, string | null>[]>`SELECT nombre, nombre_comercial, rnc, direccion, telefono, correo FROM empresas WHERE id = ${id}`)[0],
   }));
   const [{ propia }] = await db()<{ propia: string | null }[]>`SELECT empresa_propia_id AS propia FROM firmas WHERE id = ${empresa.firma_id}`;
-  const equipo = await equipoDe(empresa.firma_id);
-  const tipos = (await tiposDe(empresa.firma_id)).map((t) => ({ id: t.id, nombre: t.nombre, responsable: t.responsable, requisitos: t.requisitos.length }));
   const deLaFirma = !(await soloCliente(empresa.firma_id, usuario.id));
   const registra = puede(permisos, "registrar");
-  const cobrar = registra && propia !== id ? await datosParaCobrar(empresa.firma_id, usuario.id, adminFirma) : null;
   const hoy = hoyISO();
   const actual: Record<string, unknown> = { ...datos.ficha.ficha, ...datos.empresa };
   const porRevisar = datos.formularios.filter((f) => f.estado === "recibido");
 
   const enLista = datos.solicitudes.filter((s) => s.estado !== "entregada"); // las entregadas van en «Realizadas»
-  const abiertas = datos.solicitudes.filter((s) => !["entregada", "descartada"].includes(s.estado));
+  const abiertas = datos.solicitudes.filter((s) => !["entregada", "descartada", "cancelada"].includes(s.estado));
   const atrasadas = abiertas.filter((s) => s.estado !== "completada" && s.fecha_requerida && s.fecha_requerida < hoy).length;
 
   return (
@@ -197,18 +189,7 @@ export default async function Solicitudes({ params, searchParams }: { params: Pr
 
       <h2 style={{ fontSize: "1.05rem", margin: "18px 0 10px" }}>Solicitudes</h2>
       {registra && (
-        <details className="ui-panel" style={{ marginBottom: 12 }}>
-          <summary><strong><Icono nombre="mas" /> Anotar una solicitud</strong> (llegó por WhatsApp, por escrito o en una llamada)</summary>
-          <div className="cuerpo"><Formulario accion={registrarSolicitud.bind(null, id)} boton="Anotar" className="fila">
-            <label>Llegó por<select name="origen" defaultValue="whatsapp">{Object.entries(ORIGENES_SOLICITUD).filter(([k]) => !["formulario", "app", "tramite"].includes(k)).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-            <CamposTipoSolicitud tipos={tipos} />
-            <label style={{ flex: "1 1 220px" }}>Para qué<input name="para_que" maxLength={1000} /></label>
-            <label>Para cuándo<input type="date" name="fecha_requerida" /></label>
-            <label>Prioridad<select name="prioridad" defaultValue="media">{Object.entries(PRIORIDADES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-            <label>Responsable<select name="responsable" defaultValue={tipos.length ? "auto" : usuario.id}>{tipos.length > 0 && <option value="auto">Según el tipo (o yo)</option>}<option value="">—</option>{equipo.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}</select></label>
-            {cobrar && <CamposCobro {...cobrar} />}
-          </Formulario></div>
-        </details>
+        <p><Link className="ui-boton primario" href={`/firma/${empresa.firma_id}/solicitudes/nueva?cliente=${id}`}><Icono nombre="mas" /> Crear solicitud</Link></p>
       )}
       {enLista.length === 0 ? (
         <div className="ui-panel"><Vacio icono="documento" titulo="No hay solicitudes abiertas" texto="Lo que pida el cliente por la aplicación, WhatsApp o llamada aparece aquí." /></div>
@@ -219,9 +200,9 @@ export default async function Solicitudes({ params, searchParams }: { params: Pr
           <thead><tr><th>Solicitud</th><th>Para cuándo</th><th>Prioridad</th><th>Estado</th><th /></tr></thead>
           <tbody>
             {parte.map((s) => {
-              const atrasada = s.fecha_requerida && s.fecha_requerida < hoy && !["completada", "entregada", "descartada"].includes(s.estado);
+              const atrasada = s.fecha_requerida && s.fecha_requerida < hoy && !["completada", "entregada", "descartada", "cancelada"].includes(s.estado);
               return (
-                <tr key={s.id} style={["entregada", "descartada"].includes(s.estado) ? { opacity: 0.7 } : undefined}>
+                <tr key={s.id} style={["entregada", "descartada", "cancelada"].includes(s.estado) ? { opacity: 0.7 } : undefined}>
                   <td>
                     <Link href={`/e/${id}/solicitudes/${s.id}`}><strong>{s.servicio ?? (s.tipo === "requerimiento" ? "Requerimiento" : "Servicio")}</strong>: {s.descripcion}</Link>
                     {s.para_que && <div className="sub" style={{ margin: 0 }}>Para: {s.para_que}</div>}

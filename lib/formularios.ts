@@ -21,8 +21,11 @@ export const SECCIONES_FICHA: Record<string, string> = {
   empresa: "Datos de la empresa", sociedad: "Sociedad", socios: "Socios", contactos: "Contactos", operaciones: "Operaciones", adjuntos: "Documentos adjuntos", empleados: "Empleados",
 };
 export const PRIORIDADES: Record<string, string> = { alta: "Alta", media: "Media", baja: "Baja" };
-export const ESTADOS_SOLICITUD: Record<string, string> = { recibida: "Recibida", cotizada: "Cotizada", en_proceso: "En proceso", completada: "Completada, por enviar", entregada: "Entregada", descartada: "Descartada" };
-export const ORIGENES_SOLICITUD: Record<string, string> = { formulario: "Formulario en línea", whatsapp: "WhatsApp", escrito: "Por escrito", llamada: "Llamada o reunión", app: "Aplicación", tramite: "Desde un trámite" };
+export const ESTADOS_SOLICITUD: Record<string, string> = { recibida: "Recibida", en_proceso: "En proceso", esperando: "Esperando al cliente", cotizada: "Cotizada", completada: "Lista por enviar",
+  entregada: "Completada", descartada: "Descartada por el cliente", cancelada: "Cancelada por la firma" };
+// Las que ya no se trabajan (la lista de abiertas no las trae).
+export const SOLICITUD_CERRADA = ["entregada", "descartada", "cancelada"];
+export const ORIGENES_SOLICITUD: Record<string, string> = { formulario: "Formulario en línea", whatsapp: "WhatsApp", escrito: "Por escrito", llamada: "Llamada o reunión", app: "Aplicación", tramite: "Desde un trámite", agenda: "Desde la agenda" };
 export const CAPITAL_MINIMO = 10_000_000n; // RD$100,000 en centavos (Documento maestro, sección 6)
 export const MAX_SOCIOS_FORMULARIO = 10;
 export const DIAS_ENLACE = 30;
@@ -269,8 +272,8 @@ export const listarSolicitudes = (tx: Tx, abiertas = false) => tx<Solicitud[]>`
   SELECT s.id, s.empresa_id, s.origen, s.tipo, s.servicio_id, s.servicio, s.descripcion, s.para_que, to_char(s.fecha_requerida, 'YYYY-MM-DD') AS fecha_requerida,
          s.prioridad, s.estado, s.responsable_id, u.nombre AS responsable, s.propuesta_id, s.propuesta_numero, s.creado, s.tipo_solicitud_id, s.documento_id
     FROM solicitudes s LEFT JOIN usuarios u ON u.id = s.responsable_id
-   WHERE (NOT ${abiertas} OR s.estado NOT IN ('entregada', 'descartada'))
-   ORDER BY s.estado IN ('entregada', 'descartada'), array_position(ARRAY['alta', 'media', 'baja'], s.prioridad), s.fecha_requerida NULLS LAST, s.creado`;
+   WHERE (NOT ${abiertas} OR s.estado NOT IN ('entregada', 'descartada', 'cancelada'))
+   ORDER BY s.estado IN ('entregada', 'descartada', 'cancelada'), array_position(ARRAY['alta', 'media', 'baja'], s.prioridad), s.fecha_requerida NULLS LAST, s.creado`;
 
 // Las ya entregadas, por la fecha en que se entregaron (correcciones del 12-dic, punto 1): se ven las del mes, o las del día que se elija.
 export const listarRealizadas = (tx: Tx, desde: string, hasta: string) => tx<(Solicitud & { entregada: string })[]>`
@@ -294,9 +297,10 @@ export async function cambiarEntrega(tx: Tx, id: string, fecha: string, hoy: str
 
 // «completada» (5b) solo la usan las solicitudes con tipo y se llega cargando su documento, no con un botón.
 export const PASOS_SOLICITUD: Record<string, string[]> = {
-  recibida: ["cotizada", "en_proceso", "completada", "entregada", "descartada"], cotizada: ["en_proceso", "completada", "entregada", "descartada", "recibida"],
-  en_proceso: ["completada", "entregada", "descartada"], completada: ["entregada", "en_proceso", "descartada"], entregada: ["en_proceso", "completada"],
-  descartada: ["recibida"],
+  recibida: ["cotizada", "en_proceso", "esperando", "completada", "entregada", "descartada", "cancelada"],
+  cotizada: ["en_proceso", "esperando", "completada", "entregada", "descartada", "cancelada", "recibida"],
+  en_proceso: ["esperando", "completada", "entregada", "descartada", "cancelada"], esperando: ["en_proceso", "completada", "entregada", "descartada", "cancelada"],
+  completada: ["entregada", "en_proceso", "descartada", "cancelada"], entregada: ["en_proceso", "completada"], descartada: ["recibida"], cancelada: ["recibida"],
 };
 
 export async function cambiarSolicitud(tx: Tx, id: string, estado: string) {

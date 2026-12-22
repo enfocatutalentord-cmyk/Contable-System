@@ -293,7 +293,7 @@ export async function completarSolicitudDelTramite(tx: Tx, tramiteId: string): P
   const [t] = await tx<{ solicitud_id: string | null; entrega_documento_id: string | null; etapa: string; entrega_enviada: Date | null; estado: string | null }[]>`
     SELECT t.solicitud_id, t.entrega_documento_id, t.etapa, t.entrega_enviada, s.estado
       FROM tramites t LEFT JOIN solicitudes s ON s.id = t.solicitud_id WHERE t.id = ${tramiteId}`;
-  if (!t?.solicitud_id || t.etapa !== "completado" || t.entrega_enviada || !t.estado || t.estado === "entregada" || t.estado === "descartada") return null;
+  if (!t?.solicitud_id || t.etapa !== "completado" || t.entrega_enviada || !t.estado || t.estado === "entregada" || t.estado === "descartada" || t.estado === "cancelada") return null;
   const [otro] = await tx`SELECT 1 FROM tramites WHERE solicitud_id = ${t.solicitud_id} AND id <> ${tramiteId} AND etapa <> 'completado'`;
   if (otro) return "otros";
   if (!t.entrega_documento_id) return "sin_documento";

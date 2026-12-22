@@ -6,8 +6,14 @@ export type DatosParaCobrar = { servicios: { id: string; nombre: string }[]; cue
 
 // El cobro al anotar un trabajo (correcciones del 12-dic): si se cobra aparte salen el monto y el abono; sin monto no se guarda y sin abono
 // hay que confirmarlo. `cuentas` va en null cuando la persona no registra cobros: entonces el abono lo anota quien sí.
-export function CamposCobro({ servicios, cuentas }: DatosParaCobrar) {
+// En «Crear solicitud» además: `inicial` es el servicio del tipo escrito, `precios` pone el monto de la lista de ese cliente (se puede
+// cambiar) y `fuera` deja cobrar algo que no está en el catálogo.
+export function CamposCobro({ servicios, cuentas, inicial = "", precios, fuera }: DatosParaCobrar & { inicial?: string; precios?: Record<string, string>; fuera?: boolean }) {
   const [cobro, setCobro] = useState("aparte");
+  const [elegido, setElegido] = useState<string | null>(null);
+  const [escrito, setEscrito] = useState<string | null>(null);
+  const servicio = elegido ?? inicial;
+  const monto = escrito ?? precios?.[servicio] ?? "";
   const [abono, setAbono] = useState("");
   const conAbono = Number(abono.replace(/[^0-9.]/g, "")) > 0;
   return (
@@ -23,12 +29,14 @@ export function CamposCobro({ servicios, cuentas }: DatosParaCobrar) {
         </label>
         {cobro === "aparte" && <>
           <label style={{ flex: "2 1 240px" }}>Servicio del catálogo
-            <select name="cobro_servicio" required defaultValue="">
+            <select name="cobro_servicio" required value={servicio} onChange={(e) => { setElegido(e.target.value); setEscrito(null); }}>
               <option value="" disabled>Elige el servicio</option>
               {servicios.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
+              {fuera && <option value="fuera">No está en el catálogo</option>}
             </select>
           </label>
-          <label style={{ width: 170 }}>Monto del trabajo (RD$, sin ITBIS)<input name="monto" inputMode="decimal" required /></label>
+          <label style={{ width: 170 }}>Monto del trabajo (RD$, sin ITBIS)<input name="monto" inputMode="decimal" required value={monto} onChange={(e) => setEscrito(e.target.value)} /></label>
+          {servicio === "fuera" && <label style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><input type="checkbox" name="al_catalogo" value="1" style={{ minHeight: 0 }} /> Agregar al catálogo con este precio</label>}
           <label style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><input type="checkbox" name="sin_itbis" value="1" style={{ minHeight: 0 }} /> Factura sin ITBIS</label>
         </>}
       </div>

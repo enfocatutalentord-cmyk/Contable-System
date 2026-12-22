@@ -93,7 +93,7 @@ export async function porEnviarDe(tx: Tx, d: { empresaId: string; firmaId: strin
            ${tx.unsafe(FECHA("s.creado"))} AS creado,
            (SELECT ${tx.unsafe(FECHA("max(m.enviado_en)"))} FROM mensajes_enviados m WHERE m.ref_tipo = 'pedido' AND m.ref_id = s.id) AS ultimo
       FROM solicitudes s JOIN requisitos_solicitud r ON r.solicitud_id = s.id AND r.obligatorio AND r.estado = 'pendiente'
-     WHERE s.empresa_id = ${id} AND s.estado NOT IN ('completada', 'entregada', 'descartada') GROUP BY s.id
+     WHERE s.empresa_id = ${id} AND s.estado NOT IN ('completada', 'entregada', 'descartada', 'cancelada') GROUP BY s.id
     UNION ALL
     SELECT 'pedido_tramite', t.id, t.tipo, count(*)::int, ${tx.unsafe(FECHA("t.creado"))},
            (SELECT ${tx.unsafe(FECHA("max(m.enviado_en)"))} FROM mensajes_enviados m WHERE m.ref_tipo = 'pedido_tramite' AND m.ref_id = t.id)

@@ -60,13 +60,13 @@ export async function moverEntrega(tx: Tx, tramiteId: string, nueva: string, fer
 // La solicitud de la que nació el trámite lleva la misma fecha de entrega, si tenía una y sigue abierta.
 const fechaDeSuSolicitud = (tx: Tx, tramiteId: string, fecha: string) => tx`
   UPDATE solicitudes SET fecha_requerida = ${fecha}
-   WHERE id = (SELECT solicitud_id FROM tramites WHERE id = ${tramiteId}) AND estado NOT IN ('entregada', 'descartada') AND fecha_requerida IS NOT NULL`;
+   WHERE id = (SELECT solicitud_id FROM tramites WHERE id = ${tramiteId}) AND estado NOT IN ('entregada', 'descartada', 'cancelada') AND fecha_requerida IS NOT NULL`;
 
 // Cambiar la fecha de entrega de una solicitud mueve también la de sus trámites abiertos.
 export async function cambiarFecha(tx: Tx, solicitudId: string, fecha: string, feriados: Set<string>): Promise<string | null> {
   const [s] = await tx<{ fecha: string | null; estado: string }[]>`
     SELECT to_char(fecha_requerida, 'YYYY-MM-DD') AS fecha, estado FROM solicitudes WHERE id = ${solicitudId} FOR UPDATE`;
-  if (!s || ["entregada", "descartada"].includes(s.estado)) throw new ErrorNovedad("Solo se cambia la fecha de una solicitud abierta.");
+  if (!s || ["entregada", "descartada", "cancelada"].includes(s.estado)) throw new ErrorNovedad("Solo se cambia la fecha de una solicitud abierta.");
   await tx`UPDATE solicitudes SET fecha_requerida = ${fecha} WHERE id = ${solicitudId}`;
   for (const t of await tx<{ id: string }[]>`SELECT id FROM tramites WHERE solicitud_id = ${solicitudId} AND estado = 'abierto' AND fecha <= ${fecha}`) {
     await moverEntrega(tx, t.id, fecha, feriados);
@@ -78,7 +78,7 @@ export async function cambiarFecha(tx: Tx, solicitudId: string, fecha: string, f
 export async function correrSolicitud(tx: Tx, solicitudId: string, dias: number, feriados: Set<string>, hoy: string): Promise<string> {
   const [s] = await tx<{ fecha: string | null; estado: string }[]>`
     SELECT to_char(fecha_requerida, 'YYYY-MM-DD') AS fecha, estado FROM solicitudes WHERE id = ${solicitudId} FOR UPDATE`;
-  if (!s || ["entregada", "descartada"].includes(s.estado)) throw new ErrorNovedad("Solo se le suman días a una solicitud abierta.");
+  if (!s || ["entregada", "descartada", "cancelada"].includes(s.estado)) throw new ErrorNovedad("Solo se le suman días a una solicitud abierta.");
   const fecha = sumarLaborables(s.fecha ?? hoy, dias, feriados);
   await tx`UPDATE solicitudes SET fecha_requerida = ${fecha} WHERE id = ${solicitudId}`;
   return fecha;
@@ -105,8 +105,8 @@ export async function contactoDe(tx: Tx, tabla: "tramites" | "solicitudes", id: 
 }
 
 export type Comentario = { id: string; fecha: string; texto: string; autor: string | null };
-export const comentariosDeSolicitud = (tx: Tx, solicitudId: string) => tx<Comentario[]>`
-  SELECT n.id, to_char(n.fecha, 'YYYY-MM-DD') AS fecha, n.texto, u.nombre AS autor
+export const comentariosDeSolicitud = (tx: Tx, solicitudId: string) => tx<(Comentario & { creado: Date })[]>`
+  SELECT n.id, to_char(n.fecha, 'YYYY-MM-DD') AS fecha, n.texto, u.nombre AS autor, n.creado
     FROM notas_solicitud n LEFT JOIN usuarios u ON u.id = n.creado_por WHERE n.solicitud_id = ${solicitudId} ORDER BY n.creado DESC`;
 
 // Para concluir una solicitud tiene que quedar lo que se le entregó: su documento, una constancia o el definitivo de su trámite.

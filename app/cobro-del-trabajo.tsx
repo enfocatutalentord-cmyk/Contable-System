@@ -38,7 +38,7 @@ export async function CobroDelTrabajo({ empresaId, solicitudId }: { empresaId: s
   const listaAbonos = abonos.length > 0 && (
     <p className="sub">Abonos: {abonos.map((a) => `anticipo n.º ${a.numero} del ${verFecha(a.fecha)} por RD$${verMonto(a.monto)}`).join(" · ")}{sinAplicar > 0n && ` · sin aplicar RD$${verMonto(deCentavos(sinAplicar))}`}</p>
   );
-  const cerrado = t.estado === "descartada";
+  const cerrado = t.estado === "descartada" || t.estado === "cancelada";
   const saldo = factura ? Number(factura.saldo ?? factura.total) : 0;
   const pagada = !!factura && factura.estado !== "borrador" && !factura.anulada && saldo <= 0;
   const estadoFactura: [Tono, string] = !factura ? ["neutro", ""]

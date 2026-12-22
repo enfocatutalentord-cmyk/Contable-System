@@ -135,7 +135,7 @@ export async function ponerDocumento(tx: Tx, solicitudId: string, documentoId: s
   const [s] = await tx<{ estado: string }[]>`SELECT estado FROM solicitudes WHERE id = ${solicitudId} FOR UPDATE`;
   if (!s) throw new ErrorTipo("Esa solicitud no existe.");
   if (s.estado === "entregada") throw new ErrorTipo("Ya se le envió al cliente: pásala a «En proceso» para cambiar el documento.");
-  if (s.estado === "descartada") throw new ErrorTipo("La solicitud está descartada.");
+  if (s.estado === "descartada" || s.estado === "cancelada") throw new ErrorTipo("La solicitud está descartada o cancelada.");
   await tx`UPDATE solicitudes SET documento_id = ${documentoId} WHERE id = ${solicitudId}`;
   if (s.estado === "completada") return { completada: false, faltan: 0 };
   return completarSolicitud(tx, solicitudId);

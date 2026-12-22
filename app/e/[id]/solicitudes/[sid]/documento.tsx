@@ -22,8 +22,8 @@ export async function DocumentoTerminado({ empresaId, firmaId, solicitudId, tipo
   const documento = documentos.find((d) => d.id === documentoId);
   const generado = hecho && hecho !== documentoId ? documentos.find((d) => d.id === hecho) : undefined;
   const registra = puede(permisos, "registrar");
-  const abierta = !["completada", "entregada", "descartada"].includes(estado);
-  const cambia = registra && !["entregada", "descartada"].includes(estado);
+  const abierta = !["completada", "entregada", "descartada", "cancelada"].includes(estado);
+  const cambia = registra && !["entregada", "descartada", "cancelada"].includes(estado);
   const { formatos: plantillas, tipos: tiposDeFormatos } = cambia ? await formatosParaElegir(firmaId) : { formatos: [], tipos: [] };
   const tipo = tipoId ? await tipoDe(firmaId, tipoId) : null;
   const bajar = (d: { id: string; nombre: string }) => <a href={`/e/${empresaId}/documentos/${d.id}`}>{d.nombre}</a>;

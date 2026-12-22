@@ -40,7 +40,7 @@ export async function datosParaCobrar(firmaId: string, usuarioId: string, adminF
 
 export type CobroAlCrear =
   | { cobro: "iguala" }
-  | { cobro: "aparte"; servicioId: string; monto: string; sinItbis: boolean; abono: Abono | null };
+  | { cobro: "aparte"; servicioId: string | null; alCatalogo?: string; monto: string; sinItbis: boolean; abono: Abono | null };
 
 const esId = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 
@@ -49,7 +49,10 @@ export async function leerCobroAlCrear(fd: FormData, usuarioId: string): Promise
   const v = (k: string) => String(fd.get(k) ?? "").trim();
   if (v("cobro") === "iguala") return { cobro: "iguala" };
   if (v("cobro") !== "aparte") return null;
-  if (!esId(v("cobro_servicio"))) throw new ErrorTrabajo("Elige el servicio del catálogo que se va a cobrar.");
+  const fuera = v("cobro_servicio") === "fuera";
+  if (!fuera && !esId(v("cobro_servicio"))) throw new ErrorTrabajo("Elige el servicio del catálogo que se va a cobrar.");
+  const alCatalogo = fuera && v("al_catalogo") === "1" ? v("servicio").replace(/\s+/g, " ").slice(0, 120) : "";
+  if (fuera && v("al_catalogo") === "1" && alCatalogo.length < 3) throw new ErrorTrabajo("Para agregarlo al catálogo, escribe el nombre del servicio.");
   const monto = leerMonto(v("monto").replace(/^RD\$/i, "").trim());
   if (monto === null || aCentavos(monto) <= 0n) throw new ErrorTrabajo("Escribe el monto del trabajo: sin él no se guarda.");
   let abono: Abono | null = null;
@@ -68,7 +71,18 @@ export async function leerCobroAlCrear(fd: FormData, usuarioId: string): Promise
   } else if (fd.has("abono") && v("sin_abono") !== "1") {
     throw new ErrorTrabajo("Todo trabajo lleva abono: si se hará sin él, márcalo para confirmarlo.");
   }
-  return { cobro: "aparte", servicioId: v("cobro_servicio"), monto, sinItbis: v("sin_itbis") === "1", abono };
+  return { cobro: "aparte", servicioId: fuera ? null : v("cobro_servicio"), ...(alCatalogo ? { alCatalogo } : {}), monto, sinItbis: v("sin_itbis") === "1", abono };
+}
+
+async function alCatalogo(propia: string, nombre: string, precio: string): Promise<string | null> {
+  return conEmpresa(propia, async (tx) => {
+    const [hay] = await tx<{ id: string }[]>`SELECT id FROM servicios WHERE lower(nombre) = lower(${nombre}) AND activo LIMIT 1`;
+    if (hay) return hay.id;
+    const [itbis] = await tx<{ id: string }[]>`SELECT id FROM impuestos WHERE tipo = 'itbis' AND activo ORDER BY tasa DESC LIMIT 1`;
+    if (!itbis) return null;
+    const [s] = await tx<{ id: string }[]>`INSERT INTO servicios (empresa_id, nombre, precio, impuesto_id) VALUES (${propia}, ${nombre}, ${precio}, ${itbis.id}) RETURNING id`;
+    return s.id;
+  });
 }
 
 // Devuelve lo que la pantalla del trabajo tiene que decir (parámetros de la dirección).
@@ -76,8 +90,13 @@ export async function cobrarAlCrear(d: { firmaId: string; empresaId: string; sol
   const p = await enLaPropia(d.firmaId, d.usuarioId, d.adminFirma);
   if (!p || p.propia === d.empresaId) return "cobro=pendiente";
   const base = { empresaId: d.empresaId, propiaId: p.propia, solicitudId: d.solicitudId, usuarioId: d.usuarioId, hoy: hoyISO() };
-  const c = d.datos;
+  let c = d.datos;
   try {
+    // «Agregar al catálogo con este precio»: solo quien autoriza cambia el catálogo; para los demás el precio vale para esta solicitud.
+    if (c.cobro === "aparte" && !c.servicioId && c.alCatalogo && p.factura && p.acceso!.autorizaDescuentos) {
+      const nuevo = await alCatalogo(p.propia, c.alCatalogo, c.monto);
+      if (nuevo) c = { ...c, servicioId: nuevo };
+    }
     if (c.cobro === "iguala") {
       await conEmpresas((tx, en) => marcarCobro(tx, en, base, "iguala" as Cobro));
       return "";
@@ -86,15 +105,19 @@ export async function cobrarAlCrear(d: { firmaId: string; empresaId: string; sol
     await conEmpresas(async (tx, en) => {
       await marcarCobro(tx, en, base, "aparte");
       await en(d.empresaId);
-      await tx`UPDATE solicitudes SET servicio_id = ${c.servicioId} WHERE id = ${d.solicitudId}`;
-      await fijarPrecio(tx, en, base, c.monto);
+      const aparte = c as Extract<CobroAlCrear, { cobro: "aparte" }>;
+      await tx`UPDATE solicitudes SET servicio_id = ${aparte.servicioId} WHERE id = ${d.solicitudId}`;
+      await fijarPrecio(tx, en, base, aparte.monto);
     });
     if (!p.factura) return "cobro=sin_factura";
     if (c.abono && !p.cobra) return "cobro=sin_factura";
+    // Fuera del catálogo solo arma la factura quien autoriza.
+    if (!c.servicioId) return "cobro=sin_factura";
+    const aparte = c;
     const r = await conEmpresas(async (tx, en) => {
       const hecho = await generarYCobrar(tx, en, {
-        ...base, venta: { servicioId: c.servicioId, precio: c.monto, descuento: "", motivo: "", sinItbis: c.sinItbis }, autoriza: !!p.acceso!.autorizaDescuentos,
-        puedeEmitir: puede(p.acceso!.permisos, "contabilizar"), pideAprobacion: pideAprobacion(p.acceso!, "contabilizar"), abono: c.abono, abonoComoAnticipo: true,
+        ...base, venta: { servicioId: aparte.servicioId, precio: aparte.monto, descuento: "", motivo: "", sinItbis: aparte.sinItbis }, autoriza: !!p.acceso!.autorizaDescuentos,
+        puedeEmitir: puede(p.acceso!.permisos, "contabilizar"), pideAprobacion: pideAprobacion(p.acceso!, "contabilizar"), abono: aparte.abono, abonoComoAnticipo: true,
       });
       await en(p.propia);
       await bitacora(tx, p.propia, d.usuarioId, "factura_de_trabajo", { id: hecho.facturaId, solicitud: d.solicitudId, enBorrador: hecho.enBorrador });

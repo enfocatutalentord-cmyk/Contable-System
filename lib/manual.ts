@@ -74,11 +74,12 @@ export const MANUAL: Capitulo[] = [
       "Los abonos se anotan ahí con su comprobante, si tienes permiso para cobrar; la factura sale por lo pendiente.",
     ] },
     { imagen: "solicitudes", titulo: "Solicitudes", donde: "Trámites y solicitudes › Solicitudes", para: "Lo que piden los clientes.", pasos: [
-      "Abre «Nueva solicitud» y anota qué pide, para cuándo y quién la trabaja.",
-      "Pon el nombre y teléfono de la persona con quien hay que hablar.",
-      "Para concluirla, carga el documento entregado o la foto de constancia.",
-      "El precio y los abonos se anotan en «Cobro», igual que en los trámites.",
-      "Lo que concluyas sale en el reporte del mes del cliente.",
+      "Abre «Nueva solicitud»: cliente y contacto, qué pide, responsable, fecha y cobro. Se guarda con el botón de abajo.",
+      "El servicio que escribes queda en la lista para la próxima vez.",
+      "En la ficha, «Requisitos» tiene lo que hay que pedirle al cliente y el mensaje para pedírselo.",
+      "Para completarla, carga el documento entregado o la foto de constancia.",
+      "Anota los días y las horas que tomó en «Tiempo dedicado».",
+      "Si el cliente desiste o está repetida, ciérrala con su motivo.",
     ] },
     { imagen: "calendario", titulo: "Calendario de trabajo", donde: "Trámites y solicitudes › Calendario de trabajo", para: "Ver pasos, esperas y entregas por fecha.", pasos: [
       "Arriba sale lo atrasado.",

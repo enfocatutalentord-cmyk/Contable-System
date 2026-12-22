@@ -13,6 +13,7 @@ import { aCentavos, hoyISO, leerMonto } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
 import { avisarSolicitudLista, completarSolicitud, ErrorTipo, ponerDocumento, type ResultadoCompletar } from "@/lib/tipos-solicitud";
 import { ErrorTrabajo, leerRequisito, requisitosDeServicio } from "@/lib/trabajos";
+import { retomarSiLlegoTodo } from "@/lib/solicitudes";
 import type { Estado } from "../../acciones-cuenta";
 
 // Prioridad 2.2 (P2d): el trabajo (la solicitud) con sus requisitos, su precio y su factura.
@@ -77,6 +78,7 @@ export async function marcarRequisito(empresaId: string, rid: string, estado: st
         UPDATE requisitos_solicitud SET estado = ${estado}, recibido_en = ${estado === "pendiente" ? null : new Date()}, recibido_por = ${estado === "pendiente" ? null : usuario.id}
          WHERE id = ${rid} RETURNING solicitud_id`;
       if (!r) throw new ErrorTrabajo("Ese requisito no existe.");
+      await retomarSiLlegoTodo(tx, r.solicitud_id);
       return r.solicitud_id;
     });
   } catch (e) {

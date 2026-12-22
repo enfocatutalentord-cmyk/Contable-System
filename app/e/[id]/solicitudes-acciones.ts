@@ -4,7 +4,11 @@ import { precioPactado } from "@/lib/facturar-trabajo";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { esUuid, exigirPermiso } from "@/lib/acceso";
-import { conEmpresa, conEmpresas, db, mensajeError, permitirSuspendido } from "@/lib/db";
+import { conEmpresa, conEmpresas, conUsuario, db, mensajeError, permitirSuspendido } from "@/lib/db";
+import { anotarPendiente } from "@/lib/agenda-auxiliar";
+import { ErrorExpediente, guardarArchivos, leerArchivos } from "@/lib/expediente";
+import { tipoPorNombre } from "@/lib/solicitudes";
+import { traerSubidas } from "@/lib/subidas";
 import { esQuienAutoriza } from "@/lib/suspensiones";
 import { urlApp } from "@/lib/enlaces";
 import { facturarAlEntregar, type AlEntregar } from "@/lib/facturar-trabajo";
@@ -16,7 +20,7 @@ import { aCentavos, hoyISO } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
 import { precioPara, preciosVigentes } from "@/lib/precios";
 import { guardarPropuesta } from "@/lib/propuestas";
-import { copiarRequisitos, encargarSolicitud, tipoDe } from "@/lib/tipos-solicitud";
+import { copiarRequisitos, encargarSolicitud, ErrorTipo } from "@/lib/tipos-solicitud";
 import { tieneConstancia } from "@/lib/novedades";
 import { cobrarAlCrear, leerCobroAlCrear, type CobroAlCrear } from "@/lib/cobro-al-crear";
 import { ErrorTrabajo } from "@/lib/trabajos";
@@ -83,52 +87,58 @@ export async function descartarFormularioAccion(empresaId: string, formularioId:
   return { ok: "Formulario descartado: su enlace ya no funciona." };
 }
 
-// Anotar una solicitud que llegó por WhatsApp, por escrito o en una llamada.
+// Anotar una solicitud (rediseño, entrega 4): quién la pide, qué pide, lo que hay que pedirle, quién la trabaja y cómo se cobra. El
+// servicio que se escribe queda como tipo de solicitud. Siempre le cae a alguien en la agenda y se sigue a su ficha.
 export async function registrarSolicitud(empresaId: string, _: Estado, fd: FormData): Promise<Estado> {
   const { usuario, empresa, adminFirma } = await exigirPermiso(empresaId, "registrar", "/solicitudes");
   const v = (k: string) => String(fd.get(k) ?? "").trim();
-  // Con tipo (5b), el tipo dice qué es, a quién le toca y qué se le pide al cliente.
-  const elegido = v("tipo_solicitud");
-  const conTipo = elegido && elegido !== "otro" ? await tipoDe(empresa.firma_id, elegido) : null;
-  if (elegido && elegido !== "otro" && !conTipo?.activo) return { error: "Ese tipo de solicitud ya no está: elige otro." };
-  const origen = v("origen"), tipo = conTipo ? (conTipo.servicio_id ? "servicio" : "requerimiento") : v("tipo") || "servicio", prioridad = v("prioridad") || "media";
-  const descripcion = v("descripcion").slice(0, 2000) || conTipo?.nombre || "", paraQue = v("para_que").slice(0, 1000) || null;
-  const fecha = v("fecha_requerida") || null, servicio = conTipo?.nombre ?? (v("servicio").slice(0, 200) || null);
-  const responsable = v("responsable") === "auto" ? conTipo?.responsable_id ?? usuario.id : v("responsable") || null;
-  if (!(origen in ORIGENES_SOLICITUD) || !(prioridad in PRIORIDADES) || !["servicio", "requerimiento"].includes(tipo)) return { error: "Revisa las opciones." };
-  if (!descripcion) return { error: "Describe lo que pide el cliente." };
+  const origen = v("origen") || "whatsapp", prioridad = v("prioridad") || "media";
+  const escrito = v("servicio").replace(/\s+/g, " ").slice(0, 120);
+  if (!(origen in ORIGENES_SOLICITUD) || !(prioridad in PRIORIDADES)) return { error: "Revisa las opciones." };
+  const descripcion = v("descripcion").slice(0, 2000) || escrito;
+  const fecha = v("fecha_requerida") || null;
+  const responsable = v("responsable");
+  if (!descripcion) return { error: "Escribe el servicio o el detalle de lo que pide el cliente." };
   if (fecha && !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return { error: "La fecha no es válida." };
-  if (responsable) {
-    const [m] = esUuid(responsable) ? await db()`SELECT 1 FROM miembros_firma WHERE firma_id = ${empresa.firma_id} AND usuario_id = ${responsable}` : [];
-    if (!m) return { error: "Elige el responsable de la lista." };
-  }
+  const [m] = esUuid(responsable) ? await db()`SELECT 1 FROM miembros_firma WHERE firma_id = ${empresa.firma_id} AND usuario_id = ${responsable}` : [];
+  if (!m) return { error: "Elige el responsable de la lista." };
   let sid: string;
   let cobro: CobroAlCrear | null = null;
   let resultado = "";
   try {
     cobro = await leerCobroAlCrear(fd, usuario.id); // se revisa antes de guardar nada
+    await traerSubidas(fd, usuario.id);
+    const archivos = await leerArchivos(fd, "adjunto", 5);
+    const conTipo = await tipoPorNombre(empresa.firma_id, usuario.id, escrito);
+    const servicio = conTipo?.nombre ?? (escrito || null);
+    const servicioId = cobro?.cobro === "aparte" ? cobro.servicioId ?? conTipo?.servicio_id ?? null : conTipo?.servicio_id ?? null;
     const autoriza = await esQuienAutoriza(empresa.firma_id, usuario.id);
     sid = await conEmpresa(empresaId, async (tx) => {
       if (autoriza) await permitirSuspendido(tx);
       const [{ id }] = await tx<{ id: string }[]>`
-        INSERT INTO solicitudes (empresa_id, origen, tipo, servicio_id, servicio, descripcion, para_que, fecha_requerida, prioridad, responsable_id, creado_por, tipo_solicitud_id)
-        VALUES (${empresaId}, ${origen}, ${tipo}, ${conTipo?.servicio_id ?? null}, ${servicio}, ${descripcion}, ${paraQue}, ${fecha}, ${prioridad}, ${responsable}, ${usuario.id}, ${conTipo?.id ?? null})
+        INSERT INTO solicitudes (empresa_id, origen, tipo, servicio_id, servicio, descripcion, fecha_requerida, prioridad, responsable_id, creado_por, tipo_solicitud_id,
+                                 contacto_nombre, contacto_telefono, notas)
+        VALUES (${empresaId}, ${origen}, 'servicio', ${servicioId}, ${servicio}, ${descripcion}, ${fecha}, ${prioridad}, ${responsable}, ${usuario.id}, ${conTipo?.id ?? null},
+                ${v("contacto").slice(0, 120) || null}, ${v("telefono").slice(0, 40) || null}, ${v("notas").slice(0, 2000) || null})
         RETURNING id`;
       if (conTipo) await copiarRequisitos(tx, empresaId, id, conTipo.requisitos);
+      await guardarArchivos(tx, { empresaId, usuarioId: usuario.id, archivos, entidad: "solicitud_adjunto", entidadId: id, carpeta: null, anio: null, descripcion: "Lo que mandó el cliente" });
       return id;
     });
-    if (conTipo && responsable) {
-      await encargarSolicitud({ firmaId: empresa.firma_id, empresaId, solicitudId: sid, titulo: conTipo.nombre, responsableId: responsable, usuarioId: usuario.id, hoy: hoyISO(), entrega: fecha });
-    }
+    await encargarSolicitud({ firmaId: empresa.firma_id, empresaId, solicitudId: sid, titulo: servicio ?? descripcion, responsableId: responsable, usuarioId: usuario.id, hoy: hoyISO(), entrega: fecha });
     if (cobro) resultado = await cobrarAlCrear({ firmaId: empresa.firma_id, empresaId, solicitudId: sid, usuarioId: usuario.id, adminFirma, datos: cobro });
   } catch (e) {
-    return { error: e instanceof ErrorTrabajo ? e.message : mensaje(e) };
+    return { error: e instanceof ErrorTrabajo || e instanceof ErrorExpediente || e instanceof ErrorTipo ? e.message : mensaje(e) };
   }
   volver(empresaId);
-  revalidatePath(`/firma/${empresa.firma_id}/solicitudes`);
-  // Con tipo se sigue a la solicitud: ahí está lo que hay que pedirle al cliente, con su mensaje listo.
-  if (conTipo || resultado) redirect(`/e/${empresaId}/solicitudes/${sid}?${[conTipo ? "nueva=1" : "", resultado].filter(Boolean).join("&")}`);
-  return { ok: "Solicitud anotada." };
+  revalidatePath(`/firma/${empresa.firma_id}`, "layout");
+  // Si nació de un pendiente de la agenda, ese pendiente queda realizado: ahora lo sigue el de la solicitud.
+  const tarea = v("tarea");
+  if (esUuid(tarea)) {
+    await conUsuario(usuario.id, (tx) => anotarPendiente(tx, { firmaId: empresa.firma_id, tareaId: tarea, usuarioId: usuario.id, accion: "hecha", comentario: "Se creó la solicitud.", hoy: hoyISO() }))
+      .catch(() => null); // si ya estaba realizado, no pasa nada
+  }
+  redirect(`/e/${empresaId}/solicitudes/${sid}?${["nueva=1", resultado].filter(Boolean).join("&")}`);
 }
 
 export async function cambiarEstadoSolicitud(empresaId: string, solicitudId: string, estado: string): Promise<Estado> {
@@ -180,7 +190,7 @@ export async function cotizarSolicitud(empresaId: string, solicitudId: string, _
     const [s] = await conEmpresa(empresaId, (tx) => tx<{ estado: string; servicio_id: string | null; servicio: string | null; descripcion: string; fecha_requerida: string | null; propuesta_id: string | null; pactado: string | null }[]>`
       SELECT precio::text AS pactado, estado, servicio_id, servicio, descripcion, to_char(fecha_requerida, 'YYYY-MM-DD') AS fecha_requerida, propuesta_id FROM solicitudes WHERE id = ${solicitudId}`);
     if (!s) return { error: "Esa solicitud no existe." };
-    if (["completada", "entregada", "descartada"].includes(s.estado)) return { error: "Ese trabajo ya se cerró." };
+    if (["completada", "entregada", "descartada", "cancelada"].includes(s.estado)) return { error: "Ese trabajo ya se cerró." };
     // Una sola cotización viva por trabajo: otra solo si la anterior se rechazó o ya no existe.
     if (s.propuesta_id && (await conEmpresa(propia, (tx) => tx`SELECT 1 FROM propuestas WHERE id = ${s.propuesta_id} AND estado <> 'rechazada'`)).length) {
       return { error: "Este trabajo ya tiene su cotización." };

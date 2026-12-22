@@ -198,7 +198,7 @@ export async function alertasDeEmpresa(tx: Tx, d: { empresaId: string; hoy: stri
       SELECT s.id, s.servicio, s.descripcion, to_char(m.ultimo AT TIME ZONE 'America/Santo_Domingo', 'YYYY-MM-DD') AS ultimo,
              (SELECT count(*)::int FROM requisitos_solicitud r WHERE r.solicitud_id = s.id AND r.obligatorio AND r.estado = 'pendiente') AS faltan
         FROM solicitudes s JOIN LATERAL (SELECT max(enviado_en) AS ultimo FROM mensajes_enviados WHERE ref_tipo = 'pedido' AND ref_id = s.id) m ON m.ultimo IS NOT NULL
-       WHERE s.estado NOT IN ('completada', 'entregada', 'descartada')`) {
+       WHERE s.estado NOT IN ('completada', 'entregada', 'descartada', 'cancelada')`) {
     if (s.faltan > 0 && tocaRecordar(s.ultimo)) {
       poner("pedido", "aviso", `«${s.servicio ?? s.descripcion.slice(0, 80)}»: el cliente no ha respondido lo que se le pidió el ${verFecha(s.ultimo)} (${s.faltan === 1 ? "falta 1 requisito" : `faltan ${s.faltan} requisitos`}): volver a pedírselo`,
         `${base}/solicitudes/${s.id}`, s.ultimo, { clave: "requisitos_servicio", ref: { tipo: "pedido", id: s.id } });
@@ -220,7 +220,7 @@ export async function alertasDeEmpresa(tx: Tx, d: { empresaId: string; hoy: stri
   // Solicitudes del cliente con su fecha pasada y formularios en línea recibidos sin revisar (bloque 6a).
   for (const s of await tx<{ descripcion: string; servicio: string | null; fecha: string }[]>`
       SELECT descripcion, servicio, to_char(fecha_requerida, 'YYYY-MM-DD') AS fecha FROM solicitudes
-       WHERE estado NOT IN ('completada', 'entregada', 'descartada') AND fecha_requerida < ${hoy}::date`) {
+       WHERE estado NOT IN ('completada', 'entregada', 'descartada', 'cancelada') AND fecha_requerida < ${hoy}::date`) {
     poner("solicitud", "urgente", `Solicitud atrasada (era para el ${verFecha(s.fecha)}): ${s.servicio ?? s.descripcion.slice(0, 80)}`, `${base}/solicitudes`, s.fecha);
   }
   // Terminada y sin enviar (5b): se le manda al cliente desde la misma solicitud.

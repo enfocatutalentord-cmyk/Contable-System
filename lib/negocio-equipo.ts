@@ -56,7 +56,7 @@ async function solicitudes(d: DatosEquipo): Promise<Vista> {
     SELECT s.empresa_id, COALESCE(t.nombre, NULLIF(s.servicio, ''), v.nombre, 'Sin tipo') AS tipo, s.estado, ${dia("s.creado")} AS creada,
            to_char(s.fecha_requerida, 'YYYY-MM-DD') AS para, ${dia("COALESCE(s.completada_en, s.entregada_en)")} AS lista
       FROM solicitudes s LEFT JOIN tipos_solicitud t ON t.id = s.tipo_solicitud_id LEFT JOIN servicios v ON v.id = s.servicio_id
-     WHERE s.empresa_id = ANY (${ids}::uuid[]) AND s.estado <> 'descartada' ORDER BY s.creado`;
+     WHERE s.empresa_id = ANY (${ids}::uuid[]) AND s.estado NOT IN ('descartada', 'cancelada') ORDER BY s.creado`;
   const tramites = await db()<{ empresa_id: string; tipo: string; abierto: boolean; inicio: string; plazo: string | null; cerrado: string | null; paso: string | null }[]>`
     SELECT t.empresa_id, t.tipo, t.estado = 'abierto' AS abierto, to_char(t.fecha, 'YYYY-MM-DD') AS inicio, to_char(t.plazo, 'YYYY-MM-DD') AS plazo,
            ${dia("t.cerrado_en")} AS cerrado,
@@ -246,7 +246,7 @@ async function trabajo(d: DatosEquipo): Promise<Vista> {
       FROM gestiones g LEFT JOIN usuarios u ON u.id = g.responsable_id
      WHERE g.empresa_id = ANY (${ids}::uuid[]) AND g.fecha BETWEEN ${desde} AND ${hasta} ORDER BY g.fecha DESC, g.creado DESC`;
   const atendidas = await db()<{ empresa_id: string }[]>`
-    SELECT empresa_id FROM solicitudes WHERE empresa_id = ANY (${ids}::uuid[]) AND estado <> 'descartada'
+    SELECT empresa_id FROM solicitudes WHERE empresa_id = ANY (${ids}::uuid[]) AND estado NOT IN ('descartada', 'cancelada')
        AND (COALESCE(completada_en, entregada_en) AT TIME ZONE 'America/Santo_Domingo')::date BETWEEN ${desde} AND ${hasta}`;
   const terminados = await db()<{ empresa_id: string }[]>`
     SELECT empresa_id FROM tramites WHERE empresa_id = ANY (${ids}::uuid[]) AND estado = 'cerrado'

@@ -10,7 +10,7 @@ import { cronogramaDeTramite, ETAPAS, tramitesDelCliente } from "@/lib/tramites"
 import { llenarFormulario, pedirServicio } from "../cliente-acciones";
 
 // Para el cliente, «completada» es que ya está lista y se la van a mandar.
-const tonoSolicitud = (e: string): Tono => (e === "entregada" ? "ok" : e === "descartada" ? "neutro" : e === "recibida" ? "aviso" : "info");
+const tonoSolicitud = (e: string): Tono => (e === "entregada" ? "ok" : e === "descartada" || e === "cancelada" ? "neutro" : e === "recibida" ? "aviso" : "info");
 
 // «Mis solicitudes» del cliente o del prospecto en la aplicación (bloque 8a): pedir un servicio o un requerimiento, llenar sus
 // formularios y ver cómo va cada cosa. Lo que pide entra a la misma lista que ve el equipo (origen «Aplicación»).

@@ -15,6 +15,6 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
            to_char(entregada_en AT TIME ZONE 'America/Santo_Domingo', 'YYYY-MM-DD') AS entregada FROM solicitudes WHERE id = ${sid}`);
   if (!s) return new Response("No encontrado", { status: 404 });
   const pdf = await resumenPdf({ titulo: s.titulo, empresa: empresa.nombre, estado: ESTADOS_SOLICITUD[s.estado],
-    entrega: ["entregada", "descartada"].includes(s.estado) ? null : s.fecha, entregada: s.estado === "entregada" ? s.entregada : null, contacto: null, generado: `Generado el ${verFecha(hoyISO())}`, pasos: [] });
+    entrega: ["entregada", "descartada", "cancelada"].includes(s.estado) ? null : s.fecha, entregada: s.estado === "entregada" ? s.entregada : null, contacto: null, generado: `Generado el ${verFecha(hoyISO())}`, pasos: [] });
   return new Response(new Uint8Array(pdf), { headers: { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="solicitud-${hoyISO()}.pdf"`, "X-Content-Type-Options": "nosniff" } });
 }

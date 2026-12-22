@@ -62,7 +62,10 @@ async function tiempoPorCliente(empresaIds: string[], p: Periodo): Promise<Map<s
         SELECT coalesce(sum(minutos), 0)::int AS minutos, count(*) FILTER (WHERE origen = 'manual')::int AS gestiones,
                count(*) FILTER (WHERE origen = 'manual' AND minutos IS NULL)::int AS sin_tiempo
           FROM gestiones WHERE fecha BETWEEN ${p.desde} AND ${p.hasta}`;
-      t.set(id, { minutos: r.minutos, gestiones: r.gestiones, sinTiempo: r.sin_tiempo });
+      // El tiempo que se anota al trabajar una solicitud (rediseño, entrega 4) se suma al de la bitácora.
+      const [s] = await tx<{ minutos: number }[]>`
+        SELECT coalesce(sum(dias * minutos_dia), 0)::int AS minutos FROM tiempos_solicitud WHERE NOT anulado AND fecha BETWEEN ${p.desde} AND ${p.hasta}`;
+      t.set(id, { minutos: r.minutos + s.minutos, gestiones: r.gestiones, sinTiempo: r.sin_tiempo });
     }
   });
   return t;
