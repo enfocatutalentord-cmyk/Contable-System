@@ -9,6 +9,7 @@ import { ErrorLlave, hayLlave } from "@/lib/ecf-cifrado";
 import { cargarSet } from "@/lib/ecf-set-db";
 import { ErrorDgii } from "@/lib/ecf-dgii";
 import { enviarAprobaciones } from "@/lib/ecf-aprobaciones";
+import { prepararSimulacion } from "@/lib/ecf-simulacion";
 import { consultarSet, enviarGrupo } from "@/lib/ecf-set-envio";
 import { ErrorSet } from "@/lib/ecf-set-pruebas";
 import { ErrorEcf } from "@/lib/ecf-xml";
@@ -35,11 +36,11 @@ export async function subirSetPruebas(empresaId: string, _: Estado, fd: FormData
 const mensaje = (e: unknown) => (e instanceof ErrorSet || e instanceof ErrorCertificado || e instanceof ErrorLlave || e instanceof ErrorEcf || e instanceof ErrorDgii ? e.message : mensajeError(e));
 
 // Envía a la certificación de la DGII el grupo que toca (el orden lo da el portal). Con el certificado de quien lo pide.
-export async function enviarGrupoSet(empresaId: string): Promise<Estado> {
+export async function enviarGrupoSet(empresaId: string, etapa: 2 | 4 = 2): Promise<Estado> {
   const { usuario } = await exigirPermiso(empresaId, "empresa", "/fiscal");
   if (!hayLlave()) return { error: "Falta la llave de cifrado ECF_LLAVE en Vercel: sin ella no se puede abrir el certificado para firmar." };
   try {
-    const r = await conEmpresa(empresaId, (tx) => enviarGrupo(tx, { empresaId, usuarioId: usuario.id }));
+    const r = await conEmpresa(empresaId, (tx) => enviarGrupo(tx, { empresaId, usuarioId: usuario.id, etapa }));
     revalidatePath(`/e/${empresaId}/fiscal/ecf/pruebas`);
     if (r.grupo === null) return { ok: r.aviso ?? "Nada por enviar." };
     const partes = [`Grupo ${r.grupo}: ${r.enviados} enviados`, `${r.aceptados} aceptados`];
@@ -52,11 +53,11 @@ export async function enviarGrupoSet(empresaId: string): Promise<Estado> {
   }
 }
 
-export async function consultarSetPruebas(empresaId: string): Promise<Estado> {
+export async function consultarSetPruebas(empresaId: string, etapa: 2 | 4 = 2): Promise<Estado> {
   const { usuario } = await exigirPermiso(empresaId, "empresa", "/fiscal");
   if (!hayLlave()) return { error: "Falta la llave de cifrado ECF_LLAVE en Vercel." };
   try {
-    const quedan = await conEmpresa(empresaId, (tx) => consultarSet(tx, { empresaId, usuarioId: usuario.id }));
+    const quedan = await conEmpresa(empresaId, (tx) => consultarSet(tx, { empresaId, usuarioId: usuario.id, etapa }));
     revalidatePath(`/e/${empresaId}/fiscal/ecf/pruebas`);
     return { ok: quedan ? `Siguen ${quedan} en proceso en la DGII.` : "Resultados al día." };
   } catch (e) {
@@ -77,6 +78,19 @@ export async function enviarAprobacionesComerciales(empresaId: string, _: Estado
     const mal = r.filter((x) => !x.ok);
     const resumen = `${r.length - mal.length} de ${r.length} enviadas y aceptadas por el servicio de la DGII`;
     return mal.length ? { error: `${resumen}. Fallaron: ${mal.map((x) => `${x.encf} (${x.respuesta})`).join("; ")}` } : { ok: `${resumen}. Revisa el contador del Paso 3 en el portal.` };
+  } catch (e) {
+    return { error: mensaje(e) };
+  }
+}
+
+// Paso 4: arma la simulación (copias firmadas de los casos del Paso 2 con números e-NCF nuevos).
+export async function prepararSimulacionAccion(empresaId: string): Promise<Estado> {
+  const { usuario } = await exigirPermiso(empresaId, "empresa", "/fiscal");
+  if (!hayLlave()) return { error: "Falta la llave de cifrado ECF_LLAVE en Vercel." };
+  try {
+    const n = await conEmpresa(empresaId, (tx) => prepararSimulacion(tx, { empresaId, usuarioId: usuario.id }));
+    revalidatePath(`/e/${empresaId}/fiscal/ecf/pruebas`);
+    return { ok: `Se armaron y firmaron ${n} comprobantes de la simulación con números nuevos.` };
   } catch (e) {
     return { error: mensaje(e) };
   }

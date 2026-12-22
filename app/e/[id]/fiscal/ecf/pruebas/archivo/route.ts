@@ -12,8 +12,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const q = new URL(req.url).searchParams;
   const caso = q.get("caso");
   const grupo = q.get("grupo");
+  const etapa = q.get("paso") === "4" ? 4 : 2;
   const filas = await conEmpresa(id, (tx) => tx<{ id: string; clase: string; tipo: string; archivo: string; xml: string; monto_total: string | null }[]>`
-    SELECT id, clase, tipo, archivo, xml, monto_total FROM ecf_set_pruebas ORDER BY clase, tipo, encf`);
+    SELECT id, clase, tipo, archivo, xml, monto_total FROM ecf_set_pruebas WHERE etapa = ${etapa} ORDER BY clase, tipo, encf`);
   const cabeceras = { "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store" };
   if (caso) {
     const f = filas.find((x) => x.id === caso);
