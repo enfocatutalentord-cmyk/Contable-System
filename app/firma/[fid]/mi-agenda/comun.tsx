@@ -4,6 +4,7 @@ import { Formulario } from "@/app/formulario";
 import { Chip, ListaEstado, type Tono } from "@/app/ui/componentes";
 import { FichaLateral } from "@/app/ui/ficha-lateral";
 import { EnviarWhatsApp } from "@/app/whatsapp";
+import { pedirRevisionAccion } from "@/app/e/[id]/aprobaciones-acciones";
 import { anotarCobroAccion } from "@/app/e/[id]/cobranza-acciones";
 import type { Adjunto } from "@/lib/adjuntos-agenda";
 import { verHora } from "@/lib/agenda";
@@ -147,6 +148,7 @@ function FichaTarea({ x, ctx }: { x: Entrada; ctx: Contexto }) {
               </Formulario>
             </details>
           )}
+          {x.empresaId && <Formulario accion={pedirRevisionAccion.bind(null, x.empresaId, "tarea", x.id)} boton="Enviar a aprobación" className="fila boton-chico"><span /></Formulario>}
           {x.creadoPor === usuarioId && ["asignada", "recordatorio", "nota"].includes(x.tipo) && (
             <details>
               <summary>Eliminar</summary>

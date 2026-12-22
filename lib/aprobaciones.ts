@@ -7,9 +7,14 @@ import { emitir } from "./ventas.ts";
 // lo apruebe (y entonces se ejecuta de verdad) o lo devuelva con lo que hay que corregir. Mientras tanto no sale al cliente ni entra a la
 // contabilidad. Cada trabajo guarda su historial y cuántas veces se devolvió. Esta entrega cubre los borradores: facturas y compras.
 
-export type TipoAprobacion = "factura" | "compra" | "accion";
-export const TIPOS_APROBACION: Record<TipoAprobacion, string> = { factura: "Factura o nota", compra: "Compra o gasto", accion: "Acción" };
-export type EstadoAprobacion = "pendiente" | "devuelta" | "aprobada" | "cancelada";
+export type TipoTrabajo = "solicitud" | "tramite" | "tarea";
+export type TipoAprobacion = "factura" | "compra" | "accion" | TipoTrabajo;
+export const TIPOS_APROBACION: Record<TipoAprobacion, string> = {
+  factura: "Factura o nota", compra: "Compra o gasto", accion: "Acción", solicitud: "Solicitud", tramite: "Trámite", tarea: "Tarea",
+};
+export type EstadoAprobacion = "pendiente" | "devuelta" | "aprobada" | "cancelada" | "rechazada";
+// Lo que se manda a aprobar desde su ficha: aprobarlo no hace nada solo, deja dicho que ya se puede enviar.
+export const esTrabajo = (t: TipoAprobacion): t is TipoTrabajo => t === "solicitud" || t === "tramite" || t === "tarea";
 
 export type Aprobacion = {
   id: string; empresaId: string; tipo: TipoAprobacion; referenciaId: string; titulo: string; detalle: string | null; estado: EstadoAprobacion;
@@ -47,7 +52,9 @@ export async function solicitarAprobacion(tx: Tx, d: {
 }): Promise<string> {
   const previa = await aprobacionDe(tx, d.tipo, d.referenciaId);
   if (previa?.estado === "pendiente") throw new ErrorContable("Ya está esperando aprobación.");
-  if (previa?.estado === "aprobada") throw new ErrorContable("Ya fue aprobado.");
+  // Un trabajo aprobado o rechazado se puede volver a mandar (se cambió); una factura, una compra o una acción, no.
+  if (previa?.estado === "aprobada" && !esTrabajo(d.tipo)) throw new ErrorContable("Ya fue aprobado.");
+  if (previa?.estado === "rechazada" && !esTrabajo(d.tipo)) throw new ErrorContable("Fue rechazado: no se vuelve a pedir.");
   if (previa) {
     await tx`UPDATE aprobaciones SET estado = 'pendiente', titulo = ${d.titulo}, detalle = ${d.detalle ?? null}, solicitado_por = ${d.usuarioId}, solicitado_en = now(),
                                      motivo_devolucion = NULL, resuelto_por = NULL, resuelto_en = NULL WHERE id = ${previa.id}`;
@@ -77,7 +84,7 @@ export async function aprobar(tx: Tx, d: { empresaId: string; usuarioId: string;
   if (a.solicitadoPorId === d.usuarioId) throw new ErrorContable("Quien lo preparó no puede aprobarlo: tiene que hacerlo otra persona.");
   if (a.tipo === "accion") throw new ErrorContable("Esta solicitud se aprueba desde la bandeja Por aprobar.");
   if (a.tipo === "factura") await emitir(tx, { empresaId: d.empresaId, usuarioId: d.usuarioId, facturaId: a.referenciaId });
-  else await registrarCompra(tx, { empresaId: d.empresaId, usuarioId: d.usuarioId, compraId: a.referenciaId });
+  else if (a.tipo === "compra") await registrarCompra(tx, { empresaId: d.empresaId, usuarioId: d.usuarioId, compraId: a.referenciaId });
   await tx`UPDATE aprobaciones SET estado = 'aprobada', resuelto_por = ${d.usuarioId}, resuelto_en = now() WHERE id = ${d.id}`;
   await tx`INSERT INTO aprobaciones_eventos (empresa_id, aprobacion_id, evento, usuario_id) VALUES (${d.empresaId}, ${d.id}, 'aprobada', ${d.usuarioId})`;
 }
@@ -93,6 +100,16 @@ export async function devolver(tx: Tx, d: { empresaId: string; usuarioId: string
   await tx`INSERT INTO aprobaciones_eventos (empresa_id, aprobacion_id, evento, usuario_id, nota) VALUES (${d.empresaId}, ${d.id}, 'devuelta', ${d.usuarioId}, ${motivo.slice(0, 1000)})`;
 }
 
+// Rechazar: no se hace y queda el motivo en el historial.
+export async function rechazar(tx: Tx, d: { empresaId: string; usuarioId: string; id: string; motivo: string }) {
+  const motivo = d.motivo.trim();
+  if (motivo.length < 3) throw new ErrorContable("Escribe por qué se rechaza.");
+  const a = await pendiente(tx, d.id);
+  if (a.solicitadoPorId === d.usuarioId) throw new ErrorContable("Quien lo preparó no lo rechaza: puede descartarlo.");
+  await tx`UPDATE aprobaciones SET estado = 'rechazada', motivo_devolucion = ${motivo.slice(0, 1000)}, resuelto_por = ${d.usuarioId}, resuelto_en = now() WHERE id = ${d.id}`;
+  await tx`INSERT INTO aprobaciones_eventos (empresa_id, aprobacion_id, evento, usuario_id, nota) VALUES (${d.empresaId}, ${d.id}, 'rechazada', ${d.usuarioId}, ${motivo.slice(0, 1000)})`;
+}
+
 export const listarAprobaciones = (tx: Tx, estados: EstadoAprobacion[]) => tx<Fila[]>`
   SELECT a.id, a.empresa_id, a.tipo, a.referencia_id, a.titulo, a.detalle, a.estado, a.veces_devuelta, a.motivo_devolucion, a.solicitado_por,
          s.nombre AS solicitante, a.solicitado_en, r.nombre AS resolutor, a.resuelto_en
@@ -104,7 +121,7 @@ export const historialDe = (tx: Tx, id: string) => tx<EventoAprobacion[]>`
   SELECT e.evento, u.nombre AS quien, e.nota, e.creado AS cuando FROM aprobaciones_eventos e JOIN usuarios u ON u.id = e.usuario_id
    WHERE e.aprobacion_id = ${id} ORDER BY e.creado`;
 
-export const EVENTOS: Record<string, string> = { solicitada: "Pidió la aprobación", reenviada: "Lo volvió a enviar", devuelta: "Lo devolvió", aprobada: "Lo aprobó", cancelada: "Lo descartó" };
+export const EVENTOS: Record<string, string> = { solicitada: "Pidió la aprobación", reenviada: "Lo volvió a enviar", devuelta: "Lo devolvió", aprobada: "Lo aprobó", cancelada: "Lo descartó", rechazada: "Lo rechazó" };
 
 // El título de lo que se pide aprobar, con lo que el aprobador necesita ver de un vistazo.
 export async function tituloDe(tx: Tx, tipo: TipoAprobacion, id: string): Promise<{ titulo: string; detalle: string }> {
@@ -113,6 +130,19 @@ export async function tituloDe(tx: Tx, tipo: TipoAprobacion, id: string): Promis
       SELECT f.tipo_ncf, f.total::text, f.moneda, c.nombre AS cliente, to_char(f.fecha, 'YYYY-MM-DD') AS fecha FROM facturas f JOIN clientes c ON c.id = f.cliente_id WHERE f.id = ${id}`;
     if (!f) throw new ErrorContable("El comprobante no existe");
     return { titulo: `Emitir ${f.tipo_ncf} a ${f.cliente}`, detalle: `${f.moneda} ${f.total} · fecha ${f.fecha}` };
+  }
+  if (tipo === "solicitud") {
+    const [s] = await tx<{ nombre: string; empresa: string }[]>`
+      SELECT COALESCE(NULLIF(btrim(s.servicio), ''), left(s.descripcion, 80)) AS nombre, e.nombre AS empresa FROM solicitudes s JOIN empresas e ON e.id = s.empresa_id WHERE s.id = ${id}`;
+    if (!s) throw new ErrorContable("La solicitud no existe");
+    return { titulo: `Solicitud: ${s.nombre}`, detalle: s.empresa };
+  }
+  if (tipo === "tramite" || tipo === "tarea") {
+    const [x] = tipo === "tramite"
+      ? await tx<{ nombre: string; empresa: string }[]>`SELECT t.tipo AS nombre, e.nombre AS empresa FROM tramites t JOIN empresas e ON e.id = t.empresa_id WHERE t.id = ${id}`
+      : await tx<{ nombre: string; empresa: string }[]>`SELECT t.titulo AS nombre, e.nombre AS empresa FROM tareas t JOIN empresas e ON e.id = t.empresa_id WHERE t.id = ${id}`;
+    if (!x) throw new ErrorContable("Ese trabajo no existe");
+    return { titulo: `${TIPOS_APROBACION[tipo]}: ${x.nombre}`, detalle: x.empresa };
   }
   const [c] = await tx<{ tipo_comprobante: string; total: string; moneda: string; proveedor: string; fecha: string }[]>`
     SELECT c.tipo_comprobante, c.total::text, c.moneda, p.nombre AS proveedor, to_char(c.fecha, 'YYYY-MM-DD') AS fecha FROM compras c JOIN proveedores p ON p.id = c.proveedor_id WHERE c.id = ${id}`;

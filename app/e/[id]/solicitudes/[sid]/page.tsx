@@ -14,6 +14,7 @@ import { AL_ENTREGAR, EN_BORRADOR, type AlEntregar, type EnBorrador } from "@/li
 import { ESTADOS_SOLICITUD, ORIGENES_SOLICITUD, PASOS_SOLICITUD, PRIORIDADES } from "@/lib/formularios";
 import { verFecha } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
+import { RevisionTrabajo } from "../../revision-trabajo";
 import { avance, enHoras, minutosDe, tiemposDe, TONO_SOLICITUD } from "@/lib/solicitudes";
 import { adjuntarSolicitudAccion, anotarTiempoAccion, cerrarSolicitudAccion, modificarSolicitudAccion, quitarTiempoAccion } from "../../solicitud-acciones";
 import { DocumentoTerminado } from "./documento";
@@ -141,6 +142,10 @@ export default async function TrabajoPantalla({ params, searchParams }: { params
         </p>
       )}
       {t.cerrada_motivo && ["descartada", "cancelada"].includes(t.estado) && <p className="ui-nota">Motivo: {t.cerrada_motivo}</p>}
+
+      {deLaFirma && (
+        <RevisionTrabajo empresaId={id} tipo="solicitud" id={t.id} usuarioId={usuario.id} puedeAprobar={puede(permisos, "aprobar")} puedePedir={registra && t.estado !== "descartada" && t.estado !== "cancelada"} enviado={t.estado === "entregada"} />
+      )}
 
       <nav className="ui-pestanas" aria-label="La solicitud">
         {PESTANAS.filter(([k]) => deLaFirma || k !== "historial").map(([k, texto]) => (

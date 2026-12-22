@@ -69,11 +69,13 @@ export async function ajustarPrecios<T extends { servicioId: string | null; prec
   return { lineas, aumento, rebaja };
 }
 
-export type DescuentoPendiente = { id: string; cliente: string; moneda: string; descuento: string; total: string; motivo: string | null; pedido_por: string | null; fecha: string };
+export type DescuentoPendiente = { id: string; cliente: string; moneda: string; descuento: string; total: string; motivo: string | null; pedido_por: string | null; fecha: string; servicios: string; base: string };
 
 export const descuentosPorAutorizar = (tx: Tx) => tx<DescuentoPendiente[]>`
   SELECT f.id, c.nombre AS cliente, f.moneda, (SELECT sum(l.descuento) FROM lineas_factura l WHERE l.factura_id = f.id)::text AS descuento, f.total::text,
-         f.descuento_motivo AS motivo, u.nombre AS pedido_por, to_char(f.fecha, 'YYYY-MM-DD') AS fecha
+         f.descuento_motivo AS motivo, u.nombre AS pedido_por, to_char(f.fecha, 'YYYY-MM-DD') AS fecha,
+         (SELECT string_agg(l.descripcion, ' · ' ORDER BY l.orden) FROM lineas_factura l WHERE l.factura_id = f.id AND l.descuento > 0) AS servicios,
+         (SELECT sum(round(l.cantidad * l.precio, 2)) FROM lineas_factura l WHERE l.factura_id = f.id AND l.descuento > 0)::numeric(18,2)::text AS base
     FROM facturas f JOIN clientes c ON c.id = f.cliente_id LEFT JOIN usuarios u ON u.id = f.descuento_pedido_por
    WHERE f.estado = 'borrador' AND f.descuento_estado = 'pedido'
    ORDER BY f.fecha, c.nombre`;

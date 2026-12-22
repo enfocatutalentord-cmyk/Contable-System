@@ -509,7 +509,8 @@ dialog.paleta::backdrop { background: rgba(0, 20, 8, 0.5); }
 @media (max-width: 440px) {
   .barra-superior { gap: 2px; padding: 0 6px; }
   .barra-superior .acciones-superior { gap: 0; }
-  .barra-superior button, .barra-superior .icono-barra, .buscar-boton { padding: 4px 6px; }
+  .barra-superior button, .barra-superior .icono-barra, .buscar-boton { padding: 4px 3px; }
+  .icono-barra { gap: 2px; }
 }
 
 /* Texto que solo leen los lectores de pantalla. */
@@ -546,3 +547,12 @@ dialog.paleta::backdrop { background: rgba(0, 20, 8, 0.5); }
 .inicio-tarjeta.atencion .val { color: var(--peligro); }
 .inicio-tarjeta.atencion::after { content: ""; position: absolute; top: 12px; right: 12px; width: 9px; height: 9px; border-radius: 50%; background: var(--peligro); }
 @media (max-width: 600px) { .inicio-banda { padding: 18px; } .inicio-banda h1 { font-size: 1.5rem; } .inicio-tarjetas { grid-template-columns: repeat(2, 1fr); } }
+
+/* Aprobar (verde), devolver (amarillo) y rechazar (rojo): rediseño, entrega 6. */
+.ui-revision { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; margin-top: 8px; }
+.ui-revision form { margin: 0; flex: 0 1 auto; }
+.ui-aprobar button.primario { background: var(--ok); border-color: var(--ok); color: var(--superficie, #fff); }
+.ui-devolver button.primario { background: var(--aviso, #b7791f); border-color: var(--aviso, #b7791f); color: #111; }
+.ui-rechazar button.primario { background: var(--peligro); border-color: var(--peligro); color: var(--superficie); }
+.contador-barra.nuevo { right: auto; left: -2px; background: #2f6fd6; color: #fff; }
+.panel-barra li.nuevo { border-left: 3px solid #2f6fd6; padding-left: 8px; }

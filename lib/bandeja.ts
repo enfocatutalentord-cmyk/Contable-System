@@ -106,7 +106,16 @@ export async function porEnviarDe(tx: Tx, d: { empresaId: string; firmaId: strin
       desde: p.ultimo ?? p.creado, enlace: p.tipo === "pedido" ? `${base}/solicitudes/${p.id}` : `/firma/${d.firmaId}/tramites/${id}/${p.id}`,
       clave: "requisitos_servicio", ref: { tipo: p.tipo, id: p.id } });
   }
-  return l;
+  // Si se envió a aprobación desde su ficha, la bandeja dice en qué quedó.
+  const revisiones = new Map((await tx<{ id: string; estado: string; por: string | null }[]>`
+    SELECT a.referencia_id AS id, a.estado, u.nombre AS por FROM aprobaciones a LEFT JOIN usuarios u ON u.id = a.resuelto_por
+     WHERE a.empresa_id = ${id} AND a.tipo IN ('solicitud', 'tramite')`).map((r) => [r.id, r]));
+  return l.map((i) => {
+    const r = i.grupo === "entrega" ? revisiones.get(i.ref.id) : undefined;
+    if (!r) return i;
+    const nota = r.estado === "aprobada" ? `aprobado por ${r.por}` : r.estado === "pendiente" ? "esperando aprobación" : r.estado === "rechazada" ? "rechazado" : "devuelto para corregir";
+    return { ...i, detalle: `${i.detalle} · ${nota}` };
+  });
 }
 
 // Historial (rediseño del 21-dic-2026): todo lo que ya se mandó por WhatsApp o correo, con su comprobante. No guarda nada nuevo: lee
@@ -114,6 +123,7 @@ export async function porEnviarDe(tx: Tx, d: { empresaId: string; firmaId: strin
 export type Enviado = {
   id: string; empresa_id: string; cliente: string; que: string; texto: string; medio: "correo" | "whatsapp"; destino: string;
   fecha: string; hora: string; orden: string; quien: string; por: string; salio: boolean; error: string | null;
+  deshecho: string | null; // quién lo deshizo y cuándo: el comprobante no se borra
 };
 export type FiltrosEnviados = { desde: string | null; hasta: string | null; medio: "" | "correo" | "whatsapp" };
 
@@ -129,7 +139,7 @@ export async function enviadosDe(tx: Tx, empresaId: string, f: FiltrosEnviados):
            CASE WHEN m.destino = 'correo' THEN 'correo' ELSE 'whatsapp' END AS medio,
            CASE m.destino WHEN 'correo' THEN COALESCE(m.correo, '') WHEN 'contacto' THEN COALESCE(m.telefono, '') ELSE 'chat o grupo elegido' END AS destino,
            to_char(${DIA("m.enviado_en")}, 'YYYY-MM-DD') AS fecha, ${HORA("m.enviado_en")} AS hora, m.enviado_en::text AS orden,
-           u.nombre AS quien, m.enviado_por AS por, true AS salio, NULL AS error
+           u.nombre AS quien, m.enviado_por AS por, true AS salio, NULL AS error, NULL AS deshecho
       FROM mensajes_enviados m
       JOIN empresas e ON e.id = m.empresa_id JOIN usuarios u ON u.id = m.enviado_por
       LEFT JOIN enlaces_documento d ON d.id = m.enlace_id
@@ -144,7 +154,7 @@ export async function enviadosDe(tx: Tx, empresaId: string, f: FiltrosEnviados):
   const correos = f.medio === "whatsapp" ? [] : await tx<Enviado[]>`
     SELECT c.id, c.empresa_id, COALESCE(cl.nombre, e.nombre) AS cliente, c.asunto AS que, c.texto, 'correo' AS medio, c.para AS destino,
            to_char(${DIA("c.enviado_en")}, 'YYYY-MM-DD') AS fecha, ${HORA("c.enviado_en")} AS hora, c.enviado_en::text AS orden,
-           u.nombre AS quien, c.enviado_por AS por, c.estado = 'enviado' AS salio, c.error
+           u.nombre AS quien, c.enviado_por AS por, c.estado = 'enviado' AS salio, c.error, NULL AS deshecho
       FROM correos_enviados c
       JOIN empresas e ON e.id = c.empresa_id JOIN usuarios u ON u.id = c.enviado_por
       LEFT JOIN facturas fa ON fa.id = c.ref_id LEFT JOIN clientes cl ON cl.id = fa.cliente_id
@@ -152,5 +162,22 @@ export async function enviadosDe(tx: Tx, empresaId: string, f: FiltrosEnviados):
        AND (${f.desde}::date IS NULL OR ${DIA("c.enviado_en")} >= ${f.desde}::date)
        AND (${f.hasta}::date IS NULL OR ${DIA("c.enviado_en")} <= ${f.hasta}::date)
      ORDER BY c.enviado_en DESC LIMIT ${LIMITE_ENVIADOS}`;
-  return [...mensajes, ...correos];
+  // Lo que se deshizo: salió de las listas, pero su comprobante se conserva.
+  const enviadoEn = "(x.mensaje->>'enviado_en')::timestamptz";
+  const deshechos = await tx<Enviado[]>`
+    SELECT x.id, x.empresa_id, e.nombre AS cliente, x.mensaje->>'nombre' AS que, x.mensaje->>'texto' AS texto,
+           CASE WHEN x.mensaje->>'destino' = 'correo' THEN 'correo' ELSE 'whatsapp' END AS medio,
+           COALESCE(x.mensaje->>'correo', x.mensaje->>'telefono', 'chat o grupo elegido') AS destino,
+           to_char(${DIA(enviadoEn)}, 'YYYY-MM-DD') AS fecha, ${HORA(enviadoEn)} AS hora, (${tx.unsafe(enviadoEn)})::text AS orden,
+           u.nombre AS quien, u.id AS por, true AS salio, NULL AS error,
+           COALESCE(d.nombre, 'alguien') || ', ' || to_char(x.deshecho_en AT TIME ZONE 'America/Santo_Domingo', 'DD/MM/YYYY HH12:MI AM') AS deshecho
+      FROM envios_deshechos x
+      JOIN empresas e ON e.id = x.empresa_id JOIN usuarios u ON u.id = (x.mensaje->>'enviado_por')::uuid
+      LEFT JOIN usuarios d ON d.id = x.deshecho_por
+     WHERE x.empresa_id = ${empresaId}
+       AND (${f.desde}::date IS NULL OR ${DIA(enviadoEn)} >= ${f.desde}::date)
+       AND (${f.hasta}::date IS NULL OR ${DIA(enviadoEn)} <= ${f.hasta}::date)
+       AND (${f.medio} = '' OR ${f.medio} = CASE WHEN x.mensaje->>'destino' = 'correo' THEN 'correo' ELSE 'whatsapp' END)
+     ORDER BY x.deshecho_en DESC LIMIT ${LIMITE_ENVIADOS}`;
+  return [...mensajes, ...correos, ...deshechos];
 }

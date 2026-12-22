@@ -18,6 +18,7 @@ import { plantillasDeFirma } from "@/lib/plantillas-documento";
 import { puede } from "@/lib/permisos";
 import { puedeVer } from "@/lib/pestanas";
 import { CLASES_LEGALES } from "@/lib/legales";
+import { RevisionTrabajo } from "@/app/e/[id]/revision-trabajo";
 import { detalleTramite, ETAPAS, ETAPAS_ELEGIBLES, feriadosDe, INSTITUCIONES, porEntregar, TONO_TRAMITE, tramiteCerrado } from "@/lib/tramites";
 import { enHoras, minutosDe, tiemposDeTramite } from "@/lib/solicitudes";
 import { cambiarEstadoSolicitud, crearFormulario } from "../../../../../e/[id]/solicitudes-acciones";
@@ -119,6 +120,10 @@ export default async function Tramite({ params, searchParams }: {
       {sp.creado && <p className="ui-nota ok" role="status">Trámite creado.{t.requisitos.length > 0 && <> Ahora <Link href="?v=requisitos">pídele al cliente lo que falta</Link>.</>}</p>}
       {t.espera_motivo && t.etapa === "en_espera" && <p className="ui-nota">En espera: {t.espera_motivo}{t.espera_hasta && ` · hasta el ${verFecha(t.espera_hasta)}`}</p>}
       {(t.etapa === "descartado" || t.etapa === "cancelado") && t.respuesta && <p className="ui-nota">{t.respuesta}</p>}
+
+      {equipo && (
+        <RevisionTrabajo empresaId={eid} tipo="tramite" id={tid} usuarioId={usuario.id} puedeAprobar={puede(permisos, "aprobar")} puedePedir={edita && t.etapa !== "descartado" && t.etapa !== "cancelado"} enviado={!!t.entrega_enviada} />
+      )}
 
       <nav className="ui-pestanas" aria-label="El trámite">
         {PESTANAS.filter(([k]) => equipo || (k !== "historial" && k !== "cobro")).map(([k, texto]) => (

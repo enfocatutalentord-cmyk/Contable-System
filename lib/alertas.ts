@@ -22,7 +22,7 @@ export type Alerta = { tipo: string; nivel: "urgente" | "aviso"; texto: string; 
 export const TIPOS_ALERTA: Record<string, string> = {
   comprobantes: "Comprobantes", declaracion: "Declaraciones", notificacion: "Notificaciones de pago", documentos: "Documentos del cliente",
   prospecto: "Prospecto", facturas_subidas: "Facturas subidas", formalizacion: "Formalización", registro: "Registro mercantil y ONAPI", contrato: "Contrato e iguala", fidelidad: "Fidelidad",
-  tramite: "Trámites", solicitud: "Solicitudes y formularios", ecf: "Factura electrónica",
+  tramite: "Trámites", solicitud: "Solicitudes y formularios", ecf: "Factura electrónica", propuesta: "Propuestas por vencer",
   vencimiento: "Documentos que vencen", cita: "Citas",
   reporte: "Reporte mensual", cobro: "Seguimiento de cobro", descuento: "Descuentos por autorizar",
   fuera_606: "Facturas fuera del 606", suspension: "Clientes suspendidos", pedido: "Pedidos sin respuesta", deuda: "Cuotas de deudas", agenda: "Agenda", sin_impuestos: "Impuestos sin confirmar",
@@ -300,6 +300,14 @@ export async function alertasDeEmpresa(tx: Tx, d: { empresaId: string; hoy: stri
     }
   }
 
+  // Propuestas enviadas y sin respuesta a punto de vencer (rediseño, entrega 6).
+  if (d.propia) {
+    for (const p of await tx<{ id: string; numero: number; cliente: string; vence: string }[]>`
+        SELECT p.id, p.numero, c.nombre AS cliente, to_char(p.valida_hasta, 'YYYY-MM-DD') AS vence FROM propuestas p JOIN clientes c ON c.id = p.cliente_id
+         WHERE p.empresa_id = ${d.empresaId} AND p.estado = 'enviada' AND p.valida_hasta BETWEEN ${hoy}::date AND ${hoy}::date + 3`) {
+      poner("propuesta", p.vence === hoy ? "urgente" : "aviso", `La propuesta n.º ${p.numero} a ${p.cliente} vence el ${verFecha(p.vence)} sin respuesta`, `${base}/propuestas/${p.id}`, p.vence);
+    }
+  }
   if (d.propia) alertas.push(...await alertasDeIgualas(tx, { hoy, base, arranque }));
   return alertas.sort((x, y) => (x.nivel === y.nivel ? x.orden.localeCompare(y.orden) : x.nivel === "urgente" ? -1 : 1));
 }

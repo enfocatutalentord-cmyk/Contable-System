@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { ResumenAlertas } from "@/lib/alertas-resumen";
+import type { AvisoGuardado } from "@/lib/avisos";
 import { Icono } from "./ui/icono";
 
 const PASO_MS = 120_000;
@@ -13,6 +14,9 @@ const PASO_MS = 120_000;
 export function AlertasBarra({ firmaId }: { firmaId: string }) {
   const [datos, setDatos] = useState<ResumenAlertas | null>(null);
   const [abierto, setAbierto] = useState<"pendientes" | "impuestos" | null>(null);
+  // Los avisos de la persona: cuántos no ha visto (en azul sobre la campanita) y los últimos.
+  const [avisos, setAvisos] = useState<{ nuevos: number; ultimos: AvisoGuardado[] }>({ nuevos: 0, ultimos: [] });
+  const [vistos, setVistos] = useState<AvisoGuardado[] | null>(null);
   const caja = useRef<HTMLDivElement>(null);
   const ultima = useRef(0);
   const ruta = usePathname();
@@ -37,6 +41,31 @@ export function AlertasBarra({ firmaId }: { firmaId: string }) {
   }, [firmaId, ruta]);
 
   useEffect(() => {
+    let vivo = true;
+    const pedir = async () => {
+      if (document.visibilityState === "hidden") return;
+      try {
+        const r = await fetch(`/api/avisos?f=${firmaId}`, { cache: "no-store" });
+        if (r.ok && r.headers.get("content-type")?.includes("json")) { const d = await r.json(); if (vivo) setAvisos(d); }
+      } catch { /* sin conexión */ }
+    };
+    void pedir();
+    const t = setInterval(() => void pedir(), 30_000);
+    return () => { vivo = false; clearInterval(t); };
+  }, [firmaId, ruta]);
+
+  // Al abrir la campanita, lo nuevo queda visto (se sigue mostrando resaltado hasta cerrarla).
+  const abrir = (clave: "pendientes" | "impuestos" | null) => {
+    setAbierto(clave);
+    if (clave !== "pendientes") return;
+    setVistos(avisos.ultimos);
+    if (avisos.nuevos > 0) {
+      setAvisos((a) => ({ nuevos: 0, ultimos: a.ultimos.map((x) => ({ ...x, nuevo: false })) }));
+      void fetch(`/api/avisos?f=${firmaId}`, { method: "POST" }).catch(() => {});
+    }
+  };
+
+  useEffect(() => {
     if (!abierto) return;
     const fuera = (e: MouseEvent) => { if (!caja.current?.contains(e.target as Node)) setAbierto(null); };
     const tecla = (e: KeyboardEvent) => { if (e.key === "Escape") setAbierto(null); };
@@ -57,12 +86,27 @@ export function AlertasBarra({ firmaId }: { firmaId: string }) {
         return (
           <div key={g.clave} className="ancla-panel">
             <button type="button" className="icono-barra" aria-haspopup="true" aria-expanded={abierto === g.clave}
-              aria-label={`${g.titulo}: ${r ? r.total : "cargando"}${r?.urgentes ? `, ${r.urgentes} urgentes` : ""}`} onClick={() => setAbierto(abierto === g.clave ? null : g.clave)}>
+              aria-label={`${g.titulo}: ${r ? r.total : "cargando"}${r?.urgentes ? `, ${r.urgentes} urgentes` : ""}`} onClick={() => abrir(abierto === g.clave ? null : g.clave)}>
               <Icono nombre={g.icono} /><span className="texto-icono">{g.titulo}</span>
               {r && r.total > 0 && <span className={`contador-barra${r.urgentes ? " urgente" : ""}`}>{r.total}</span>}
+              {g.clave === "pendientes" && avisos.nuevos > 0 && <span className="contador-barra nuevo" title="Avisos sin ver">{avisos.nuevos > 99 ? "99+" : avisos.nuevos}</span>}
             </button>
             {abierto === g.clave && (
               <div className="panel-barra" role="dialog" aria-label={g.titulo}>
+                {g.clave === "pendientes" && vistos && vistos.length > 0 && (
+                  <>
+                    <h3>Avisos para ti</h3>
+                    <ul>
+                      {vistos.slice(0, 5).map((a) => (
+                        <li key={a.id} className={a.nuevo ? "nuevo" : undefined}>
+                          <small>{a.titulo}</small>
+                          <Link href={a.enlace}>{a.texto}</Link>
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="pie-panel"><Link href={`/firma/${firmaId}/avisos`}>Ver todos los avisos</Link></p>
+                  </>
+                )}
                 <h3>{g.titulo}{r && r.total > 0 && <span className="sub"> · {r.total}{r.urgentes ? `, ${r.urgentes} urgente${r.urgentes > 1 ? "s" : ""}` : ""}</span>}</h3>
                 {!r ? <p className="sub">Cargando…</p> : r.items.length === 0 ? <p className="sub">{g.vacio}</p> : (
                   <ul>

@@ -1,7 +1,7 @@
 import { after, NextResponse } from "next/server";
 import { accesoFirma, esUuid, soloCliente } from "@/lib/acceso";
 import { avisoDeAgenda } from "@/lib/agenda-aviso";
-import { avisosDesde } from "@/lib/avisos";
+import { anotarRecordatorios, avisosDesde } from "@/lib/avisos";
 import { enviarAvisosPendientes } from "@/lib/push";
 import { hoyISO } from "@/lib/montos";
 
@@ -15,6 +15,7 @@ export async function GET(req: Request) {
   if (await soloCliente(fid, usuario.id)) return NextResponse.json(vacio);
   const d = new Date(u.searchParams.get("desde") ?? "");
   const desde = Number.isNaN(d.getTime()) ? new Date() : d;
+  await anotarRecordatorios(fid).catch((e) => console.error(e));
   // De paso, lo que falte por salir a los celulares.
   after(() => enviarAvisosPendientes().catch((e) => console.error(e)));
   const [agenda, avisos] = await Promise.all([avisoDeAgenda(fid, usuario.id, desde, hoyISO()), avisosDesde(fid, usuario.id, desde)]);

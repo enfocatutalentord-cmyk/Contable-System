@@ -2,8 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { esUuid, exigirPermiso } from "@/lib/acceso";
-import { aprobar, cancelarAccion, devolver, formularioDe, liberarAccion, reclamarAccion, registrarAprobada } from "@/lib/aprobaciones";
-import { bitacora } from "@/lib/asientos";
+import {
+  aprobar, cancelarAccion, devolver, esTrabajo, formularioDe, liberarAccion, rechazar, reclamarAccion, registrarAprobada, solicitarAprobacion, tituloDe, type TipoTrabajo,
+} from "@/lib/aprobaciones";
+import { bitacora, ErrorContable } from "@/lib/asientos";
 import { conEmpresa, mensajeError } from "@/lib/db";
 import type { Estado } from "../../acciones-cuenta";
 import { ACCIONES_DIFERIDAS } from "./acciones-diferidas";
@@ -15,7 +17,8 @@ export async function aprobarAccion(empresaId: string, aprobacionId: string, _: 
   const { usuario } = await exigirPermiso(empresaId, "aprobar");
   if (!esUuid(aprobacionId)) return { error: "La solicitud no existe." };
   const [tipo] = await conEmpresa(empresaId, (tx) => tx<{ tipo: string }[]>`SELECT tipo FROM aprobaciones WHERE id = ${aprobacionId}`);
-  if (tipo?.tipo === "accion") return aprobarDiferida(empresaId, usuario.id, aprobacionId);
+  if (!tipo) return { error: "La solicitud no existe." };
+  if (tipo.tipo === "accion") return aprobarDiferida(empresaId, usuario.id, aprobacionId);
   try {
     await conEmpresa(empresaId, async (tx) => {
       await aprobar(tx, { empresaId, usuarioId: usuario.id, id: aprobacionId });
@@ -26,7 +29,43 @@ export async function aprobarAccion(empresaId: string, aprobacionId: string, _: 
   }
   revalidatePath(`/e/${empresaId}`, "layout");
   revalidatePath(`/firma`, "layout");
-  return { ok: "Aprobado: ya quedó hecho." };
+  return { ok: esTrabajo(tipo.tipo as TipoTrabajo) ? "Aprobado: ya se puede enviar." : "Aprobado: ya quedó hecho." };
+}
+
+export async function rechazarAccion(empresaId: string, aprobacionId: string, _: Estado, fd: FormData): Promise<Estado> {
+  const { usuario } = await exigirPermiso(empresaId, "aprobar");
+  if (!esUuid(aprobacionId)) return { error: "La solicitud no existe." };
+  try {
+    await conEmpresa(empresaId, async (tx) => {
+      await rechazar(tx, { empresaId, usuarioId: usuario.id, id: aprobacionId, motivo: String(fd.get("motivo") ?? "") });
+      await bitacora(tx, empresaId, usuario.id, "aprobacion_rechazada", { id: aprobacionId });
+    });
+  } catch (e) {
+    return { error: mensajeError(e) };
+  }
+  revalidatePath(`/e/${empresaId}`, "layout");
+  revalidatePath(`/firma`, "layout");
+  return { ok: "Rechazado." };
+}
+
+// «Enviar a aprobación» desde la ficha de una solicitud, un trámite o una tarea de un cliente. La puede pedir quien puede registrar.
+export async function pedirRevisionAccion(empresaId: string, tipo: TipoTrabajo, id: string, _: Estado): Promise<Estado> {
+  const { usuario } = await exigirPermiso(empresaId, "registrar", undefined, true);
+  if (!esUuid(id) || !esTrabajo(tipo)) return { error: "Ese trabajo no existe." };
+  try {
+    await conEmpresa(empresaId, async (tx) => {
+      const tabla = tipo === "solicitud" ? "solicitudes" : tipo === "tramite" ? "tramites" : "tareas";
+      if (!(await tx`SELECT 1 FROM ${tx(tabla)} WHERE id = ${id} AND empresa_id = ${empresaId}`).length) throw new ErrorContable("Ese trabajo no existe.");
+      const t = await tituloDe(tx, tipo, id);
+      await solicitarAprobacion(tx, { empresaId, usuarioId: usuario.id, tipo, referenciaId: id, ...t });
+      await bitacora(tx, empresaId, usuario.id, "aprobacion_pedida", { id, tipo });
+    });
+  } catch (e) {
+    return { error: mensajeError(e) };
+  }
+  revalidatePath(`/e/${empresaId}`, "layout");
+  revalidatePath(`/firma`, "layout");
+  return { ok: "Enviado a aprobación." };
 }
 
 export async function devolverAccion(empresaId: string, aprobacionId: string, _: Estado, fd: FormData): Promise<Estado> {
