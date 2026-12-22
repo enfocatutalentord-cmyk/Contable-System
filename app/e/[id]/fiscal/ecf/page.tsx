@@ -69,6 +69,14 @@ export default async function FacturaElectronica({ params }: { params: Promise<{
         {editable && <p className="sub" style={{ margin: "8px 0 0" }}>Retira el de quien ya no firma por la empresa. Lo que ya se firmó con él queda registrado.</p>}
       </Panel>
 
+      {editable && (
+        <Panel titulo="Certificación con la DGII">
+          <p className="sub" style={{ marginTop: 0 }}>
+            Para certificar el sistema, la DGII da un set de pruebas en Excel. <Link href={`/e/${id}/fiscal/ecf/pruebas`}>Cargar el set de pruebas</Link>.
+          </p>
+        </Panel>
+      )}
+
       <Panel titulo="Ambiente de la DGII">
         <Formulario accion={cambiarAmbiente.bind(null, id)} boton={editable ? "Guardar" : ""} className="fila">
           <label style={{ flex: "1 1 320px" }}>Ambiente
