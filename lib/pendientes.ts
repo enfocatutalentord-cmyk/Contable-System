@@ -1,5 +1,5 @@
 import { avisosDeCobro, avisosDeDeudas, avisosDeFacturacion, avisosDeMiAgenda } from "./cobranza-acceso.ts";
-import { conUsuario, db } from "./db.ts";
+import { db } from "./db.ts";
 import { alertasDeFirma, clientesDeFirma } from "./firma.ts";
 import { avisosNormasDeFirma } from "./normas.ts";
 import { claveDe, type Pendiente } from "./pendientes-reglas.ts";
@@ -12,18 +12,16 @@ export async function pendientesDeUsuario(firmaId: string, usuarioId: string, ad
     alertasDeFirma(clientes, hoy), administrador ? avisosNormasDeFirma(firmaId, hoy, usuarioId, administrador) : [],
     avisosDeCobro(firmaId, usuarioId, administrador, hoy), avisosDeFacturacion(firmaId, usuarioId, administrador, hoy),
     avisosDeDeudas(firmaId, usuarioId, hoy), avisosDeMiAgenda(firmaId, usuarioId, hoy)]);
-  let deClientes: Pendiente[] = alertas.map((a) => ({ tipo: a.tipo, nivel: a.nivel, texto: a.texto, enlace: a.enlace, orden: a.orden, clienteId: a.cliente.id, cliente: a.cliente.nombre }));
-  if (!administrador) {
-    const suyos = await conUsuario(usuarioId, async (tx) => {
-      const ids: string[] = [];
-      for (const c of clientes) {
-        await tx`SELECT set_config('app.empresa_id', ${c.id}, true)`;
-        ids.push(...(await tx<{ id: string }[]>`SELECT id FROM tramites WHERE empresa_id = ${c.id} AND responsable_id = ${usuarioId}`).map((r) => r.id));
-      }
-      return ids;
-    });
-    deClientes = deClientes.filter((a) => a.tipo === "tramite" && suyos.some((id) => a.enlace.endsWith(`/${id}`)));
-  }
+  // Responsable de cada aviso: el del trámite o la solicitud; si no, quien lleva al cliente.
+  const ids = clientes.map((c) => c.id);
+  const trabajos = await db()<{ id: string; responsable_id: string }[]>`
+    SELECT id, responsable_id FROM tramites WHERE empresa_id = ANY(${ids}::uuid[]) AND responsable_id IS NOT NULL
+    UNION ALL SELECT id, responsable_id FROM solicitudes WHERE empresa_id = ANY(${ids}::uuid[]) AND responsable_id IS NOT NULL`;
+  const delTrabajo = new Map(trabajos.map((t) => [t.id, t.responsable_id]));
+  let deClientes: Pendiente[] = alertas.map((a) => ({ tipo: a.tipo, nivel: a.nivel, texto: a.texto, enlace: a.enlace, orden: a.orden, clienteId: a.cliente.id, cliente: a.cliente.nombre,
+    responsableId: delTrabajo.get(a.enlace.split(/[?#]/)[0].split("/").pop() ?? "") ?? a.cliente.responsable_id }));
+  // Quien no administra ve solo lo suyo (rediseño, entrega 7).
+  if (!administrador) deClientes = deClientes.filter((a) => a.responsableId === usuarioId);
   const todos: Pendiente[] = [
     ...deClientes, ...[...cobros, ...facturacion, ...deudas, ...mia].map((a) => ({ ...a, orden: ("orden" in a && typeof a.orden === "string" && a.orden) || hoy })),
     ...normas.map((n) => ({ tipo: "normas", nivel: n.nivel, texto: n.texto, enlace: n.enlace, orden: hoy, clienteId: firmaId, cliente: "Normas y tasas" })),

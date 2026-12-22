@@ -96,7 +96,7 @@ function Datos({ x, hoy }: { x: Entrada; hoy: string }) {
   );
 }
 
-function FichaTarea({ x, ctx }: { x: Entrada; ctx: Contexto }) {
+export function FichaTarea({ x, ctx }: { x: Entrada; ctx: Contexto }) {
   const { fid, hoy, usuarioId, administrador } = ctx;
   const accion = (a: Parameters<typeof anotarPendienteAccion>[2]) => anotarPendienteAccion.bind(null, fid, x.id, a);
   const manana = new Date(`${hoy}T00:00:00Z`);
@@ -171,7 +171,7 @@ function FichaTarea({ x, ctx }: { x: Entrada; ctx: Contexto }) {
   );
 }
 
-function FichaCita({ x, ctx }: { x: Entrada; ctx: Contexto }) {
+export function FichaCita({ x, ctx }: { x: Entrada; ctx: Contexto }) {
   const { fid, hoy, usuarioId, administrador } = ctx;
   const programada = x.estadoBase === "programada";
   return (

@@ -545,7 +545,17 @@ dialog.paleta::backdrop { background: rgba(0, 20, 8, 0.5); }
 .inicio-tarjeta .val { font-size: 2rem; font-weight: 700; line-height: 1.1; color: var(--titulo); }
 .inicio-tarjeta .det { font-size: 0.85rem; opacity: 0.7; }
 .inicio-tarjeta.atencion .val { color: var(--peligro); }
-.inicio-tarjeta.atencion::after { content: ""; position: absolute; top: 12px; right: 12px; width: 9px; height: 9px; border-radius: 50%; background: var(--peligro); }
+.inicio-tarjeta.cuadro { border-top-width: 4px; gap: 6px; }
+.inicio-tarjeta.cuadro.rojo { border-top-color: var(--peligro); }
+.inicio-tarjeta.cuadro.amarillo { border-top-color: var(--dorado); }
+.inicio-tarjeta.cuadro.verde { border-top-color: var(--ok); }
+.inicio-tarjeta.cuadro.verde .val { color: var(--ok); font-size: 1.4rem; }
+.inicio-tarjeta .dos { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.85rem; }
+.inicio-tarjeta .dos b { font-size: 1.7rem; margin-right: 3px; }
+.inicio-tarjeta .dos .v b { color: var(--peligro); }
+.inicio-tarjeta .dos .h b { color: var(--dorado); }
+.inicio-otras { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: -8px 0 16px; }
+.panel-extra { padding: 8px 14px; border-bottom: 1px solid var(--borde); }
 @media (max-width: 600px) { .inicio-banda { padding: 18px; } .inicio-banda h1 { font-size: 1.5rem; } .inicio-tarjetas { grid-template-columns: repeat(2, 1fr); } }
 
 /* Aprobar (verde), devolver (amarillo) y rechazar (rojo): rediseño, entrega 6. */

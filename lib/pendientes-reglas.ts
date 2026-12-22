@@ -1,6 +1,6 @@
 // Las reglas de la lista de pendientes (ajustes del 11-dic-2026). Parte pura, para probarla.
 
-export type Pendiente = { tipo: string; nivel: "urgente" | "aviso"; texto: string; enlace: string; orden: string; clienteId: string; cliente: string };
+export type Pendiente = { tipo: string; nivel: "urgente" | "aviso"; texto: string; enlace: string; orden: string; clienteId: string; cliente: string; responsableId?: string | null };
 
 export const GRUPOS_PENDIENTES = [
   { clave: "formalizacion", titulo: "Formalización de clientes", tipos: ["formalizacion", "contrato", "registro", "vencimiento", "prospecto"] },
@@ -16,7 +16,7 @@ export const GRUPOS_PENDIENTES = [
 export const grupoDePendiente = (tipo: string, texto = "") => texto.startsWith("Iguala atrasada") ? "cobros" : GRUPOS_PENDIENTES.find((g) => (g.tipos as readonly string[]).includes(tipo))?.clave ?? "otros";
 
 // Los tipos cuya fecha es la de actuar: el ícono de arriba los cuenta cuando esa fecha es hoy o ya pasó.
-const CON_FECHA = ["agenda", "cita", "tramite", "solicitud", "cobro", "deuda", "documentos", "notificacion", "declaracion", "vencimiento", "vacaciones"];
+export const CON_FECHA = ["agenda", "cita", "tramite", "solicitud", "cobro", "deuda", "documentos", "notificacion", "declaracion", "vencimiento", "vacaciones"];
 export const paraHoy = (a: { tipo: string; nivel: string; orden?: string }, hoy: string) =>
   a.nivel === "urgente" || (CON_FECHA.includes(a.tipo) && !!a.orden && a.orden.slice(0, 10) <= hoy);
 

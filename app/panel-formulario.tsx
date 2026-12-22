@@ -6,7 +6,8 @@ import { useEffect, useRef, useState } from "react";
 // Prioridad 1.3 del prompt de Patricia (20-nov-2026): en Impuestos del mes cada formulario se abre ahí mismo, en un panel encima del
 // tablero, sin ir a otra pantalla. El formulario es la misma página de siempre, dentro del panel y sin el menú (ver `EnPanel`). Al
 // cerrarlo, el tablero se pone al día con lo que se haya marcado.
-export function AbrirEnPanel({ href, titulo, children }: { href: string; titulo: string; children: React.ReactNode }) {
+// «extra» va entre la cabecera y la página (en el Inicio, «Marcar terminado»).
+export function AbrirEnPanel({ href, titulo, children, className, extra }: { href: string; titulo: string; children: React.ReactNode; className?: string; extra?: React.ReactNode }) {
   const [abierto, setAbierto] = useState(false);
   const dialogo = useRef<HTMLDialogElement>(null);
   const router = useRouter();
@@ -25,7 +26,7 @@ export function AbrirEnPanel({ href, titulo, children }: { href: string; titulo:
   const cerrar = () => { setAbierto(false); router.refresh(); };
   return (
     <>
-      <a href={href} title={titulo} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); setAbierto(true); }}>{children}</a>
+      <a href={href} title={titulo} className={className} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); setAbierto(true); }}>{children}</a>
       <dialog ref={dialogo} className="panel-formulario" aria-label={titulo} onClose={() => { if (abierto) cerrar(); }}>
         <div className="panel-cabeza">
           <strong>{titulo}</strong>
@@ -34,6 +35,7 @@ export function AbrirEnPanel({ href, titulo, children }: { href: string; titulo:
             <button type="button" className="primario" onClick={cerrar}>Cerrar</button>
           </span>
         </div>
+        {extra && <div className="panel-extra">{extra}</div>}
         {abierto && <iframe src={conPanel(href)} title={titulo} />}
       </dialog>
     </>

@@ -1,7 +1,7 @@
 # Rediseño del sistema de la firma: plan de entregas
 
 Sobre la «Especificación para el programador» de Patricia Paulino (21-dic-2026, 39 páginas).
-Estado: **entregas 1 a 6 publicadas el 22-dic-2026**; las demás sin empezar. Cada entrega se muestra y se publica solo con el «sí» de Patricia.
+Estado: **entregas 1 a 6 publicadas el 22-dic-2026**; la 7 lista en la rama, sin publicar; las demás sin empezar. Cada entrega se muestra y se publica solo con el «sí» de Patricia.
 
 ## Orden propuesto
 

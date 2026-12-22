@@ -218,10 +218,10 @@ export async function alertasDeEmpresa(tx: Tx, d: { empresaId: string; hoy: stri
   }
 
   // Solicitudes del cliente con su fecha pasada y formularios en línea recibidos sin revisar (bloque 6a).
-  for (const s of await tx<{ descripcion: string; servicio: string | null; fecha: string }[]>`
-      SELECT descripcion, servicio, to_char(fecha_requerida, 'YYYY-MM-DD') AS fecha FROM solicitudes
+  for (const s of await tx<{ id: string; descripcion: string; servicio: string | null; fecha: string }[]>`
+      SELECT id, descripcion, servicio, to_char(fecha_requerida, 'YYYY-MM-DD') AS fecha FROM solicitudes
        WHERE estado NOT IN ('completada', 'entregada', 'descartada', 'cancelada') AND fecha_requerida < ${hoy}::date`) {
-    poner("solicitud", "urgente", `Solicitud atrasada (era para el ${verFecha(s.fecha)}): ${s.servicio ?? s.descripcion.slice(0, 80)}`, `${base}/solicitudes`, s.fecha);
+    poner("solicitud", "urgente", `Solicitud atrasada (era para el ${verFecha(s.fecha)}): ${s.servicio ?? s.descripcion.slice(0, 80)}`, `${base}/solicitudes/${s.id}`, s.fecha);
   }
   // Terminada y sin enviar (5b): se le manda al cliente desde la misma solicitud.
   for (const s of await tx<{ id: string; descripcion: string; servicio: string | null }[]>`
