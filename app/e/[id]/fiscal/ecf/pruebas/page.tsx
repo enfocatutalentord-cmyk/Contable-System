@@ -4,8 +4,11 @@ import { Chip, Cifra, Cifras, Pagina, Panel } from "@/app/ui/componentes";
 import { accesoEmpresa } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
 import { casosDelSet } from "@/lib/ecf-set-db";
+import { GRUPOS, grupoDe, grupoPendiente } from "@/lib/ecf-set-envio";
 import { puede } from "@/lib/permisos";
-import { subirSetPruebas } from "../../../ecf-set-acciones";
+import { consultarSetPruebas, enviarGrupoSet, subirSetPruebas } from "../../../ecf-set-acciones";
+
+export const maxDuration = 300;   // enviar un grupo a la DGII toma un rato
 
 export const metadata = { title: "Set de pruebas e-CF · Empire Tax & Legal" };
 
@@ -25,6 +28,8 @@ export default async function SetPruebas({ params }: { params: Promise<{ id: str
   const consumo = ecf.filter((c) => c.tipo === "32" && Number(c.monto_total ?? 0) < 250000);
   const conAvisos = casos.filter((c) => c.avisos.length).length;
   const base = `/e/${id}/fiscal/ecf/pruebas/archivo`;
+  const toca = casos.length ? grupoPendiente(casos as never) : null;
+  const enProceso = casos.filter((c) => c.estado === "enviado").length;
 
   return (
     <Pagina
@@ -51,6 +56,37 @@ export default async function SetPruebas({ params }: { params: Promise<{ id: str
               <Cifra etiqueta="Resúmenes de consumo" valor={String(rfce.length)} nota="hoja RFCE, menores a RD$250,000" />
               <Cifra etiqueta="Con avisos" valor={String(conAvisos)} tono={conAvisos ? "aviso" : "ok"} />
             </Cifras>
+            <Panel titulo="Enviar a la DGII (CerteCF)">
+              <p className="sub" style={{ marginTop: 0 }}>
+                La DGII pide un orden: primero los comprobantes, después las notas y por último los resúmenes de consumo; cada grupo se envía cuando el anterior está aceptado.
+                Se firma con tu certificado y se usan los servicios de certificación, no los de producción.
+              </p>
+              <div className="ui-tabla">
+                <table>
+                  <thead><tr><th>Orden</th><th>Qué</th><th>Casos</th><th>Aceptados</th></tr></thead>
+                  <tbody>
+                    {GRUPOS.map((g) => {
+                      const del = casos.filter((c) => grupoDe(c) === g.n);
+                      const ok = del.filter((c) => c.estado === "aceptado").length;
+                      return (
+                        <tr key={g.n}>
+                          <td>{g.n}{toca?.n === g.n && <> <Chip tono="info">Sigue</Chip></>}</td>
+                          <td>{g.nombre} <span className="sub">· {g.tipos}</span></td>
+                          <td>{del.length}</td>
+                          <td>{ok} de {del.length}</td>
+                        </tr>
+                      );
+                    })}
+                    <tr><td>4</td><td>Facturas de consumo íntegras <span className="sub">· 32 menores a RD$250,000: se cargan en el portal de la DGII cuando los resúmenes estén aceptados</span></td><td>{consumo.length}</td><td>en el portal</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div className="fila" style={{ marginTop: 12 }}>
+                {toca && <Formulario accion={enviarGrupoSet.bind(null, id)} boton={`Enviar el grupo ${toca.n} a la DGII`} className="fila"><span /></Formulario>}
+                {enProceso > 0 && <Formulario accion={consultarSetPruebas.bind(null, id)} boton={`Consultar resultados (${enProceso} en proceso)`} className="fila"><span /></Formulario>}
+              </div>
+              {!toca && <p className="sub">Los tres grupos están aceptados. Falta cargar en el portal las facturas de consumo íntegras (botón «Facturas de consumo íntegras (.zip)» abajo).</p>}
+            </Panel>
             <Panel titulo="Casos" total={`${casos.length}`} acciones={
               <span className="fila">
                 <Link className="boton" href={`${base}`}>Todos (.zip)</Link>
@@ -60,7 +96,7 @@ export default async function SetPruebas({ params }: { params: Promise<{ id: str
             }>
               <div className="ui-tabla">
                 <table>
-                  <thead><tr><th>Tipo</th><th>e-NCF</th><th>Qué es</th><th>Monto total</th><th>Código de seguridad</th><th>Estado</th><th>Avisos</th><th /></tr></thead>
+                  <thead><tr><th>Tipo</th><th>e-NCF</th><th>Qué es</th><th>Monto total</th><th>Código de seguridad</th><th>Estado</th><th>Avisos y respuesta de la DGII</th><th /></tr></thead>
                   <tbody>
                     {casos.map((c) => (
                       <tr key={c.id}>
@@ -70,14 +106,14 @@ export default async function SetPruebas({ params }: { params: Promise<{ id: str
                         <td>{c.monto_total ?? "—"}</td>
                         <td><code>{c.codigo_seguridad}</code></td>
                         <td><Chip tono={ESTADOS[c.estado]?.tono ?? "neutro"}>{ESTADOS[c.estado]?.texto ?? c.estado}</Chip></td>
-                        <td>{c.avisos.length ? c.avisos.join("; ") : "—"}</td>
+                        <td>{[...c.avisos, ...(c.mensaje ? [c.mensaje] : [])].join("; ") || "—"}</td>
                         <td><Link href={`${base}?caso=${c.id}`}>XML</Link></td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
-              <p className="sub">Los XML se bajan tal como se firmaron: si les cambias algo, la firma deja de valer. El envío a la DGII llega en la siguiente parte.</p>
+              <p className="sub">Los XML se bajan tal como se firmaron: si les cambias algo, la firma deja de valer. </p>
             </Panel>
           </>
         )}
