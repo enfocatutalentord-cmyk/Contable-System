@@ -48,6 +48,7 @@ export default async function PaginaDiagnostico({ params }: { params: Promise<{ 
     <Pagina
       migas={[{ texto: "Clientes" }, { texto: "Solicitudes y formularios", href: `/e/${id}/solicitudes` }, { texto: "Levantamiento contable", href: `/e/${id}/solicitudes/levantamiento/${fid}` }, { texto: "Diagnóstico" }]}
       titulo="Informe de diagnóstico"
+      aLaVista
       descripcion={`${empresa.nombre} · ${aprobado ? `Aprobado${f.aprobador ? ` por ${f.aprobador}` : ""} el ${verFecha(f.diagnostico_aprobado_en)}` : "Borrador: revísalo, cámbialo y guárdalo antes de aprobar."}`}
       acciones={aprobado ? <a className="ui-boton" href={`/e/${id}/solicitudes/levantamiento/${fid}/diagnostico/pdf`} target="_blank" rel="noreferrer">Ver PDF</a> : undefined}
     >

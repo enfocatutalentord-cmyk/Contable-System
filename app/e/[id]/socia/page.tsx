@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Descargar } from "@/app/descargar";
 import { Formulario } from "@/app/formulario";
 import { Chip, Cifra, Cifras, Pagina, Panel, Vacio } from "@/app/ui/componentes";
+import { RangoFechas } from "@/app/ui/rango-fechas";
 import { accesoEmpresa, esUuid } from "@/lib/acceso";
 import { finEjercicio } from "@/lib/cierre-ejercicio";
 import { conEmpresa } from "@/lib/db";
@@ -87,8 +88,7 @@ export default async function CuentaSocia({ params, searchParams }: { params: Pr
           </label>
         )}
         {cuentas.length === 1 && <input type="hidden" name="cuenta" value={cuenta.id} />}
-        <label>Desde<input type="date" name="desde" defaultValue={desde} /></label>
-        <label>Hasta<input type="date" name="hasta" defaultValue={hasta} /></label>
+        <RangoFechas desde={desde} hasta={hasta} />
         <label>Categoría
           <select name="categoria" defaultValue={categoria ?? ""}>
             <option value="">Todas</option>

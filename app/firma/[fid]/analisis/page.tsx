@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { Formulario } from "@/app/formulario";
 import { Pagina, Panel, Vacio } from "@/app/ui/componentes";
+import { RangoFechas } from "@/app/ui/rango-fechas";
 import { accesoFirma, esUuid, exigirPermiso, soloCliente } from "@/lib/acceso";
 import {
   armarAnalisis, CAMPOS, COMPARATIVOS, DEFINICIONES, GRUPOS, leerFiltrosAnalisis, NOMBRES_GRUPO, observacionesDe, PREGUNTA_GRUPO, verCambio, verRazon, type Valor,
@@ -54,8 +55,7 @@ export default async function AnalisisFinanciero({ params, searchParams }: { par
             {clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
           </select>
         </label>
-        <label>Desde<input type="date" name="desde" defaultValue={f.desde} required /></label>
-        <label>Hasta<input type="date" name="hasta" defaultValue={f.hasta} required /></label>
+        <RangoFechas desde={f.desde} hasta={f.hasta} obligatorio />
         <label>Comparar con
           <select name="comparar" defaultValue={f.comparar}>
             {Object.entries(COMPARATIVOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}

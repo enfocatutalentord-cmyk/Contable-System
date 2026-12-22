@@ -284,3 +284,54 @@ label.ui-casilla input { min-height: 0; margin-top: 4px; }
   .gf-reporte .ui-cifra { padding: 12px 10px; }
   .gf-reporte .ui-cifra .val { font-size: 1.1rem; overflow-wrap: anywhere; }
 }
+
+/* Colores de estado, iguales en todo el sistema (rediseño del 21-dic-2026). */
+:root { --proceso: #1d5fa8; --espera: #6b3fa0; --hoy: #b7860b; }
+:root[data-theme="dark"] { --proceso: #8cc2ff; --espera: #c7a6f2; --hoy: #e8c35a; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --proceso: #8cc2ff; --espera: #c7a6f2; --hoy: #e8c35a; } }
+.ui-chip.t-info { color: var(--proceso); border-color: currentColor; }
+.ui-chip.t-espera { color: var(--espera); border-color: currentColor; }
+.ui-cifra.t-aviso { border-left-color: var(--hoy); }
+.ui-cifra.t-info { border-left-color: var(--proceso); }
+.ui-cifra.t-espera { border-left-color: var(--espera); }
+/* En cero: gris suave. */
+.ui-cifra.cero { border-left-color: var(--borde); }
+.ui-cifra.cero .val { color: var(--suave); opacity: 0.65; }
+
+/* Explicaciones largas detrás de «?» */
+.ui-ayuda { display: inline; font-size: 0.9rem; font-weight: 400; }
+.ui-ayuda > summary { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin-left: 8px; border-radius: 50%; border: 1px solid var(--borde);
+  color: var(--suave); font-size: 0.82rem; font-weight: 700; cursor: pointer; list-style: none; vertical-align: middle; }
+.ui-ayuda > summary::-webkit-details-marker { display: none; }
+.ui-ayuda[open] > summary { border-color: var(--acento); color: var(--acento); }
+.ui-ayuda > summary:focus-visible { outline: 2px solid var(--dorado); outline-offset: 2px; }
+.ui-ayuda > div { display: block; margin-top: 8px; max-width: 70ch; color: var(--suave); line-height: 1.5; letter-spacing: normal; }
+
+/* Una línea por elemento, con la rayita de su estado */
+.ui-lineas-estado { list-style: none; margin: 0; padding: 0; background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); overflow: hidden; }
+.ui-lineas-estado > li { border-left: 4px solid var(--borde); border-bottom: 1px solid var(--borde); }
+.ui-lineas-estado > li:last-child { border-bottom: 0; }
+.ui-lineas-estado > li.t-peligro { border-left-color: var(--peligro); }
+.ui-lineas-estado > li.t-aviso { border-left-color: var(--hoy); }
+.ui-lineas-estado > li.t-info { border-left-color: var(--proceso); }
+.ui-lineas-estado > li.t-espera { border-left-color: var(--espera); }
+.ui-lineas-estado > li.t-ok { border-left-color: var(--ok); }
+button.ui-linea { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; width: 100%; min-height: 0; padding: 10px 14px; border: 0; border-radius: 0; background: transparent; color: var(--texto); font: inherit; text-align: left; cursor: pointer; }
+button.ui-linea:hover { background: var(--fila-alterna); }
+button.ui-linea:focus-visible { outline: 2px solid var(--dorado); outline-offset: -2px; }
+.ui-linea .nombre { font-weight: 650; overflow-wrap: anywhere; }
+.ui-linea .que { flex: 1 1 220px; min-width: 0; color: var(--suave); overflow-wrap: anywhere; }
+.ui-linea .fin { margin-left: auto; color: var(--suave); font-size: 0.85rem; white-space: nowrap; }
+
+/* Ficha en un panel a la derecha (en el celular ocupa toda la pantalla). Sin transform: las ventanas de dentro se ven completas. */
+dialog.ui-ficha { position: fixed; inset: 0 0 0 auto; width: min(520px, 100vw); max-width: 100%; height: 100%; max-height: 100%; margin: 0; padding: 0; border: 0; border-left: 1px solid var(--borde); background: var(--superficie); color: var(--texto); box-shadow: -18px 0 40px rgba(0, 0, 0, 0.3); }
+dialog.ui-ficha::backdrop { background: rgba(0, 20, 8, 0.4); }
+.ui-ficha-caja { display: flex; flex-direction: column; min-height: 100%; }
+.ui-ficha-caja > header { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--borde); background: var(--superficie); }
+.ui-ficha-caja > header h2 { margin: 0; font-size: 1.1rem; overflow-wrap: anywhere; }
+.ui-ficha-caja > .cuerpo { display: grid; gap: 12px; align-content: start; padding: 16px; }
+@media print { dialog.ui-ficha:not([open]) { display: none; } }
+
+/* Atajos de fechas */
+button.ui-pastilla { min-height: 30px; font: inherit; font-size: 0.82rem; cursor: pointer; }
+.ui-atajos { align-self: flex-end; align-items: center; }

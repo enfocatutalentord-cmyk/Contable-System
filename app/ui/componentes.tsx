@@ -3,13 +3,30 @@ import { Icono, type NombreIcono } from "./icono";
 
 // Piezas del sistema de diseño que no necesitan estado (se usan desde páginas del servidor).
 
-export type Tono = "neutro" | "ok" | "aviso" | "peligro" | "info" | "dorado";
+// Los colores de estado son los mismos en todo el sistema (rediseño del 21-dic-2026): peligro = vencido o atrasado (rojo), aviso = para hoy o
+// pendiente (amarillo), info = en proceso (azul), espera = esperando al cliente (morado), ok = completado o enviado (verde), neutro =
+// descartado o cancelado (gris).
+export type Tono = "neutro" | "ok" | "aviso" | "peligro" | "info" | "espera" | "dorado";
 export type Miga = { texto: string; href?: string };
 
-// Encabezado de toda pantalla: migas de pan, título, descripción y acciones.
-export function Pagina({ migas, titulo, descripcion, acciones, children }: {
-  migas: Miga[]; titulo: string; descripcion?: React.ReactNode; acciones?: React.ReactNode; children: React.ReactNode;
+// Las explicaciones largas quedan detrás de «?» (se ven al tocarlo).
+export function Ayuda({ children }: { children: React.ReactNode }) {
+  return (
+    <details className="ui-ayuda">
+      <summary aria-label="Ver la explicación" title="Ver la explicación">?</summary>
+      <div>{children}</div>
+    </details>
+  );
+}
+
+const LARGA = 110;
+
+// Encabezado de toda pantalla: migas de pan, título, descripción y acciones. Una descripción larga va detrás de «?», salvo que lleve datos
+// que hay que ver (`aLaVista`).
+export function Pagina({ migas, titulo, descripcion, aLaVista, acciones, children }: {
+  migas: Miga[]; titulo: string; descripcion?: React.ReactNode; aLaVista?: boolean; acciones?: React.ReactNode; children: React.ReactNode;
 }) {
+  const plegada = !aLaVista && typeof descripcion === "string" && descripcion.length > LARGA;
   return (
     <>
       <nav className="ui-migas" aria-label="Ruta">
@@ -25,8 +42,8 @@ export function Pagina({ migas, titulo, descripcion, acciones, children }: {
       </nav>
       <div className="ui-cabecera">
         <div>
-          <h1>{titulo}</h1>
-          {descripcion && <p>{descripcion}</p>}
+          <h1>{titulo}{plegada && <Ayuda>{descripcion}</Ayuda>}</h1>
+          {descripcion && !plegada && <p>{descripcion}</p>}
         </div>
         {acciones && <div className="ui-acciones">{acciones}</div>}
       </div>
@@ -42,7 +59,9 @@ export function Cifras({ children }: { children: React.ReactNode }) {
 export function Cifra({ etiqueta, valor, nota, href, tono = "neutro", activa }: {
   etiqueta: string; valor: React.ReactNode; nota?: string; href?: string; tono?: Tono; activa?: boolean;
 }) {
-  const clase = `ui-cifra${tono !== "neutro" ? ` t-${tono}` : ""}${activa ? " activa" : ""}`;
+  // En cero se ve en gris suave.
+  const cero = /^(RD\$\s?)?0(\.00)?$/.test(String(valor));
+  const clase = `ui-cifra${tono !== "neutro" ? ` t-${tono}` : ""}${activa ? " activa" : ""}${cero ? " cero" : ""}`;
   const cuerpo = (
     <>
       <span className="et">{etiqueta}</span>
@@ -116,4 +135,9 @@ export function ListaDetalle({ hayDetalle, lista, detalle, volver }: { hayDetall
 
 export function Esqueleto({ alto = 16, ancho = "100%" }: { alto?: number; ancho?: number | string }) {
   return <span className="ui-esqueleto" style={{ height: alto, width: ancho }} aria-hidden="true" />;
+}
+
+// Lista de una línea por elemento, con una rayita del color de su estado a la izquierda.
+export function ListaEstado({ children }: { children: React.ReactNode }) {
+  return <ul className="ui-lineas-estado">{children}</ul>;
 }

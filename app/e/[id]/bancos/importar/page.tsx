@@ -30,6 +30,7 @@ export default async function ImportarRecibido({ params, searchParams }: {
     <Pagina
       migas={[{ texto: "Documentos del cliente", href: `/e/${id}/recepcion` }, { texto: "Importar estado de cuenta" }]}
       titulo="Importar estado de cuenta"
+      aLaVista
       descripcion={`${doc.nombre}${doc.nota ? ` · «${doc.nota}»` : ""}`}
     >
       <Panel titulo="Cuenta bancaria">

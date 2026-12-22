@@ -27,6 +27,7 @@ export default async function Diario({ params, searchParams }: {
     <Pagina
       migas={[{ texto: "Contabilidad" }, { texto: "Libro diario" }]}
       titulo="Libro diario"
+      aLaVista
       descripcion={`${empresa.nombre} · del ${verFecha(desde)} al ${verFecha(hasta)}`}
       acciones={<Descargar href={`/e/${id}/exportar/diario?desde=${desde}&hasta=${hasta}`} />}
     >

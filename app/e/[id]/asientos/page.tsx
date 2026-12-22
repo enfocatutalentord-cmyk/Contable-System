@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Descargar } from "@/app/descargar";
 import { Cajas, Chip, Cifra, Cifras, Pagina, Vacio, type Tono } from "@/app/ui/componentes";
+import { RangoFechas } from "@/app/ui/rango-fechas";
 import { Icono } from "@/app/ui/icono";
 import { accesoEmpresa } from "@/lib/acceso";
 import { buscarAsientos, consultaFiltros, ESTADOS, estadoTexto, leerFiltros, ORIGENES } from "@/lib/busqueda-asientos";
@@ -56,8 +57,7 @@ export default async function Asientos({ params, searchParams }: {
         <summary><strong><Icono nombre="buscar" /> Filtros</strong></summary>
         <div className="cuerpo">
           <form className="filtros">
-            <label>Desde<input type="date" name="desde" defaultValue={desde} /></label>
-            <label>Hasta<input type="date" name="hasta" defaultValue={hasta} /></label>
+            <RangoFechas desde={desde} hasta={hasta} />
             <label>Estado
               <select name="estado" defaultValue={estado}>{Object.entries(ESTADOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
             </label>

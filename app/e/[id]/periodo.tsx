@@ -1,3 +1,4 @@
+import { RangoFechas } from "@/app/ui/rango-fechas";
 import { hoyISO } from "@/lib/montos";
 import { fechaValida, primerDiaMes, ultimoDiaMes } from "@/lib/reportes";
 
@@ -9,10 +10,5 @@ export function leerPeriodo(sp: { desde?: string; hasta?: string }) {
 }
 
 export function CamposPeriodo({ desde, hasta }: { desde: string; hasta: string }) {
-  return (
-    <>
-      <label>Desde<input type="date" name="desde" defaultValue={desde} required /></label>
-      <label>Hasta<input type="date" name="hasta" defaultValue={hasta} required /></label>
-    </>
-  );
+  return <RangoFechas desde={desde} hasta={hasta} obligatorio />;
 }

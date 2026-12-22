@@ -40,6 +40,7 @@ export default async function Reporte({ params }: { params: Promise<{ fid: strin
     <Pagina
       migas={migas}
       titulo="Diferencias de inventario"
+      aLaVista
       descripcion={`${empresa.nombre} · ${rep.nombre}${rep.ubicacion ? ` · ${rep.ubicacion}` : ""} · conteo n.º ${rep.numero} del ${verFecha(rep.fecha)}`}
       acciones={descarga ? (
         <>

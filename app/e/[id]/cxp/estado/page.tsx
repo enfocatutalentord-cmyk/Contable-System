@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { BotonImprimir } from "@/app/imprimir";
 import { Pagina } from "@/app/ui/componentes";
+import { RangoFechas } from "@/app/ui/rango-fechas";
 import { accesoEmpresa } from "@/lib/acceso";
 import { comprasPendientesAl, estadoCuentaProveedor } from "@/lib/cxp";
 import { conEmpresa } from "@/lib/db";
@@ -50,8 +51,7 @@ export default async function EstadoCuentaProveedor({ params, searchParams }: {
             {datos.clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
           </select>
         </label>
-        <label>Desde<input type="date" name="desde" defaultValue={desde} /></label>
-        <label>Hasta<input type="date" name="hasta" defaultValue={hasta} /></label>
+        <RangoFechas desde={desde} hasta={hasta} />
         {datos.cliente && datos.usd && (
           <label>Moneda<select name="moneda" defaultValue={moneda}><option value="DOP">DOP</option><option value="USD">USD</option></select></label>
         )}

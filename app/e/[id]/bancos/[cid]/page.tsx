@@ -58,6 +58,7 @@ export default async function CuentaBanco({ params, searchParams }: {
     <Pagina
       migas={[{ texto: "Contabilidad" }, { texto: "Bancos", href: `/e/${id}/bancos` }, { texto: c.nombre }]}
       titulo={c.nombre}
+      aLaVista
       descripcion={`${c.banco}${c.numero ? ` · ****${c.numero}` : ""} · ${c.moneda} · cuenta contable ${c.codigo} ${c.cuenta} · se concilia desde el ${verFecha(c.fecha_inicial)}`}
       acciones={<Link className="ui-boton primario" href={`/e/${id}/bancos/${cid}/conciliacion`}>Reporte y cierre del mes</Link>}
     >

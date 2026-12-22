@@ -73,6 +73,7 @@ export default async function Ir2({ params, searchParams }: {
     <Pagina
       migas={[{ texto: "Impuestos" }, { texto: "Reportes DGII", href: `/e/${id}/dgii` }, { texto: "IR-2" }]}
       titulo="IR-2 · ISR anual de sociedades"
+      aLaVista
       descripcion={`${empresa.nombre}${empresa.rnc ? ` · RNC ${empresa.rnc}` : ""} · formulario IR-2 versión 2026 · manufactura, comercio, agropecuaria y hoteles`}
       acciones={datos && puede(permisos, "exportar") ? <Descargar href={anexoElegido === "liq" ? `/e/${id}/exportar/ir2?periodo=${datos.e.fin.slice(0, 7).replace("-", "")}` : `/e/${id}/exportar/ir2-${anexoElegido}?ejercicio=${datos.e.fin}`} /> : undefined}
     >

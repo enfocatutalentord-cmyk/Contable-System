@@ -28,6 +28,7 @@ export default async function PasarAFijo({ params }: { params: Promise<{ fid: st
     <Pagina
       migas={[{ texto: "Clientes", href: `/firma/${fid}/clientes` }, { texto: "Pasar a fijo" }]}
       titulo={`Pasar a fijo: ${c.nombre}`}
+      aLaVista
       descripcion={`Hoy está como «${c.tipo_cliente ? TIPOS_CLIENTE[c.tipo_cliente] : "sin tipo"}». Solo los clientes fijos generan la factura de la iguala cada mes.`}
     >
       <div style={{ maxWidth: 900 }}>

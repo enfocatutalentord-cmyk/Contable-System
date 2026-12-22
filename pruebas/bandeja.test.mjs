@@ -80,17 +80,11 @@ test("la empresa que factura también se puede leer con los permisos de la aplic
   assert.ok(Array.isArray(l));
 });
 
-test("lo enviado hoy se lista con quién y por dónde", conBase, async () => {
-  const hoyReal = (await sql`SELECT to_char(now() AT TIME ZONE 'America/Santo_Domingo', 'YYYY-MM-DD') AS d`)[0].d;
-  const l = await bandeja.enviadosHoy(sql, [empresa], ana, hoyReal);
-  assert.ok(l.some((x) => x.destino === "correo" && x.quien === "Ana" && x.mio));
-});
-
 test("el historial de enviados trae el comprobante: cuándo, quién, por dónde y a quién, y filtra por medio y fecha", conBase, async () => {
   const todos = { desde: null, hasta: null, medio: "" };
   const l = await leer((tx) => bandeja.enviadosDe(tx, empresa, todos));
   const correo = l.find((x) => x.medio === "correo");
-  assert.deepEqual([correo.destino, correo.quien, correo.salio], ["ficha@cliente.do", "Ana", true]);
+  assert.deepEqual([correo.destino, correo.quien, correo.por, correo.salio], ["ficha@cliente.do", "Ana", ana, true]);
   assert.match(correo.hora, /^\d\d:\d\d:\d\d (AM|PM)$/);
   assert.ok(l.some((x) => x.medio === "whatsapp"));
   assert.ok((await leer((tx) => bandeja.enviadosDe(tx, empresa, { ...todos, medio: "correo" }))).every((x) => x.medio === "correo"));

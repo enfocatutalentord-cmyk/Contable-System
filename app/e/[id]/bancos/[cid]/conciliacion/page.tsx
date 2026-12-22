@@ -80,6 +80,7 @@ export default async function Conciliacion({ params, searchParams }: {
     <Pagina
       migas={[{ texto: "Contabilidad" }, { texto: "Bancos", href: `/e/${id}/bancos` }, { texto: c.nombre, href: `/e/${id}/bancos/${cid}` }, { texto: "Conciliación" }]}
       titulo={`Conciliación de ${nombreMes}`}
+      aLaVista
       descripcion={`${c.nombre} · ${c.banco}${c.numero ? ` ****${c.numero}` : ""} · cuenta ${c.codigo} · al ${verFecha(r.fin)}`}
       acciones={puede(permisos, "exportar") ? <Descargar href={`/e/${id}/exportar/conciliacion-banco?cuenta=${cid}&mes=${r.periodo}`} /> : undefined}
     >

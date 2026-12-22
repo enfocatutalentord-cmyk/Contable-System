@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Pagina, Vacio } from "@/app/ui/componentes";
+import { RangoFechas } from "@/app/ui/rango-fechas";
 import { exigirPermiso } from "@/lib/acceso";
 import { ACCIONES, describir, historial, nombresHistorial, TABLAS } from "@/lib/auditoria";
 import { conEmpresa } from "@/lib/db";
@@ -46,8 +47,7 @@ export default async function Historial({ params, searchParams }: {
       </>}
     >
       <form className="ui-filtros" aria-label="Filtros">
-        <label>Desde<input type="date" name="desde" defaultValue={filtros.desde} /></label>
-        <label>Hasta<input type="date" name="hasta" defaultValue={filtros.hasta} /></label>
+        <RangoFechas desde={filtros.desde} hasta={filtros.hasta} />
         <label>Usuario
           <select name="usuario" defaultValue={filtros.usuario ?? ""}>
             <option value="">Todos</option>

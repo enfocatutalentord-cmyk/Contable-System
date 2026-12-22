@@ -77,6 +77,7 @@ export default async function FacturarTrabajo({ params, searchParams }: { params
     <Pagina
       migas={[{ texto: "Clientes" }, { texto: "Solicitudes y formularios", href: `/e/${id}/solicitudes` }, { texto: trabajo.servicio ?? "Trabajo", href: volver }, { texto: "Generar la factura" }]}
       titulo="Generar la factura"
+      aLaVista
       descripcion={`${empresa.nombre} · ${trabajo.descripcion}`}
       acciones={<Link className="ui-boton" href={volver}>Volver al trabajo</Link>}
     >

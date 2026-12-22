@@ -117,6 +117,7 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
     <Pagina
       migas={[{ texto: "Clientes" }, { texto: "Ficha del cliente" }]}
       titulo="Ficha del cliente"
+      aLaVista
       descripcion={`Una sola ficha por cliente: de aquí salen los datos de facturas, documentos y mensajes. Cliente desde el ${d.creada.toLocaleDateString("es-DO")}. ${formalizado ? "Formalizado (ficha, hoja de acuerdo y contrato firmados)." : "Sin formalizar del todo."}`}
     >
       {d.nombre_provisional && (

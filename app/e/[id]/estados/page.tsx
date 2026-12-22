@@ -3,6 +3,7 @@ import { puedeVer } from "@/lib/pestanas";
 import { Descargar } from "@/app/descargar";
 import { Formulario } from "@/app/formulario";
 import { Pagina, Panel } from "@/app/ui/componentes";
+import { RangoFechas } from "@/app/ui/rango-fechas";
 import { accesoEmpresa } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
 import { COMPARAR, porcentaje, variacion, type Fila } from "@/lib/estados";
@@ -66,8 +67,7 @@ export default async function Estados({ params, searchParams }: {
         <input type="hidden" name="tipo" value={f.tipo} />
         {f.tipo !== "balance" ? (
           <>
-            <label>Desde<input type="date" name="desde" defaultValue={f.desde} required /></label>
-            <label>Hasta<input type="date" name="hasta" defaultValue={f.hasta} required /></label>
+            <RangoFechas desde={f.desde} hasta={f.hasta} obligatorio />
           </>
         ) : (
           <label>Al<input type="date" name="corte" defaultValue={f.corte} required /></label>

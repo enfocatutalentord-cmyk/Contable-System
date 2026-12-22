@@ -48,6 +48,7 @@ export default async function Movimiento({ params }: { params: Promise<{ id: str
     <Pagina
       migas={[{ texto: "Contabilidad" }, { texto: "Bancos", href: `/e/${id}/bancos` }, { texto: c.nombre, href: `/e/${id}/bancos/${cid}` }, { texto: "Movimiento" }]}
       titulo={`${entra ? "Entrada" : "Salida"} de ${usd}${verMonto(m.monto.replace("-", ""))}`}
+      aLaVista
       descripcion={`${verFecha(m.fecha)} · ${m.descripcion}${m.referencia ? ` · ref. ${m.referencia}` : ""} · ${c.nombre}`}
     >
       <div style={{ display: "grid", gap: 14 }}>

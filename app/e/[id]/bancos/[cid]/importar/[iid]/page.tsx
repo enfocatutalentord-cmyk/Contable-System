@@ -41,6 +41,7 @@ export default async function Importar({ params }: { params: Promise<{ id: strin
     <Pagina
       migas={[{ texto: "Contabilidad" }, { texto: "Bancos", href: `/e/${id}/bancos` }, { texto: cuenta.nombre, href: `/e/${id}/bancos/${cid}` }, { texto: "Importar" }]}
       titulo="Importar estado de cuenta"
+      aLaVista
       descripcion={`${i.nombre} · ${NOMBRE_TIPO[i.tipo]} · ${filas.length} filas · a la cuenta ${cuenta.nombre} (${cuenta.banco})`}
     >
       <div style={{ display: "grid", gap: 14 }}>

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Descargar } from "@/app/descargar";
 import { Formulario } from "@/app/formulario";
 import { Chip, Cifra, Cifras, Pagina, Panel, Vacio } from "@/app/ui/componentes";
+import { RangoFechas } from "@/app/ui/rango-fechas";
 import { accesoEmpresa } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
 import { listarUnidades } from "@/lib/empresa-propia";
@@ -77,8 +78,7 @@ export default async function Salidas({ params, searchParams }: { params: Promis
 
         <Panel titulo="Salidas registradas" total={salidas.length} abierto={!!(sp.desde || sp.hasta || sp.tipo)} acciones={<Descargar href={`/e/${id}/exportar/salidas?${filtros}`} />}>
           <form className="ui-filtros" style={{ alignItems: "flex-end" }}>
-            <label>Desde<input type="date" name="desde" defaultValue={desde} /></label>
-            <label>Hasta<input type="date" name="hasta" defaultValue={hasta} /></label>
+            <RangoFechas desde={desde} hasta={hasta} />
             <label>Tipo
               <select name="tipo" defaultValue={tipo ?? ""}>
                 <option value="">Todos</option>

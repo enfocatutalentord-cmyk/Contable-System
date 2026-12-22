@@ -63,6 +63,7 @@ export default async function Levantamiento({ params }: { params: Promise<{ id: 
     <Pagina
       migas={[{ texto: "Clientes" }, { texto: "Solicitudes y formularios", href: `/e/${id}/solicitudes` }, { texto: "Levantamiento contable" }]}
       titulo={`Levantamiento contable${simple ? " (simple)" : ""}`}
+      aLaVista
       descripcion={`${empresa.nombre} · ${ESTADOS_FORMULARIO[f.estado]}${r.acepta_nombre ? ` · confirmado por ${r.acepta_nombre} (${r.acepta_cedula})` : ""}${f.recibido_en ? ` el ${verFecha(f.recibido_en)}` : ""}${f.revisor ? ` · revisó ${f.revisor}` : ""}`}
       acciones={<>
         {f.estado === "aceptado" && <Link className="ui-boton primario" href={`/e/${id}/solicitudes/levantamiento/${fid}/diagnostico`}>Informe de diagnóstico y propuesta</Link>}

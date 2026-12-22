@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { Formulario } from "@/app/formulario";
 import { Pagina, Panel, Vacio } from "@/app/ui/componentes";
+import { RangoFechas } from "@/app/ui/rango-fechas";
 import { accesoFirma, esUuid, exigirPermiso, soloCliente } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
 import { armarEstados, estadoManualDe, LINEAS_RESULTADOS, periodosGuardados, type Linea } from "@/lib/estados-manuales";
@@ -69,8 +70,7 @@ export default async function EstadosAMano({ params, searchParams }: { params: P
             {clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
           </select>
         </label>
-        <label>Desde<input type="date" name="desde" defaultValue={desde} required /></label>
-        <label>Hasta<input type="date" name="hasta" defaultValue={hasta} required /></label>
+        <RangoFechas desde={desde} hasta={hasta} obligatorio />
         <button className="ui-boton primario" type="submit">Abrir</button>
       </form>
 
