@@ -1749,6 +1749,7 @@ No se pasa a la siguiente sin su autorización expresa.
   igualas, propuestas, trabajos) salvo que el cliente tenga un comprobante en su ficha o se escoja «Con valor fiscal». No va al 607, 608 ni al anexo J;
   en el IT-1 cuenta en la casilla 9 del Anexo A (como las ventas sin comprobante de Vendario). No lleva nota de crédito: se anula. 895 pruebas.
   **Por confirmar con la contadora:** la DGII exige comprobante en las ventas; Patricia lo pidió así mientras llega la factura electrónica.
+- **Acceso de soporte del desarrollador** (22-dic-2026, «sí» de Patricia; migración 137, preparada en `reconstruccion`, **sin publicar**): deja a manaurig17@gmail.com (Manaury Enrique Gomez Guerrero, quien hizo el sistema; su cuenta existe y había salido de la firma) como administrador de la firma donde Patricia es administradora y como dueño de la plataforma (`duenas_plataforma`). Por la regla de la consola, ver datos de una firma exige dos pasos y el permiso de supervisión que da la firma. Se publica con el «sí» de Patricia y la copia de Neon hecha. Probada en local con datos simulados (dos veces seguidas, sin duplicar).
 - **Nueva navegación** (aprobada por Joannie el 28-oct-2026, en 3 partes; dijo que la firma se llama **Empire Tax’N Legal**:
   lo cambia ella en Clientes de la firma › Datos de la firma, no se toca la base a mano). Parte 1 (marco único, Inicio de la
   firma, Actividad, Clientes) en `main` (`b328ea3`, 29-oct). Parte 2 (roles con pestañas, roles definidos, Facturación y menú
