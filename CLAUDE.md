@@ -1819,7 +1819,7 @@ Ojo: con FORCE RLS, consultar las tablas con `psql` como dueño devuelve 0 filas
   `FichaLateral` (`app/ui/ficha-lateral.tsx`, panel a la derecha; la línea no lleva botones); `RangoFechas` (`app/ui/rango-fechas.tsx`,
   «Desde – Hasta» con atajos, ya puesto en los filtros que tenían las dos fechas); sin mayúsculas completas en pantalla. Estrenado en la
   Bandeja de envíos (cuadritos que filtran, una línea por envío, el detalle y las acciones en la ficha).
-  **Entrega 3 · Agenda** («sí, empieza la 3», 22-dic; **migración 141**; rama, **sin publicar**). Todo en `/firma/[fid]/mi-agenda`: «Mi
+  **Entrega 3 · Agenda** («sí, empieza la 3», 22-dic; **migración 141**; **en `main` y producción el 22-dic-2026**, «Copia hecha, publica», `a348b56`; la copia de Neon no se vio desde aquí; comprobado sin sesión; falta revisarla con la cuenta real). Todo en `/firma/[fid]/mi-agenda`: «Mi
   agenda» (solo la propia; día, semana y mes; cuadritos atrasado, pendiente, en espera y realizado en `lib/agenda-estado.ts`), ficha al lado
   con historial, contacto, detalle y archivos, «Asignar agenda» (cualquiera a cualquiera; citas con espacios libres), «Calendario general» y
   «Horario de citas» (solo administradoras; `lib/horario-citas.ts`, tablas `horario_citas` y `citas_no_disponible`, `firmas.citas_de`).
