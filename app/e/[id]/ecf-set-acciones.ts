@@ -8,6 +8,7 @@ import { ErrorCertificado } from "@/lib/ecf-certificado";
 import { ErrorLlave, hayLlave } from "@/lib/ecf-cifrado";
 import { cargarSet } from "@/lib/ecf-set-db";
 import { ErrorDgii } from "@/lib/ecf-dgii";
+import { enviarAprobaciones } from "@/lib/ecf-aprobaciones";
 import { consultarSet, enviarGrupo } from "@/lib/ecf-set-envio";
 import { ErrorSet } from "@/lib/ecf-set-pruebas";
 import { ErrorEcf } from "@/lib/ecf-xml";
@@ -58,6 +59,24 @@ export async function consultarSetPruebas(empresaId: string): Promise<Estado> {
     const quedan = await conEmpresa(empresaId, (tx) => consultarSet(tx, { empresaId, usuarioId: usuario.id }));
     revalidatePath(`/e/${empresaId}/fiscal/ecf/pruebas`);
     return { ok: quedan ? `Siguen ${quedan} en proceso en la DGII.` : "Resultados al día." };
+  } catch (e) {
+    return { error: mensaje(e) };
+  }
+}
+
+// Paso 3 del portal: envía a la DGII las aprobaciones comerciales del Excel que da el portal.
+export async function enviarAprobacionesComerciales(empresaId: string, _: Estado, fd: FormData): Promise<Estado> {
+  const { usuario } = await exigirPermiso(empresaId, "empresa", "/fiscal");
+  if (!hayLlave()) return { error: "Falta la llave de cifrado ECF_LLAVE en Vercel." };
+  const archivo = fd.get("aprobaciones");
+  if (!(archivo instanceof File) || !archivo.size) return { error: "Elige el Excel de Aprobaciones Comerciales que descargaste del portal." };
+  if (archivo.size > LIMITE) return { error: "El archivo pasa de 4 MB: no parece el de aprobaciones." };
+  try {
+    const datos = new Uint8Array(await archivo.arrayBuffer());
+    const r = await conEmpresa(empresaId, (tx) => enviarAprobaciones(tx, { empresaId, usuarioId: usuario.id, datos }));
+    const mal = r.filter((x) => !x.ok);
+    const resumen = `${r.length - mal.length} de ${r.length} enviadas y aceptadas por el servicio de la DGII`;
+    return mal.length ? { error: `${resumen}. Fallaron: ${mal.map((x) => `${x.encf} (${x.respuesta})`).join("; ")}` } : { ok: `${resumen}. Revisa el contador del Paso 3 en el portal.` };
   } catch (e) {
     return { error: mensaje(e) };
   }

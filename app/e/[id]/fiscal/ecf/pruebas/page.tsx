@@ -6,7 +6,7 @@ import { conEmpresa } from "@/lib/db";
 import { casosDelSet } from "@/lib/ecf-set-db";
 import { GRUPOS, grupoDe, grupoPendiente } from "@/lib/ecf-set-envio";
 import { puede } from "@/lib/permisos";
-import { consultarSetPruebas, enviarGrupoSet, subirSetPruebas } from "../../../ecf-set-acciones";
+import { consultarSetPruebas, enviarAprobacionesComerciales, enviarGrupoSet, subirSetPruebas } from "../../../ecf-set-acciones";
 
 export const maxDuration = 300;   // enviar un grupo a la DGII toma un rato
 
@@ -47,6 +47,16 @@ export default async function SetPruebas({ params }: { params: Promise<{ id: str
               </label>
             </Formulario>
             <p className="sub">Se firma con tu certificado (el tuyo, o el principal de la empresa). Si ya cargaste uno, se reemplaza mientras no se haya enviado ningún caso. Este paso no envía nada a la DGII.</p>
+          </Panel>
+        )}
+        {editable && (
+          <Panel titulo="Paso 3 · Aprobaciones comerciales">
+            <Formulario accion={enviarAprobacionesComerciales.bind(null, id)} boton="Firmar y enviar las aprobaciones" className="fila">
+              <label style={{ flex: "2 1 320px" }}>Excel de Aprobaciones Comerciales (.xlsx)
+                <input type="file" name="aprobaciones" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required />
+              </label>
+            </Formulario>
+            <p className="sub">Es el que baja el botón «Descargar aprobaciones comerciales» del Paso 3. Cada fila se firma con tu certificado y se manda a la DGII (certificación).</p>
           </Panel>
         )}
         {editable && casos.length > 0 && (

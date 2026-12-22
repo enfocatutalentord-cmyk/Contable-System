@@ -18,6 +18,7 @@ export const urls = (a: Ambiente, base = BASE, baseFc = BASE_FC) => ({
   semilla: `${base}/${a}/autenticacion/api/autenticacion/semilla`,
   validarSemilla: `${base}/${a}/autenticacion/api/autenticacion/validarsemilla`,
   recepcion: `${base}/${a}/recepcion/api/facturaselectronicas`,
+  aprobacion: `${base}/${a}/aprobacioncomercial/api/aprobacioncomercial`,
   resultado: (trackId: string) => `${base}/${a}/consultaresultado/api/consultas/estado?trackid=${encodeURIComponent(trackId)}`,
 });
 
@@ -114,4 +115,13 @@ export async function enviarResumen(a: Ambiente, token: string, nombre: string, 
   const estado = estadoDe(j.estado, j.codigo);
   if (estado === "no_encontrado" && !j.trackId) throw new ErrorDgii(`La DGII no recibió el resumen: ${j.mensaje ?? j.error ?? t.slice(0, 200)}`, "rechazo");
   return { estado: estado === "no_encontrado" ? "en_proceso" : estado, trackId: j.trackId ?? null, mensajes };
+}
+
+// Aprobación comercial (ACECF) que nosotros, como comprador, mandamos a la DGII. La ruta sale de la descripción técnica y del portal
+// («Servicio de aprobación comercial»); responde al momento. Devuelve el texto de la respuesta.
+export async function enviarAprobacion(a: Ambiente, token: string, nombre: string, xmlFirmado: string, o: Opciones = {}): Promise<string> {
+  const r = await llamar(urls(a, o.base).aprobacion, {
+    method: "POST", headers: { accept: "application/json", authorization: `Bearer ${token}` }, body: archivo(xmlFirmado, nombre),
+  }, o);
+  return (await cuerpo(r)).slice(0, 300);
 }
