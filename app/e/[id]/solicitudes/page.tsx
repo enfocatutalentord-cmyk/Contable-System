@@ -1,3 +1,4 @@
+import { TramitesDelCliente } from "./tramites-del-cliente";
 import Link from "next/link";
 import { Formulario } from "@/app/formulario";
 import { Cajas, Chip, Cifra, Cifras, Pagina, Panel, Vacio, type Tono } from "@/app/ui/componentes";
@@ -229,6 +230,7 @@ export default async function Solicitudes({ params, searchParams }: { params: Pr
         id: s.id, empresaId: id, titulo: s.servicio ? `${s.servicio}: ${s.descripcion}` : s.descripcion, entregada: s.entregada,
         edita: registra, pdf: deLaFirma && puede(permisos, "exportar"),
       }))} />
+      <TramitesDelCliente firmaId={empresa.firma_id} id={id} />
     </Pagina>
   );
 }

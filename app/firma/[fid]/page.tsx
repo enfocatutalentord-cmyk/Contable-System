@@ -124,7 +124,7 @@ export default async function InicioFirma({ params, searchParams }: {
         {firma.administrador && !firma.rnc && (
           <p className="ui-nota aviso">
             Faltan el nombre y el RNC de la firma (salen en los correos, los reportes y las facturas de Empire).{" "}
-            <Link href={`/firma/${fid}/clientes#datos-firma`}>Completarlos en Empresas Empire › Datos de la firma</Link>.
+            <Link href={`/firma/${fid}/clientes/configuracion#datos-firma`}>Completarlos en Clientes › Configuración › Datos de la firma</Link>.
           </p>
         )}
         {vendario.n > 0 && (

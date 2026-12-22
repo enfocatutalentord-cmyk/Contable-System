@@ -21,7 +21,7 @@ export default async function EliminarCliente({ params }: { params: Promise<{ fi
 
   return (
     <Pagina
-      migas={[{ texto: "Administración" }, { texto: "Empresas Empire", href: `/firma/${fid}/clientes` }, { texto: "Eliminar" }]}
+      migas={[{ texto: "Clientes", href: `/firma/${fid}/clientes` }, { texto: "Eliminar" }]}
       titulo={`Eliminar a ${nombre}`}
     >
       <div style={{ maxWidth: 640 }}>

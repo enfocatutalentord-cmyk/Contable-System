@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CobrosYFacturas, ResponsableYEstado } from "./partes";
 import { CobrosDelCliente } from "@/app/cobros-del-cliente";
 import { BienvenidaCliente } from "@/app/bienvenida-cliente";
 import { CamposFicha } from "@/app/campos-ficha";
@@ -26,22 +27,28 @@ export const metadata = { title: "Ficha del cliente · Empire Tax & Legal" };
 
 const SECCIONES: Record<string, string> = {
   general: "Datos generales", sociedad: "Sociedad", socios: "Socios", contactos: "Contactos", operaciones: "Operaciones",
-  empleados: "Empleados", vencimientos: "Documentos que vencen", citas: "Citas", relacion: "Relación con Empire",
+  empleados: "Empleados", vencimientos: "Documentos que vencen", relacion: "Relación con la firma", citas: "Citas", cobros: "Cobros y facturación",
 };
+// Estas dos son pestañas de la ficha, no partes de los datos.
+const APARTE = ["citas", "cobros"];
 const FILAS_EXTRA = 3;
 const v = (x: unknown) => (x === null || x === undefined ? "" : String(x));
 
 // Ficha única del cliente (Documento maestro «Sistema Empire», sección 5): de aquí salen los datos de facturas, documentos,
 // mensajes y alertas. Ver la ficha pide «ver»; cambiarla, «empresa»; los empleados (llevan sueldos), «empresa» para verlos.
-export default async function Ficha({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ seccion?: string; editar?: string }> }) {
+export default async function Ficha({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ seccion?: string; editar?: string; modo?: string; nuevo?: string; fijo?: string }> }) {
   const { id } = await params;
-  const { seccion: s, editar } = await searchParams;
+  const { seccion: s, editar, modo, nuevo, fijo } = await searchParams;
   const { permisos, usuario, empresa, propia: deLaDuena, adminFirma } = await accesoEmpresa(id);
   const propiaId = (await misFirmas(usuario.id)).find((x) => x.id === empresa.firma_id)?.empresa_propia_id ?? null;
   const esPropia = !!deLaDuena; // una de las empresas de la dueña (Contabilidad): no es cliente
-  const editable = puede(permisos, "empresa");
-  const verEmpleados = editable;
+  const puedeEditar = puede(permisos, "empresa");
+  const verEmpleados = puedeEditar;
   const seccion = s && s in SECCIONES && (s !== "empleados" || verEmpleados) ? s : "general";
+  // Los datos se abren para leer; se cambian con «Editar». Los documentos que vencen tienen sus propios botones.
+  const editable = puedeEditar && (modo === "editar" || seccion === "vencimientos");
+  const conEditar = puedeEditar && !APARTE.includes(seccion) && seccion !== "vencimientos" && seccion !== "empleados";
+  const aqui = `/e/${id}/empresa?seccion=${seccion}`;
   const [d] = await db()<{
     nombre: string; nombre_comercial: string | null; tipo_identificacion: string; rnc: string | null; actividad_economica: string | null;
     regimen: string; direccion: string | null; telefono: string | null; correo: string | null; mes_cierre: number;
@@ -115,22 +122,29 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
 
   return (
     <Pagina
-      migas={[{ texto: "Clientes" }, { texto: "Ficha del cliente" }]}
-      titulo="Ficha del cliente"
+      migas={[{ texto: "Clientes" }, { texto: APARTE.includes(seccion) ? SECCIONES[seccion] : "Datos" }]}
+      titulo={APARTE.includes(seccion) ? SECCIONES[seccion] : "Datos del cliente"}
       aLaVista
-      descripcion={`Una sola ficha por cliente: de aquí salen los datos de facturas, documentos y mensajes. Cliente desde el ${d.creada.toLocaleDateString("es-DO")}. ${formalizado ? "Formalizado (ficha, hoja de acuerdo y contrato firmados)." : "Sin formalizar del todo."}`}
+      descripcion={APARTE.includes(seccion) ? undefined : `Cliente desde el ${d.creada.toLocaleDateString("es-DO")}. ${formalizado ? "Formalizado (ficha, hoja de acuerdo y contrato firmados)." : "Sin formalizar del todo."}`}
+      acciones={conEditar && (modo === "editar"
+        ? <Link className="ui-boton" href={aqui}>Terminar de editar</Link>
+        : <Link className="ui-boton primario" href={`${aqui}&modo=editar`}>Editar</Link>)}
     >
+      {nuevo && <p className="exito" role="status">Cliente creado. Completa los pasos que quieras ahora; cada uno se guarda aparte y el resto puede quedar para después.</p>}
+      {fijo && <p className="exito" role="status">Listo: quedó como cliente fijo y su iguala se prepara sola desde su día de facturación.</p>}
       {d.nombre_provisional && (
         <p className="ui-nota aviso" style={{ marginBottom: 14 }}>
           Empresa en constitución: el nombre es provisional y todavía no tiene RNC. El nombre aprobado por ONAPI se carga en el trámite de creación de la empresa
           (Documentos y trámites › Trámites abiertos); el RNC se escribe aquí en Datos generales cuando la DGII lo dé. El avance está en <Link href={`/e/${id}/expediente`}>Expediente</Link>.
         </p>
       )}
-      <nav className="ui-filtros ui-pastillas" aria-label="Secciones de la ficha">
-        {Object.entries(SECCIONES).filter(([k]) => k !== "empleados" || verEmpleados).map(([k, t]) => (
-          <Link key={k} className="ui-pastilla" aria-current={k === seccion ? "true" : undefined} href={`/e/${id}/empresa?seccion=${k}`}>{t}</Link>
-        ))}
-      </nav>
+      {!APARTE.includes(seccion) && (
+        <nav className="ui-filtros ui-pastillas" aria-label="Partes de los datos">
+          {Object.entries(SECCIONES).filter(([k]) => !APARTE.includes(k) && (k !== "empleados" || verEmpleados)).map(([k, t]) => (
+            <Link key={k} className="ui-pastilla" aria-current={k === seccion ? "true" : undefined} href={`/e/${id}/empresa?seccion=${k}${modo === "editar" ? "&modo=editar" : ""}`}>{t}</Link>
+          ))}
+        </nav>
+      )}
 
       <div className="ui-pila">
       <Panel titulo={SECCIONES[seccion]}>
@@ -138,7 +152,7 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
           <Formulario accion={actualizarFicha.bind(null, id)} boton="Guardar cambios" className=""><CamposFicha d={d} edicion /></Formulario>
         ) : <CamposFicha d={d} edicion deshabilitado />)}
         {seccion === "general" && <Logo />}
-        {seccion === "general" && !esPropia && <BienvenidaCliente firmaId={empresa.firma_id} empresaId={id} editable={editable} />}
+        {seccion === "general" && !esPropia && <BienvenidaCliente firmaId={empresa.firma_id} empresaId={id} editable={puedeEditar} />}
 
         {seccion === "sociedad" && (
           <>
@@ -252,6 +266,8 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
             )}
           </>
         )}
+
+        {seccion === "cobros" && <CobrosYFacturas id={id} propiaId={esPropia ? null : propiaId} />}
 
         {seccion === "citas" && (
           <>
@@ -387,7 +403,8 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
       {seccion === "relacion" && !esPropia && adminFirma && propiaId && (
         <CondicionesYPrecios firmaId={empresa.firma_id} propiaId={propiaId} empresaId={id} usaAplicacion={!!f.usa_aplicacion} autoriza={await esQuienAutoriza(empresa.firma_id, usuario.id)} />
       )}
-      {seccion === "relacion" && !esPropia && <CobrosDelCliente firmaId={empresa.firma_id} empresaId={id} usuarioId={usuario.id} administrador={adminFirma} />}
+      {seccion === "cobros" && !esPropia && <CobrosDelCliente firmaId={empresa.firma_id} empresaId={id} usuarioId={usuario.id} administrador={adminFirma} />}
+      {seccion === "relacion" && !esPropia && adminFirma && <ResponsableYEstado firmaId={empresa.firma_id} id={id} nombre={d.nombre} activa={d.activa && f.estado_cliente !== "retirado"} />}
       {seccion === "vencimientos" && editable && (
         <Panel titulo={enEdicion ? `Renovar o cambiar: ${enEdicion.nombre}` : "Agregar un documento que vence"}>
                 <Formulario key={enEdicion?.id ?? "nuevo"} accion={guardarVencimiento.bind(null, id)} boton={enEdicion ? "Guardar" : "Agregar"} className="fila">

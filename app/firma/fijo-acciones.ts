@@ -30,5 +30,5 @@ export async function pasarAFijoAccion(firmaId: string, empresaId: string, _: Es
   revalidatePath(`/firma/${firmaId}`, "layout");
   revalidatePath(`/e/${empresaId}`, "layout");
   revalidatePath(`/e/${propia}`, "layout");
-  redirect(`/firma/${firmaId}/clientes?c=${empresaId}&fijo=1`);
+  redirect(`/e/${empresaId}/empresa?seccion=relacion&fijo=1`);
 }

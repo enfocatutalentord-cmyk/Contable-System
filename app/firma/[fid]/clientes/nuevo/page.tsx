@@ -26,12 +26,16 @@ export default async function NuevoCliente({ params }: { params: Promise<{ fid: 
     <Pagina
       migas={[{ texto: "Clientes" }, { texto: "Nuevo cliente" }]}
       titulo="Nuevo cliente"
-      descripcion="La empresa se crea con el catálogo de cuentas dominicano y la configuración de impuestos sugerida. Lo puedes ajustar después."
+      descripcion="Primero el tipo y los datos generales. Al crearlo se abre su ficha para seguir con sociedad, contactos, operaciones y documentos."
+      aLaVista
     >
       <div className="tarjeta" style={{ maxWidth: 900 }}>
         <Formulario accion={nuevaEmpresa.bind(null, fid)} boton="Crear cliente" className="">
-          <CamposFicha />
           <CamposLlegada />
+          <CamposFicha />
+          <label style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <input type="checkbox" name="repetido_ok" style={{ minHeight: 0 }} /> Crear aunque se parezca a un cliente que ya existe
+          </label>
           {negocios.length > 0 && (
             <label>Tipo de negocio
               <select name="tipo_negocio" defaultValue="">

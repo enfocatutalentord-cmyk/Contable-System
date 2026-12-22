@@ -44,9 +44,9 @@ test("se compara contra el período anterior y contra el mismo del año pasado (
 
 test("lo que viene en la dirección se lee con cuidado", () => {
   const cliente = "11111111-2222-3333-4444-555555555555";
-  const { periodo, filtro } = leerConsulta({ p: "trimestre", m: "2027-02", cliente, tipo: "esporadico" }, hoy);
-  assert.deepEqual([periodo.tipo, periodo.desde, filtro.clienteId, filtro.tipoCliente], ["trimestre", "2027-01-01", cliente, "esporadico"]);
-  assert.equal(aConsulta(periodo, filtro), `p=trimestre&m=2027-02&cliente=${cliente}&tipo=esporadico`);
+  const { periodo, filtro } = leerConsulta({ p: "trimestre", m: "2027-02", cliente, tipo: "por_trabajo" }, hoy);
+  assert.deepEqual([periodo.tipo, periodo.desde, filtro.clienteId, filtro.tipoCliente], ["trimestre", "2027-01-01", cliente, "por_trabajo"]);
+  assert.equal(aConsulta(periodo, filtro), `p=trimestre&m=2027-02&cliente=${cliente}&tipo=por_trabajo`);
   const malo = leerConsulta({ p: "siglo", m: "2027-13", cliente: "'; DROP", tipo: "constructor" }, hoy);
   assert.deepEqual([malo.periodo.tipo, malo.periodo.desde, malo.filtro], ["mes", "2026-12-01", { clienteId: null, tipoCliente: null }]);
 });
@@ -104,7 +104,7 @@ before(async () => {
   pagaMedio = await cliente("Cliente Medio SRL");
   pagaTodo = await cliente("Cliente Todo SRL");
   noPaga = await cliente("Cliente Cero SRL");
-  await sql`UPDATE empresas SET tipo_cliente = 'esporadico' WHERE id = ${pagaMedio}`;
+  await sql`UPDATE empresas SET tipo_cliente = 'por_trabajo' WHERE id = ${pagaMedio}`;
 
   // Cobrado en diciembre: 500 de una factura de 1,180; 1,062 de una con 10 % de descuento; y 300 de un ingreso sin factura.
   await facturarYCobrar(pagaMedio, {}, 50000n);
@@ -171,7 +171,7 @@ test("ingresos: por cliente, tipo y servicio; el cliente que no pagó sale en ce
 test("los filtros por cliente y por tipo de cliente", conBase, async () => {
   const uno = await ingresos({ clienteId: await deFacturacion(pagaTodo), tipoCliente: null });
   assert.deepEqual([uno.total, uno.sinCliente, uno.clientes.length], [106200n, 0n, 1]);
-  const tipo = await ingresos({ clienteId: null, tipoCliente: "esporadico" });
+  const tipo = await ingresos({ clienteId: null, tipoCliente: "por_trabajo" });
   assert.deepEqual([tipo.total, tipo.clientes.map((c) => c.cliente)], [50000n, ["Cliente Medio SRL"]]);
   const cero = await ingresos({ clienteId: await deFacturacion(noPaga), tipoCliente: null });
   assert.deepEqual([cero.total, cero.clientes.map((c) => c.cobrado)], [0n, [0n]]);
@@ -247,7 +247,7 @@ test("clientes: por tipo, nuevos, los que pasaron a fijo y los que se fueron", c
   // Los cambios quedan en el historial con la fecha de hoy de la computadora.
   const r = await pedir(periodoDe("mes", mes));
   assert.equal(r.activos, 2);
-  assert.deepEqual(r.porTipo.filter((t) => t.cuantos).map((t) => [t.clave, t.cuantos]), [["iguala", 1], ["esporadico", 1]]);
+  assert.deepEqual(r.porTipo.filter((t) => t.cuantos).map((t) => [t.clave, t.cuantos]), [["iguala", 1], ["por_trabajo", 1]]);
   assert.deepEqual(r.pasaronAFijo.map((c) => c.id), [pagaTodo]);
   assert.deepEqual(r.salieron.map((c) => c.id), [noPaga]);
   assert.deepEqual(r.inactivos.map((c) => c.id), [noPaga]);

@@ -31,6 +31,9 @@ const SUBRUTAS = ["/cxc/pagar", "/cxc/lista", "/facturas/nueva", "/facturas/elec
 const RUTAS = [...PESTANAS_CLIENTE.flatMap((s) => s.enlaces.map(([r]) => r)), ...SUBRUTAS];
 const NOMBRES = new Map(PESTANAS_CLIENTE.flatMap((s) => s.enlaces));
 
+// Las pantallas que son pestañas de la ficha del cliente.
+const DE_LA_FICHA = ["", "/empresa", "/expediente", "/bitacora"];
+
 // A la vista, sin abrir ningún menú: lo que la secretaria usa todo el día.
 export const accesosDirectos = (firmaId: string): Enlace[] => [
   { href: `/firma/${firmaId}/mi-agenda`, nombre: "Mi agenda" },
@@ -70,21 +73,21 @@ export function armarMenus(d: DatosMenu): SeccionMenu[] {
       f("/tareas", "Tareas del mes"), f("/reportes", "Reportes del mes"), f("/bitacora", "Bitácora de la firma"), f("/mensajes", "Mensajes predeterminados"),
       ...si(d.admin && !d.sinNegocio, f("/rentabilidad", "Rentabilidad por cliente")),
     ]),
+    // Lo de un cliente está en su ficha (rediseño, entrega 9): aquí solo se llega a ella.
     seccion("clientes", "Clientes", [
-      c("", "Resumen del cliente"), c("/empresa", "Ficha del cliente"), c("/expediente/legales", "Documentos del cliente", "/expediente"),
-      ...si(d.crearClientes, f("/clientes/nuevo", "Nuevo cliente")), ...si(d.admin, f("/clientes", "Modificar, activar o inactivar")),
-      e("/cxc/lista", "Lista de cobros", "/cxc"), e("/cxc", "Cuentas por cobrar"),
-      e("/facturas/nueva", "Facturación al cliente", "/facturas"), c("/notificaciones", "Pago de impuestos del cliente"),
-      // Registrar un pago pide ver los cobros y, como se abre desde Cuentas por cobrar, también esa pantalla.
-      d.pestanasPropia !== false && puedeVer(d.pestanasPropia, "/cxc") ? e("/cxc/pagar", "Pagos de clientes", "/cobros") : null,
-      ...si(d.admin, f("/bienvenida", "Bienvenida del cliente")), f("/firmas", "Firma digital"), c("/expediente"), c("/bitacora", "Bitácora del cliente"),
+      f("/clientes", "Lista de clientes"), ...si(d.crearClientes, f("/clientes/nuevo", "Nuevo cliente")), f("/clientes/reportes", "Reportes de clientes"),
+      ...si(d.admin, f("/clientes/configuracion", "Configuración de clientes")),
     ]),
     // Trámites y solicitudes es menú propio, entre los tres primeros (ajustes del 11-dic-2026).
     seccion("tramites", "Trámites y solicitudes", [f("/tramites", "Trámites abiertos"), f("/solicitudes", "Solicitudes"), f("/tramites/calendario", "Calendario de trabajo"), f("/documentos-tramites", "Documentos de los trámites"), c("/solicitudes", "Formularios"), ...si(d.admin, f("/tipos-tramite", "Configuración de trámites"), f("/tipos-solicitud", "Tipos de solicitud"))]),
     // Lo que Empire le factura a sus clientes (no su contabilidad): el catálogo de servicios, facturar, las facturas emitidas, las igualas y los abonos.
     seccion("facturacion", "Facturación", [
       e("/servicios", "Catálogo de servicios"), e("/facturas/nueva", "Facturar", "/facturas"), e("/facturas", "Facturas emitidas"),
-      e("/igualas", "Igualas"), e("/igualas/precios", "Precios por cliente", "/igualas"), e("/recurrentes", "Facturas recurrentes"), e("/propuestas", "Propuestas"), e("/cobros", "Abonos y pagos"), e("/facturas/electronica", "Factura electrónica", "/facturas"),
+      e("/igualas", "Igualas"), e("/igualas/precios", "Precios por cliente", "/igualas"), e("/recurrentes", "Facturas recurrentes"), e("/propuestas", "Propuestas"), e("/cobros", "Abonos y pagos"),
+      e("/cxc/lista", "Lista de cobros", "/cxc"), e("/cxc", "Cuentas por cobrar"),
+      // Registrar un pago pide ver los cobros y, como se abre desde Cuentas por cobrar, también esa pantalla.
+      d.pestanasPropia !== false && puedeVer(d.pestanasPropia, "/cxc") ? e("/cxc/pagar", "Pagos de clientes", "/cobros") : null,
+      e("/facturas/electronica", "Factura electrónica", "/facturas"),
     ]),
     seccion("facturas", "Facturas y documentos", [f("/facturas-subidas", "Facturas y documentos")]),
     seccion("impuestos", "Impuestos", [
@@ -93,7 +96,7 @@ export function armarMenus(d: DatosMenu): SeccionMenu[] {
       c("/fiscal"), f("/firmantes", "Firmantes de e-CF"), c("/fiscal/impuestos", "Tasas"), c("/fiscal/retenciones"),
     ]),
     seccion("reportes", "Reportes y análisis", [c("/estados"), f("/informe", "Dictamen y estados"), f("/estados-manuales", "Estados financieros a mano"), f("/analisis", "Análisis financiero")]),
-    seccion("documentos", "Documentos", [f("/documentos-cliente", "Ver documentos del cliente"), f("/plantillas", "Documentos y plantillas"), f("/documentos-empresa", "Documentos de empresa"), f("/cartas-empresa", "Cartas"), f("/documentos-empire", "Documentos de Empire"), f("/formatos", "Formatos guardados")]),
+    seccion("documentos", "Documentos", [f("/documentos-cliente", "Ver documentos del cliente"), f("/plantillas", "Documentos y plantillas"), f("/documentos-empresa", "Documentos de empresa"), f("/cartas-empresa", "Cartas"), f("/documentos-empire", "Documentos de Empire"), f("/formatos", "Formatos guardados"), f("/firmas", "Firma digital")]),
     seccion("laboral", "Laboral", [f("/empleados", "Empleados por cliente"), f("/laboral", "Prestaciones laborales"), f("/navidad", "Salario de Navidad"), f("/vacaciones", "Vacaciones"), f("/nomina", "Nómina y archivo TSS"), f("/cartas", "Cartas de trabajo")]),
     seccion("auditoria", "Auditoría", [f("/auditoria", "Auditorías")]),
     seccion("inventario", "Inventario", [f("/inventario", "Conteos de inventario")]),
@@ -102,7 +105,7 @@ export function armarMenus(d: DatosMenu): SeccionMenu[] {
     d.sinNegocio ? seccion("laboratorio", "Laboratorio de Imperios", []) : seccion("laboratorio", "Laboratorio de Imperios", [], "Próximamente. Su contabilidad aparte se define en una fase aparte."),
     seccion("talleres", "Talleres", [], "Próximamente. Se definen en una fase aparte."),
     seccion("administracion", "Administración", [
-      ...si(d.admin, f("/clientes", "Empresas Empire"), f("/equipo", "Personas y accesos"), f("/perfiles", "Roles y permisos"), f("/normas", "Normas y tasas")),
+      ...si(d.admin, f("/equipo", "Personas y accesos"), f("/perfiles", "Roles y permisos"), f("/normas", "Normas y tasas")),
       ...si(d.admin && !d.sinNegocio, f("/respaldo", "Respaldo y descarga")),
       f("/manual", "Manual de uso"), f("/actividad", "Actividad"), c("/usuarios", "Usuarios y permisos"), c("/historial", "Historial de cambios"), { href: "/cuenta", nombre: "Mi cuenta" },
     ]),
@@ -113,7 +116,8 @@ export function armarMenus(d: DatosMenu): SeccionMenu[] {
     const ubicadas = new Set(secciones.flatMap((s) => s.grupos.flatMap((g) => g.enlaces.filter((x) => x.base === cliente).map((x) => x.ruta))));
     const otros = limpios(PESTANAS_CLIENTE.flatMap((s) => s.enlaces.map(([r]) => r))
       // Lo que el cliente sube se atiende en «Facturas y documentos», no desde su menú.
-      .filter((r) => r !== "/facturas-subidas" && r !== "/recepcion" && !ubicadas.has(r)).map((r) => c(r)));
+      // Las pantallas de la ficha del cliente tampoco: se llega por sus pestañas.
+      .filter((r) => r !== "/facturas-subidas" && r !== "/recepcion" && !DE_LA_FICHA.includes(r) && !ubicadas.has(r)).map((r) => c(r)));
     if (otros.length) secciones.find((s) => s.clave === "clientes")!.grupos.push({ titulo: "Otros", enlaces: otros });
   }
   return secciones.filter((s) => s.grupos.length || s.nota);
@@ -168,7 +172,7 @@ function contabilidad(d: DatosMenu, firma: string, empire: Propia | null, e: (ru
     agregar(s.grupo === "Configuración del cliente" ? "Configuración" : s.grupo === GRUPO_PRIVADO ? "Salidas de dinero" : s.grupo,
       pestanas(abierta, d.pestanas).filter((p) => p.grupo === s.grupo).map((p) => p.enlace));
   }
-  const nota = !empire ? (d.admin ? "Falta el RNC de la firma para preparar la contabilidad de Empire. Se escribe en Administración › Empresas Empire." : "La contabilidad la ven quienes tienen acceso a ella.") : undefined;
+  const nota = !empire ? (d.admin ? "Falta el RNC de la firma para preparar la contabilidad de Empire. Se escribe en Clientes › Configuración de clientes." : "La contabilidad la ven quienes tienen acceso a ella.") : undefined;
   return { clave: "contabilidad", titulo: "Contabilidad", grupos, nota };
 }
 
@@ -188,6 +192,10 @@ export function enlaceActivo(secciones: SeccionMenu[], ruta: string): Set<string
     if (/^\/firma\/[^/]+$/.test(x.href) || !ruta.startsWith(x.href + "/")) return false;
     return !deFirma.some((h) => h.length > x.href.length && (ruta === h || ruta.startsWith(h + "/")));
   });
+  // En una pantalla de la ficha de un cliente, se marca la lista de clientes.
+  if (!activos.length && /^\/e\/[^/]+(\/(empresa|expediente|bitacora)(\/.*)?)?$/.test(ruta)) {
+    return new Set(todos.filter((x) => !x.base && x.href.endsWith("/clientes")).map((x) => x.href));
+  }
   return new Set(activos.map((x) => x.href));
 }
 

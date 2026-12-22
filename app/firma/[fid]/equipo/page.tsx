@@ -67,7 +67,7 @@ export default async function Equipo({ params }: { params: Promise<{ fid: string
       {!firma.exigir_dos_pasos && sinDosPasos.length > 0 && (
         <p className="ui-nota aviso" style={{ marginBottom: 14 }}>
           {sinDosPasos.length === 1 ? "1 persona del equipo no tiene" : `${sinDosPasos.length} personas del equipo no tienen`} la verificación en dos pasos
-          ({sinDosPasos.map((p) => p.nombre).join(", ")}). <Link href={`/firma/${fid}/clientes#datos-firma`}>Exigirla a todo el equipo en Datos de la firma</Link>:
+          ({sinDosPasos.map((p) => p.nombre).join(", ")}). <Link href={`/firma/${fid}/clientes/configuracion#datos-firma`}>Exigirla a todo el equipo en Datos de la firma</Link>:
           quien no la tenga la activa al entrar.
         </p>
       )}

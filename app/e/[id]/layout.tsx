@@ -7,6 +7,7 @@ import { empresasSuspendidas } from "@/lib/suspensiones";
 import { terminarSupervision } from "@/app/plataforma/acciones";
 import { nombreCorto } from "@/lib/nombre-corto";
 import { Marco } from "../../marco";
+import { FichaEncabezado } from "./ficha-encabezado";
 import { SelectorCliente } from "../../selector-cliente";
 
 export default async function LayoutEmpresa({ children, params }: { children: React.ReactNode; params: Promise<{ id: string }> }) {
@@ -36,6 +37,10 @@ export default async function LayoutEmpresa({ children, params }: { children: Re
       {!cliente && (abierta?.propia
         ? <p className="cliente-pestana sub no-imprimir">Contabilidad · {nombreCorto(abierta.nombre)}</p>
         : <div className="cliente-pestana no-imprimir"><SelectorCliente firmaId={empresa.firma_id} clientes={clientes} actual={id} /></div>)}
+      {/* La ficha única del cliente: encabezado y pestañas sobre sus pantallas (rediseño, entrega 9). */}
+      {!cliente && !supervision && abierta && !abierta.propia && (
+        <FichaEncabezado id={id} firmaId={empresa.firma_id} propiaId={propiaId} pestanas={pestanas} pestanasPropia={pestanasPropia} suspendido={!!suspendido} />
+      )}
       {!empresa.activa && <p className="aviso">Este cliente está inactivo.</p>}
       {suspendido && <p className="aviso">Cliente suspendido por falta de pago desde el {verFecha(suspendido)}: no se le abren trabajos nuevos.</p>}
       {children}

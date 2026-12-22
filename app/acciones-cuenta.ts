@@ -1,5 +1,6 @@
 "use server";
 
+import { clienteParecido } from "@/lib/lista-clientes";
 import { ponerTipoNegocio } from "@/lib/bienvenida";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -106,6 +107,10 @@ export async function nuevaEmpresa(firmaId: string, _: Estado, fd: FormData): Pr
   if (typeof condiciones === "string") return { error: condiciones };
   const llegada = revisarLlegada(fd, condiciones);
   if (typeof llegada === "string") return { error: llegada };
+  if (fd.get("repetido_ok") !== "on") {
+    const parecido = await clienteParecido(firmaId, ficha.nombre, ficha.rnc);
+    if (parecido) return { error: `Ya hay un cliente parecido: ${parecido}. Revísalo; si es otra empresa, marca «Crear aunque se parezca» y vuelve a crearlo.` };
+  }
   let id: string;
   try {
     id = await crearClienteCompleto({ firmaId, usuarioId: usuario.id, administrador: firma.administrador, propiaId: firma.empresa_propia_id, ficha, condiciones, llegada });
@@ -114,7 +119,7 @@ export async function nuevaEmpresa(firmaId: string, _: Estado, fd: FormData): Pr
   }
   const tipoNegocio = String(fd.get("tipo_negocio") ?? "");
   if (tipoNegocio) await ponerTipoNegocio(firmaId, id, tipoNegocio).catch((e) => console.error(e));
-  redirect(`/e/${id}`);
+  redirect(`/e/${id}/empresa?seccion=sociedad&modo=editar&nuevo=1`);
 }
 
 export async function cambiarClave(_: Estado, fd: FormData): Promise<Estado> {

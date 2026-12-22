@@ -45,7 +45,7 @@ export default async function Bitacora({ params, searchParams }: {
     >
       <div className="ui-pila">
         {mensajes.length > 0 && (
-          <Panel titulo="Enviar un mensaje por WhatsApp">
+          <Panel titulo="Enviar un mensaje por WhatsApp" id="mensaje">
             <p className="sub" style={{ marginTop: 0 }}>Bienvenida, saludo de los lunes, requerimientos, citas… Se llena con los datos de la ficha y queda anotado aquí al enviarlo.</p>
             <EnviarWhatsApp empresaId={id} opciones={mensajes} etiqueta="Preparar mensaje" />
           </Panel>

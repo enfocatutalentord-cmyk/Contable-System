@@ -23,7 +23,7 @@ export default async function PasarAFijo({ params }: { params: Promise<{ fid: st
   const yaTieneIguala = await tieneIgualaActiva(propia, eid);
   const servicios = propia && !yaTieneIguala ? await conEmpresa(propia, (tx) => tx<{ id: string; nombre: string; precio: string }[]>`
     SELECT id, nombre, precio::text FROM servicios WHERE activo AND NOT pago_sistema ORDER BY nombre`) : [];
-  const volver = `/firma/${fid}/clientes?c=${eid}`;
+  const volver = `/e/${eid}/empresa?seccion=relacion`;
   return (
     <Pagina
       migas={[{ texto: "Clientes", href: `/firma/${fid}/clientes` }, { texto: "Pasar a fijo" }]}

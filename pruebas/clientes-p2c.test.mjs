@@ -74,7 +74,7 @@ test("el tipo de cliente de la ficha llega a la facturación de la propia y sigu
   await sql`SELECT sincronizar_cliente_de_firma(${cliente})`;
   assert.equal(await tipo(), "iguala");
   await leer(cliente, (tx) => tx`UPDATE empresas SET tipo_cliente = 'esporadico' WHERE id = ${cliente}`);
-  assert.equal(await tipo(), "esporadico");
+  assert.equal(await tipo(), "por_trabajo"); // «esporádico» ahora es «por facturación»
   await leer(cliente, (tx) => tx`UPDATE empresas SET tipo_cliente = NULL WHERE id = ${cliente}`);
   assert.equal(await tipo(), null);
 });

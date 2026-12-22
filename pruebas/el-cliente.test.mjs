@@ -13,14 +13,15 @@ import { avisosAcuerdo, fechaPago, igualaDelMes, leerCambios, montoEn, sumarMese
 import { listarAcuerdos, prepararIgualas } from "../lib/igualas-db.ts";
 import { clasificarLegal, documentosLegales, subirLegales } from "../lib/legales.ts";
 import { filtrarClientes, leerFiltrosLista } from "../lib/lista-maestra.ts";
+import { pestanaDeRuta } from "../lib/pestanas.ts";
 import { armarMenus } from "../lib/menu.ts";
 
 const fd = (o) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) for (const x of [v].flat()) f.append(k, x); return f; };
 const SERVICIO = "11111111-1111-4111-8111-111111111111";
 
 test("al crear: tipo y cómo llegó; referido pide quién; con iguala el tipo tiene que ser fijo", () => {
-  assert.deepEqual(leerLlegada(fd({ llegada_tipo: "esporadico", llegada_como: "instagram", llegada_referido: "Pedro" })),
-    { tipo_cliente: "esporadico", como_llego: "instagram", referido_por: null });
+  assert.deepEqual(leerLlegada(fd({ llegada_tipo: "por_trabajo", llegada_como: "instagram", llegada_referido: "Pedro" })),
+    { tipo_cliente: "por_trabajo", como_llego: "instagram", referido_por: null });
   assert.deepEqual(leerLlegada(fd({ llegada_como: "referido", llegada_referido: "Pedro Díaz" })), { tipo_cliente: null, como_llego: "referido", referido_por: "Pedro Díaz" });
   assert.match(leerLlegada(fd({ llegada_como: "referido" })), /quién lo refirió/);
   assert.match(leerLlegada(fd({ llegada_tipo: "otro" })), /Tipo de cliente/);
@@ -63,10 +64,11 @@ test("la lista filtra por cómo llegó", () => {
 
 test("en el menú, «Documentos del cliente» lleva a lo legal y lo cuida la pestaña Expediente", () => {
   const menu = (pestanas) => armarMenus({ firmaId: "f", empresaId: "c", admin: false, crearClientes: false, sinNegocio: false, auditoria: false, propias: [], pestanas, pestanasPropia: false });
-  const enlaces = (p) => menu(p).find((s) => s.clave === "clientes").grupos.flatMap((g) => g.enlaces);
-  assert.equal(enlaces(null).find((x) => x.nombre === "Documentos del cliente").href, "/e/c/expediente/legales");
+  const enlaces = (p) => menu(p).flatMap((s) => s.grupos.flatMap((g) => g.enlaces));
+  // Los documentos del cliente son una pestaña de su ficha (rediseño, entrega 9): ya no van en el menú.
+  assert.equal(enlaces(null).some((x) => x.href === "/e/c/expediente/legales"), false);
   assert.equal(enlaces(null).some((x) => x.href === "/e/c/recepcion"), false, "lo recibido se atiende en Facturas y documentos");
-  assert.equal(enlaces([""]).some((x) => x.nombre === "Documentos del cliente"), false);
+  assert.equal(pestanaDeRuta("/expediente/legales"), "/expediente");
 });
 
 // ───── Con la base ─────
@@ -144,7 +146,7 @@ test("solo los fijos generan iguala; pasar a fijo la vuelve a facturar y una igu
 
   // Un esporádico que contrata la iguala.
   const otro = await crearClienteCompleto({ firmaId: firma, usuarioId: ana, administrador: true, propiaId: propia,
-    ficha: leerFicha(fd({ nombre: "Cliente Esporádico SRL" })), condiciones: null, llegada: { tipo_cliente: "esporadico", como_llego: "web", referido_por: null } });
+    ficha: leerFicha(fd({ nombre: "Cliente Esporádico SRL" })), condiciones: null, llegada: { tipo_cliente: "por_trabajo", como_llego: "web", referido_por: null } });
   await assert.rejects(conEmpresas((tx, en) => pasarAFijo(tx, en, { clienteEmpresaId: otro, propiaId: propia, condiciones: { iguala: null, usaAplicacion: false }, yaTieneIguala: false })), /monto de la iguala/);
   const condiciones = leerCondiciones(fd({ cond_monto: "5000", cond_servicio: servicio }), "2027-03-01");
   await conEmpresas((tx, en) => pasarAFijo(tx, en, { clienteEmpresaId: otro, propiaId: propia, condiciones, yaTieneIguala: false }));

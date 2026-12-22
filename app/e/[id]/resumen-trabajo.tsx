@@ -3,6 +3,7 @@ import { Chip, Cifra, Cifras, Pagina, Panel } from "@/app/ui/componentes";
 import { nombreMes } from "@/lib/bitacora";
 import { conEmpresa } from "@/lib/db";
 import { contadorMes } from "@/lib/facturas-subidas";
+import { faltasDeFicha } from "@/lib/lista-clientes";
 import { periodoDe } from "@/lib/igualas";
 import { estadoDelMes } from "@/lib/impuestos-mes";
 import { aCentavos, verFecha, verMonto } from "@/lib/montos";
@@ -31,6 +32,7 @@ export async function ResumenTrabajo({ id, nombre, hoy, ve, arriba, cobros, nota
     return { facturas: await contadorMes(tx, mes), impuestos: await estadoDelMes(tx, periodoImpuestos, hoy), tramites: t, gestiones: g, documentos: r.n };
   });
   const cuenta = await cuentaConFirma(id, periodoDe(hoy), hoy);
+  const faltan_ = await faltasDeFicha(id);
   const vencidas = cuenta?.facturas.filter((f) => f.fecha < hoy && aCentavos(f.saldo) > 0n) ?? [];
   const tarjeta = (href: string | null, etiqueta: string, valor: React.ReactNode, nota?: string, alerta = false) =>
     <Cifra etiqueta={etiqueta} valor={valor} nota={nota} href={href ?? undefined} tono={alerta ? "peligro" : "neutro"} />;
@@ -50,6 +52,9 @@ export async function ResumenTrabajo({ id, nombre, hoy, ve, arriba, cobros, nota
       </>}
     >
       {arriba}
+      {faltan_.length > 0 && ve("/empresa") && (
+        <p className="ui-nota aviso">A su ficha le falta: {faltan_.join(", ")}. <Link href={`${base}/empresa?seccion=relacion&modo=editar`}>Completarla</Link></p>
+      )}
       <Cifras>
         {tarjeta(ve("/facturas-subidas") ? `${base}/facturas-subidas` : null, `Facturas subidas en ${nombreMes(mes)}`, d.facturas.gastos + d.facturas.ingresos,
           `${d.facturas.revision} por revisar · ${d.facturas.gastos} de gastos · ${d.facturas.ingresos} de ventas`, d.facturas.revision > 0)}

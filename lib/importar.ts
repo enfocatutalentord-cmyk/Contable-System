@@ -21,7 +21,7 @@ export const LISTAS = {
     columnas: [
       c("nombre", "Nombre o razón social", "Como está en la DGII.", { obligatoria: true }), c("nombre_comercial", "Nombre comercial", "Opcional."),
       IDENTIFICACION, ...CONTACTO,
-      c("tipo_cliente", "Tipo de cliente", "Fijo, Esporádico o Por trabajo. Opcional."), c("como_llego", "Cómo llegó", "Opcional: Recomendación, Redes sociales, etc."),
+      c("tipo_cliente", "Tipo de cliente", "Fijo o Por facturación. Opcional."), c("como_llego", "Cómo llegó", "Opcional: Recomendación, Redes sociales, etc."),
       c("referido_por", "Quién lo refirió", "Solo si llegó referido."),
     ],
   },

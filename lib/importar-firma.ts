@@ -21,7 +21,7 @@ function leerFila(d: Valores): { ficha: Exclude<ReturnType<typeof leerFicha>, st
   for (const k of ["nombre", "nombre_comercial", "telefono", "correo", "direccion"]) fd.set(k, d[k]);
   fd.set("tipo_identificacion", id.tipo ?? "rnc");
   fd.set("rnc", id.rnc ?? "");
-  fd.set("llegada_tipo", opcionDe(d.tipo_cliente, TIPOS_CLIENTE, { fijo: "iguala", "por trabajo": "por_trabajo" }));
+  fd.set("llegada_tipo", opcionDe(d.tipo_cliente, TIPOS_CLIENTE, { fijo: "iguala", "por trabajo": "por_trabajo", "esporadico": "por_trabajo" }));
   fd.set("llegada_como", opcionDe(d.como_llego, COMO_LLEGO));
   fd.set("llegada_referido", d.referido_por);
   const ficha = leerFicha(fd);

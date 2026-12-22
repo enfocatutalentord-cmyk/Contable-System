@@ -183,9 +183,8 @@ export function FormularioFactura({ accion, clientes, servicios, impuestos, impu
               {cliente && (
                 <p className="ui-nota">
                   {cliente.tipo_cliente === "iguala" ? <><strong>Cliente fijo con iguala:</strong> su iguala del mes se prepara sola en Igualas. Esta factura es aparte, por un servicio extra.</>
-                    : cliente.tipo_cliente === "por_trabajo" ? <><strong>Cliente por trabajo:</strong> se factura cada trabajo.</>
-                    : cliente.tipo_cliente === "esporadico" ? <><strong>Cliente esporádico o nuevo:</strong> se factura el trabajo puntual.</>
-                    : <>Este cliente no tiene tipo (fijo con iguala, por trabajo o esporádico). Se pone en la ficha de su empresa.</>}
+                    : cliente.tipo_cliente === "por_trabajo" ? <><strong>Cliente por facturación:</strong> se le factura cada trabajo.</>
+                    : <>Este cliente no tiene tipo (fijo con iguala o por facturación). Se pone en la ficha de su empresa.</>}
                 </p>
               )}
               {tipo !== "SC" && (disponibles[tipo] ?? 0) === 0 && <p className="ui-nota aviso">No tienes comprobantes {tipo} disponibles. Puedes guardar el borrador; para emitir, agrega el rango en Comprobantes fiscales.</p>}

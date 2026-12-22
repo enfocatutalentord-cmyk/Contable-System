@@ -5,9 +5,8 @@ import { aCentavos, deCentavos, leerMonto } from "./montos.ts";
 // datos de facturas, documentos, mensajes y alertas. Las claves de DGII y TSS nunca se guardan: solo quién las custodia.
 
 export const CATEGORIAS: Record<string, string> = { pequena: "Pequeña", mediana: "Mediana", grande: "Grande", emprendedor: "Emprendedor" };
-// Documento «Sistema Empire · Recopilación general»: fijo (con iguala), esporádico (aparece de vez en cuando) o por trabajo realizado. Solo los
-// fijos generan factura recurrente.
-export const TIPOS_CLIENTE: Record<string, string> = { iguala: "Fijo (con iguala)", esporadico: "Esporádico", por_trabajo: "Por facturación" };
+// Fijo (con iguala) o por facturación (pide algo puntual; aquí están los antes «esporádicos»). Solo los fijos generan factura recurrente.
+export const TIPOS_CLIENTE: Record<string, string> = { iguala: "Fijo (con iguala)", por_trabajo: "Por facturación" };
 export const COMO_LLEGO: Record<string, string> = {
   web: "Página web", instagram: "Instagram", facebook: "Facebook", whatsapp: "WhatsApp", google: "Google", taller: "Taller o curso", referido: "Referido", otro: "Otro",
 };
