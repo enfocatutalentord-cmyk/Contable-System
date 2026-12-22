@@ -58,6 +58,7 @@ export function ListaAgenda({ entradas, ctx, conFecha, conPersona }: { entradas:
             {x.hora && <span className="hora">{verHora(x.hora)}</span>}
             <span className="nombre">{x.clase === "cita" ? `Cita · ${x.titulo}` : x.titulo}</span>
             <span className="que">{[x.cliente, conPersona && x.persona].filter(Boolean).join(" · ")}</span>
+            {x.tipo === "cronograma" && <Chip tono="dorado">Tarea del mes</Chip>}
             {estado === "espera" && <Chip tono="espera">Vuelve el {verFecha(x.desde)}</Chip>}
             {estado === "atrasado" && <Chip tono="peligro">Atrasado</Chip>}
             {x.estadoBase === "en_proceso" && <Chip tono="info">En proceso</Chip>}
@@ -119,34 +120,41 @@ export function FichaTarea({ x, ctx }: { x: Entrada; ctx: Contexto }) {
           <Formulario accion={accion("hecha")} boton="Marcar realizado" className="fila">
             <label style={{ flex: "1 1 100%" }}>Cómo quedó (opcional)<input name="comentario" maxLength={500} /></label>
           </Formulario>
-          <details>
-            <summary>En espera de respuesta</summary>
-            <Formulario accion={accion("en_espera")} boton="Dejar en espera" className="fila">
-              <label style={{ flex: "1 1 100%" }}>Qué se espera<input name="comentario" required maxLength={500} /></label>
-              <label>Volver a verlo el<input type="date" name="fecha" min={manana.toISOString().slice(0, 10)} defaultValue={manana.toISOString().slice(0, 10)} required /></label>
-            </Formulario>
-          </details>
-          {x.estadoBase !== "en_proceso" && <Formulario accion={accion("en_proceso")} boton="Marcar en proceso" className="fila boton-chico"><span /></Formulario>}
-          {(x.estadoBase === "en_espera" || x.estadoBase === "en_proceso") && <Formulario accion={accion("pendiente")} boton="Volver a pendiente" className="fila boton-chico"><span /></Formulario>}
-          <details>
-            <summary>Modificar</summary>
-            <Formulario key={`${x.titulo}${x.hasta}${x.hora}${x.personaId}${x.empresaId}`} accion={accion("modificar")} boton="Guardar los cambios" className="fila">
-              <CamposPendiente ctx={ctx} valores={x} />
-            </Formulario>
-          </details>
-          <details>
-            <summary>Descartado por el cliente</summary>
-            <Formulario accion={accion("descartar")} boton="Descartar" className="fila">
-              <label style={{ flex: "1 1 100%" }}>Motivo (queda en su expediente)<input name="comentario" required maxLength={460} /></label>
-            </Formulario>
-          </details>
-          {administrador && (
+          {x.tipo !== "cronograma" && (
             <details>
-              <summary>Cancelado por la firma (error o duplicado)</summary>
-              <Formulario accion={accion("cancelar")} boton="Cancelar este pendiente" className="fila">
-                <label style={{ flex: "1 1 100%" }}>Motivo<input name="comentario" required maxLength={480} /></label>
+              <summary>En espera de respuesta</summary>
+              <Formulario accion={accion("en_espera")} boton="Dejar en espera" className="fila">
+                <label style={{ flex: "1 1 100%" }}>Qué se espera<input name="comentario" required maxLength={500} /></label>
+                <label>Volver a verlo el<input type="date" name="fecha" min={manana.toISOString().slice(0, 10)} defaultValue={manana.toISOString().slice(0, 10)} required /></label>
               </Formulario>
             </details>
+          )}
+          {x.tipo === "cronograma" && <p style={{ margin: 0 }}><Link href={`/firma/${fid}/tareas?mes=${x.desde.slice(0, 7)}&ver=${x.hasta < hoy ? "atrasadas" : "semana"}`}>Abrir en Tareas del mes</Link></p>}
+          {x.estadoBase !== "en_proceso" && <Formulario accion={accion("en_proceso")} boton="Marcar en proceso" className="fila boton-chico"><span /></Formulario>}
+          {(x.estadoBase === "en_espera" || x.estadoBase === "en_proceso") && <Formulario accion={accion("pendiente")} boton="Volver a pendiente" className="fila boton-chico"><span /></Formulario>}
+          {x.tipo !== "cronograma" && (
+            <>
+            <details>
+              <summary>Modificar</summary>
+              <Formulario key={`${x.titulo}${x.hasta}${x.hora}${x.personaId}${x.empresaId}`} accion={accion("modificar")} boton="Guardar los cambios" className="fila">
+                <CamposPendiente ctx={ctx} valores={x} />
+              </Formulario>
+            </details>
+            <details>
+              <summary>Descartado por el cliente</summary>
+              <Formulario accion={accion("descartar")} boton="Descartar" className="fila">
+                <label style={{ flex: "1 1 100%" }}>Motivo (queda en su expediente)<input name="comentario" required maxLength={460} /></label>
+              </Formulario>
+            </details>
+            {administrador && (
+              <details>
+                <summary>Cancelado por la firma (error o duplicado)</summary>
+                <Formulario accion={accion("cancelar")} boton="Cancelar este pendiente" className="fila">
+                  <label style={{ flex: "1 1 100%" }}>Motivo<input name="comentario" required maxLength={480} /></label>
+                </Formulario>
+              </details>
+            )}
+            </>
           )}
           {x.empresaId && <Formulario accion={pedirRevisionAccion.bind(null, x.empresaId, "tarea", x.id)} boton="Enviar a aprobación" className="fila boton-chico"><span /></Formulario>}
           {x.creadoPor === usuarioId && ["asignada", "recordatorio", "nota"].includes(x.tipo) && (

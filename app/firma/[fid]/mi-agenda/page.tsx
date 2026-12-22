@@ -2,7 +2,6 @@ import Link from "next/link";
 import { SaltoDeDia } from "@/app/salto-de-dia";
 import { Cifra, Cifras, Pagina, Panel, Vacio } from "@/app/ui/componentes";
 import { fechaLarga } from "@/lib/agenda";
-import { delCronograma } from "@/lib/agenda-auxiliar";
 import { ESTADOS_AGENDA, estadoDe, seVeEl, type EstadoAgenda } from "@/lib/agenda-estado";
 import { moverMes, nombreMes } from "@/lib/bitacora";
 import { conUsuario, db } from "@/lib/db";
@@ -55,9 +54,9 @@ export default async function MiAgenda({ params, searchParams }: {
     fid, hoy, usuarioId: usuario.id, administrador: firma.administrador, personas: b.personas, clientes: b.clientes, propia: b.propia,
     ...(await fichas(fid, vista === "dia" ? delDia : [])),
   };
-  const [cronograma, asignado, feriados] = vista === "dia"
-    ? await Promise.all([conUsuario(usuario.id, (tx) => delCronograma(tx, fid, usuario.id, hoy)), loQueAsigne(fid, usuario.id), feriadosDe(fid)])
-    : [0, [], new Set<string>()];
+  const [asignado, feriados] = vista === "dia"
+    ? await Promise.all([loQueAsigne(fid, usuario.id), feriadosDe(fid)])
+    : [[], new Set<string>()];
   const movidosDelDia = movidos.filter((r) => r.de === dia);
 
   const paso = (n: number) => vista === "mes" ? `${moverMes(mes, n)}-01` : sumarDias(dia, vista === "semana" ? 7 * n : n);
@@ -102,7 +101,6 @@ export default async function MiAgenda({ params, searchParams }: {
 
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
             {!esLaborable(dia, feriados) && <span className="ui-chip">Día no laborable</span>}
-            {cronograma > 0 && dia === hoy && <Link className="ui-chip t-info" href={`/firma/${fid}/tareas?mias=1`}>{cronograma} del cronograma en Tareas del mes</Link>}
           </div>
 
           {lista.length ? <ListaAgenda entradas={lista} ctx={ctx} conFecha={ver !== null} />

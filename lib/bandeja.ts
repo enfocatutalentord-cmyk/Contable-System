@@ -1,7 +1,8 @@
 import { DIAS_RECORDATORIO } from "./alertas.ts";
 import { arranqueDeEmpresa } from "./arranque.ts";
-import type { Tx } from "./db";
+import { db, type Tx } from "./db.ts";
 import { sumarLaborables } from "./dias-laborables.ts";
+import { DIAS_PENDIENTE } from "./mensajes-programados.ts";
 import type { Ref } from "./mensajes-db.ts";
 import { verFecha, verMonto } from "./montos.ts";
 
@@ -10,7 +11,7 @@ import { verFecha, verMonto } from "./montos.ts";
 
 export const GRUPOS_ENVIO = {
   cobro: "Cobros", pago: "Notificaciones de pago", entrega: "Documentos terminados", reporte: "Reportes del mes", firma: "Documentos para firmar",
-  pedido: "Pedidos de información",
+  pedido: "Pedidos de información", programado: "Mensajes programados",
 } as const;
 export type GrupoEnvio = keyof typeof GRUPOS_ENVIO;
 
@@ -75,7 +76,7 @@ export async function porEnviarDe(tx: Tx, d: { empresaId: string; firmaId: strin
       SELECT id, periodo, ${tx.unsafe(FECHA("COALESCE(aprobado_en, preparado_en)"))} AS aprobado
         FROM reportes_mensuales WHERE empresa_id = ${id} AND estado = 'aprobado' ORDER BY periodo`) {
     const mes = `${r.periodo.slice(0, 4)}-${r.periodo.slice(4)}`;
-    l.push({ grupo: "reporte", texto: `Reporte de ${r.periodo.slice(4)}/${r.periodo.slice(0, 4)}`, detalle: "Aprobado", desde: r.aprobado,
+    l.push({ grupo: "reporte", texto: `Reporte de ${r.periodo.slice(4)}/${r.periodo.slice(0, 4)}`, detalle: "PDF generado", desde: r.aprobado,
       enlace: `${base}/bitacora/reporte?mes=${mes}`, clave: "reporte_mensual", ref: { tipo: "reporte", id: r.id } });
   }
 
@@ -84,6 +85,17 @@ export async function porEnviarDe(tx: Tx, d: { empresaId: string; firmaId: strin
        WHERE empresa_id = ${id} AND estado = 'pendiente' AND token_hash IS NULL ORDER BY creado`) {
     l.push({ grupo: "firma", texto: f.titulo, detalle: "Falta mandarle el enlace para firmar", desde: f.creado,
       enlace: `/firma/${d.firmaId}/firmas`, clave: "firma_documento", ref: { tipo: "firma", id: f.id } });
+  }
+
+  // Mensajes programados de estos días (también los automáticos que no salieron). Las plantillas son de la firma: conexión dueña, por empresa.
+  for (const m of await db()<{ id: string; clave: string; nombre: string; fecha: string; persona: string | null; estado: string; error: string | null }[]>`
+      SELECT m.id, p.clave, p.nombre, to_char(m.fecha, 'YYYY-MM-DD') AS fecha, m.persona, m.estado, m.error
+        FROM mensajes_programados m JOIN plantillas_mensaje p ON p.id = m.plantilla_id
+       WHERE m.empresa_id = ${id} AND m.firma_id = ${d.firmaId} AND m.estado IN ('pendiente', 'fallo') AND p.activo
+         AND m.fecha > ${d.hoy}::date - ${DIAS_PENDIENTE}::int AND m.fecha <= ${d.hoy}::date
+       ORDER BY m.fecha`) {
+    l.push({ grupo: "programado", texto: m.persona ? `${m.nombre} · ${m.persona}` : m.nombre, detalle: m.estado === "fallo" ? `No salió: ${m.error}` : `Toca el ${verFecha(m.fecha)}`,
+      desde: m.fecha, enlace: `/firma/${d.firmaId}/mensajes`, clave: m.clave, ref: { tipo: "programado", id: m.id } });
   }
 
   // Pedidos: lo que falta que el cliente entregue y nunca se le pidió, o se le pidió hace 3 días laborables sin respuesta.

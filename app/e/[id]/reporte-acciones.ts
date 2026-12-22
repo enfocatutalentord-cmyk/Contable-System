@@ -2,14 +2,16 @@
 
 import { revalidatePath } from "next/cache";
 import { exigirPermiso } from "@/lib/acceso";
+import { pedirAccion } from "@/lib/aprobaciones";
+import { bitacora } from "@/lib/asientos";
 import { conEmpresa, mensajeError, type Tx } from "@/lib/db";
 import { hoyISO } from "@/lib/montos";
-import { armarReporte, huellaReporte, leerIncluir } from "@/lib/reporte-mensual";
+import { generarReporte } from "@/lib/reporte-generar";
+import { actividadesDelMes, leerIncluir } from "@/lib/reporte-mensual";
 import type { Estado } from "../../acciones-cuenta";
-import { diferirSiPide } from "./diferir";
 
-// Bloque 4, entrega 4b: el paso a paso del reporte mensual. La coordinadora lo prepara («registrar»), la socia o la contadora lo
-// revisa («cerrar»), Patricia lo aprueba («empresa»: solo Administrador lo tiene) y sale por WhatsApp.
+// El reporte mensual. Rediseño, entrega 8: sin cadena de revisión; se genera el PDF (quien puede «registrar») y se envía. La aprobación
+// previa es opcional.
 
 const PERIODO = /^\d{4}(0[1-9]|1[0-2])$/;
 class ErrorReporte extends Error {}
@@ -52,41 +54,45 @@ export async function guardarSeccionesReporte(empresaId: string, periodo: string
   }, "Listo: el PDF llevará solo lo marcado.");
 }
 
-export async function revisarReporte(empresaId: string, periodo: string): Promise<Estado> {
-  const acceso = await exigirPermiso(empresaId, "cerrar", "/bitacora", true);
-  const { usuario } = acceso;
-  {
-    const dif = await diferirSiPide(acceso, "cerrar", { empresaId, accion: "revisarReporte", args: [periodo], fd: undefined, titulo: `Marcar como revisado el reporte de ${periodo}` });
-    if (dif) return dif;
-  }
+// Qué actividades van al cliente (rediseño, entrega 8): se elige mientras el PDF no esté generado.
+export async function guardarActividadesReporte(empresaId: string, periodo: string, _: Estado, fd: FormData): Promise<Estado> {
+  const { usuario } = await exigirPermiso(empresaId, "registrar", "/bitacora");
+  const marcadas = new Set(fd.getAll("actividad").map(String));
   return correr(empresaId, periodo, async (tx) => {
     const r = await fila(tx, empresaId, periodo);
-    if (r.estado !== "borrador") throw new ErrorReporte("El reporte ya pasó la revisión.");
-    await tx`UPDATE reportes_mensuales SET estado = 'revisado', revisado_por = ${usuario.id}, revisado_en = now() WHERE id = ${r.id}`;
-  }, "Reporte revisado: falta la aprobación.");
+    if (r.estado === "aprobado" || r.estado === "enviado") throw new ErrorReporte("El PDF ya está generado: para cambiar lo que lleva, pulsa «Volver a generar».");
+    const excluidas = (await actividadesDelMes(tx, periodo)).filter((a) => !marcadas.has(a.clave)).map((a) => a.clave);
+    await tx`UPDATE reportes_mensuales SET excluidas = ${excluidas}, preparado_por = ${usuario.id}, preparado_en = now() WHERE id = ${r.id}`;
+  }, "Listo: el PDF llevará solo lo marcado.");
 }
 
-// Aprobar guarda las cifras tal como están ahora; desde ahí el PDF y el enlace muestran exactamente lo aprobado.
+// «Generar PDF» guarda el reporte tal como está ahora; desde ahí el PDF y el enlace muestran exactamente eso.
 export async function aprobarReporte(empresaId: string, periodo: string): Promise<Estado> {
-  const { usuario } = await exigirPermiso(empresaId, "empresa", "/bitacora");
+  const { usuario } = await exigirPermiso(empresaId, "registrar", "/bitacora");
   return correr(empresaId, periodo, async (tx) => {
-    const r = await fila(tx, empresaId, periodo);
-    if (r.estado === "aprobado" || r.estado === "enviado") throw new ErrorReporte("El reporte ya está aprobado.");
-    const datos = await armarReporte(tx, empresaId, periodo, hoyISO());
-    await tx`UPDATE reportes_mensuales SET estado = 'aprobado', datos = ${tx.json(datos)}, huella = ${huellaReporte(datos)},
-               aprobado_por = ${usuario.id}, aprobado_en = now(),
-               revisado_por = COALESCE(revisado_por, ${usuario.id}), revisado_en = COALESCE(revisado_en, now())
-             WHERE id = ${r.id}`;
-  }, "Reporte aprobado: ya se puede enviar por WhatsApp.");
+    if (!(await generarReporte(tx, empresaId, periodo, usuario.id, hoyISO()))) throw new ErrorReporte("El PDF de ese mes ya está generado.");
+  }, "PDF generado: ya se puede enviar.");
+}
+
+// Opcional: que alguien más lo apruebe antes de generarlo. Al aprobarlo en «Por aprobar», se genera.
+export async function enviarReporteAAprobacion(empresaId: string, periodo: string, _: Estado): Promise<Estado> {
+  const { usuario, empresa } = await exigirPermiso(empresaId, "registrar", "/bitacora");
+  return correr(empresaId, periodo, async (tx) => {
+    const titulo = `Generar el reporte mensual de ${empresa.nombre} (${periodo.slice(4)}/${periodo.slice(0, 4)})`;
+    const [ya] = await tx`SELECT 1 FROM aprobaciones WHERE tipo = 'accion' AND estado = 'pendiente' AND titulo = ${titulo}`;
+    if (ya) throw new ErrorReporte("Ese reporte ya está esperando aprobación.");
+    await pedirAccion(tx, { empresaId, usuarioId: usuario.id, accion: "aprobarReporte", args: [periodo], titulo });
+    await bitacora(tx, empresaId, usuario.id, "aprobacion_solicitada", { tipo: "accion", accion: "aprobarReporte" });
+  }, "Enviado a aprobación: el PDF se genera cuando lo aprueben en «Por aprobar».");
 }
 
 export async function quitarAprobacion(empresaId: string, periodo: string): Promise<Estado> {
-  await exigirPermiso(empresaId, "empresa", "/bitacora");
+  await exigirPermiso(empresaId, "registrar", "/bitacora");
   return correr(empresaId, periodo, async (tx) => {
     const r = await fila(tx, empresaId, periodo);
-    if (r.estado !== "aprobado" && r.estado !== "enviado") throw new ErrorReporte("El reporte no está aprobado.");
+    if (r.estado !== "aprobado" && r.estado !== "enviado") throw new ErrorReporte("El PDF todavía no está generado.");
     await tx`UPDATE reportes_mensuales SET estado = 'revisado', datos = NULL, huella = NULL, aprobado_por = NULL, aprobado_en = NULL, enviado_en = NULL
              WHERE id = ${r.id}`;
     await tx`UPDATE enlaces_documento SET revocado_en = now() WHERE tipo = 'reporte' AND ref_id = ${r.id} AND revocado_en IS NULL`;
-  }, "Aprobación quitada: el reporte se puede volver a revisar y aprobar (el enlace enviado dejó de funcionar).");
+  }, "Listo: ya se puede cambiar y volver a generar (el enlace que se había enviado dejó de funcionar).");
 }

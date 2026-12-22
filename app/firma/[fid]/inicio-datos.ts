@@ -32,7 +32,7 @@ export async function pendientesDelInicio(q: { firmaId: string; usuarioId: strin
   }
   const abiertas = new Map<string, Entrada>();
   for (const x of entradas) {
-    if (x.hecha || x.clase === "cobro") continue;
+    if (x.hecha || x.clase === "cobro" || x.tipo === "cronograma") continue; // las del mes entran con las tareas, abajo
     abiertas.set(x.id, x);
     const espera = estadoDe(x, hoy) === "espera";
     const porEnlace = x.enlace ? deQuien.get(x.enlace) : undefined;

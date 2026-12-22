@@ -3,7 +3,7 @@ import { fijarBloqueo } from "./acciones";
 import { cerrarElEjercicio } from "./cierre-ejercicio-acciones";
 import { anularLaCompra } from "./compras-acciones";
 import { marcarEnviado, presentarDeclaracion } from "./dgii-acciones";
-import { revisarReporte } from "./reporte-acciones";
+import { aprobarReporte } from "./reporte-acciones";
 import { anularSalidaAccion, registrarSalidaAccion } from "./socia-acciones";
 import { anularComprobante, crearNotaCredito } from "./ventas-acciones";
 
@@ -18,7 +18,8 @@ export const ACCIONES_DIFERIDAS: Record<string, Accion> = {
   notaCredito: (e, a, fd) => crearNotaCredito(e, a[0], {}, fd),
   anularComprobante: (e, a, fd) => anularComprobante(e, a[0], {}, fd),
   anularCompra: (e, a, fd) => anularLaCompra(e, a[0], {}, fd),
-  revisarReporte: (e, a) => revisarReporte(e, a[0]),
+  aprobarReporte: (e, a) => aprobarReporte(e, a[0]),
+  revisarReporte: (e, a) => aprobarReporte(e, a[0]), // solicitudes pedidas antes de quitar la revisión obligatoria
   marcarEnviado: (e, a, fd) => marcarEnviado(e, a[0], a[1], {}, fd),
   presentarDeclaracion: (e, a, fd) => presentarDeclaracion(e, a[0], a[1], {}, fd),
   fijarBloqueo: (e, _a, fd) => fijarBloqueo(e, {}, fd),

@@ -28,11 +28,84 @@ export type DatosReporte = {
   solicitudes?: { fecha: string; que: string; estado: string }[];
   tramites?: { nombre: string; paso: string; estado: string }[];
   documentos?: { fecha: string; nombre: string }[];
+  // Rediseño, entrega 8: las actividades agrupadas, solo las que van al cliente. Los reportes generados antes no las tienen.
+  actividades?: Actividad[];
 };
+
+export type GrupoActividad = "tareas" | "solicitudes" | "tramites" | "envios" | "citas" | "otras";
+export const GRUPOS_ACTIVIDAD: Record<GrupoActividad, string> = {
+  tareas: "Tareas fijas del mes", solicitudes: "Solicitudes", tramites: "Trámites", envios: "Documentos enviados", citas: "Citas", otras: "Otras gestiones",
+};
+export type Actividad = { clave: string; grupo: GrupoActividad; fecha: string; que: string; quien: string | null };
+// `interna`: comentarios del equipo, que no van al cliente salvo que se marquen.
+export type ActividadCompleta = Actividad & { interna: boolean };
+
+const INTERNAS = ["nota_tramite", "nota_solicitud", "descuento", "firma_rechazo"];
+const GRUPO_DE: Record<string, GrupoActividad> = {
+  solicitud: "solicitudes", solicitud_entrega: "solicitudes", nota_solicitud: "solicitudes", tramite: "tramites", tramite_cierre: "tramites",
+  nota_tramite: "tramites", paso_tramite: "tramites", mensaje: "envios", correo: "envios", firma: "envios", firma_rechazo: "envios",
+};
+
+// Todo lo que se le hizo al cliente en el mes, de la bitácora y de sus citas realizadas. Corre en conEmpresa.
+export async function actividadesDelMes(tx: Tx, periodo: string): Promise<ActividadCompleta[]> {
+  const p = periodoDe(periodo);
+  if (!p) return [];
+  const desde = p.inicio, hasta = finDeMes(periodo);
+  const gestiones = await tx<{ id: string; fecha: string; origen: string; que: string; quien: string | null }[]>`
+    SELECT g.id, to_char(g.fecha, 'YYYY-MM-DD') AS fecha, g.origen, g.descripcion AS que, u.nombre AS quien
+      FROM gestiones g LEFT JOIN usuarios u ON u.id = g.responsable_id
+     WHERE g.fecha BETWEEN ${desde} AND ${hasta} AND g.descripcion !~ '^(WhatsApp|Correo): Reporte mensual' ORDER BY g.fecha, g.creado`; // mandar el reporte no es una actividad del reporte
+  const citas = await tx<{ id: string; fecha: string; que: string; quien: string | null }[]>`
+    SELECT c.id, to_char(c.fecha, 'YYYY-MM-DD') AS fecha, c.titulo AS que,
+           (SELECT string_agg(u.nombre, ', ') FROM usuarios u WHERE u.id = ANY (c.asistentes)) AS quien
+      FROM citas c WHERE c.estado = 'realizada' AND c.fecha BETWEEN ${desde}::date AND ${hasta}::date ORDER BY c.fecha, c.hora`;
+  return [
+    ...gestiones.map((g): ActividadCompleta => {
+      const fija = g.que.startsWith("Tarea del cronograma: ");
+      return { clave: `g${g.id}`, grupo: fija ? "tareas" : GRUPO_DE[g.origen] ?? "otras", fecha: g.fecha,
+        que: fija ? g.que.slice("Tarea del cronograma: ".length) : g.que, quien: g.quien, interna: INTERNAS.includes(g.origen) };
+    }),
+    ...citas.map((c): ActividadCompleta => ({ clave: `c${c.id}`, grupo: "citas", fecha: c.fecha, que: c.que, quien: c.quien, interna: false })),
+  ];
+}
+
+// Las actividades de varios meses (trimestre, semestre, año), con lo que se eligió en cada mes. Corre en conEmpresa.
+export async function actividadesEntre(tx: Tx, desde: string, hasta: string): Promise<ActividadCompleta[]> {
+  const lista: ActividadCompleta[] = [];
+  let mes = desde.slice(0, 7);
+  for (let i = 0; i < 36 && mes <= hasta.slice(0, 7); i++) {
+    const periodo = mes.replace("-", "");
+    const [r] = await tx<{ excluidas: string[] | null }[]>`SELECT excluidas FROM reportes_mensuales WHERE periodo = ${periodo}`;
+    lista.push(...(await actividadesDelMes(tx, periodo)).filter((a) => a.fecha >= desde && a.fecha <= hasta && vaEnElReporte(a, r?.excluidas ?? null)));
+    const [a, m] = mes.split("-").map(Number);
+    mes = new Date(Date.UTC(a, m, 1)).toISOString().slice(0, 7);
+  }
+  return lista;
+}
+
+export function tablaActividades(lista: Actividad[], base: { empresa: string; generado: string }, d: { cliente: string; desde: string; hasta: string }): Tabla {
+  const filas: (string | number)[][] = [];
+  const negritas: number[] = [];
+  for (const [grupo, titulo] of Object.entries(GRUPOS_ACTIVIDAD)) {
+    const de = lista.filter((a) => a.grupo === grupo);
+    if (!de.length) continue;
+    negritas.push(filas.length);
+    filas.push([`${titulo} (${de.length})`, ""]);
+    for (const a of de) filas.push([`${verFecha(a.fecha)}${a.quien ? ` · ${a.quien}` : ""}`, a.que]);
+  }
+  if (!filas.length) filas.push(["Sin actividades en esas fechas", ""]);
+  return {
+    ...base, titulo: "Reporte de actividades", detalle: `${d.cliente} · del ${verFecha(d.desde)} al ${verFecha(d.hasta)}`, negritas,
+    columnas: [{ titulo: "Fecha", ancho: 30 }, { titulo: "Qué se hizo", ancho: 80 }], filas,
+  };
+}
+
+// Sin una selección guardada van todas menos las internas.
+export const vaEnElReporte = (a: ActividadCompleta, excluidas: string[] | null) => (excluidas ? !excluidas.includes(a.clave) : !a.interna);
 
 // Qué lleva el PDF que recibe el cliente (P2e.2): cada sección se marca o se quita; «factura» pone aparte la factura del mes de la firma.
 export const SECCIONES_REPORTE: Record<string, string> = {
-  servicios: "Servicios realizados en el mes", solicitudes: "Solicitudes atendidas", tramites: "Trámites y en qué paso van", documentos: "Documentos preparados", facturas: "Facturas del mes (ventas, notas y compras)", itbis: "ITBIS", retenciones: "Retenciones e ISR",
+  servicios: "Actividades del mes", solicitudes: "Solicitudes atendidas", tramites: "Trámites y en qué paso van", documentos: "Documentos preparados", facturas: "Facturas del mes (ventas, notas y compras)", itbis: "ITBIS", retenciones: "Retenciones e ISR",
   declaraciones: "Declaraciones y notificaciones", pendientes: "Pendientes del cliente", cuenta: "Su cuenta con la firma", factura: "La factura del mes de la firma",
 };
 export const INCLUIR_TODO = Object.keys(SECCIONES_REPORTE);
@@ -41,7 +114,8 @@ export function leerIncluir(fd: FormData): string[] {
   return INCLUIR_TODO.filter((k) => marcadas.includes(k));
 }
 
-export const ESTADOS_REPORTE: Record<string, string> = { borrador: "En preparación", revisado: "Revisado", aprobado: "Aprobado", enviado: "Enviado" };
+// Rediseño, entrega 8: ya no hay cadena de revisión. «revisado» es de reportes viejos y cuenta como no generado.
+export const ESTADOS_REPORTE: Record<string, string> = { borrador: "No generado", revisado: "No generado", aprobado: "Listo", enviado: "Enviado" };
 const ESTADO_DECLARACION: Record<string, string> = { presentada: "Presentada", en_cero: "Presentada en cero", pendiente: "Pendiente", vencida: "Vencida sin presentar" };
 const ESTADO_NOTIFICACION: Record<string, string> = { pendiente: "Por enviar", enviada: "Enviada, sin pagar", pagada: "Pagada" };
 
@@ -50,7 +124,7 @@ export const huellaReporte = (d: DatosReporte) => createHash("sha256").update(JS
 // Para saber si cambió algo después de aprobar, lo de hoy se compara solo en las partes que tenía lo aprobado.
 export function comoLoAprobado(hoy: DatosReporte, aprobado: DatosReporte | null): DatosReporte {
   const d = { ...hoy };
-  for (const k of ["solicitudes", "tramites", "documentos"] as const) if (aprobado && aprobado[k] === undefined) delete d[k];
+  for (const k of ["solicitudes", "tramites", "documentos", "actividades"] as const) if (aprobado && aprobado[k] === undefined) delete d[k];
   return d;
 }
 
@@ -189,8 +263,12 @@ export async function armarReporte(tx: Tx, empresaId: string, periodo: string, h
   }
   if (cuenta && Number(cuenta.saldo) > 0) pendientes.push(`Saldo pendiente con la firma: RD$${verMonto(cuenta.saldo)}.`);
 
+  const [guardado] = await tx<{ excluidas: string[] | null }[]>`SELECT excluidas FROM reportes_mensuales WHERE periodo = ${periodo}`;
+  const actividades = (await actividadesDelMes(tx, periodo)).filter((a) => vaEnElReporte(a, guardado?.excluidas ?? null))
+    .map(({ interna: _i, ...a }): Actividad => a);
+
   return {
-    periodo, mes: nombrePeriodo(periodo), empresa: nombre, servicios,
+    periodo, mes: nombrePeriodo(periodo), empresa: nombre, servicios, actividades,
     ventas: await montos(tx, "ventas", desde, hasta), notas: await montos(tx, "notas", desde, hasta), compras: await montos(tx, "compras", desde, hasta),
     itbis, retenciones,
     declaraciones: mes.declaraciones.map((d) => ({ nombre: d.nombre, estado: ESTADO_DECLARACION[d.estado], monto: d.monto, vence: d.vence })),
@@ -208,7 +286,17 @@ export function tablaReporte(d: DatosReporte, notas: string | null, base: { empr
   const va = (k: string) => incluir.includes(k);
   const seccion = (t: string) => { negritas.push(filas.length); filas.push([t.replace("{n}", String(++n)), "", ""]); };
   const delMes = (d.cuenta?.facturas ?? []).filter((f) => f.fecha.slice(0, 7).replace("-", "") === d.periodo);
-  if (va("servicios")) {
+  if (va("servicios") && d.actividades) {
+    seccion("{n}. Actividades del mes");
+    if (d.actividades.length === 0) filas.push(["Sin actividades en el mes", "", ""]);
+    for (const [grupo, titulo] of Object.entries(GRUPOS_ACTIVIDAD)) {
+      const de = d.actividades.filter((a) => a.grupo === grupo);
+      if (!de.length) continue;
+      negritas.push(filas.length);
+      filas.push([titulo, "", ""]);
+      for (const a of de) filas.push([`${verFecha(a.fecha)}${a.quien ? ` · ${a.quien}` : ""}`, a.que, ""]);
+    }
+  } else if (va("servicios")) {
     seccion("{n}. Servicios realizados en el mes");
     if (d.servicios.length === 0) filas.push(["Sin gestiones anotadas", "", ""]);
     for (const s of d.servicios) filas.push([`${verFecha(s.fecha)} · ${s.tipo}`, s.descripcion, ""]);

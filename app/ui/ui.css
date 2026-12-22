@@ -358,3 +358,8 @@ a.ui-linea:hover { background: var(--fila-alterna); text-decoration: none; }
 .ui-guardar-fijo > div:last-child > button { box-shadow: 0 2px 10px rgb(0 0 0 / 0.25); }
 .ui-avance { display: grid; gap: 4px; max-width: 320px; margin: 0 0 12px; }
 .ui-avance progress { width: 100%; height: 8px; accent-color: var(--verde, #003d19); }
+
+/* Avance del mes (Tareas del mes) */
+.ui-avance { display: grid; gap: 4px; margin-bottom: 14px; max-width: 520px; }
+.ui-avance label { font-weight: 650; }
+.ui-avance progress { width: 100%; height: 10px; accent-color: var(--ok); }

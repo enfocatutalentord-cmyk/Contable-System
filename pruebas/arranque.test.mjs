@@ -9,7 +9,7 @@ import { cambiarActivo } from "../lib/ficha.ts";
 import { CATALOGO_RD, nivelDeCodigo, TIPO_POR_CLASE } from "../lib/catalogo-rd.ts";
 import { avisosDe, listarAcuerdos, listarRecurrentes, prepararIgualas, prepararRecurrenteAhora, prepararRecurrentes } from "../lib/igualas-db.ts";
 import { estadoDelMes } from "../lib/impuestos-mes.ts";
-import { generarTareas, listarTareas } from "../lib/tareas.ts";
+import { generarTareas, tareasDelMes } from "../lib/tareas.ts";
 
 test("lo que vence antes del arranque se corta; el mismo día y después, no; sin fecha no se corta nada", () => {
   assert.equal(antesDelArranque("2026-11-30", "2026-12-01"), true);
@@ -134,7 +134,7 @@ test("tareas del mes: no se crean ni se listan las que terminaban antes del arra
   assert.ok((await comoFirma((tx) => generarTareas(tx, firma, "2026-10"))) > 0);
   await arrancar("2026-12-01");
   assert.equal(await comoFirma((tx) => generarTareas(tx, firma, "2026-11")), 0);
-  assert.equal((await comoFirma((tx) => listarTareas(tx, firma, "2026-10"))).length, 0, "las de octubre ya creadas no se muestran");
+  assert.equal((await comoFirma((tx) => tareasDelMes(tx, firma, "2026-10", "firma"))).length, 0, "las de octubre ya creadas no se muestran");
   assert.ok((await comoFirma((tx) => generarTareas(tx, firma, "2026-12"))) > 0);
 });
 

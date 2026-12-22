@@ -90,7 +90,7 @@ test("el aviso del reporte sale dos días antes del 30, es urgente ese día y se
   const a28 = await texto("2026-11-28");
   assert.equal(a28.length, 1);
   assert.equal(a28[0].nivel, "aviso");
-  assert.match(a28[0].texto, /Reporte mensual de noviembre: falta aprobarlo y enviarlo \(sale el 30\)/);
+  assert.match(a28[0].texto, /Reporte mensual de noviembre: falta generar el PDF y enviarlo \(sale el 30\)/);
   assert.match(a28[0].enlace, /bitacora\/reporte\?mes=2026-11/);
   assert.equal((await texto("2026-11-30"))[0].nivel, "urgente");
   assert.match((await texto("2026-12-29"))[0].texto, /Reporte mensual de diciembre: sin preparar/, "diciembre no tiene reporte aún");

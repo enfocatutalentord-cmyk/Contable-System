@@ -1,7 +1,7 @@
 import { llevaContabilidad } from "@/lib/reportes";
 import { CATEGORIAS_PRECIO, GRUPOS_SERVICIO, preciosVigentes } from "@/lib/precios";
 import { tablaFactura, tablaPropuesta } from "@/lib/pdf-documentos";
-import { armarReporte, tablaReporte, type DatosReporte } from "@/lib/reporte-mensual";
+import { armarReporte, tablaReporte, type DatosReporte, actividadesEntre, tablaActividades } from "@/lib/reporte-mensual";
 import { proyeccionDe, tablaProyeccion } from "@/lib/proyeccion";
 import { FORMAS_ANTICIPO } from "@/lib/anticipos";
 import { FORMAS_COBRO_CARGO } from "@/lib/cargos";
@@ -487,6 +487,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
         const d = r?.datos && (r.estado === "aprobado" || r.estado === "enviado") ? r.datos : await armarReporte(tx, id, periodo, hoyISO());
         return [`reporte-mensual-${empresa.rnc ?? "cliente"}-${sp.mes}`, tablaReporte(d, r?.notas ?? null, base, r?.incluir)] as [string, Tabla];
       });
+    }
+    if (reporte === "reporte-actividades" && /^\d{4}-\d{2}-\d{2}$/.test(sp.desde ?? "") && /^\d{4}-\d{2}-\d{2}$/.test(sp.hasta ?? "") && sp.desde <= sp.hasta) {
+      // Varios meses (rediseño, entrega 8): trimestre, semestre o año.
+      return conEmpresa(id, async (tx) => [`actividades-${empresa.rnc ?? "cliente"}-${sp.desde}-${sp.hasta}`,
+        tablaActividades(await actividadesEntre(tx, sp.desde, sp.hasta), base, { cliente: empresa.nombre, desde: sp.desde, hasta: sp.hasta })] as [string, Tabla]);
     }
     if (reporte === "proyeccion" && /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.mes ?? "")) {
       // Proyección de cierre fiscal (bloque 4c), con las cifras de hoy.

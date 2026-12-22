@@ -9,33 +9,32 @@ import { moverMes, nombreMes } from "@/lib/bitacora";
 import { conEmpresa } from "@/lib/db";
 import { hoyISO, verFecha, verMonto } from "@/lib/montos";
 import { puede, puedeOPide } from "@/lib/permisos";
-import { armarReporte, comoLoAprobado, type DatosReporte, ESTADOS_REPORTE, huellaReporte, INCLUIR_TODO, SECCIONES_REPORTE } from "@/lib/reporte-mensual";
-import { aprobarReporte, guardarNotasReporte, guardarSeccionesReporte, quitarAprobacion, revisarReporte } from "../../reporte-acciones";
+import { actividadesDelMes, armarReporte, comoLoAprobado, type ActividadCompleta, type DatosReporte, ESTADOS_REPORTE, GRUPOS_ACTIVIDAD, huellaReporte, INCLUIR_TODO, SECCIONES_REPORTE, vaEnElReporte } from "@/lib/reporte-mensual";
+import { RangoFechas } from "@/app/ui/rango-fechas";
+import { aprobarReporte, enviarReporteAAprobacion, guardarActividadesReporte, guardarNotasReporte, guardarSeccionesReporte, quitarAprobacion } from "../../reporte-acciones";
 
 export const metadata = { title: "Reporte mensual · Empire Tax & Legal" };
 
-type Fila = { id: string; estado: string; notas: string | null; incluir: string[]; datos: DatosReporte | null; huella: string | null;
-  preparado: string | null; preparado_en: Date | null; revisado: string | null; revisado_en: Date | null;
+type Fila = { id: string; estado: string; notas: string | null; incluir: string[]; excluidas: string[] | null; datos: DatosReporte | null; huella: string | null;
   aprobado: string | null; aprobado_en: Date | null; enviado_en: Date | null };
 const fechaHora = (d: Date | null) => d?.toLocaleString("es-DO", { timeZone: "America/Santo_Domingo", dateStyle: "short", timeStyle: "short" }) ?? "";
 
-// Reporte mensual al cliente (bloque 4b, Documento maestro, sección 8): se arma solo con lo registrado del mes. La coordinadora lo
-// prepara, la socia o la contadora lo revisa, Patricia lo aprueba (queda guardado tal cual) y sale por WhatsApp con su PDF.
+// Reporte mensual al cliente: se arma solo con lo registrado del mes. Se eligen las actividades, se genera el PDF (queda guardado tal cual)
+// y se envía por WhatsApp o correo. La aprobación previa es opcional.
 export default async function ReporteMensual({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ mes?: string }> }) {
   const { id } = await params;
   const sp = await searchParams;
-  const { empresa, permisos, conAprobacion, usuario } = await accesoEmpresa(id);
+  const { empresa, permisos, usuario } = await accesoEmpresa(id);
   const hoy = hoyISO();
   const mes = /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.mes ?? "") ? sp.mes! : moverMes(hoy.slice(0, 7), -1);
   const periodo = mes.replace("-", "");
-  const { r, vivo } = await conEmpresa(id, async (tx) => {
+  const { r, vivo, actividades, enviados } = await conEmpresa(id, async (tx) => {
     const [r] = await tx<Fila[]>`
-      SELECT m.id, m.estado, m.notas, m.incluir, m.datos, m.huella, up.nombre AS preparado, m.preparado_en, ur.nombre AS revisado, m.revisado_en,
-             ua.nombre AS aprobado, m.aprobado_en, m.enviado_en
-        FROM reportes_mensuales m LEFT JOIN usuarios up ON up.id = m.preparado_por LEFT JOIN usuarios ur ON ur.id = m.revisado_por
-        LEFT JOIN usuarios ua ON ua.id = m.aprobado_por
-       WHERE m.periodo = ${periodo}`;
-    return { r, vivo: await armarReporte(tx, id, periodo, hoy) };
+      SELECT m.id, m.estado, m.notas, m.incluir, m.excluidas, m.datos, m.huella, ua.nombre AS aprobado, m.aprobado_en, m.enviado_en
+        FROM reportes_mensuales m LEFT JOIN usuarios ua ON ua.id = m.aprobado_por WHERE m.periodo = ${periodo}`;
+    const enviados = await tx<{ periodo: string; enviado_en: Date }[]>`
+      SELECT periodo, enviado_en FROM reportes_mensuales WHERE estado = 'enviado' AND enviado_en IS NOT NULL ORDER BY periodo DESC LIMIT 24`;
+    return { r, enviados, vivo: await armarReporte(tx, id, periodo, hoy), actividades: await actividadesDelMes(tx, periodo) };
   });
   const estado = r?.estado ?? "borrador";
   const aprobado = estado === "aprobado" || estado === "enviado";
@@ -48,7 +47,8 @@ export default async function ReporteMensual({ params, searchParams }: { params:
     <Pagina
       migas={[{ texto: "Clientes" }, { texto: "Bitácora del cliente", href: `/e/${id}/bitacora?mes=${mes}` }, { texto: "Reporte mensual" }]}
       titulo={`Reporte mensual · ${nombreMes(mes)}`}
-      descripcion={`Lo que la firma hizo por ${empresa.nombre} en el mes, con sus impuestos y pendientes. Sale con la factura del mes.`}
+      descripcion={`${empresa.nombre} · lo que la firma hizo en el mes, con sus impuestos y pendientes. Sale con la factura del mes.`}
+      aLaVista
       acciones={puede(permisos, "exportar") ? <Descargar href={`/e/${id}/exportar/reporte-mensual?mes=${mes}`} /> : undefined}
     >
       <nav className="ui-filtros" aria-label="Mes">
@@ -60,28 +60,34 @@ export default async function ReporteMensual({ params, searchParams }: { params:
 
       <div className="ui-pila">
       <Panel>
-        <ol className="pasos-reporte">
-          <li className={r?.preparado_en ? "hecho" : undefined}>{r?.preparado_en && <Icono nombre="check" />}Preparado{r?.preparado && ` por ${r.preparado} el ${fechaHora(r.preparado_en)}`}</li>
-          <li className={r?.revisado_en ? "hecho" : undefined}>{r?.revisado_en && <Icono nombre="check" />}Revisado{r?.revisado && ` por ${r.revisado} el ${fechaHora(r.revisado_en)}`}</li>
-          <li className={r?.aprobado_en ? "hecho" : undefined}>{r?.aprobado_en && <Icono nombre="check" />}Aprobado{r?.aprobado && ` por ${r.aprobado} el ${fechaHora(r.aprobado_en)}`}</li>
-          <li className={r?.enviado_en ? "hecho" : undefined}>{r?.enviado_en && <Icono nombre="check" />}Enviado{r?.enviado_en && ` el ${fechaHora(r.enviado_en)}`}</li>
-        </ol>
-        {cambio && <p className="error">Después de aprobarlo cambió algo del mes. Si corresponde, quita la aprobación y vuelve a aprobarlo.</p>}
+        <p style={{ margin: 0 }}>
+          {r?.aprobado_en ? <>PDF generado el {fechaHora(r.aprobado_en)}{r.aprobado && ` por ${r.aprobado}`}.</> : "Todavía no se ha generado el PDF de este mes."}
+          {r?.enviado_en && ` Enviado el ${fechaHora(r.enviado_en)}.`}
+        </p>
+        {cambio && <p className="error">Después de generarlo cambió algo del mes. Si corresponde, pulsa «Volver a generar».</p>}
         <div className="fila" style={{ alignItems: "flex-start" }}>
-          {estado === "borrador" && puedeOPide(permisos, conAprobacion, "cerrar") && (
-            <Formulario accion={revisarReporte.bind(null, id, periodo)} boton="Marcar como revisado" className="fila"><span /></Formulario>
-          )}
-          {!aprobado && puede(permisos, "empresa") && (
-            <Formulario accion={aprobarReporte.bind(null, id, periodo)} boton="Aprobar el reporte" className="fila"><span /></Formulario>
+          {!aprobado && puede(permisos, "registrar") && (
+            <Formulario accion={aprobarReporte.bind(null, id, periodo)} boton="Generar PDF" className="fila"><span /></Formulario>
           )}
           {aprobado && r && equipo && puede(permisos, "exportar") && (
-            <EnviarWhatsApp empresaId={id} clave="reporte_mensual" docRef={{ tipo: "reporte", id: r.id }} />
+            <EnviarWhatsApp empresaId={id} clave="reporte_mensual" docRef={{ tipo: "reporte", id: r.id }} etiqueta="Enviar" conCorreo />
           )}
-          {aprobado && puede(permisos, "empresa") && (
-            <Formulario accion={quitarAprobacion.bind(null, id, periodo)} boton="Quitar la aprobación" className="fila"><span /></Formulario>
+          {aprobado && puede(permisos, "registrar") && (
+            <Formulario accion={quitarAprobacion.bind(null, id, periodo)} boton="Volver a generar" className="fila boton-chico"><span /></Formulario>
+          )}
+          {!aprobado && puede(permisos, "registrar") && (
+            <Formulario accion={enviarReporteAAprobacion.bind(null, id, periodo)} boton="Enviar a aprobación" className="fila boton-chico"><span /></Formulario>
           )}
         </div>
-        {!aprobado && !puede(permisos, "empresa") && <p className="sub" style={{ marginBottom: 0 }}>Lo aprueba un administrador de la firma (Patricia).</p>}
+      </Panel>
+
+      <Panel titulo={`Actividades del mes (${actividades.length})`}>
+        {actividades.length === 0 ? <p className="sub" style={{ margin: 0 }}>No hay actividades anotadas en el mes.</p> : !aprobado && puede(permisos, "registrar") ? (
+          <Formulario key={JSON.stringify(r?.excluidas ?? null)} accion={guardarActividadesReporte.bind(null, id, periodo)} boton="Guardar la selección">
+            <Actividades lista={actividades} excluidas={r?.excluidas ?? null} elegir />
+            <p className="sub" style={{ margin: 0 }}>Lo marcado va en el PDF. Los comentarios internos salen desmarcados.</p>
+          </Formulario>
+        ) : <Actividades lista={actividades} excluidas={r?.excluidas ?? null} />}
       </Panel>
 
       <Panel titulo="Qué lleva el PDF del cliente">
@@ -111,8 +117,59 @@ export default async function ReporteMensual({ params, searchParams }: { params:
       </Panel>
 
       <Reporte d={d} incluir={incluir} />
+
+      {enviados.length > 0 && (
+        <Panel titulo="Reportes enviados">
+          <ul style={{ margin: 0, paddingLeft: 18 }}>
+            {enviados.map((e) => {
+              const m = `${e.periodo.slice(0, 4)}-${e.periodo.slice(4)}`;
+              return <li key={e.periodo}><Link href={`/e/${id}/bitacora/reporte?mes=${m}`}>{nombreMes(m)}</Link> · enviado el {fechaHora(e.enviado_en)}</li>;
+            })}
+          </ul>
+        </Panel>
+      )}
+
+      {puede(permisos, "exportar") && (
+        <Panel titulo="Reporte de varios meses">
+          <p className="sub" style={{ marginTop: 0 }}>Trimestral, semestral o anual: las actividades entre dos fechas, en PDF.</p>
+          <form method="get" action={`/e/${id}/exportar/reporte-actividades`} target="_blank" className="ui-filtros">
+            <input type="hidden" name="formato" value="pdf" />
+            <RangoFechas desde={`${hoy.slice(0, 4)}-01-01`} hasta={hoy} obligatorio />
+            <button className="ui-boton" type="submit">Ver PDF</button>
+          </form>
+        </Panel>
+      )}
       </div>
     </Pagina>
+  );
+}
+
+function Actividades({ lista, excluidas, elegir }: { lista: ActividadCompleta[]; excluidas: string[] | null; elegir?: boolean }) {
+  return (
+    <div style={{ display: "grid", gap: 10 }}>
+      {Object.entries(GRUPOS_ACTIVIDAD).map(([grupo, titulo]) => {
+        const de = lista.filter((a) => a.grupo === grupo && (elegir || vaEnElReporte(a, excluidas)));
+        if (!de.length) return null;
+        return (
+          <div key={grupo}>
+            <strong>{titulo}</strong>
+            <ul style={{ margin: "4px 0 0", paddingLeft: elegir ? 0 : 18, listStyle: elegir ? "none" : undefined }}>
+              {de.map((a) => {
+                const texto = <>{verFecha(a.fecha)} · {a.que}{a.quien && <span className="sub"> · {a.quien}</span>}{a.interna && <> <Chip>Interno</Chip></>}</>;
+                return (
+                  <li key={a.clave}>
+                    {elegir ? <label style={{ flexDirection: "row", alignItems: "flex-start", gap: 8, fontWeight: 400 }}>
+                      <input type="checkbox" name="actividad" value={a.clave} defaultChecked={vaEnElReporte(a, excluidas)} style={{ minHeight: 0, marginTop: 4 }} />
+                      <span>{texto}</span>
+                    </label> : texto}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -131,11 +188,11 @@ function Reporte({ d, incluir }: { d: DatosReporte; incluir: string[] }) {
   const num = (t: string) => `${++n}. ${t}`;
   return (
     <div className="reporte-mensual">
-      <Seccion va={incluir.includes("servicios")} titulo={num("Servicios realizados en el mes")}>
+      {!d.actividades && <Seccion va={incluir.includes("servicios")} titulo={num("Servicios realizados en el mes")}>
         {d.servicios.length === 0 ? <p className="sub">Sin gestiones anotadas en la bitácora.</p> : (
           <ul>{d.servicios.map((s, i) => <li key={i}><strong>{verFecha(s.fecha)}</strong> · {s.tipo}: {s.descripcion}{s.estado !== "hecha" && <em> ({s.estado.replace("_", " ")})</em>}</li>)}</ul>
         )}
-      </Seccion>
+      </Seccion>}
       {d.solicitudes && (
         <Seccion va={incluir.includes("solicitudes")} titulo={num("Solicitudes atendidas")}>
           {d.solicitudes.length === 0 ? <p className="sub">Sin solicitudes atendidas en el mes.</p> : (

@@ -259,14 +259,14 @@ export async function alertasDeEmpresa(tx: Tx, d: { empresaId: string; hoy: stri
       if (Number(n) === 0) poner("documentos", "aviso", "No ha enviado documentos este mes (facturas de compras para el 606)", `${base}/recepcion`, hoy,
         { clave: "facturas_606", extra: { mes: `${MESES[Number(periodos[0].slice(4)) - 1]} ${periodos[0].slice(0, 4)}` } });
     }
-    // Reporte mensual del día 30 (P2e.2): desde dos días antes del 30 (o del último día del mes) avisa si el reporte del mes no está aprobado.
+    // Reporte mensual del día 30 (P2e.2): desde dos días antes del 30 (o del último día del mes) avisa si el reporte del mes no está generado.
     {
       const anio = Number(hoy.slice(0, 4)), mes = Number(hoy.slice(5, 7));
       const diaReporte = Math.min(30, new Date(Date.UTC(anio, mes, 0)).getUTCDate());
       if (Number(hoy.slice(8)) >= diaReporte - 2 && !antesDelArranque(`${hoy.slice(0, 7)}-${String(diaReporte).padStart(2, "0")}`, arranque)) {
         const [r] = await tx<{ estado: string }[]>`SELECT estado FROM reportes_mensuales WHERE periodo = ${hoy.slice(0, 7).replace("-", "")}`;
         if (!r || !["aprobado", "enviado"].includes(r.estado)) {
-          poner("reporte", Number(hoy.slice(8)) >= diaReporte ? "urgente" : "aviso", `Reporte mensual de ${MESES[mes - 1]}: ${r ? "falta aprobarlo y enviarlo" : "sin preparar"} (sale el ${diaReporte})`, `${base}/bitacora/reporte?mes=${hoy.slice(0, 7)}`);
+          poner("reporte", Number(hoy.slice(8)) >= diaReporte ? "urgente" : "aviso", `Reporte mensual de ${MESES[mes - 1]}: ${r ? "falta generar el PDF y enviarlo" : "sin preparar"} (sale el ${diaReporte})`, `${base}/bitacora/reporte?mes=${hoy.slice(0, 7)}`);
         }
       }
     }

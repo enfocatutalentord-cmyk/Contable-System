@@ -6,7 +6,6 @@ import { clientesDeFirma, equipoDe } from "@/lib/firma";
 import { Formulario } from "@/app/formulario";
 import { Pagina, Vacio } from "@/app/ui/componentes";
 import { hoyISO } from "@/lib/montos";
-import { asignarEnElChat } from "../../chat-acciones";
 import { Actualizar, Escribir } from "./piezas";
 
 export const metadata = { title: "Chat del equipo · Empire Tax & Legal" };
@@ -15,9 +14,8 @@ const cuando = (d: Date) => d.toLocaleString("es-DO", { timeZone: "America/Santo
 
 // Chat del equipo (rediseño por menú, entrega C): una sola conversación entre quienes trabajan en la plataforma. Si algo es de un cliente,
 // se menciona en el mensaje. Se abre desde la barra de arriba.
-export default async function Chat({ params, searchParams }: { params: Promise<{ fid: string }>; searchParams: Promise<{ asignar?: string }> }) {
+export default async function Chat({ params }: { params: Promise<{ fid: string }> }) {
   const { fid } = await params;
-  const sp = await searchParams;
   const { firma, usuario } = await accesoFirma(fid, false);
   if (await soloCliente(fid, usuario.id)) notFound();
   const clientes = await clientesDeFirma(fid, usuario.id, firma.administrador, true);
@@ -29,33 +27,9 @@ export default async function Chat({ params, searchParams }: { params: Promise<{
     <Pagina
       migas={[{ texto: "Firma", href: `/firma/${fid}` }, { texto: "Chat del equipo" }]}
       titulo="Chat del equipo"
+      acciones={firma.administrador ? <Link className="ui-boton" href={`/firma/${fid}/tareas/nueva`}>Crear tarea</Link> : undefined}
       descripcion="Un solo chat para todo el equipo: escribe cualquier cosa y responde quien pueda primero. Si es de un cliente, nómbralo en el mensaje. No salen correos ni mensajes de WhatsApp, y los mensajes no se borran."
     >
-      {firma.administrador && (
-        <details className="ui-panel" style={{ marginBottom: 14, maxWidth: 820 }} open={sp.asignar === "1" || undefined}>
-          <summary><strong>Asignar algo a alguien</strong></summary>
-          <div className="cuerpo">
-          <p className="sub" style={{ marginTop: 0 }}>Queda en las tareas de esa persona y se avisa aquí en el chat.</p>
-          <Formulario accion={asignarEnElChat.bind(null, fid)} boton="Asignar" className="fila">
-            <label>Para quién
-              <select name="persona" required defaultValue="">
-                <option value="" disabled>Elige</option>
-                {equipo.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
-              </select>
-            </label>
-            <label style={{ flex: "3 1 260px" }}>Qué hay que hacer<input name="que" required maxLength={200} placeholder="Ej.: hacer la carta de trabajo del cliente" /></label>
-            <label>Para cuándo<input type="date" name="fecha" defaultValue={hoyISO()} required /></label>
-            <label>Hora (opcional)<input type="time" name="hora" /></label>
-            <label style={{ flex: "2 1 220px" }}>Cliente (opcional)
-              <select name="empresa" defaultValue="">
-                <option value="">Ninguno</option>
-                {clientes.filter((c) => !c.propia && c.activa).map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
-              </select>
-            </label>
-          </Formulario>
-          </div>
-        </details>
-      )}
       <section className="chat-hilo-abierto" aria-label="Chat del equipo">
         <div className="chat-mensajes" role="log" aria-live="polite">
           {mensajes.length === 0 && <Vacio icono="chat" titulo="Todavía no hay mensajes" texto="Escribe el primero." />}

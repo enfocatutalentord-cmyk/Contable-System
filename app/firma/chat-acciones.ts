@@ -27,26 +27,6 @@ export async function enviarMensajeChat(firmaId: string, _: Estado, fd: FormData
   return { ok: "" };
 }
 
-// Lo que Patricia le asigna al equipo (entrega D): queda como tarea de esa persona y se ve en el chat. Solo administradoras.
-export async function asignarEnElChat(firmaId: string, _: Estado, fd: FormData): Promise<Estado> {
-  const { usuario } = await accesoFirma(firmaId); // solo administradoras
-  const persona = String(fd.get("persona") ?? ""), que = String(fd.get("que") ?? ""), fecha = String(fd.get("fecha") ?? "");
-  const hora = String(fd.get("hora") ?? "") || null, empresa = String(fd.get("empresa") ?? "");
-  try {
-    if (!esUuid(persona)) return { error: "Elige a quién se le asigna." };
-    const empresaId = empresa && esUuid(empresa) ? empresa : null;
-    await conUsuario(usuario.id, (tx) => crearTareaSuelta(tx, { firmaId, tipo: "asignada", titulo: que, fecha, hora, responsableId: persona, empresaId, creadoPor: usuario.id }));
-    const nombre = (await equipoDe(firmaId)).find((p) => p.id === persona)?.nombre ?? "el equipo";
-    await enviarMensaje(firmaId, usuario.id, `Asignado a ${nombre}: ${que.trim()} · para el ${fecha.split("-").reverse().join("/")}${hora ? ` a las ${hora}` : ""}.`,
-      { empresaId, enlace: `/firma/${firmaId}/tareas?mes=${fecha.slice(0, 7)}` });
-  } catch (e) {
-    if (e instanceof ErrorTarea || e instanceof ErrorChat) return { error: e.message };
-    return { error: mensajeError(e) };
-  }
-  revalidatePath(`/firma/${firmaId}`, "layout");
-  return { ok: "Asignado: ya está en sus tareas y en el chat." };
-}
-
 // Lo llama la pantalla al abrir el chat con mensajes nuevos.
 export async function marcarLeidoChat(firmaId: string): Promise<void> {
   try {

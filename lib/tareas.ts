@@ -7,8 +7,9 @@ import { hoyISO } from "./montos.ts";
 // Son de la firma, no de un cliente: se leen con la conexión de la firma y siempre filtradas por firma_id.
 
 export const ALCANCES: Record<string, string> = {
-  firma: "Una para la firma", todos: "Una por cliente activo", tss: "Una por cliente con TSS", iguala: "Una por cliente con iguala",
+  firma: "Una para la firma", todos: "Una por cliente activo", tss: "Una por cliente con TSS", iguala: "Una por cliente con iguala", cliente: "Un cliente en particular",
 };
+export const CATEGORIAS_TAREA: Record<string, string> = { igualas: "Igualas", facturas: "Facturas del mes", impuestos: "Impuestos", otras: "Otras" };
 // Dónde se ven las tareas (rediseño R2): las de igualas y cobros, en Contabilidad Empire; las demás, en la Firma.
 export type SeccionTarea = "firma" | "empire";
 export const SECCIONES_TAREA: Record<SeccionTarea, string> = { firma: "Firma (trabajo a los clientes)", empire: "Contabilidad Empire (igualas y cobros)" };
@@ -17,6 +18,7 @@ export const DIAS_SEMANA = ["", "lunes", "martes", "miércoles", "jueves", "vier
 export type Plantilla = {
   id: string; orden: number; titulo: string; dia_desde: number | null; dia_hasta: number | null; dia_semana: number | null; alcance: string; activa: boolean; seccion: SeccionTarea;
   responsable_id: string | null; responsable: string | null; // «Responsable de» (rediseño por menú, entrega D)
+  empresa_id: string | null; cliente: string | null; detalle: string | null; categoria: string; desde_fecha: string | null;
 };
 
 const ultimoDia = (a: number, m: number) => new Date(Date.UTC(a, m, 0)).getUTCDate();
@@ -38,8 +40,9 @@ export function fechasDe(p: Pick<Plantilla, "dia_desde" | "dia_hasta" | "dia_sem
 }
 
 export const listarPlantillas = (tx: Tx, firmaId: string, seccion: SeccionTarea | null = null) => tx<Plantilla[]>`
-  SELECT p.id, p.orden, p.titulo, p.dia_desde, p.dia_hasta, p.dia_semana, p.alcance, p.activa, p.seccion, p.responsable_id, u.nombre AS responsable
-    FROM plantillas_tarea p LEFT JOIN usuarios u ON u.id = p.responsable_id
+  SELECT p.id, p.orden, p.titulo, p.dia_desde, p.dia_hasta, p.dia_semana, p.alcance, p.activa, p.seccion, p.responsable_id, u.nombre AS responsable,
+         p.empresa_id, e.nombre AS cliente, p.detalle, p.categoria, to_char(p.desde_fecha, 'YYYY-MM-DD') AS desde_fecha
+    FROM plantillas_tarea p LEFT JOIN usuarios u ON u.id = p.responsable_id LEFT JOIN empresas e ON e.id = p.empresa_id
    WHERE p.firma_id = ${firmaId} AND (${seccion}::text IS NULL OR p.seccion = ${seccion}) ORDER BY p.orden, p.titulo`;
 
 // Crea las tareas del mes que falten (no repite: una por plantilla, cliente y período). Cada una le cae a quien es responsable de ese renglón;
@@ -58,8 +61,8 @@ export async function generarTareas(tx: Tx, firmaId: string, mes: string): Promi
   let creadas = 0;
   for (const p of plantillas) {
     const para = p.alcance === "firma" ? [null]
-      : clientes.filter((c) => p.alcance === "todos" || (p.alcance === "tss" && c.tiene_tss) || (p.alcance === "iguala" && c.tipo_cliente === "iguala")).map((c) => c.id);
-    for (const f of fechasDe(p, mes).filter((x) => !antesDelArranque(x.hasta, firma?.arranque ?? null))) {
+      : clientes.filter((c) => p.alcance === "todos" || (p.alcance === "cliente" && c.id === p.empresa_id) || (p.alcance === "tss" && c.tiene_tss) || (p.alcance === "iguala" && c.tipo_cliente === "iguala")).map((c) => c.id);
+    for (const f of fechasDe(p, mes).filter((x) => !antesDelArranque(x.hasta, firma?.arranque ?? null) && (!p.desde_fecha || x.hasta >= p.desde_fecha))) {
       for (const empresaId of para) {
         const responsable = delEquipo(p.responsable_id) ?? delEquipo(clientes.find((c) => c.id === empresaId)?.responsable_id);
         const r = await tx`
@@ -73,25 +76,46 @@ export async function generarTareas(tx: Tx, firmaId: string, mes: string): Promi
   return creadas;
 }
 
-// Además de las del cronograma: lo que se asigna a alguien, los recordatorios de la agenda y las entregas de trámites por enviar.
-export const TIPOS_TAREA: Record<string, string> = { cronograma: "Del cronograma", asignada: "Asignada", recordatorio: "Recordatorio", entrega: "Entrega por enviar", nota: "Nota con fecha" };
 export type Tarea = {
   id: string; titulo: string; desde: string; hasta: string; estado: string; empresa_id: string | null; cliente: string | null;
   responsable_id: string | null; responsable: string | null; hecha_por: string | null; hecha_en: Date | null;
   tipo: string; hora: string | null; creado_por: string | null; tramite_id: string | null; solicitud_id?: string | null;
 };
 
-// Las tareas de un mes. Con «arrastrar», además, lo asignado, los recordatorios y las entregas que quedaron pendientes de antes.
-export const listarTareas = (tx: Tx, firmaId: string, mes: string, seccion: SeccionTarea | null = null, arrastrar = false) => tx<Tarea[]>`
+// Tareas del mes (rediseño, entrega 8): solo las fijas que salen del cronograma; lo del día a día va en la agenda.
+export type TareaFija = Tarea & { plantilla_id: string | null; detalle: string | null; categoria: string };
+
+// Las del mes. Con «arrastrar», además, las que quedaron sin hacer de meses anteriores.
+export const tareasDelMes = (tx: Tx, firmaId: string, mes: string, seccion: SeccionTarea, arrastrar = false) => tx<TareaFija[]>`
   SELECT t.id, t.titulo, to_char(t.desde, 'YYYY-MM-DD') AS desde, to_char(t.hasta, 'YYYY-MM-DD') AS hasta, t.estado, t.empresa_id,
          e.nombre AS cliente, t.responsable_id, r.nombre AS responsable, h.nombre AS hecha_por, t.hecha_en,
-         t.tipo, to_char(t.hora, 'HH24:MI') AS hora, t.creado_por, t.tramite_id, t.solicitud_id
+         t.tipo, to_char(t.hora, 'HH24:MI') AS hora, t.creado_por, t.tramite_id, t.plantilla_id, p.detalle, COALESCE(p.categoria, 'otras') AS categoria
     FROM tareas t LEFT JOIN empresas e ON e.id = t.empresa_id LEFT JOIN usuarios r ON r.id = t.responsable_id LEFT JOIN usuarios h ON h.id = t.hecha_por
-   WHERE t.firma_id = ${firmaId}
-     AND NOT t.cancelada AND (to_char(t.desde, 'YYYY-MM') = ${mes} OR (${arrastrar} AND t.tipo <> 'cronograma' AND t.estado <> 'hecha' AND to_char(t.desde, 'YYYY-MM') < ${mes}))
-     AND (t.tipo <> 'cronograma' OR t.hasta >= COALESCE((SELECT fecha_arranque FROM firmas WHERE id = ${firmaId}), t.hasta))
-     AND (${seccion}::text IS NULL OR COALESCE((SELECT p.seccion FROM plantillas_tarea p WHERE p.id = t.plantilla_id), 'firma') = ${seccion})
-   ORDER BY t.estado = 'hecha', t.desde, t.hasta, t.hora NULLS LAST, t.titulo, e.nombre NULLS FIRST`;
+    LEFT JOIN plantillas_tarea p ON p.id = t.plantilla_id
+   WHERE t.firma_id = ${firmaId} AND t.tipo = 'cronograma' AND NOT t.cancelada
+     AND (to_char(t.desde, 'YYYY-MM') = ${mes} OR (${arrastrar} AND t.estado <> 'hecha' AND to_char(t.desde, 'YYYY-MM') < ${mes}))
+     AND t.hasta >= COALESCE((SELECT fecha_arranque FROM firmas WHERE id = ${firmaId}), t.hasta)
+     AND COALESCE(p.seccion, 'firma') = ${seccion}
+   ORDER BY t.hasta, t.desde, t.titulo, e.nombre NULLS FIRST`;
+
+export const CUADROS_TAREA = {
+  atrasadas: "Atrasadas", hoy: "Para hoy", semana: "Esta semana", proceso: "En proceso", hechas: "Hechas", nadie: "Sin responsable",
+} as const;
+export type CuadroTarea = keyof typeof CUADROS_TAREA;
+
+const masDias = (f: string, n: number) => new Date(Date.parse(`${f}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+
+export function enCuadro(t: Pick<Tarea, "desde" | "hasta" | "estado" | "responsable_id">, cuadro: CuadroTarea, hoy: string): boolean {
+  const hecha = t.estado === "hecha";
+  if (cuadro === "hechas") return hecha;
+  if (hecha) return false;
+  if (cuadro === "atrasadas") return t.hasta < hoy;
+  if (cuadro === "hoy") return t.desde <= hoy && t.hasta >= hoy;
+  if (cuadro === "proceso") return t.estado === "en_proceso";
+  if (cuadro === "nadie") return !t.responsable_id;
+  const lunes = masDias(hoy, -((new Date(`${hoy}T00:00:00Z`).getUTCDay() + 6) % 7));
+  return t.desde <= masDias(lunes, 6) && t.hasta >= lunes;
+}
 
 // Qué ve cada quien (entrega D): la administradora, todo; las demás personas, lo suyo, lo que no tiene responsable (para que no se quede
 // sin hacer) y lo que ellas mismas anotaron.

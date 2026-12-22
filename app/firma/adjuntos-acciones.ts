@@ -32,7 +32,7 @@ async function hacer(firmaId: string, ok: string, fn: (q: Awaited<ReturnType<typ
 }
 
 export async function adjuntarAccion(firmaId: string, destino: Destino, _: Estado, fd: FormData): Promise<Estado> {
-  if (!esUuid(destino.id) || !["tarea", "cita"].includes(destino.tipo)) return { error: "No se pudo adjuntar aquí." };
+  if (!esUuid(destino.id) || !["tarea", "cita", "plantilla"].includes(destino.tipo)) return { error: "No se pudo adjuntar aquí." };
   return hacer(firmaId, "Guardado.", async (q) => guardarAdjuntos(q, destino, await leerArchivos(fd, "archivo")));
 }
 

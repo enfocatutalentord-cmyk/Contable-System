@@ -14,7 +14,7 @@ Estado: **entregas 1 a 7 publicadas el 22-dic-2026**; las demás sin empezar. Ca
 | 5 | Trámites | Pasos uno debajo del otro y editables, plantillas en Configuración, nombre provisional que se vuelve cliente |
 | 6 | Notificaciones, Bandeja de envío y Por aprobar | Aviso con sonido, comprobante de envío, aprobar / devolver / rechazar |
 | 7 | Inicio de la firma | Vencidos y para hoy, «Lo más urgente», pendientes de otros usuarios |
-| 8 | Tareas del mes, Reportes del mes y Mensajes | Tarea fija mensual, «Generar PDF» y «Generar todos», plantillas con grupo de clientes |
+| 8 | Tareas del mes, Reportes del mes y Mensajes | Tarea fija mensual, «Generar PDF» y «Generar todos», plantillas con grupo de clientes (hecha en la rama, sin publicar) |
 | 9 | Clientes | Ficha única, lista por tipo, «Esporádico» pasa a «Por facturación» |
 | 10 | Facturación | Catálogo en tarjetas, factura con vista previa, Abonos y pagos, reportes |
 | 11 | Propuestas y cotizaciones | Anticipo del 60 % y factura final, también desde solicitudes y trámites |

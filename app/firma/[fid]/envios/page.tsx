@@ -5,6 +5,7 @@ import { FichaLateral } from "@/app/ui/ficha-lateral";
 import { EnviarWhatsApp } from "@/app/whatsapp";
 import { accesoEmpresa, accesoFirma, soloCliente } from "@/lib/acceso";
 import { GRUPOS_ENVIO, type GrupoEnvio, type PorEnviar, porEnviarDe } from "@/lib/bandeja";
+import { programar } from "@/lib/mensajes-programados";
 import { Enviados } from "./enviados";
 import { conEmpresa, db } from "@/lib/db";
 import { clientesDeFirma } from "@/lib/firma";
@@ -24,6 +25,7 @@ export default async function Envios({ params, searchParams }: { params: Promise
   const hoy = hoyISO();
   if (sp.vista === "enviados") return <Enviados fid={fid} usuarioId={usuario.id} administrador={firma.administrador} sp={sp} />;
   const [f] = await db()<{ propia: string | null }[]>`SELECT empresa_propia_id AS propia FROM firmas WHERE id = ${fid}`;
+  await programar(fid, hoy); // los mensajes programados que tocan hoy
 
   const items: (PorEnviar & { empresaId: string; cliente: string })[] = [];
   for (const c of await clientesDeFirma(fid, usuario.id, firma.administrador)) {
@@ -31,8 +33,8 @@ export default async function Envios({ params, searchParams }: { params: Promise
     const suyos = await conEmpresa(c.id, (tx) => porEnviarDe(tx, { empresaId: c.id, firmaId: fid, hoy, propia: c.id === f?.propia }));
     items.push(...suyos.map((i) => ({ ...i, empresaId: c.id, cliente: i.cliente ?? c.nombre })));
   }
-  const grupos = Object.keys(GRUPOS_ENVIO) as GrupoEnvio[];
   const cuantos = (g: GrupoEnvio) => items.filter((i) => i.grupo === g).length;
+  const grupos = (Object.keys(GRUPOS_ENVIO) as GrupoEnvio[]).filter((g) => g !== "programado" || cuantos(g) > 0);
   const elegido = grupos.find((g) => g === ver);
   const visibles = items.filter((i) => !elegido || i.grupo === elegido).sort((a, b) => a.desde.localeCompare(b.desde));
 

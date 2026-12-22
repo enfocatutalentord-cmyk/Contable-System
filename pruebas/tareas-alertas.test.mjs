@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import postgres from "postgres";
 import { alertasDeEmpresa } from "../lib/alertas.ts";
-import { fechasDe, generarTareas, listarTareas, marcarTarea } from "../lib/tareas.ts";
+import { fechasDe, generarTareas, marcarTarea, tareasDelMes } from "../lib/tareas.ts";
 
 test("fechas de una plantilla: rango del mes (el 30 de febrero es el 28) o un día por semana", () => {
   assert.deepEqual(fechasDe({ dia_desde: 25, dia_hasta: 30, dia_semana: null }, "2026-02"), [{ desde: "2026-02-25", hasta: "2026-02-28", periodo: "2026-02" }]);
@@ -57,7 +57,7 @@ test("tareas del mes: una por plantilla y cliente según el alcance, sin repetir
   // constancias a los 2 + 1 + 4 viernes.
   assert.equal(await comoFirma((tx) => generarTareas(tx, firma, "2026-11")), 21, "la empresa propia no cuenta como cliente");
   assert.equal(await comoFirma((tx) => generarTareas(tx, firma, "2026-11")), 0, "abrir otra vez no repite");
-  const tareas = await comoFirma((tx) => listarTareas(tx, firma, "2026-11"));
+  const tareas = await comoFirma((tx) => tareasDelMes(tx, firma, "2026-11", "firma"));
   const tss = tareas.filter((t) => t.titulo.includes("TSS"));
   assert.deepEqual(tss.map((t) => [t.cliente, t.desde, t.hasta]), [["Ferretería Tareas", "2026-11-01", "2026-11-03"]]);
   await comoFirma((tx) => marcarTarea(tx, { firmaId: firma, tareaId: tss[0].id, hecha: true, usuarioId: ana }));

@@ -132,7 +132,7 @@ test("cada tarea le cae a quien es responsable del renglón; sin nadie, a quien 
   assert.deepEqual(await quienes(SOLICITAR), [null]);
 });
 
-test("lo asignado y los recordatorios son tareas de su persona y se arrastran mientras sigan pendientes", conBase, async () => {
+test("lo asignado y los recordatorios son de la agenda de su persona, no de Tareas del mes", conBase, async () => {
   const crear = (d) => comoFirma((tx) => tareas.crearTareaSuelta(tx, { firmaId: firma, tipo: "asignada", titulo: "Hacer la carta", fecha: "2026-11-20", hora: null, responsableId: beto, empresaId: cliente, creadoPor: ana, ...d }));
   await crear({});
   await crear({ tipo: "recordatorio", titulo: "Llamar", fecha: "2026-12-10", hora: "09:30" });
@@ -140,10 +140,8 @@ test("lo asignado y los recordatorios son tareas de su persona y se arrastran mi
   await assert.rejects(crear({ titulo: "  " }), /qué hay que hacer/);
   await assert.rejects(crear({ fecha: "10/12/2026" }), /fecha/);
   await assert.rejects(crear({ hora: "25:00" }), /hora/);
-  const sin = await comoFirma((tx) => tareas.listarTareas(tx, firma, "2026-12", "firma"));
-  assert.equal(sin.some((t) => t.titulo === "Hacer la carta"), false);
-  const con = await comoFirma((tx) => tareas.listarTareas(tx, firma, "2026-12", "firma", true));
-  assert.deepEqual(con.filter((t) => t.tipo !== "cronograma").map((t) => [t.titulo, t.tipo, t.hora]), [["Hacer la carta", "asignada", null], ["Llamar", "recordatorio", "09:30"]]);
+  const delMes = await comoFirma((tx) => tareas.tareasDelMes(tx, firma, "2026-12", "firma", true));
+  assert.equal(delMes.some((t) => t.tipo !== "cronograma"), false, "Tareas del mes solo lleva las fijas");
   assert.equal(await comoFirma((tx) => tareas.misPendientes(tx, firma, beto, "2026-12-01")), 1, "lo atrasado cuenta; lo del 10 todavía no");
   const r = await comoFirma((tx) => tareas.recordatoriosEntre(tx, firma, "2026-12-01", "2026-12-31"));
   assert.deepEqual(r.map((x) => [x.titulo, x.responsable]), [["Llamar", "Beto"]]);

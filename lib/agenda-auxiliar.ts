@@ -173,15 +173,6 @@ export const cobrosHechos = (tx: Tx, personaId: string, dia: string) => tx<FilaR
      AND (n.hecha_en AT TIME ZONE 'America/Santo_Domingo')::date = ${dia}
    ORDER BY n.hecha_en`;
 
-// Cuántas tareas del cronograma tiene la persona sin hacer a la fecha (se ven en «Tareas del mes»).
-export async function delCronograma(tx: Tx, firmaId: string, personaId: string, hoy: string): Promise<number> {
-  const [{ n }] = await tx<{ n: number }[]>`
-    SELECT count(*)::int AS n FROM tareas t
-     WHERE t.firma_id = ${firmaId} AND t.responsable_id = ${personaId} AND t.tipo = 'cronograma' AND t.estado <> 'hecha' AND t.desde <= ${hoy}
-       AND t.hasta >= COALESCE((SELECT fecha_arranque FROM firmas WHERE id = ${firmaId}), t.hasta)`;
-  return n;
-}
-
 // Las alertas de la propia agenda (campana «Pendientes»): lo de hoy y lo que viene de antes. Las entregas ya avisan desde los trámites.
 export function avisosDeAgenda(firmaId: string, items: Pendiente[], hoy: string, feriados: Set<string>) {
   const a = repartirAgenda(items.filter((p) => p.tipo !== "entrega"), hoy, hoy, feriados);

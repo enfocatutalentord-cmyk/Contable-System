@@ -1,22 +1,21 @@
 import Link from "next/link";
 import { Formulario } from "@/app/formulario";
-import { Chip, Pagina, Panel, Vacio } from "@/app/ui/componentes";
+import { Chip, ListaEstado, Pagina, Panel, Vacio } from "@/app/ui/componentes";
 import { accesoFirma } from "@/lib/acceso";
-import { CAMPOS, esDeCobro } from "@/lib/mensajes";
-import { enlacesDeFirma, plantillasDe } from "@/lib/mensajes-db";
-import { guardarPlantillaMensaje, retirarEnlace } from "../../mensajes-acciones";
+import { esDeCobro } from "@/lib/mensajes";
+import { enlacesDeFirma } from "@/lib/mensajes-db";
+import { clientesDelMensaje, cuandoSale, programacionesDe } from "@/lib/mensajes-programados";
+import { retirarEnlace } from "../../mensajes-acciones";
 
-// Mensajes de WhatsApp (bloque 3c, Documento maestro, sección 10): los textos predeterminados que usa el botón «Enviar por
-// WhatsApp» (los cambia un administrador) y los enlaces de descarga que se han compartido, con la opción de retirarlos.
-// Rediseño R2: los de cobro se ven en Contabilidad Empire › Mensajes de cobro; los demás y los enlaces, en la Firma.
-export async function VistaMensajes({ fid, sp, cobro }: { fid: string; sp: { editar?: string }; cobro: boolean }) {
+// Mensajes predeterminados: la lista (activo o pausado, manual o automático, cuándo sale y a cuántos clientes va) y los enlaces compartidos.
+// Los de cobro se ven en Contabilidad › Mensajes de cobro; los demás, en la Firma.
+export async function VistaMensajes({ fid, cobro }: { fid: string; cobro: boolean }) {
   const { firma } = await accesoFirma(fid, false);
-  const ruta = cobro ? `/firma/${fid}/empire/mensajes` : `/firma/${fid}/mensajes`;
-  const [todas, enlaces] = await Promise.all([plantillasDe(fid), cobro ? Promise.resolve([]) : enlacesDeFirma(fid)]);
+  const [todas, enlaces] = await Promise.all([programacionesDe(fid), cobro ? Promise.resolve([]) : enlacesDeFirma(fid)]);
   const plantillas = todas.filter((p) => esDeCobro(p.clave) === cobro);
-  const enEdicion = firma.administrador ? plantillas.find((p) => p.id === sp.editar) : undefined;
+  const cuantos = new Map(await Promise.all(plantillas.filter((p) => p.cuando !== "ninguno" || p.grupo !== "ninguno")
+    .map(async (p) => [p.id, (await clientesDelMensaje(p)).filter((c) => c.enGrupo).length] as const)));
   const activos = enlaces.filter((e) => e.activo).length;
-
   const titulo = cobro ? "Mensajes de cobro" : "Mensajes predeterminados";
 
   return (
@@ -24,46 +23,30 @@ export async function VistaMensajes({ fid, sp, cobro }: { fid: string; sp: { edi
       migas={[{ texto: cobro ? "Contabilidad" : "Firma" }, { texto: titulo }]}
       titulo={titulo}
       descripcion={cobro
-        ? "Los textos de cobro de Empire: cobro de iguala, envío de factura, pago atrasado, pago recibido, cuenta bancaria y el correo de las facturas. Los usa el botón «Enviar por WhatsApp» (y «Enviar por correo») en las facturas y cobros."
-        : "Los textos que arma el botón «Enviar por WhatsApp» en propuestas, notificaciones de pago, formularios, alertas y la bitácora. Los de cobro están en Contabilidad Empire › Mensajes de cobro."}
+        ? "Los textos de cobro de Empire: iguala, factura, pago atrasado, pago recibido, cuenta bancaria y el correo de las facturas."
+        : "Los textos que se le mandan a los clientes. Los de cobro están en Contabilidad › Mensajes de cobro."}
+      aLaVista
+      acciones={firma.administrador && !cobro ? <Link className="ui-boton primario" href={`/firma/${fid}/mensajes/nuevo`}>Crear mensaje</Link> : undefined}
     >
       <div className="ui-pila">
-        <p className="ui-nota">
-          Los campos entre corchetes se llenan solos: {CAMPOS.map((c) => `[${c}]`).join(", ")}. Lo demás queda entre corchetes para
-          escribirlo antes de enviar. {firma.administrador ? "" : "Los textos los cambia un administrador de la firma."}
-        </p>
-
-        {enEdicion && (
-          <Panel id="editar" titulo={`Editar «${enEdicion.nombre}»`} acciones={<Link className="ui-boton chico" href={ruta}>Cancelar</Link>}>
-            <Formulario key={enEdicion.id} accion={guardarPlantillaMensaje.bind(null, fid, enEdicion.id)} boton="Guardar">
-              <label>Nombre<input name="nombre" defaultValue={enEdicion.nombre} required maxLength={80} /></label>
-              <label>Texto<textarea name="texto" defaultValue={enEdicion.texto} required maxLength={2000} rows={6} /></label>
-            </Formulario>
-          </Panel>
-        )}
-
-        <Panel titulo="Textos">
-          <div className="ui-tabla">
-            <table>
-              <thead><tr><th>Mensaje</th><th>Texto</th>{firma.administrador && <th />}</tr></thead>
-              <tbody>
-                {plantillas.map((p) => (
-                  <tr key={p.id}>
-                    <td style={{ whiteSpace: "nowrap" }}><strong>{p.nombre}</strong>{p.editado && <div className="sub" style={{ margin: 0 }}>cambiado {p.editado}{p.editado_por && ` por ${p.editado_por}`}</div>}</td>
-                    <td style={{ minWidth: 280 }}>{p.texto}</td>
-                    {firma.administrador && <td className="num"><Link href={`${ruta}?editar=${p.id}#editar`}>Editar</Link></td>}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Panel>
+        <ListaEstado>
+          {plantillas.map((p) => (
+            <li key={p.id} className={p.activo ? "t-ok" : "t-neutro"}>
+              <Link className="ui-linea" href={`/firma/${fid}/mensajes/${p.id}`}>
+                <span className="nombre">{p.nombre}</span>
+                <span className="que">{p.texto.length > 90 ? `${p.texto.slice(0, 90)}…` : p.texto}</span>
+                {!p.activo && <Chip>Pausado</Chip>}
+                <Chip tono={p.modo === "automatico" ? "info" : "neutro"}>{p.modo === "automatico" ? "Automático" : "Manual"}</Chip>
+                <span className="fin">{cuandoSale(p)}{cuantos.has(p.id) && ` · ${cuantos.get(p.id)} cliente${cuantos.get(p.id) === 1 ? "" : "s"}`}</span>
+              </Link>
+            </li>
+          ))}
+        </ListaEstado>
 
         {!cobro && (
           <Panel titulo="Enlaces compartidos" acciones={<Chip tono={activos ? "info" : "neutro"}>{activos ? `${activos} activo${activos > 1 ? "s" : ""}` : "Sin enlaces activos"}</Chip>}>
             <p className="sub">
-              Cada documento enviado por WhatsApp lleva un enlace para descargarlo sin entrar al sistema. Vence a los 30 días; si se mandó
-              por error, retíralo y deja de funcionar.
+              Cada documento enviado con enlace se descarga sin entrar al sistema. Vence a los 30 días; si se mandó por error, retíralo y deja de funcionar.
             </p>
             {enlaces.length === 0 ? (
               <Vacio icono="documento" titulo="Todavía no se ha compartido ningún documento" />

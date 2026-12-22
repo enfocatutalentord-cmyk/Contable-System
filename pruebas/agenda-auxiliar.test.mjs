@@ -181,7 +181,6 @@ test("una nota con fecha cae en la agenda con su enlace; el cronograma va aparte
   // El cronograma no se mueve desde la agenda.
   const [{ id }] = await sql`INSERT INTO tareas (firma_id, titulo, desde, hasta, periodo, responsable_id) VALUES (${firma}, 'Del cronograma', ${hoy}, ${hoy}, ${hoy}, ${beto}) RETURNING id`;
   await assert.rejects(anotar(id, "mover", { fecha: mas(1), comentario: "x" }), /Tareas del mes/);
-  assert.equal(await comoFirma((tx) => ag.delCronograma(tx, firma, beto, hoy)), 1);
   assert.deepEqual((await pendientes()).map((x) => x.titulo), ["Preguntar si firmó"], "el cronograma va aparte");
 
   // La entrega de un trámite puesta en espera se sigue dando por hecha sola cuando sale.

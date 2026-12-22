@@ -137,12 +137,12 @@ test("el reporte del mes lleva las solicitudes atendidas, los trámites con su p
   assert.deepEqual(d.documentos.map((x) => x.nombre), ["Carta de trabajo"]);
   const todas = ["servicios", "solicitudes", "tramites", "documentos", "facturas"];
   const t = tablaReporte(d, null, { empresa: "Firma", generado: "hoy" }, todas);
-  assert.deepEqual(t.negritas.map((i) => t.filas[i][0]), ["1. Servicios realizados en el mes", "2. Solicitudes atendidas",
+  assert.deepEqual(t.negritas.map((i) => t.filas[i][0]), ["1. Actividades del mes", "Trámites", "2. Solicitudes atendidas",
     "3. Trámites y en qué paso van", "4. Documentos preparados", "5. Facturas del mes"]);
 
   // Un reporte aprobado antes de la 5c no trae esas secciones: no se marca como cambiado ni salen en su PDF.
-  const { solicitudes, tramites, documentos, ...viejo } = d;
-  assert.ok(solicitudes && tramites && documentos);
+  const { solicitudes, tramites, documentos, actividades, ...viejo } = d;
+  assert.ok(solicitudes && tramites && documentos && actividades);
   assert.equal(huellaReporte(comoLoAprobado(d, viejo)), huellaReporte(viejo));
   assert.equal(huellaReporte(comoLoAprobado(d, d)), huellaReporte(d));
   const tv = tablaReporte(viejo, null, { empresa: "Firma", generado: "hoy" }, todas);

@@ -18,7 +18,7 @@ import { hoyISO, verFecha, verMonto } from "./montos.ts";
 export class ErrorMensaje extends Error {}
 
 export type Plantilla = { id: string; clave: string; orden: number; nombre: string; texto: string; editado_por: string | null; editado: string | null };
-export const TIPOS_REF = ["factura", "cobro", "propuesta", "notificacion", "reporte", "proyeccion", "expediente", "formulario", "diagnostico", "tramite", "cita", "firma", "entrega", "pedido", "entrega_solicitud", "pedido_tramite", "cronograma", "bienvenida"] as const;
+export const TIPOS_REF = ["factura", "cobro", "propuesta", "notificacion", "reporte", "proyeccion", "expediente", "formulario", "diagnostico", "tramite", "cita", "firma", "entrega", "pedido", "entrega_solicitud", "pedido_tramite", "cronograma", "bienvenida", "programado"] as const;
 export type Ref = { tipo: (typeof TIPOS_REF)[number]; id: string };
 export type Destinatario = { nombre: string | null; empresa: string; telefono: string | null; grupo: string | null };
 
@@ -81,6 +81,15 @@ export async function datosDe(tx: Tx, empresaId: string, ref: Ref | null): Promi
   if (!ref) {
     const destinatario = (await contactoDeEmpresa(empresaId)) ?? { nombre: null, empresa: "", telefono: null, grupo: null };
     return { datos: {}, destinatario, enlace: null };
+  }
+  if (ref.tipo === "programado") {
+    // Un mensaje programado (rediseño, entrega 8): el saludo de la semana, un cumpleaños, un aniversario…
+    const [m] = await tx<{ fecha: string; persona: string | null; anios: number | null }[]>`
+      SELECT to_char(fecha, 'YYYYMM') AS fecha, persona, anios FROM mensajes_programados WHERE id = ${ref.id}`;
+    if (!m) throw new ErrorMensaje("Ese mensaje ya no está pendiente.");
+    const contacto = (await contactoDeEmpresa(empresaId)) ?? { nombre: null, empresa: "", telefono: null, grupo: null };
+    const destinatario = m.persona ? { ...contacto, nombre: m.persona } : contacto;
+    return { destinatario, datos: { mes: nombrePeriodo(m.fecha), ...(m.anios ? { "años": String(m.anios) } : {}) } as Datos, enlace: null };
   }
   if (ref.tipo === "bienvenida") {
     // La carta de bienvenida con la lista de gastos, los documentos y el manual, por enlace seguro.
@@ -245,7 +254,7 @@ export async function datosDe(tx: Tx, empresaId: string, ref: Ref | null): Promi
   if (ref.tipo === "reporte") {
     // Reporte mensual (bloque 4b): solo aprobado; el enlace entrega el PDF de lo aprobado.
     const [r] = await tx<{ estado: string; periodo: string }[]>`SELECT estado, periodo FROM reportes_mensuales WHERE id = ${ref.id}`;
-    if (!r || (r.estado !== "aprobado" && r.estado !== "enviado")) throw new ErrorMensaje("El reporte se envía cuando está aprobado.");
+    if (!r || (r.estado !== "aprobado" && r.estado !== "enviado")) throw new ErrorMensaje("Genera primero el PDF del reporte.");
     const destinatario = (await contactoDeEmpresa(empresaId)) ?? { nombre: null, empresa: "", telefono: null, grupo: null };
     return { destinatario, datos: { mes: nombrePeriodo(r.periodo) }, enlace: { tipo: "reporte", refId: ref.id, titulo: `Reporte de ${nombrePeriodo(r.periodo)}` } };
   }
@@ -315,6 +324,7 @@ export async function registrarEnvio(tx: Tx, d: {
   if (d.ref?.tipo === "pedido") await tx`UPDATE solicitudes SET estado = 'esperando' WHERE id = ${d.ref.id} AND estado IN ('recibida', 'en_proceso')`;
   if (d.ref?.tipo === "pedido_tramite") await tx`UPDATE tramites SET etapa = 'esperando' WHERE id = ${d.ref.id} AND etapa IN ('pendiente', 'en_proceso')`;
   if (d.ref?.tipo === "cita") await tx`UPDATE citas SET recordatorio_enviado = now() WHERE id = ${d.ref.id}`;
+  if (d.ref?.tipo === "programado") await tx`UPDATE mensajes_programados SET estado = 'enviado', enviado_en = now(), error = NULL WHERE id = ${d.ref.id}`;
   if (d.ref?.tipo === "propuesta" && entregado) await tx`UPDATE propuestas SET estado = 'enviada' WHERE id = ${d.ref.id} AND estado = 'borrador'`;
   if (d.ref?.tipo === "reporte") await tx`UPDATE reportes_mensuales SET estado = 'enviado', enviado_en = now() WHERE id = ${d.ref.id} AND estado = 'aprobado'`;
   if (d.ref?.tipo === "notificacion") {
@@ -352,6 +362,7 @@ export async function deshacerEnvio(tx: Tx, d: { mensajeId: string; usuarioId: s
     const [otro] = await tx`SELECT 1 FROM mensajes_enviados WHERE ref_tipo = 'entrega_solicitud' AND ref_id = ${m.ref_id}`;
     if (!otro) await tx`UPDATE solicitudes SET estado = 'completada', entregada_en = NULL WHERE id = ${m.ref_id} AND estado = 'entregada'`;
   }
+  if (m.ref_tipo === "programado" && m.ref_id) await tx`UPDATE mensajes_programados SET estado = 'pendiente', enviado_en = NULL WHERE id = ${m.ref_id}`;
   if (m.ref_tipo === "cita" && m.ref_id) {
     const [otro] = await tx`SELECT 1 FROM mensajes_enviados WHERE ref_tipo = 'cita' AND ref_id = ${m.ref_id}`;
     if (!otro) await tx`UPDATE citas SET recordatorio_enviado = NULL WHERE id = ${m.ref_id}`;

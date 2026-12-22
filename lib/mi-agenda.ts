@@ -28,7 +28,8 @@ export async function entradasDeAgenda(q: { firmaId: string; persona: string | n
              t.empresa_id AS "empresaId", e.nombre AS cliente, t.responsable_id AS "personaId", r.nombre AS persona, t.creado_por AS "creadoPor",
              c.nombre AS creador, t.contacto_nombre AS contacto, t.contacto_telefono AS telefono, t.detalle, t.comentario, t.enlace
         FROM tareas t LEFT JOIN empresas e ON e.id = t.empresa_id LEFT JOIN usuarios r ON r.id = t.responsable_id LEFT JOIN usuarios c ON c.id = t.creado_por
-       WHERE t.firma_id = ${firmaId} AND t.tipo <> 'cronograma' AND NOT t.cancelada AND (${persona}::uuid IS NULL OR t.responsable_id = ${persona}::uuid)
+       WHERE t.firma_id = ${firmaId} AND NOT t.cancelada AND (${persona}::uuid IS NULL OR t.responsable_id = ${persona}::uuid)
+         AND (t.tipo <> 'cronograma' OR t.desde <= ${hasta}::date)
          AND (t.estado <> 'hecha' OR (t.hecha_en AT TIME ZONE 'America/Santo_Domingo')::date BETWEEN ${desde}::date AND ${hasta}::date)
          AND t.hasta >= COALESCE((SELECT fecha_arranque FROM firmas WHERE id = ${firmaId}), t.hasta)`,
     sql<{ id: string; fecha: string; hora: string; fin: string; titulo: string; cliente: string; empresa_id: string; estado: string; lugar: string | null; modalidad: string;
