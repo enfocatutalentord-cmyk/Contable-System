@@ -8,13 +8,17 @@ import { clientesDeFirma } from "@/lib/firma";
 import { EnviarWhatsApp } from "@/app/whatsapp";
 import { listarAnticipos } from "@/lib/anticipos";
 import { cantidadTexto } from "@/lib/calculos";
-import { conEmpresa } from "@/lib/db";
+import { conEmpresa, conEmpresas } from "@/lib/db";
+import { rastroDePropuestas } from "@/lib/propuestas-flujo";
 import { listarImpuestos } from "@/lib/fiscal";
 import { deCentavos, hoyISO, verFecha, verMonto } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
 import { aLinea, cotizacionesGuardadas, descuentoAEmprendedor, ESTADOS_PROPUESTA, lineasDe, montoAnticipo, totalesPropuesta, type CotizacionGuardada } from "@/lib/propuestas";
 import { datosFormulario } from "../../facturas/datos-formulario";
-import { cambiarEstadoPropuesta, guardarCotizacionEnExpediente, guardarPropuestaAccion, propuestaAFactura, propuestaAIguala } from "../../propuestas-acciones";
+import {
+  aceptarPropuestaAccion, cambiarEstadoPropuesta, duplicarPropuestaAccion, facturarAnticipoPropuestaAccion, guardarCotizacionEnExpediente, guardarPropuestaAccion,
+  propuestaAFactura, propuestaAIguala, rechazarPropuestaAccion,
+} from "../../propuestas-acciones";
 import { FormularioPropuesta } from "../formulario-propuesta";
 
 export const metadata = { title: "Propuesta · Empire Tax & Legal" };
@@ -31,10 +35,10 @@ export default async function Propuesta({ params, searchParams }: {
   const r = await conEmpresa(id, async (tx) => {
     const [p] = await tx<{
       numero: number; cliente_id: string; cliente: string; categoria: string | null; rnc: string | null; fecha: string; valida_hasta: string; estado: string; requisitos: string | null; procedimiento: string | null; etapas: string | null;
-      anticipo_pct: string; forma_pago: string | null; entrega: string | null; notas: string | null; factura_id: string | null; acuerdo_id: string | null; vinculada: string | null;
+      anticipo_pct: string; forma_pago: string | null; entrega: string | null; notas: string | null; factura_id: string | null; acuerdo_id: string | null; vinculada: string | null; motivo_rechazo: string | null;
     }[]>`
       SELECT p.numero, p.cliente_id, c.nombre AS cliente, categoria_vigente(c) AS categoria, c.rnc, to_char(p.fecha, 'YYYY-MM-DD') AS fecha, to_char(p.valida_hasta, 'YYYY-MM-DD') AS valida_hasta,
-             p.estado, p.requisitos, p.procedimiento, p.etapas, p.anticipo_pct::text, p.forma_pago, to_char(p.entrega, 'YYYY-MM-DD') AS entrega, p.notas, p.factura_id, p.acuerdo_id, c.empresa_vinculada_id AS vinculada
+             p.estado, p.requisitos, p.procedimiento, p.etapas, p.anticipo_pct::text, p.forma_pago, to_char(p.entrega, 'YYYY-MM-DD') AS entrega, p.notas, p.factura_id, p.acuerdo_id, c.empresa_vinculada_id AS vinculada, p.motivo_rechazo
         FROM propuestas p JOIN clientes c ON c.id = p.cliente_id WHERE p.id = ${pid}`;
     if (!p) return null;
     const lineas = await lineasDe(tx, pid);
@@ -61,6 +65,8 @@ export default async function Propuesta({ params, searchParams }: {
   const vencida = abierta && p.valida_hasta < hoy;
   const registra = puede(permisos, "registrar");
   const deEsta = r.anticipos.filter((a) => a.propuesta === p.numero);
+  const rastro = (await conEmpresas((tx, en) => rastroDePropuestas(tx, en, id, [{ id: pid, vinculada: p.vinculada }]))).get(pid)!;
+  const conAnticipo = Number(p.anticipo_pct) > 0 && Number(p.anticipo_pct) < 100;
 
   if (r.form && abierta && registra) {
     return (
@@ -92,6 +98,7 @@ export default async function Propuesta({ params, searchParams }: {
       </>}
       acciones={<>
         {puede(permisos, "exportar") && <Descargar href={`/e/${id}/exportar/propuesta?id=${pid}`} />}
+        {registra && <Formulario accion={duplicarPropuestaAccion.bind(null, id, pid)} boton="Duplicar" className="fila boton-chico"><span /></Formulario>}
         {abierta && registra && <Link className="ui-boton" href={`/e/${id}/propuestas/${pid}?editar=1`}>Editar</Link>}
       </>}
     >
@@ -103,6 +110,11 @@ export default async function Propuesta({ params, searchParams }: {
           <div><EnviarWhatsApp empresaId={id} clave="propuesta" docRef={{ tipo: "propuesta", id: pid }} /></div>
         )}
 
+        {rastro.origen !== "Directa" && rastro.empresaId && (
+          <p className="ui-nota">Viene de: <Link href={rastro.tramiteId && rastro.origen === "Trámite" ? `/e/${rastro.empresaId}/solicitudes/${rastro.solicitudId}`
+            : rastro.formularioId ? `/e/${rastro.empresaId}/solicitudes/levantamiento/${rastro.formularioId}` : `/e/${rastro.empresaId}/solicitudes/${rastro.solicitudId}`}>
+            {rastro.origen === "Levantamiento" ? "un levantamiento" : rastro.origen === "Trámite" ? "un trámite" : "una solicitud"}</Link></p>
+        )}
         <Panel titulo="Servicios">
           <div className="ui-tabla">
         <table>
@@ -166,19 +178,48 @@ export default async function Propuesta({ params, searchParams }: {
           </Panel>
         )}
 
+        {puede(permisos, "exportar") && (
+          <details className="ui-panel">
+            <summary><strong>Vista previa del PDF</strong></summary>
+            <iframe title={`PDF de la propuesta n.º ${p.numero}`} src={`/e/${id}/exportar/propuesta?id=${pid}&formato=pdf&ver=1`} loading="lazy" style={{ width: "100%", height: 560, border: 0 }} />
+          </details>
+        )}
+
         {registra && (
           <Panel titulo="Siguiente paso">
           {abierta && (
             <div className="fila">
               {p.estado === "borrador" && <Formulario accion={cambiarEstadoPropuesta.bind(null, id, pid, "enviada")} boton="Marcar como enviada" className="fila"><span /></Formulario>}
-              <Formulario accion={cambiarEstadoPropuesta.bind(null, id, pid, "aceptada")} boton="El cliente la aceptó" className="fila"><span /></Formulario>
-              <Formulario accion={cambiarEstadoPropuesta.bind(null, id, pid, "rechazada")} boton="La rechazó" className="fila"><span /></Formulario>
             </div>
+          )}
+          {abierta && (
+            <>
+              <details style={{ marginTop: 10 }}>
+                <summary>El cliente la aceptó</summary>
+                <Formulario accion={aceptarPropuestaAccion.bind(null, id, pid)} boton="Marcar como aceptada" className="formulario">
+                  {p.vinculada && !rastro.solicitudId && (
+                    <label style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><input type="checkbox" name="abrir" value="1" defaultChecked style={{ minHeight: 0 }} /> Abrir la solicitud del trabajo (desde ella se puede crear el trámite)</label>
+                  )}
+                  {conAnticipo && puede(permisos, "registrar") && (
+                    <label style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><input type="checkbox" name="anticipo" value="1" defaultChecked style={{ minHeight: 0 }} /> Preparar la factura del anticipo ({Number(p.anticipo_pct)} %)</label>
+                  )}
+                  <p className="sub" style={{ margin: 0 }}>Si el cliente era un prospecto, pasa a ser cliente. Para una iguala, desmarca el anticipo.</p>
+                </Formulario>
+              </details>
+              <details style={{ marginTop: 10 }}>
+                <summary>La rechazó</summary>
+                <Formulario accion={rechazarPropuestaAccion.bind(null, id, pid)} boton="Marcar como rechazada" className="formulario">
+                  <label>Por qué la rechazó<input name="motivo" maxLength={500} required /></label>
+                  {rastro.solicitudId && <p className="sub" style={{ margin: 0 }}>Su solicitud queda «Descartada por el cliente».</p>}
+                </Formulario>
+              </details>
+            </>
           )}
           {p.estado === "aceptada" && !p.factura_id && !p.acuerdo_id && (
             <div className="fila">
-              <Formulario accion={propuestaAFactura.bind(null, id, pid)} boton="Convertir en factura (servicio extra)" className="fila"><span /></Formulario>
-              {adminFirma ? (
+              <Formulario accion={propuestaAFactura.bind(null, id, pid)} boton={rastro.anticipo ? "Crear la factura final (resta el anticipo)" : "Convertir en factura (por el total)"} className="fila"><span /></Formulario>
+              {!rastro.anticipo && conAnticipo && <Formulario accion={facturarAnticipoPropuestaAccion.bind(null, id, pid)} boton={`Facturar el anticipo (${Number(p.anticipo_pct)} %)`} className="fila"><span /></Formulario>}
+              {rastro.anticipo ? null : adminFirma ? (
                 <Formulario accion={propuestaAIguala.bind(null, id, pid)} boton="Convertir en iguala" className="fila">
                   <label>Inicio del contrato<input type="date" name="inicio" defaultValue={hoy} required /></label>
                 </Formulario>
@@ -187,11 +228,13 @@ export default async function Propuesta({ params, searchParams }: {
           )}
           {p.factura_id && <p>Facturada: <Link href={`/e/${id}/facturas/${p.factura_id}`}>ver la factura</Link>.</p>}
           {p.acuerdo_id && <p>Convertida en iguala: <Link href={`/e/${id}/igualas?editar=${p.acuerdo_id}`}>ver el acuerdo</Link>.</p>}
-          {p.estado === "rechazada" && <p className="sub">El cliente la rechazó.</p>}
-          {p.estado !== "rechazada" && anticipo > 0n && puede(permisos, "contabilizar") && (
+          {rastro.anticipo && <p>Anticipo facturado: <Link href={`/e/${id}/facturas/${rastro.anticipo.id}`}>{rastro.anticipo.ncf ?? "factura en borrador"}</Link>.</p>}
+          {rastro.solicitudId && rastro.empresaId && <p>Trabajo: <Link href={`/e/${rastro.empresaId}/solicitudes/${rastro.solicitudId}`}>ver la solicitud</Link>.</p>}
+          {p.estado === "rechazada" && <p className="sub">El cliente la rechazó{p.motivo_rechazo && `: ${p.motivo_rechazo}`}.</p>}
+          {p.estado !== "rechazada" && !rastro.anticipo && !p.factura_id && anticipo > 0n && puede(permisos, "contabilizar") && (
             <p>
               <Link className="ui-boton" href={`/e/${id}/anticipos?propuesta=${pid}&cliente=${p.cliente_id}&monto=${deCentavos(anticipo)}`}>
-                Registrar el anticipo de RD${verMonto(anticipo)}
+                Ya pagó sin factura: registrar RD${verMonto(anticipo)}
               </Link>
             </p>
           )}

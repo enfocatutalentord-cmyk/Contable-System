@@ -3,17 +3,20 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { esUuid, exigirPermiso } from "@/lib/acceso";
+import { aceptarPropuesta, rechazarPropuesta } from "@/lib/propuestas-flujo";
+import { pasarAClienteAccion } from "./cliente-acciones";
 import { anularAnticipo, aplicarAnticipo, FORMAS_ANTICIPO, registrarAnticipo } from "@/lib/anticipos";
 import { bitacora, ErrorContable } from "@/lib/asientos";
 import { leerCantidad } from "@/lib/calculos";
-import { conEmpresa, mensajeError } from "@/lib/db";
+import { conEmpresa, conEmpresas, mensajeError } from "@/lib/db";
 import { leerUnidad } from "@/lib/empresa-propia";
 import { aCentavos, hoyISO, leerMonto } from "@/lib/montos";
 import { aPdf } from "@/lib/exportar";
 import { ErrorExpediente, guardarArchivos } from "@/lib/expediente";
 import { tablaPropuesta } from "@/lib/pdf-documentos";
 import {
-  cambiarEstado, CARPETA_COTIZACION, convertirEnFactura, convertirEnIguala, descripcionCotizacion, ESTADOS_PROPUESTA, guardarPropuesta, type LineaPropuesta,
+  cambiarEstado, CARPETA_COTIZACION, convertirEnFactura, convertirEnIguala, descripcionCotizacion, duplicarPropuesta, ESTADOS_PROPUESTA,
+  facturarAnticipoDePropuesta, guardarPropuesta, type LineaPropuesta,
 } from "@/lib/propuestas";
 import { fechaValida } from "@/lib/reportes";
 import type { Estado } from "../../acciones-cuenta";
@@ -121,6 +124,88 @@ export async function propuestaAIguala(empresaId: string, propuestaId: string, _
   }
   revalidatePath(`/e/${empresaId}`, "layout");
   redirect(`/e/${empresaId}/igualas`);
+}
+
+// La empresa del cliente de una propuesta (null si no está enlazado).
+const clienteDe = (empresaId: string, propuestaId: string) => conEmpresa(empresaId, (tx) => tx<{ vinculada: string | null }[]>`
+  SELECT c.empresa_vinculada_id AS vinculada FROM propuestas p JOIN clientes c ON c.id = p.cliente_id WHERE p.id = ${propuestaId}`);
+
+// «El cliente la aceptó»: abre su solicitud si se pide, convierte al prospecto en cliente y, si se marca, deja la factura del anticipo.
+export async function aceptarPropuestaAccion(empresaId: string, propuestaId: string, _: Estado, fd: FormData): Promise<Estado> {
+  const { usuario } = await exigirPermiso(empresaId, "registrar", "/propuestas");
+  if (!esUuid(propuestaId)) return { error: "La propuesta no existe." };
+  const abrir = fd.get("abrir") === "1";
+  const anticipo = fd.get("anticipo") === "1";
+  if (anticipo) await exigirPermiso(empresaId, "registrar", "/facturas");
+  let facturaId: string | null = null;
+  let vinculada: string | null;
+  try {
+    const [c] = await clienteDe(empresaId, propuestaId);
+    if (!c) return { error: "La propuesta no existe." };
+    vinculada = c.vinculada;
+    if (abrir && vinculada) await exigirPermiso(vinculada, "registrar", "/solicitudes");
+    facturaId = await conEmpresas(async (tx, en) => {
+      await aceptarPropuesta(tx, en, { propiaId: empresaId, vinculada, propuestaId, usuarioId: usuario.id, abrirSolicitud: abrir });
+      await en(empresaId);
+      await bitacora(tx, empresaId, usuario.id, "propuesta_estado", { id: propuestaId, estado: "aceptada" });
+      return anticipo ? facturarAnticipoDePropuesta(tx, { empresaId, usuarioId: usuario.id, propuestaId, fecha: hoyISO() }) : null;
+    });
+  } catch (e) {
+    if (e && typeof e === "object" && "digest" in e) throw e;
+    return error(e);
+  }
+  // Un prospecto que acepta ya es cliente.
+  if (vinculada) {
+    const [e] = await conEmpresa(vinculada, (tx) => tx<{ estado_cliente: string }[]>`SELECT estado_cliente FROM empresas WHERE id = ${vinculada}`);
+    if (e?.estado_cliente === "prospecto") await pasarAClienteAccion(vinculada, {});
+  }
+  revalidatePath(`/e/${empresaId}`, "layout");
+  if (facturaId) redirect(`/e/${empresaId}/facturas/${facturaId}`);
+  return { ok: "Propuesta marcada como aceptada." };
+}
+
+export async function rechazarPropuestaAccion(empresaId: string, propuestaId: string, _: Estado, fd: FormData): Promise<Estado> {
+  const { usuario } = await exigirPermiso(empresaId, "registrar", "/propuestas");
+  if (!esUuid(propuestaId)) return { error: "La propuesta no existe." };
+  try {
+    const [c] = await clienteDe(empresaId, propuestaId);
+    if (!c) return { error: "La propuesta no existe." };
+    await conEmpresas(async (tx, en) => {
+      await rechazarPropuesta(tx, en, { propiaId: empresaId, vinculada: c.vinculada, propuestaId, motivo: texto(fd, "motivo") });
+      await en(empresaId);
+      await bitacora(tx, empresaId, usuario.id, "propuesta_estado", { id: propuestaId, estado: "rechazada" });
+    });
+  } catch (e) {
+    return error(e);
+  }
+  revalidatePath(`/e/${empresaId}/propuestas`, "layout");
+  return { ok: "Propuesta marcada como rechazada." };
+}
+
+export async function facturarAnticipoPropuestaAccion(empresaId: string, propuestaId: string): Promise<Estado> {
+  const { usuario } = await exigirPermiso(empresaId, "registrar", "/facturas");
+  if (!esUuid(propuestaId)) return { error: "La propuesta no existe." };
+  let facturaId: string;
+  try {
+    facturaId = await conEmpresa(empresaId, (tx) => facturarAnticipoDePropuesta(tx, { empresaId, usuarioId: usuario.id, propuestaId, fecha: hoyISO() }));
+  } catch (e) {
+    return error(e);
+  }
+  revalidatePath(`/e/${empresaId}`, "layout");
+  redirect(`/e/${empresaId}/facturas/${facturaId}`);
+}
+
+export async function duplicarPropuestaAccion(empresaId: string, propuestaId: string): Promise<Estado> {
+  const { usuario } = await exigirPermiso(empresaId, "registrar", "/propuestas");
+  if (!esUuid(propuestaId)) return { error: "La propuesta no existe." };
+  let id: string;
+  try {
+    id = await conEmpresa(empresaId, (tx) => duplicarPropuesta(tx, { empresaId, usuarioId: usuario.id, propuestaId, fecha: hoyISO() }));
+  } catch (e) {
+    return error(e);
+  }
+  revalidatePath(`/e/${empresaId}/propuestas`);
+  redirect(`/e/${empresaId}/propuestas/${id}`);
 }
 
 // ───── Anticipos ─────

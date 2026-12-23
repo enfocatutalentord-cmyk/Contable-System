@@ -4,10 +4,11 @@ import { traerSubidas } from "@/lib/subidas";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { esUuid, exigirPermiso, pideAprobacion } from "@/lib/acceso";
-import { bitacora } from "@/lib/asientos";
+import { bitacora, ErrorContable } from "@/lib/asientos";
+import { convertirEnFactura } from "@/lib/propuestas";
 import { conEmpresa, conEmpresas, db, mensajeError } from "@/lib/db";
 import { ErrorExpediente, guardarArchivos, leerArchivos } from "@/lib/expediente";
-import { abonarTrabajo, aplicarAbonos, fijarPrecio, generarYCobrar, leerVenta, marcarCobro, solicitudDeTramite, type Abono, type Cobro } from "@/lib/facturar-trabajo";
+import { abonarTrabajo, aplicarAbonos, facturarAnticipoDeTrabajo, fijarPrecio, generarYCobrar, leerVenta, marcarCobro, solicitudDeTramite, type Abono, type Cobro } from "@/lib/facturar-trabajo";
 import { serviciosDeLaFirma } from "@/lib/formularios";
 import { aCentavos, hoyISO, leerMonto } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
@@ -19,7 +20,7 @@ import type { Estado } from "../../acciones-cuenta";
 // Prioridad 2.2 (P2d): el trabajo (la solicitud) con sus requisitos, su precio y su factura.
 
 const FORMAS_ABONO = ["transferencia", "efectivo", "cheque", "tarjeta", "otro"];
-const error = (e: unknown): Estado => ({ error: e instanceof ErrorTrabajo || e instanceof ErrorTipo || e instanceof ErrorExpediente ? e.message : mensajeError(e) });
+const error = (e: unknown): Estado => ({ error: e instanceof ErrorTrabajo || e instanceof ErrorContable || e instanceof ErrorTipo || e instanceof ErrorExpediente ? e.message : mensajeError(e) });
 const volver = (id: string, sid?: string) => { revalidatePath(`/e/${id}/solicitudes`, "layout"); if (sid) revalidatePath(`/e/${id}/solicitudes/${sid}`); };
 const propiaDe = async (firmaId: string) => (await db()<{ propia: string | null }[]>`SELECT empresa_propia_id AS propia FROM firmas WHERE id = ${firmaId}`)[0]?.propia ?? null;
 
@@ -337,4 +338,45 @@ export async function quitarRequisitoServicio(empresaId: string, rid: string, _:
   }
   revalidatePath(`/e/${empresaId}/servicios`);
   return { ok: "Quitado." };
+}
+
+// Entrega 11: la factura del anticipo del trabajo, y la final cuando viene de una cotización aceptada. Quedan en borrador para revisarlas.
+async function facturarDesdeTrabajo(empresaId: string, sid: string, crear: (propia: string, usuarioId: string) => Promise<string>): Promise<Estado> {
+  const { usuario, empresa } = await exigirPermiso(empresaId, "registrar", "/solicitudes");
+  if (!esUuid(sid)) return { error: "Ese trabajo no existe." };
+  const propia = await propiaDe(empresa.firma_id);
+  if (!propia) return { error: "Primero marca la empresa propia de la firma (Empresas Empire)." };
+  await exigirPermiso(propia, "registrar", "/facturas");
+  let facturaId: string;
+  try {
+    facturaId = await crear(propia, usuario.id);
+  } catch (e) {
+    return error(e);
+  }
+  volver(empresaId, sid);
+  revalidatePath(`/e/${propia}`, "layout");
+  redirect(`/e/${propia}/facturas/${facturaId}`);
+}
+
+export async function facturarAnticipoAccion(empresaId: string, sid: string, _: Estado, fd: FormData): Promise<Estado> {
+  const pct = leerMonto(String(fd.get("pct") ?? "").replace("%", "").trim());
+  if (pct === null) return { error: "Escribe el porcentaje del anticipo." };
+  return facturarDesdeTrabajo(empresaId, sid, (propia, usuarioId) =>
+    conEmpresas((tx, en) => facturarAnticipoDeTrabajo(tx, en, { empresaId, propiaId: propia, solicitudId: sid, usuarioId, hoy: hoyISO(), pct })));
+}
+
+export async function facturaDeCotizacionAccion(empresaId: string, sid: string, _: Estado): Promise<Estado> {
+  return facturarDesdeTrabajo(empresaId, sid, (propia, usuarioId) => conEmpresas(async (tx, en) => {
+    await en(empresaId);
+    const [s] = await tx<{ propuesta_id: string | null }[]>`SELECT propuesta_id FROM solicitudes WHERE id = ${sid} FOR UPDATE`;
+    if (!s?.propuesta_id) throw new ErrorTrabajo("Este trabajo no tiene cotización.");
+    await en(propia);
+    const [p] = await tx<{ factura_id: string | null }[]>`
+      SELECT (SELECT f.id FROM facturas f WHERE f.id = p.factura_id AND NOT f.anulada) AS factura_id FROM propuestas p WHERE p.id = ${s.propuesta_id} FOR UPDATE`;
+    if (p?.factura_id) throw new ErrorTrabajo("La cotización ya tiene su factura.");
+    const facturaId = await convertirEnFactura(tx, { empresaId: propia, usuarioId, propuestaId: s.propuesta_id, fecha: hoyISO() });
+    await en(empresaId);
+    await tx`UPDATE solicitudes SET factura_id = ${facturaId}, facturado_en = now(), cobro = 'aparte' WHERE id = ${sid}`;
+    return facturaId;
+  }));
 }

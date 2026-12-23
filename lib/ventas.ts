@@ -97,6 +97,7 @@ export type LineaEntrada = {
   unidadId?: string | null; // unidad de negocio (bloque 1b)
   itbisExacto?: bigint; // el de una factura hecha fuera del sistema, tal como viene
   descuento?: bigint; // centavos que se rebajan del importe de la línea y se muestran aparte (3c)
+  anticipo?: bigint; // centavos ya facturados como anticipo, que la factura final resta (entrega 11)
 };
 
 export type ImpuestoCalculado = { impuestoId: string; tipo: string; tasa: string; monto: bigint; cuentaId: string | null };
@@ -106,6 +107,33 @@ export type LineaCalculada = Omit<LineaEntrada, "impuestoIds" | "cuentaIngresoId
 
 // Valida y calcula las líneas con los impuestos vigentes a la fecha del documento. La cuenta de ingreso sale del servicio
 // o de la configuración, nunca del navegador.
+export const netoDeLinea = (l: LineaEntrada) => redondearDiv(l.cantidad * l.precio, 10000n) - (l.descuento ?? 0n);
+
+// Reparte lo ya facturado como anticipo entre las líneas de la factura final, en proporción; la última se lleva los centavos.
+export function repartirAnticipo(lineas: LineaEntrada[], anticipo: bigint): LineaEntrada[] {
+  const netos = lineas.map(netoDeLinea);
+  const total = netos.reduce((a, b) => a + b, 0n);
+  if (anticipo >= total) throw new ErrorContable("El anticipo facturado cubre todo el trabajo: no queda nada por facturar.");
+  let puesto = 0n;
+  return lineas.map((l, i) => {
+    const parte = i === lineas.length - 1 ? anticipo - puesto : redondearDiv(anticipo * netos[i], total);
+    puesto += parte;
+    return { ...l, anticipo: parte };
+  });
+}
+
+// El borrador de una factura final ya ligada a un anticipo: al volver a guardarlo se le resta otra vez.
+async function conSuAnticipo(tx: Tx, d: DatosFactura & { facturaId?: string | null }): Promise<LineaEntrada[]> {
+  if (!d.facturaId) return d.lineas;
+  const [a] = await tx<{ cliente_id: string; neto: string }[]>`
+    SELECT a.cliente_id, (a.subtotal - COALESCE((SELECT sum(n.subtotal) FROM facturas n WHERE n.factura_origen_id = a.id AND n.estado = 'emitida' AND NOT n.anulada), 0))::text AS neto
+      FROM facturas f JOIN facturas a ON a.id = f.anticipo_factura_id WHERE f.id = ${d.facturaId}`;
+  if (!a) return d.lineas;
+  if (a.cliente_id !== d.clienteId) throw new ErrorContable("Esta factura resta un anticipo: el cliente no se puede cambiar");
+  if (d.moneda !== "DOP") throw new ErrorContable("Esta factura resta un anticipo en pesos: no puede ir en dólares");
+  return repartirAnticipo(d.lineas, aCentavos(a.neto));
+}
+
 export async function calcularLineas(tx: Tx, fecha: string, entradas: LineaEntrada[]): Promise<LineaCalculada[]> {
   if (entradas.length === 0) throw new ErrorContable("El documento necesita al menos una línea");
   const [empresa] = await tx<{ contribuye_itbis: boolean }[]>`SELECT contribuye_itbis FROM empresas WHERE id = empresa_actual()`;
@@ -143,7 +171,9 @@ export async function calcularLineas(tx: Tx, fecha: string, entradas: LineaEntra
     const importe = redondearDiv(l.cantidad * l.precio, 10000n);
     const descuento = l.descuento ?? 0n;
     if (descuento < 0n || descuento > importe) throw new ErrorContable(`${donde}: el descuento no puede pasar del importe de la línea`);
-    const subtotal = importe - descuento;
+    const anticipo = l.anticipo ?? 0n;
+    if (anticipo < 0n || anticipo > importe - descuento) throw new ErrorContable(`${donde}: el anticipo no puede pasar de lo que falta de la línea`);
+    const subtotal = importe - descuento - anticipo;
     const impuestos = imps.map((i) => {
       const calculado = aplicarTasa(subtotal, leerPorcentaje(i.tasa)!);
       const monto = i.tipo === "itbis" ? itbisDeFactura(l.itbisExacto, calculado) : calculado;
@@ -152,7 +182,7 @@ export async function calcularLineas(tx: Tx, fecha: string, entradas: LineaEntra
     });
     resultado.push({
       servicioId: l.servicioId, descripcion: l.descripcion, cantidad: l.cantidad, precio: l.precio, cuentaIngresoId, subtotal, impuestos,
-      unidadId: l.unidadId ?? null, descuento,
+      unidadId: l.unidadId ?? null, descuento, anticipo,
       itbis: impuestos.filter((i) => i.tipo === "itbis").reduce((s, i) => s + i.monto, 0n),
       otros: impuestos.filter((i) => i.tipo !== "itbis").reduce((s, i) => s + i.monto, 0n),
     });
@@ -171,10 +201,10 @@ async function escribirLineas(tx: Tx, empresaId: string, facturaId: string, line
   for (const [i, l] of lineas.entries()) {
     const [{ id }] = await tx<{ id: string }[]>`
       INSERT INTO lineas_factura (factura_id, empresa_id, orden, servicio_id, descripcion, cantidad, precio, cuenta_ingreso_id,
-                                  subtotal, itbis, otros, unidad_id, descuento)
+                                  subtotal, itbis, otros, unidad_id, descuento, anticipo)
       VALUES (${facturaId}, ${empresaId}, ${i + 1}, ${l.servicioId}, ${l.descripcion}, ${cantidadTexto(l.cantidad)},
               ${deCentavos(l.precio)}, ${l.cuentaIngresoId}, ${deCentavos(l.subtotal)}, ${deCentavos(l.itbis)}, ${deCentavos(l.otros)},
-              ${l.unidadId ?? null}, ${deCentavos(l.descuento ?? 0n)})
+              ${l.unidadId ?? null}, ${deCentavos(l.descuento ?? 0n)}, ${deCentavos(l.anticipo ?? 0n)})
       RETURNING id`;
     for (const imp of l.impuestos) {
       await tx`
@@ -205,7 +235,7 @@ export async function guardarBorradorFactura(tx: Tx, d: DatosFactura & { factura
   if (d.vence < d.fecha) throw new ErrorContable("El vencimiento no puede ser antes de la fecha de la factura");
   const tipoIngreso = d.tipoIngreso ?? "01";
   if (!(tipoIngreso in TIPOS_INGRESO)) throw new ErrorContable("Elige el tipo de ingreso");
-  const lineas = await calcularLineas(tx, d.fecha, d.lineas);
+  const lineas = await calcularLineas(tx, d.fecha, await conSuAnticipo(tx, d));
   const t = totales(lineas);
   if (t.total <= 0n) throw new ErrorContable("El total de la factura debe ser mayor que cero");
   const cabecera = {
@@ -217,7 +247,8 @@ export async function guardarBorradorFactura(tx: Tx, d: DatosFactura & { factura
   let id = d.facturaId ?? null;
   const descuento = await estadoDelDescuento(tx, d, lineas);
   if (id) {
-    const [f] = await tx<{ estado: string; tipo_ncf: string }[]>`SELECT estado, tipo_ncf FROM facturas WHERE id = ${id} FOR UPDATE`;
+    const [f] = await tx<{ estado: string; tipo_ncf: string; anticipo_de: string | null }[]>`SELECT estado, tipo_ncf, anticipo_de FROM facturas WHERE id = ${id} FOR UPDATE`;
+    if (f?.anticipo_de) throw new ErrorContable("La factura de un anticipo no se edita: descártala y vuelve a generarla");
     if (!f || esNotaVenta(f.tipo_ncf)) throw new ErrorContable("La factura no existe");
     if (f.estado !== "borrador") throw new ErrorContable("Solo los borradores se pueden editar");
     await tx`UPDATE facturas SET ${tx({ ...cabecera, ...descuento, modificado_por: d.usuarioId, modificado_en: new Date() })} WHERE id = ${id}`;
@@ -450,6 +481,9 @@ export async function emitirNotaCredito(
   const encf = d.encf ? leerEncf(d.encf) : null;
   if (d.encf && (!encf || !encf.startsWith("E34"))) throw new ErrorContable("El e-NCF de la nota debe ser E34 seguido de 10 dígitos");
   if (f.tipo_ncf === "SC") throw new ErrorContable("Una factura sin comprobante fiscal no lleva nota de crédito: anúlala y haz una nueva");
+  if ((await tx`SELECT 1 FROM facturas WHERE anticipo_factura_id = ${d.facturaId} AND NOT anulada`).length) {
+    throw new ErrorContable("La factura final ya restó este anticipo: haz la nota de crédito sobre la factura final");
+  }
   if (esEcf(f.tipo_ncf) && !encf) {
     throw new ErrorContable("La nota de una factura electrónica es una E34: emítela en el Facturador Gratuito o con el proveedor y escribe aquí su e-NCF");
   }
@@ -503,6 +537,9 @@ export async function anularFactura(tx: Tx, d: { empresaId: string; usuarioId: s
       SELECT (SELECT count(*) FROM aplicaciones_cobro a JOIN cobros c ON c.id = a.cobro_id WHERE a.factura_id = ${d.facturaId} AND NOT c.anulado)
            + (SELECT count(*) FROM facturas WHERE factura_origen_id = ${d.facturaId} AND estado = 'emitida' AND NOT anulada) AS n`;
     if (n > 0) throw new ErrorContable("La factura tiene cobros o notas de crédito vigentes; anúlalos primero");
+    if ((await tx`SELECT 1 FROM facturas WHERE anticipo_factura_id = ${d.facturaId} AND NOT anulada`).length) {
+      throw new ErrorContable("La factura final ya restó este anticipo: anula o descarta primero la factura final");
+    }
   }
   // Si la nota devolvió dinero, anularla deshace también la devolución.
   if (esNotaVenta(f.tipo_ncf)) {

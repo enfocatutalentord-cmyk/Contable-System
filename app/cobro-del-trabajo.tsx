@@ -11,7 +11,7 @@ import { puede } from "@/lib/permisos";
 import { puedeVer } from "@/lib/pestanas";
 import { ESTADOS_PROPUESTA } from "@/lib/propuestas";
 import { cotizarSolicitud } from "./e/[id]/solicitudes-acciones";
-import { abonarTrabajoAccion, aplicarAbonosAccion, elegirCobro, guardarPrecio } from "./e/[id]/trabajo-acciones";
+import { abonarTrabajoAccion, aplicarAbonosAccion, elegirCobro, facturaDeCotizacionAccion, facturarAnticipoAccion, guardarPrecio } from "./e/[id]/trabajo-acciones";
 
 // El cobro de un trabajo, igual en la pantalla de la solicitud y en la del trámite (reconstrucción 3d): si va incluido en la iguala o se
 // cobra aparte, la cotización, la factura (viéndola antes) y los abonos con su comprobante.
@@ -30,7 +30,7 @@ export async function CobroDelTrabajo({ empresaId, solicitudId }: { empresaId: s
   const enPropia = (permiso: "registrar" | "contabilizar" | "exportar", pestana: string) => !!suya && puede(suya.permisos, permiso) && puedeVer(suya.pestanas, pestana);
   const registra = puede(acceso.permisos, "registrar") && puedeVer(acceso.pestanas, "/solicitudes");
 
-  const { trabajo: t, factura, pagos, propuesta, iguala, abonos, sinAplicar, catalogo } = d;
+  const { trabajo: t, factura, pagos, propuesta, iguala, abonos, sinAplicar, catalogo, anticipo } = d;
   const cobra = enPropia("contabilizar", "/cobros");
   const cuentas = cobra ? (await conEmpresa(propia, (tx) => listarCuentas(tx))).filter((c) => c.de_detalle && c.activa && c.codigo.startsWith("1101")) : [];
   const pactado = t.precio === null ? null : Number(t.precio);
@@ -47,11 +47,21 @@ export async function CobroDelTrabajo({ empresaId, solicitudId }: { empresaId: s
   const generar = `/e/${empresaId}/solicitudes/${solicitudId}/facturar`;
   const puedeGenerar = registra && !cerrado && enPropia("registrar", "/facturas");
   const viva = propuesta && propuesta.estado !== "rechazada";
+  // Entrega 11: con la cotización aceptada, la factura final sale de ella (con sus líneas y restando el anticipo).
+  const deCotizacion = viva && propuesta.estado === "aceptada" && !propuesta.factura_id && !propuesta.acuerdo_id;
+  const delAnticipo = anticipo && (
+    <p style={{ margin: "0 0 8px" }}>
+      Factura del anticipo <strong>{anticipo.ncf ?? "en borrador"}</strong> · RD${verMonto(anticipo.total)}{" "}
+      {anticipo.estado === "borrador" ? <Chip tono="aviso">En borrador</Chip> : Number(anticipo.saldo ?? 0) > 0 ? <Chip tono="aviso">Por cobrar RD${verMonto(anticipo.saldo!)}</Chip> : <Chip tono="ok">Pagado</Chip>}
+      {suya && puedeVer(suya.pestanas, "/facturas") && <> · <Link href={`/e/${propia}/facturas/${anticipo.id}`}>Abrir</Link></>}
+    </p>
+  );
 
   return (
     <Panel titulo="Cobro">
       {factura ? (
         <>
+          {delAnticipo}
           <p style={{ marginTop: 0 }}>
             Factura <strong>{factura.ncf ?? "sin NCF todavía"}</strong> · RD${verMonto(factura.total)} <Chip tono={estadoFactura[0]}>{estadoFactura[1]}</Chip>
             {factura.estado !== "borrador" && !factura.anulada && !pagada && <> · falta RD${verMonto(factura.saldo ?? factura.total)}</>}
@@ -152,7 +162,18 @@ export async function CobroDelTrabajo({ empresaId, solicitudId }: { empresaId: s
               ) : registra && enPropia("registrar", "/propuestas") && !["completada", "entregada"].includes(t.estado) && (
                 <Formulario accion={cotizarSolicitud.bind(null, empresaId, solicitudId)} boton="Crear la cotización" className="fila"><span /></Formulario>
               )}
-              {puedeGenerar && <p style={{ margin: "12px 0 8px" }}><Link className="ui-boton primario" href={generar}>Generar la factura</Link></p>}
+              {delAnticipo}
+              {!anticipo && puedeGenerar && (!viva || propuesta.estado === "aceptada") && !propuesta?.factura_id && (
+                <details style={{ marginBottom: 8 }}>
+                  <summary>Facturar el anticipo</summary>
+                  <Formulario accion={facturarAnticipoAccion.bind(null, empresaId, solicitudId)} boton="Crear la factura del anticipo" className="fila">
+                    <label>Porcentaje<input name="pct" inputMode="decimal" defaultValue="60" required /></label>
+                  </Formulario>
+                </details>
+              )}
+              {puedeGenerar && (deCotizacion
+                ? <Formulario accion={facturaDeCotizacionAccion.bind(null, empresaId, solicitudId)} boton={anticipo ? "Crear la factura final (resta el anticipo)" : "Generar la factura de la cotización"} className="fila"><span /></Formulario>
+                : <p style={{ margin: "12px 0 8px" }}><Link className="ui-boton primario" href={generar}>{anticipo ? "Generar la factura final" : "Generar la factura"}</Link></p>)}
               {t.estado !== "entregada" && <p className="sub" style={{ margin: 0 }}>Si al entregar el trabajo todavía no tiene factura, queda sola en borrador (salvo que el cliente tenga iguala y no se haya dicho, o que venga de una cotización).</p>}
             </>
           )}

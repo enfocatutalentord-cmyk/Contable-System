@@ -121,9 +121,10 @@ export default async function FacturarTrabajo({ params, searchParams }: { params
                   <tr><th>Servicio</th><td>{previa.descripcion}</td></tr>
                   <tr><th>Precio</th><td className="num">RD${dinero(previa.precio)}</td></tr>
                   {previa.descuento > 0n && <tr><th>Descuento</th><td className="num">− RD${dinero(previa.descuento)}</td></tr>}
+                  {previa.anticipo && <tr><th>Anticipo ya facturado{previa.anticipo.ncf && ` (${previa.anticipo.ncf})`}</th><td className="num">− RD${dinero(previa.anticipo.monto)}</td></tr>}
                   <tr><th>ITBIS</th><td className="num">RD${dinero(previa.itbis)}</td></tr>
                   {previa.otros > 0n && <tr><th>Otros impuestos</th><td className="num">RD${dinero(previa.otros)}</td></tr>}
-                  <tr><th>Total</th><td className="num"><strong>RD${dinero(previa.total)}</strong></td></tr>
+                  <tr><th>Total{previa.anticipo ? " de esta factura" : ""}</th><td className="num"><strong>RD${dinero(previa.total)}</strong></td></tr>
                   {previa.abonos > 0n && <tr><th>Abonos anteriores</th><td className="num">− RD${dinero(previa.abonos)}</td></tr>}
                   <tr><th>Abono de hoy</th><td className="num">RD${dinero(abono)}</td></tr>
                   <tr><th>Saldo</th><td className="num"><strong>RD${dinero(previa.total > previa.abonos + abono ? previa.total - previa.abonos - abono : 0n)}</strong></td></tr>

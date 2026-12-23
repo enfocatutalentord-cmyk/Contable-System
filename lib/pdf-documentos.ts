@@ -1,7 +1,7 @@
 import type { Tx } from "./db";
 import { type Celda, type Columna, type Tabla } from "./exportar.ts";
 import { listarImpuestos } from "./fiscal.ts";
-import { deCentavos, verFecha } from "./montos.ts";
+import { aCentavos, deCentavos, verFecha } from "./montos.ts";
 import { aLinea, lineasDe, montoAnticipo, totalesPropuesta } from "./propuestas.ts";
 import { NOMBRE_NCF, type TipoNcf } from "./ventas.ts";
 
@@ -60,8 +60,10 @@ export async function tablaFactura(tx: Tx, id: string, base: Base): Promise<[str
       FROM facturas f JOIN clientes c ON c.id = f.cliente_id LEFT JOIN saldos_factura s ON s.factura_id = f.id
      WHERE f.id = ${id}`;
   if (!f || f.estado !== "emitida") return null;
-  const lineas = await tx<{ descripcion: string; cantidad: string; precio: string; descuento: string; subtotal: string }[]>`
-    SELECT descripcion, cantidad::text, precio::text, descuento::text, subtotal::text FROM lineas_factura WHERE factura_id = ${id} ORDER BY orden`;
+  const lineas = await tx<{ descripcion: string; cantidad: string; precio: string; descuento: string; subtotal: string; anticipo: string }[]>`
+    SELECT descripcion, cantidad::text, precio::text, descuento::text, (subtotal + anticipo)::text AS subtotal, anticipo::text
+      FROM lineas_factura WHERE factura_id = ${id} ORDER BY orden`;
+  const restado = lineas.reduce((a, l) => a + aCentavos(l.anticipo), 0n);
   const simbolo = f.moneda === "USD" ? "US$" : "RD$";
   // Con descuento, la factura muestra precio, descuento e importe (3c).
   const conDescuento = lineas.some((l) => Number(l.descuento) > 0);
@@ -70,6 +72,7 @@ export async function tablaFactura(tx: Tx, id: string, base: Base): Promise<[str
     ? [l.descripcion, Number(l.cantidad), l.precio, l.descuento, l.subtotal]
     : [l.descripcion, Number(l.cantidad), l.precio, l.subtotal]));
   const desde = filas.length;
+  if (restado > 0n) filas.push(fila("Menos anticipo ya facturado", deCentavos(-restado)), fila("Subtotal", f.subtotal));
   filas.push(fila("ITBIS", f.itbis));
   if (Number(f.otros_impuestos)) filas.push(fila("Otros impuestos", f.otros_impuestos));
   filas.push(fila(`Total ${simbolo}`, f.total));

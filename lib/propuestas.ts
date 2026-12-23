@@ -1,3 +1,4 @@
+import { crearFacturaAnticipo, facturaDeAnticipo, ligarAnticipo, restarAnticipo } from "./anticipo-factura.ts";
 import { ErrorContable } from "./asientos.ts";
 import { cantidadTexto, redondearDiv } from "./calculos.ts";
 import type { Tx } from "./db";
@@ -121,8 +122,8 @@ async function aceptada(tx: Tx, propuestaId: string) {
   return p;
 }
 
-// Aceptada → borrador de factura con el precio final de cada línea (el descuento queda dicho en la descripción).
-export async function convertirEnFactura(tx: Tx, d: { empresaId: string; usuarioId: string; propuestaId: string; fecha: string }): Promise<string> {
+// Lo que se facturaría de una propuesta aceptada: su cliente, sus líneas al precio final y sus valores habituales.
+async function ventaDePropuesta(tx: Tx, d: { propuestaId: string; fecha: string }) {
   const p = await aceptada(tx, d.propuestaId);
   const [c] = await tx<{ activo: boolean; rnc: string | null; ncf_predeterminado: TipoFactura | null; dias_credito: number; tipo_ingreso: string }[]>`
     SELECT activo, rnc, ncf_predeterminado, dias_credito, tipo_ingreso FROM clientes WHERE id = ${p.cliente_id}`;
@@ -135,18 +136,55 @@ export async function convertirEnFactura(tx: Tx, d: { empresaId: string; usuario
     impuestoIds: [l.impuestoId, ...(l.adicionalId ? [l.adicionalId] : [])],
     descripcion: l.descuento > 0n ? `${l.descripcion} (precio de lista RD$${deCentavos(l.precioLista)}, descuento RD$${deCentavos(l.descuento)})` : l.descripcion,
   }));
-  const facturaId = await guardarBorradorFactura(tx, {
-    empresaId: d.empresaId, usuarioId: d.usuarioId, clienteId: p.cliente_id, tipo: comprobanteHabitual(c),
-    fecha: d.fecha, vence: vence.toISOString().slice(0, 10), moneda: "DOP", tasa: 10000n, notas: `Según la propuesta n.º ${p.numero}`,
-    lineas, tipoIngreso: c.tipo_ingreso, cargoAppPct: cargo,
-  });
+  return {
+    lineas,
+    cabecera: {
+      clienteId: p.cliente_id, tipo: comprobanteHabitual(c), fecha: d.fecha, vence: vence.toISOString().slice(0, 10), moneda: "DOP" as const, tasa: 10000n,
+      notas: `Según la propuesta n.º ${p.numero}`, tipoIngreso: c.tipo_ingreso, cargoAppPct: cargo,
+    },
+  };
+}
+
+// Aceptada → borrador de factura con el precio final de cada línea (el descuento queda dicho en la descripción). Si ya se facturó un
+// anticipo, es la factura final: lo resta.
+export async function convertirEnFactura(tx: Tx, d: { empresaId: string; usuarioId: string; propuestaId: string; fecha: string }): Promise<string> {
+  const v = await ventaDePropuesta(tx, d);
+  const r = await restarAnticipo(tx, [d.propuestaId], v.lineas);
+  const facturaId = await guardarBorradorFactura(tx, { ...v.cabecera, empresaId: d.empresaId, usuarioId: d.usuarioId, lineas: r.lineas });
+  await ligarAnticipo(tx, facturaId, r.anticipo);
   await tx`UPDATE propuestas SET factura_id = ${facturaId} WHERE id = ${d.propuestaId}`;
   return facturaId;
+}
+
+// Aceptada → factura del anticipo, con el porcentaje que dice la propuesta.
+export async function facturarAnticipoDePropuesta(tx: Tx, d: { empresaId: string; usuarioId: string; propuestaId: string; fecha: string }): Promise<string> {
+  const v = await ventaDePropuesta(tx, d);
+  const [p] = await tx<{ anticipo_pct: string }[]>`SELECT anticipo_pct::text FROM propuestas WHERE id = ${d.propuestaId}`;
+  return crearFacturaAnticipo(tx, {
+    ...v.cabecera, empresaId: d.empresaId, usuarioId: d.usuarioId, lineas: v.lineas, clave: d.propuestaId, pct: p.anticipo_pct,
+    notas: `Anticipo según la propuesta n.º ${v.cabecera.notas.split("n.º ")[1]}`,
+  });
+}
+
+// Copia una propuesta como borrador nuevo, con fecha de hoy y la misma validez en días.
+export async function duplicarPropuesta(tx: Tx, d: { empresaId: string; usuarioId: string; propuestaId: string; fecha: string }): Promise<string> {
+  await tx`SELECT 1 FROM empresas WHERE id = ${d.empresaId} FOR UPDATE`;
+  const [{ numero }] = await tx<{ numero: number }[]>`SELECT COALESCE(max(numero), 0) + 1 AS numero FROM propuestas`;
+  const [n] = await tx<{ id: string }[]>`
+    INSERT INTO propuestas (empresa_id, numero, cliente_id, fecha, valida_hasta, requisitos, anticipo_pct, forma_pago, notas, procedimiento, etapas, creado_por)
+    SELECT empresa_id, ${numero}, cliente_id, ${d.fecha}, ${d.fecha}::date + (valida_hasta - fecha), requisitos, anticipo_pct, forma_pago, notas, procedimiento, etapas, ${d.usuarioId}
+      FROM propuestas WHERE id = ${d.propuestaId} RETURNING id`;
+  if (!n) throw new ErrorContable("La propuesta no existe");
+  await tx`INSERT INTO lineas_propuesta (propuesta_id, empresa_id, orden, servicio_id, descripcion, cantidad, precio_lista, descuento, impuesto_id, impuesto_adicional_id, unidad_id)
+           SELECT ${n.id}, empresa_id, orden, servicio_id, descripcion, cantidad, precio_lista, descuento, impuesto_id, impuesto_adicional_id, unidad_id
+             FROM lineas_propuesta WHERE propuesta_id = ${d.propuestaId}`;
+  return n.id;
 }
 
 // Aceptada → iguala: acuerdo normal con el servicio de la primera línea y el total final como iguala mensual.
 export async function convertirEnIguala(tx: Tx, d: { empresaId: string; propuestaId: string; inicio: string }): Promise<string> {
   const p = await aceptada(tx, d.propuestaId);
+  if (await facturaDeAnticipo(tx, [d.propuestaId])) throw new ErrorContable("Ya se facturó un anticipo: esta propuesta sigue como factura final, no como iguala");
   const lineas = (await lineasDe(tx, d.propuestaId)).map(aLinea);
   const servicio = lineas.find((l) => l.servicioId)?.servicioId;
   if (!servicio) throw new ErrorContable("Para convertirla en iguala, al menos una línea debe ser un servicio de la lista de precios");

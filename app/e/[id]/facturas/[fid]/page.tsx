@@ -32,7 +32,7 @@ import { enviarFacturaPorCorreo } from "../../correo-acciones";
 import { generarXmlPrueba } from "../../ecf-acciones";
 import { certificadoActivo, enviosDeFactura, miCertificado } from "@/lib/ecf-emision";
 
-type Factura = {
+type Factura = { anticipo_de: string | null; anticipo_factura_id: string | null; anticipo_ncf: string | null; final_id: string | null;
   id: string; estado: "borrador" | "emitida"; tipo_ncf: TipoNcf; ncf: string | null; ncf_vence: string | null; ncf_externo: string | null; fecha: string; vence: string;
   moneda: string; tasa: string; subtotal: string; itbis: string; otros_impuestos: string; total: string; notas: string | null;
   anulada: boolean; motivo_anulacion: string | null; asiento: number | null; asiento_id: string | null; cliente: string; rnc: string | null;
@@ -60,11 +60,14 @@ export default async function VerFactura({ params, searchParams }: {
              f.total::text, f.notas, f.anulada, f.motivo_anulacion, a.numero AS asiento, a.id AS asiento_id, COALESCE(f.cliente_nombre, c.nombre) AS cliente, c.rnc,
              c.direccion, o.id AS origen_id, o.ncf AS origen_ncf, f.creado_por AS creado_por_id, u.nombre AS creado_por,
              ue.nombre AS emitida_por, f.emitida_en, s.saldo::text, f.acuerdo_id,
+             f.anticipo_de, f.anticipo_factura_id, an.ncf AS anticipo_ncf,
+             (SELECT x.id FROM facturas x WHERE x.anticipo_factura_id = f.id AND NOT x.anulada) AS final_id,
              f.ecf_codigo, to_char(f.ecf_firmada, 'DD/MM/YYYY HH24:MI') AS ecf_firmada, f.vendario_evento_id IS NOT NULL AS de_vendario,
              (SELECT r.numero FROM asientos r WHERE r.revierte_a = f.asiento_id AND r.estado = 'contabilizado' ORDER BY r.numero LIMIT 1) AS reverso
         FROM facturas f JOIN clientes c ON c.id = f.cliente_id
         LEFT JOIN asientos a ON a.id = f.asiento_id
         LEFT JOIN facturas o ON o.id = f.factura_origen_id
+        LEFT JOIN facturas an ON an.id = f.anticipo_factura_id
         LEFT JOIN usuarios u ON u.id = f.creado_por
         LEFT JOIN usuarios ue ON ue.id = f.emitida_por
         LEFT JOIN saldos_factura s ON s.factura_id = f.id
@@ -74,8 +77,8 @@ export default async function VerFactura({ params, searchParams }: {
       SELECT f.descuento_estado AS estado, f.descuento_motivo AS motivo, f.precio_motivo, up.nombre AS pedido_por, ur.nombre AS resuelto_por
         FROM facturas f LEFT JOIN usuarios up ON up.id = f.descuento_pedido_por LEFT JOIN usuarios ur ON ur.id = f.descuento_resuelto_por
        WHERE f.id = ${fid}`;
-    const lineas = await tx<{ descripcion: string; cantidad: string; precio: string; descuento: string; subtotal: string; impuestos: string | null; unidad: string | null }[]>`
-      SELECT l.descripcion, l.cantidad::text, l.precio::text, l.descuento::text, l.subtotal::text,
+    const lineas = await tx<{ descripcion: string; cantidad: string; precio: string; descuento: string; anticipo: string; subtotal: string; impuestos: string | null; unidad: string | null }[]>`
+      SELECT l.descripcion, l.cantidad::text, l.precio::text, l.descuento::text, l.anticipo::text, l.subtotal::text,
              (SELECT u.nombre FROM unidades_negocio u WHERE u.id = l.unidad_id) AS unidad,
              (SELECT string_agg(i.nombre || CASE WHEN il.monto > 0 THEN ': ' || to_char(il.monto, 'FM999,999,999,990.00') ELSE '' END, ' · '
                                 ORDER BY il.tipo <> 'itbis', i.nombre)
@@ -116,6 +119,7 @@ export default async function VerFactura({ params, searchParams }: {
   // 3c: con un descuento sin autorizar la factura espera.
   const esperaDescuento = borrador && desc.estado === "pedido";
   const conDescuento = lineas.some((l) => Number(l.descuento) > 0);
+  const restado = lineas.reduce((a, l) => a + Number(l.anticipo), 0); // lo ya facturado como anticipo
   const columnas = conDescuento ? 5 : 4;
   const esNota = f.tipo_ncf === "B04" || f.tipo_ncf === "E34";
   const electronica = esEcf(f.tipo_ncf);
@@ -191,7 +195,14 @@ export default async function VerFactura({ params, searchParams }: {
       <div className="ui-factura">
         <div className="ui-factura-contenido">
           {apr.a && <div className="no-imprimir"><EstadoAprobacion empresaId={id} aprobacion={apr.a} historial={apr.h} puedeAprobar={puede(permisos, "aprobar")} usuarioId={usuario.id} /></div>}
-          {cotejo && (
+          {(f.anticipo_de || f.anticipo_factura_id) && (
+            <p className="ui-nota no-imprimir">
+              {f.anticipo_de
+                ? <>Factura de anticipo.{f.final_id ? <> Ya se restó en la <Link href={`/e/${id}/facturas/${f.final_id}`}>factura final</Link>.</> : " La factura final, por el total del trabajo, lo restará sola."}</>
+                : <>Factura final: resta el <Link href={`/e/${id}/facturas/${f.anticipo_factura_id}`}>anticipo ya facturado</Link>.</>}
+            </p>
+          )}
+          {cotejo && !f.anticipo_de && (
             <section className="ui-panel">
               <header><h2>Cotejo con las condiciones del cliente</h2></header>
               <div className="ui-panel-cuerpo">
@@ -229,7 +240,7 @@ export default async function VerFactura({ params, searchParams }: {
               <header><h2>Qué sigue con este borrador</h2></header>
               <div className="cuerpo">
                 <div className="fila">
-                  {puede(permisos, "registrar") && !enEspera && <Link className="ui-boton" href={`/e/${id}/facturas/${fid}/editar`}><Icono nombre="editar" />Editar</Link>}
+                  {puede(permisos, "registrar") && !enEspera && !f.anticipo_de && <Link className="ui-boton" href={`/e/${id}/facturas/${fid}/editar`}><Icono nombre="editar" />Editar</Link>}
                   {pideApr && !enEspera && !esperaDescuento && fueraDeCierre && (!electronica || f.ncf_externo) && (
                     <Formulario accion={emitirBorrador.bind(null, id, fid)} boton={apr.a?.estado === "devuelta" ? "Volver a pedir la aprobación" : "Pedir aprobación para emitir"} className="fila"><span /></Formulario>
                   )}
@@ -316,11 +327,12 @@ export default async function VerFactura({ params, searchParams }: {
                       <td className="num">{verMonto(l.precio)}</td>
                       {conDescuento && <td className="num">{Number(l.descuento) > 0 ? `-${verMonto(l.descuento)}` : ""}</td>}
                       <td>{l.impuestos}</td>
-                      <td className="num">{verMonto(l.subtotal)}</td>
+                      <td className="num">{verMonto(Number(l.subtotal) + Number(l.anticipo))}</td>
                     </tr>
                   ))}
                 </tbody>
                 <tfoot>
+                  {restado > 0 && <tr><td colSpan={columnas}>Menos anticipo ya facturado{f.anticipo_ncf && ` (${f.anticipo_ncf})`}</td><td className="num">-{verMonto(restado)}</td></tr>}
                   <tr><td colSpan={columnas}>Subtotal</td><td className="num">{verMonto(f.subtotal)}</td></tr>
                   {porImpuesto.filter((p) => Number(p.monto) > 0).map((p) => (
                     <tr key={p.id}><td colSpan={columnas}>{p.nombre}</td><td className="num">{verMonto(p.monto)}</td></tr>

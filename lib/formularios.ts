@@ -25,7 +25,7 @@ export const ESTADOS_SOLICITUD: Record<string, string> = { recibida: "Recibida",
   entregada: "Completada", descartada: "Descartada por el cliente", cancelada: "Cancelada por la firma" };
 // Las que ya no se trabajan (la lista de abiertas no las trae).
 export const SOLICITUD_CERRADA = ["entregada", "descartada", "cancelada"];
-export const ORIGENES_SOLICITUD: Record<string, string> = { formulario: "Formulario en línea", whatsapp: "WhatsApp", escrito: "Por escrito", llamada: "Llamada o reunión", app: "Aplicación", tramite: "Desde un trámite", agenda: "Desde la agenda" };
+export const ORIGENES_SOLICITUD: Record<string, string> = { formulario: "Formulario en línea", whatsapp: "WhatsApp", escrito: "Por escrito", llamada: "Llamada o reunión", app: "Aplicación", tramite: "Desde un trámite", agenda: "Desde la agenda", propuesta: "Desde una propuesta" };
 export const CAPITAL_MINIMO = 10_000_000n; // RD$100,000 en centavos (Documento maestro, sección 6)
 export const MAX_SOCIOS_FORMULARIO = 10;
 export const DIAS_ENLACE = 30;

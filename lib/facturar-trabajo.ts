@@ -1,3 +1,4 @@
+import { crearFacturaAnticipo, facturaDeAnticipo, ligarAnticipo, restarAnticipo } from "./anticipo-factura.ts";
 import { aplicarAnticipo, registrarAnticipo } from "./anticipos.ts";
 import { solicitarAprobacion, tituloDe } from "./aprobaciones.ts";
 import { cargoDelCliente, conCargo } from "./cargo-aplicacion.ts";
@@ -7,6 +8,7 @@ import { huella, nombreSeguro } from "./documentos.ts";
 import { aCentavos, deCentavos, leerMonto, verMonto } from "./montos.ts";
 import { registrarPagoConVoucher, revisarVoucher, type Voucher } from "./pago-voucher.ts";
 import { precioPara, preciosVigentes } from "./precios.ts";
+import { facturarAnticipoDePropuesta } from "./propuestas.ts";
 import { ErrorTrabajo } from "./trabajos.ts";
 import { comprobanteHabitual, calcularLineas, emisorEcf, emitir, guardarBorradorFactura, tocaEcf, totales, type LineaEntrada, type TipoFactura } from "./ventas.ts";
 
@@ -72,13 +74,18 @@ async function crearBorrador(tx: Tx, en: En, d: DatosFactura, s: Trabajo, p: Non
   const catalogo = !deLista && sv ? await precioDeCatalogo(tx, { servicioId: sv.id, clienteId: c.id, hoy: d.hoy }) : 0n;
   const { precio, descuento } = deLista ? { precio: conSuCargo, descuento: 0n } : precioPactado(catalogo, conSuCargo);
   const vence = new Date(Date.parse(`${d.hoy}T00:00:00Z`) + c.dias_credito * 86400000).toISOString().slice(0, 10);
+  const lineaTotal: LineaEntrada = {
+    servicioId: sv?.id ?? null, cantidad: 10000n, precio, descuento, unidadId: sv?.unidad_id ?? null,
+    impuestoIds: [impuestoId, ...(sv?.impuesto_adicional_id ? [sv.impuesto_adicional_id] : [])], descripcion: sv?.nombre ?? s.servicio ?? s.descripcion.slice(0, 200),
+  };
+  const final = await restarAnticipo(tx, [d.solicitudId, s.propuesta_id], [lineaTotal]);
   const facturaId = await guardarBorradorFactura(tx, {
     empresaId: d.propiaId, usuarioId: d.usuarioId, clienteId: c.id, tipo: comprobanteHabitual(c), fecha: d.hoy, vence,
     moneda: "DOP", tasa: 10000n, notas: `Trabajo: ${s.descripcion}`.slice(0, 500), tipoIngreso: c.tipo_ingreso, cargoAppPct: cargo,
     autorizaDescuento: false, motivoDescuento: descuento > 0n ? PACTADO : null,
-    lineas: [{ servicioId: sv?.id ?? null, cantidad: 10000n, precio, descuento, unidadId: sv?.unidad_id ?? null,
-      impuestoIds: [impuestoId, ...(sv?.impuesto_adicional_id ? [sv.impuesto_adicional_id] : [])], descripcion: sv?.nombre ?? s.servicio ?? s.descripcion.slice(0, 200) }],
+    lineas: final.lineas,
   });
+  await ligarAnticipo(tx, facturaId, final.anticipo);
   await en(d.empresaId);
   await tx`UPDATE solicitudes SET factura_id = ${facturaId}, facturado_en = now(), precio = COALESCE(precio, ${deCentavos(precio - descuento)}) WHERE id = ${d.solicitudId}`;
   return facturaId;
@@ -204,8 +211,10 @@ export async function previaDeVenta(tx: Tx, en: En, d: DatosVenta) {
   const s = await trabajoDe(tx, en, d);
   await sePuedeFacturar(tx, en, d, s);
   const a = await armarVenta(tx, en, d, s);
-  const t = totales(await calcularLineas(tx, d.hoy, [a.linea]));
+  const r = await restarAnticipo(tx, [d.solicitudId, s.propuesta_id], [a.linea]);
+  const t = totales(await calcularLineas(tx, d.hoy, r.lineas));
   return {
+    anticipo: r.anticipo ? { ncf: r.anticipo.ncf, monto: r.anticipo.neto } : null,
     pactado: a.pactado, abonos: await abonosSinAplicar(tx, d.solicitudId),
     clienteId: a.cliente.id, cliente: a.cliente.nombre, rnc: a.cliente.rnc, tipo: a.tipo, vence: a.vence, descripcion: a.linea.descripcion,
     precio: a.linea.precio, descuento: a.linea.descuento!, ...t,
@@ -217,11 +226,13 @@ export async function generarFactura(tx: Tx, en: En, d: DatosVenta): Promise<{ f
   const s = await trabajoDe(tx, en, d);
   const cotizacion = await sePuedeFacturar(tx, en, d, s);
   const a = await armarVenta(tx, en, d, s);
+  const r = await restarAnticipo(tx, [d.solicitudId, s.propuesta_id], [a.linea]);
   const facturaId = await guardarBorradorFactura(tx, {
     empresaId: d.propiaId, usuarioId: d.usuarioId, clienteId: a.cliente.id, tipo: a.tipo, fecha: d.hoy, vence: a.vence, moneda: "DOP", tasa: 10000n,
-    notas: `Trabajo: ${s.descripcion}`.slice(0, 500), tipoIngreso: a.cliente.tipo_ingreso, cargoAppPct: a.cargo, lineas: [a.linea],
+    notas: `Trabajo: ${s.descripcion}`.slice(0, 500), tipoIngreso: a.cliente.tipo_ingreso, cargoAppPct: a.cargo, lineas: r.lineas,
     autorizaDescuento: d.autoriza, motivoDescuento: d.venta.motivo || (a.pactado ? PACTADO : ""),
   });
+  await ligarAnticipo(tx, facturaId, r.anticipo);
   if (cotizacion) await tx`UPDATE propuestas SET factura_id = ${facturaId}, estado = 'aceptada' WHERE id = ${cotizacion}`;
   await en(d.empresaId);
   await tx`UPDATE solicitudes SET factura_id = ${facturaId}, facturado_en = now(), cobro = 'aparte', precio = ${deCentavos(a.linea.precio - a.linea.descuento!)},
@@ -333,22 +344,50 @@ export async function datosDeCobro(tx: Tx, en: En, d: { empresaId: string; propi
   if (!s) return null;
   await en(d.propiaId);
   const [cliente] = await tx<{ id: string }[]>`SELECT id FROM clientes WHERE empresa_vinculada_id = ${d.empresaId}`;
-  const [factura] = s.factura_id ? await tx<{ estado: string; ncf: string | null; total: string; saldo: string | null; anulada: boolean; descuento_estado: string | null }[]>`
-    SELECT f.estado, f.ncf, f.total::text, s.saldo::text, f.anulada, f.descuento_estado
-      FROM facturas f LEFT JOIN saldos_factura s ON s.factura_id = f.id WHERE f.id = ${s.factura_id}` : [];
-  const pagos = factura ? await tx<{ numero: number; fecha: string; monto: string }[]>`
-    SELECT c.numero, to_char(c.fecha, 'YYYY-MM-DD') AS fecha, a.monto::text
-      FROM aplicaciones_cobro a JOIN cobros c ON c.id = a.cobro_id WHERE a.factura_id = ${s.factura_id} AND NOT c.anulado ORDER BY c.fecha, c.numero` : [];
   const [propuesta] = s.propuesta_id ? await tx<{ estado: string; factura_id: string | null; acuerdo_id: string | null }[]>`
     SELECT estado, factura_id, acuerdo_id FROM propuestas WHERE id = ${s.propuesta_id}` : [];
+  // Si la factura salió de la cotización, también es la de este trabajo.
+  const facturaId = s.factura_id ?? propuesta?.factura_id ?? null;
+  const [factura] = facturaId ? await tx<{ estado: string; ncf: string | null; total: string; saldo: string | null; anulada: boolean; descuento_estado: string | null }[]>`
+    SELECT f.estado, f.ncf, f.total::text, s.saldo::text, f.anulada, f.descuento_estado
+      FROM facturas f LEFT JOIN saldos_factura s ON s.factura_id = f.id WHERE f.id = ${facturaId}` : [];
+  const pagos = factura ? await tx<{ numero: number; fecha: string; monto: string }[]>`
+    SELECT c.numero, to_char(c.fecha, 'YYYY-MM-DD') AS fecha, a.monto::text
+      FROM aplicaciones_cobro a JOIN cobros c ON c.id = a.cobro_id WHERE a.factura_id = ${facturaId} AND NOT c.anulado ORDER BY c.fecha, c.numero` : [];
   const abonos = await tx<{ numero: number; fecha: string; monto: string }[]>`
     SELECT numero, to_char(fecha, 'YYYY-MM-DD') AS fecha, monto::text FROM anticipos WHERE solicitud_id = ${d.solicitudId} AND NOT anulado ORDER BY fecha, numero`;
   const catalogo = cliente && s.servicio_id && d.hoy ? await precioDeCatalogo(tx, { servicioId: s.servicio_id, clienteId: cliente.id, hoy: d.hoy }) : 0n;
+  const anticipo = await facturaDeAnticipo(tx, [d.solicitudId, s.propuesta_id]);
   return {
-    abonos, sinAplicar: await abonosSinAplicar(tx, d.solicitudId), catalogo,
-    trabajo: s, clienteId: cliente?.id ?? null, iguala: cliente ? await tieneIguala(tx, cliente.id) : false,
+    anticipo, abonos, sinAplicar: await abonosSinAplicar(tx, d.solicitudId), catalogo,
+    trabajo: { ...s, factura_id: facturaId }, clienteId: cliente?.id ?? null, iguala: cliente ? await tieneIguala(tx, cliente.id) : false,
     factura: factura ?? null, pagos, propuesta: propuesta ?? null,
   };
+}
+
+// «Facturar el anticipo» desde el trabajo (entrega 11). Con cotización aceptada sale de ella; si no, del servicio y precio del trabajo.
+export async function facturarAnticipoDeTrabajo(tx: Tx, en: En, d: DatosFactura & { pct: string }): Promise<string> {
+  const s = await trabajoDe(tx, en, d);
+  if (s.estado === "descartada" || s.estado === "cancelada") throw new ErrorTrabajo("Un trabajo descartado o cancelado no se factura.");
+  if (s.cobro === "iguala") throw new ErrorTrabajo("Está incluido en la iguala: no lleva anticipo.");
+  if (s.factura_id && (await sigueLaFactura(tx, en, d.propiaId, s.factura_id))) throw new ErrorTrabajo("Este trabajo ya tiene factura.");
+  await en(d.propiaId);
+  if (s.propuesta_id) {
+    const [pr] = await tx<{ estado: string }[]>`SELECT estado FROM propuestas WHERE id = ${s.propuesta_id}`;
+    if (pr && pr.estado !== "rechazada") {
+      if (pr.estado !== "aceptada") throw new ErrorTrabajo("Primero marca la cotización como aprobada.");
+      return facturarAnticipoDePropuesta(tx, { empresaId: d.propiaId, usuarioId: d.usuarioId, propuestaId: s.propuesta_id, fecha: d.hoy });
+    }
+  }
+  const a = await armarVenta(tx, en, { ...d, autoriza: true, venta: { servicioId: s.servicio_id, precio: "", descuento: "", motivo: "", sinItbis: false } }, s);
+  const facturaId = await crearFacturaAnticipo(tx, {
+    empresaId: d.propiaId, usuarioId: d.usuarioId, clienteId: a.cliente.id, tipo: a.tipo, fecha: d.hoy, vence: a.vence, moneda: "DOP", tasa: 10000n,
+    notas: `Anticipo del trabajo: ${s.descripcion}`.slice(0, 500), tipoIngreso: a.cliente.tipo_ingreso, cargoAppPct: a.cargo,
+    lineas: [a.linea], clave: d.solicitudId, pct: d.pct,
+  });
+  await en(d.empresaId);
+  await tx`UPDATE solicitudes SET cobro = 'aparte' WHERE id = ${d.solicitudId}`;
+  return facturaId;
 }
 
 // Lo que pasó con la factura al marcar el trabajo entregado, en palabras para quien lo entregó.
