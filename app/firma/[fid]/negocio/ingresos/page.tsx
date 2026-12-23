@@ -32,7 +32,7 @@ export default async function Ingresos({ params, searchParams }: { params: Promi
         <Cifra etiqueta="Cobrado" valor={rd(r.total)} nota={comparado(r.total, r.antes.map((a) => ({ texto: a.texto, monto: a.total })))} />
         <Cifra etiqueta="Clientes que pagaron" valor={pagaron} nota={`De ${r.clientes.length} ${r.clientes.length === 1 ? "cliente" : "clientes"}`} />
         <Cifra etiqueta="Costo del tiempo" valor={r.hayCostoHora ? rd(costoTotal) : "—"} href={`/firma/${fid}/rentabilidad`}
-          nota={r.hayCostoHora ? "Según el tiempo anotado en las bitácoras" : "Falta escribir el costo de la hora"} />
+          nota={r.hayCostoHora ? "Gastos del Presupuesto repartidos por tiempo" : "Faltan gastos o tiempos en el período"} />
         <Cifra etiqueta="Ganancia de los clientes" valor={r.hayCostoHora ? rd(cobradoDeClientes - costoTotal) : "—"}
           nota="Lo cobrado a clientes menos el costo del tiempo" tono={r.hayCostoHora && cobradoDeClientes - costoTotal < 0n ? "peligro" : "neutro"} />
       </Cifras>

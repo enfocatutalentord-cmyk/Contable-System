@@ -1,116 +1,170 @@
 import Link from "next/link";
 import { Formulario } from "@/app/formulario";
-import { Cifra, Cifras, Pagina, Panel, Vacio } from "@/app/ui/componentes";
+import { Chip, Cifra, Cifras, Pagina, Panel, Vacio } from "@/app/ui/componentes";
 import { accesoFirma } from "@/lib/acceso";
 import { moverMes, nombreMes, verTiempo } from "@/lib/bitacora";
-import { db } from "@/lib/db";
 import { clientesDeFirma } from "@/lib/firma";
-import { aCentavos, hoyISO, verMonto } from "@/lib/montos";
-import { cobradoPorHora, leerPeriodo, margen, rentabilidadPorCliente } from "@/lib/rentabilidad";
-import { guardarCostoHora } from "../../rentabilidad-acciones";
+import { hoyISO, verFecha, verMonto } from "@/lib/montos";
+import { calcularRentabilidad, estadoDeMargen, leerPeriodo, margen, type Rentabilidad } from "@/lib/rentabilidad";
+import { Configurar } from "./configurar";
 
-export const metadata = { title: "Rentabilidad por cliente · Empire Tax & Legal" };
+export const metadata = { title: "Rentabilidad · Empire Tax & Legal" };
 
-// Rentabilidad por cliente (Prioridad 2.2, P2b): lo cobrado menos el tiempo anotado en la bitácora por el costo de la hora. Solo administradoras.
-export default async function Rentabilidad({ params, searchParams }: { params: Promise<{ fid: string }>; searchParams: Promise<{ mes?: string; anio?: string }> }) {
+type Busqueda = { mes?: string; anio?: string; de?: string; a?: string; ver?: string };
+
+// Rentabilidad por cliente (rediseño, entrega 13): lo facturado menos lo que cuesta atenderlo, con los gastos del Presupuesto repartidos
+// entre el tiempo de los trabajos. Solo administradoras que ven el negocio.
+export default async function PantallaRentabilidad({ params, searchParams }: { params: Promise<{ fid: string }>; searchParams: Promise<Busqueda> }) {
   const { fid } = await params;
   const sp = await searchParams;
   const { firma, usuario } = await accesoFirma(fid, true, true);
   const hoy = hoyISO();
-  const p = leerPeriodo(sp.mes, sp.anio, hoy);
-  const [{ costo_hora }] = await db()<{ costo_hora: string | null }[]>`SELECT costo_hora::text FROM firmas WHERE id = ${fid}`;
-  const costoHora = costo_hora === null ? null : aCentavos(costo_hora);
-  const clientes = (await clientesDeFirma(fid, usuario.id, true, true)).filter((c) => !c.propia);
-  const filas = await rentabilidadPorCliente(firma.empresa_propia_id, clientes, p, costoHora);
+  const p = leerPeriodo(sp.mes, sp.anio, hoy, sp.de, sp.a);
+  const config = sp.ver === "config";
+  const base = `/firma/${fid}/rentabilidad`;
+  const nombrePeriodo = p.tipo === "mes" ? nombreMes(p.mes) : p.tipo === "anio" ? `el año ${p.anio}` : `${nombreMes(p.desde.slice(0, 7))} a ${nombreMes(p.hasta.slice(0, 7))}`;
 
-  const suma = filas.reduce((a, f) => ({ cobrado: a.cobrado + f.cobrado, minutos: a.minutos + f.minutos, costo: a.costo + (f.costo ?? 0n) }), { cobrado: 0n, minutos: 0, costo: 0n });
-  const ganancia = costoHora === null ? null : suma.cobrado - suma.costo;
-  const porHora = (cobrado: bigint, minutos: number) => { const h = cobradoPorHora(cobrado, minutos); return h === null ? "—" : verMonto(h); };
-  const enlace = (q: string) => `/firma/${fid}/rentabilidad?${q}`;
-  const sinTiempoTotal = filas.reduce((a, f) => a + f.sinTiempo, 0);
+  const pestanas = (
+    <nav className="ui-pastillas" aria-label="Secciones" style={{ marginBottom: 12 }}>
+      <Link className="ui-pastilla" href={base} aria-current={!config ? "true" : undefined}>Por cliente</Link>
+      <Link className="ui-pastilla" href={`${base}?ver=config`} aria-current={config ? "true" : undefined}>Tiempos y costos</Link>
+    </nav>
+  );
+  const migas = [{ texto: "Firma", href: `/firma/${fid}` }, { texto: "Rentabilidad" }];
+  if (config) {
+    return (
+      <Pagina migas={migas} titulo="Rentabilidad" descripcion="Cuánto tarda cada servicio y cada tarea fija, y lo que se asigna a cada persona. Con esto se calcula lo que cuesta atender a cada cliente.">
+        {pestanas}
+        <Configurar fid={fid} propiaId={firma.empresa_propia_id} />
+      </Pagina>
+    );
+  }
+
+  const clientes = (await clientesDeFirma(fid, usuario.id, true, true)).filter((c) => !c.propia);
+  const r = await calcularRentabilidad({ firmaId: fid, propiaId: firma.empresa_propia_id, clientes, periodo: p });
+  const suma = r.filas.reduce((s, f) => ({ facturado: s.facturado + f.facturado, cobrado: s.cobrado + f.cobrado, minutos: s.minutos + f.minutos, costo: s.costo + (f.costo ?? 0n) }),
+    { facturado: 0n, cobrado: 0n, minutos: 0, costo: 0n });
+  const hayCosto = r.costoHora !== null;
+  const ganancia = hayCosto ? suma.facturado - suma.costo : null;
+  const marcados = r.filas.filter((f) => ["perdida", "poco"].includes(estadoDeMargen(f.facturado, f.ganancia, r.margenMinimo) ?? "")).length;
 
   return (
     <Pagina
-      migas={[{ texto: "Firma", href: `/firma/${fid}` }, { texto: "Rentabilidad por cliente" }]}
-      titulo="Rentabilidad por cliente"
-      descripcion={`Lo que Empire cobró de cada cliente en ${p.tipo === "mes" ? nombreMes(p.mes) : `el año ${p.anio}`}, menos el tiempo que el equipo anotó en su bitácora por el costo de la hora de trabajo. Solo la ven las administradoras de la firma.`}
+      migas={migas}
+      titulo="Rentabilidad"
+      descripcion={`Lo que se le facturó a cada cliente en ${nombrePeriodo} (sin ITBIS), menos lo que costó atenderlo: los gastos pagados del Presupuesto repartidos entre el tiempo de los trabajos hechos. Solo la ven las administradoras.`}
     >
+      {pestanas}
       <nav className="ui-filtros" aria-label="Período">
-        <Link className="ui-boton chico" href={enlace(`mes=${moverMes(p.mes, -1)}`)}>← {nombreMes(moverMes(p.mes, -1))}</Link>
-        <Link className={`ui-boton chico${p.tipo === "mes" ? " primario" : ""}`} href={enlace(`mes=${p.mes}`)}>{nombreMes(p.mes)}</Link>
-        <Link className="ui-boton chico" href={enlace(`mes=${moverMes(p.mes, 1)}`)}>{nombreMes(moverMes(p.mes, 1))} →</Link>
-        <Link className={`ui-boton chico${p.tipo === "anio" ? " primario" : ""}`} href={enlace(`anio=${p.anio}`)}>Todo {p.anio}</Link>
+        <Link className="ui-boton chico" href={`${base}?mes=${moverMes(p.mes, -1)}`}>← {nombreMes(moverMes(p.mes, -1))}</Link>
+        <Link className={`ui-boton chico${p.tipo === "mes" ? " primario" : ""}`} href={`${base}?mes=${p.mes}`}>{nombreMes(p.mes)}</Link>
+        <Link className="ui-boton chico" href={`${base}?mes=${moverMes(p.mes, 1)}`}>{nombreMes(moverMes(p.mes, 1))} →</Link>
+        <Link className={`ui-boton chico${p.tipo === "anio" ? " primario" : ""}`} href={`${base}?anio=${p.anio}`}>Todo {p.anio}</Link>
       </nav>
+      <form className="ui-filtros" aria-label="Rango de meses">
+        <label>Desde<input type="month" name="de" defaultValue={p.desde.slice(0, 7)} required /></label>
+        <label>Hasta<input type="month" name="a" defaultValue={p.hasta.slice(0, 7)} required /></label>
+        <button className="ui-boton chico">Ver el rango</button>
+      </form>
 
       <Cifras>
-        <Cifra etiqueta="Cobrado" valor={`RD$${verMonto(suma.cobrado)}`} />
-        <Cifra etiqueta="Tiempo anotado" valor={suma.minutos ? verTiempo(suma.minutos) : "—"} />
-        <Cifra etiqueta="Costo del tiempo" valor={costoHora === null ? "—" : `RD$${verMonto(suma.costo)}`} />
+        <Cifra etiqueta="Facturado a clientes" valor={`RD$${verMonto(suma.facturado)}`} nota={`Cobrado RD$${verMonto(suma.cobrado)}`} />
+        <Cifra etiqueta="Costo de la hora" valor={r.costoHora === null ? "—" : `RD$${verMonto(r.costoHora)}`}
+          nota={r.costoHora === null ? (r.minutos === 0 ? "No hay tiempo de trabajos" : "No hay gastos pagados") : r.fijo ? "Fijo, escrito por ti" : "Gastos ÷ horas de trabajo"} />
         <Cifra etiqueta="Ganancia" valor={ganancia === null ? "—" : `RD$${verMonto(ganancia)}`}
-          nota={ganancia !== null && margen(suma.cobrado, ganancia) !== null ? `${margen(suma.cobrado, ganancia)} % de lo cobrado` : undefined}
+          nota={ganancia !== null && margen(suma.facturado, ganancia) !== null ? `${margen(suma.facturado, ganancia)} % de lo facturado` : undefined}
           tono={ganancia !== null && ganancia < 0n ? "peligro" : "neutro"} />
+        <Cifra etiqueta="Con pérdida o poco margen" valor={hayCosto ? marcados : "—"} tono={marcados ? "peligro" : "neutro"} nota={`Menos de ${r.margenMinimo} %`} />
       </Cifras>
 
       <div className="ui-pila">
-        <Panel titulo="Costo de la hora de trabajo">
-          <Formulario accion={guardarCostoHora.bind(null, fid)} boton="Guardar" className="fila">
-            <label>RD$ por hora<input name="costo_hora" inputMode="decimal" defaultValue={costo_hora ? verMonto(costo_hora) : ""} placeholder="Ej.: 750.00" style={{ width: 160, textAlign: "right" }} /></label>
-          </Formulario>
-          <p className="sub" style={{ marginBottom: 0 }}>
-            {costoHora === null ? "Escribe cuánto cuesta una hora de trabajo del equipo para ver la ganancia de cada cliente. Mientras tanto se muestran lo cobrado y el tiempo."
-              : "Es un solo costo para todo el equipo. Si cambia, los meses ya mirados se recalculan con el valor nuevo."}
-          </p>
-        </Panel>
-
-        {sinTiempoTotal > 0 && (
-          <p className="ui-nota aviso">{sinTiempoTotal === 1 ? "Hay 1 gestión anotada en la bitácora sin tiempo: no cuenta" : `Hay ${sinTiempoTotal} gestiones anotadas en la bitácora sin tiempo: no cuentan`} en el costo, así que la ganancia puede salir más alta de lo real.</p>
+        {r.sinEstandar.length > 0 && (
+          <div className="ui-nota aviso">
+            Hay trabajos hechos que no suman tiempo porque no se anotó y no tienen tiempo estándar:{" "}
+            {r.sinEstandar.slice(0, 6).map((x) => `${x.que} (${x.veces})`).join(", ")}{r.sinEstandar.length > 6 ? ` y ${r.sinEstandar.length - 6} más` : ""}.{" "}
+            <Link href={`${base}?ver=config`}>Poner los tiempos</Link>
+          </div>
         )}
+        <Gastos r={r} fid={fid} />
 
-        {filas.length === 0 ? (
-          <div className="ui-panel"><Vacio titulo="No hay cobros ni tiempo anotado en este período" texto="Prueba con otro mes o mira todo el año." /></div>
+        {r.filas.length === 0 ? (
+          <div className="ui-panel"><Vacio titulo="No hay facturas ni trabajos en este período" texto="Prueba con otro mes o mira todo el año." /></div>
         ) : (
           <div className="ui-tabla">
             <table>
               <thead>
-                <tr><th>Cliente</th><th className="num">Cobrado</th><th className="num">Tiempo</th><th className="num">Cobrado por hora</th><th className="num">Costo del tiempo</th><th className="num">Ganancia</th><th className="num">Margen</th></tr>
+                <tr><th>Cliente</th><th className="num">Iguala</th><th className="num">Servicios</th><th className="num">Total</th><th className="num">Tiempo</th><th className="num">Costo</th><th className="num">Ganancia</th><th className="num">Margen</th></tr>
               </thead>
               <tbody>
-            {filas.map((f) => {
-              const m = f.ganancia === null ? null : margen(f.cobrado, f.ganancia);
-              return (
-                <tr key={f.empresaId}>
-                  <td>
-                    <Link href={`/e/${f.empresaId}/bitacora?mes=${p.tipo === "mes" ? p.mes : `${p.anio}-${hoy.slice(5, 7)}`}`}>{f.nombre}</Link>
-                    {f.cobrado === 0n && <div className="sub" style={{ margin: 0 }}>Sin cobros en el período</div>}
-                    {f.minutos === 0 && <div className="sub" style={{ margin: 0 }}>Sin tiempo anotado{f.gestiones ? ` (${f.gestiones === 1 ? "1 gestión" : `${f.gestiones} gestiones`})` : ""}</div>}
-                  </td>
-                  <td className="num">{verMonto(f.cobrado)}</td>
-                  <td className="num">{f.minutos ? verTiempo(f.minutos) : "—"}</td>
-                  <td className="num">{porHora(f.cobrado, f.minutos)}</td>
-                  <td className="num">{f.costo === null ? "—" : verMonto(f.costo)}</td>
-                  <td className="num" style={f.ganancia !== null && f.ganancia < 0n ? { color: "var(--peligro)" } : undefined}>{f.ganancia === null ? "—" : verMonto(f.ganancia)}</td>
-                  <td className="num">{m === null ? "—" : `${m} %`}</td>
-                </tr>
-              );
-            })}
+                {r.filas.map((f) => {
+                  const estado = estadoDeMargen(f.facturado, f.ganancia, r.margenMinimo);
+                  const rojo = estado === "perdida" || estado === "poco";
+                  const m = f.ganancia === null ? null : margen(f.facturado, f.ganancia);
+                  return (
+                    <tr key={f.empresaId}>
+                      <td>
+                        <Link href={`/e/${f.empresaId}/bitacora?mes=${p.mes}`}>{f.nombre}</Link>{" "}
+                        {estado === "perdida" && <Chip tono="peligro">Pérdida</Chip>}
+                        {estado === "poco" && <Chip tono="peligro">Poco margen</Chip>}
+                        {f.trabajos.length > 0 ? (
+                          <details>
+                            <summary className="sub">{f.trabajos.length === 1 ? "1 trabajo" : `${f.trabajos.length} trabajos`}</summary>
+                            <ul className="sub" style={{ margin: "4px 0 0", paddingLeft: 18 }}>
+                              {f.trabajos.map((t, i) => <li key={i}>{verFecha(t.fecha)} · {t.que} · {verTiempo(t.minutos)} ({t.anotado ? "anotado" : "estándar"})</li>)}
+                            </ul>
+                          </details>
+                        ) : <div className="sub" style={{ margin: 0 }}>Sin tiempo de trabajos</div>}
+                      </td>
+                      <td className="num">{verMonto(f.iguala)}</td>
+                      <td className="num">{verMonto(f.servicios)}</td>
+                      <td className="num">{verMonto(f.facturado)}</td>
+                      <td className="num">{f.minutos ? verTiempo(f.minutos) : "—"}</td>
+                      <td className="num">{f.costo === null ? "—" : verMonto(f.costo)}</td>
+                      <td className="num" style={rojo ? { color: "var(--peligro)" } : undefined}>{f.ganancia === null ? "—" : verMonto(f.ganancia)}</td>
+                      <td className="num" style={rojo ? { color: "var(--peligro)" } : undefined}>{m === null ? "—" : `${m} %`}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
-          {filas.length > 0 && (
-            <tfoot>
-              <tr>
-                <th>Total</th><th className="num">{verMonto(suma.cobrado)}</th><th className="num">{suma.minutos ? verTiempo(suma.minutos) : "—"}</th><th className="num">{porHora(suma.cobrado, suma.minutos)}</th>
-                <th className="num">{costoHora === null ? "—" : verMonto(suma.costo)}</th><th className="num">{ganancia === null ? "—" : verMonto(ganancia)}</th>
-                <th className="num">{ganancia === null || margen(suma.cobrado, ganancia) === null ? "—" : `${margen(suma.cobrado, ganancia)} %`}</th>
-              </tr>
-            </tfoot>
-          )}
+              <tfoot>
+                <tr>
+                  <th>Total</th>
+                  <th className="num">{verMonto(r.filas.reduce((s, f) => s + f.iguala, 0n))}</th>
+                  <th className="num">{verMonto(r.filas.reduce((s, f) => s + f.servicios, 0n))}</th>
+                  <th className="num">{verMonto(suma.facturado)}</th>
+                  <th className="num">{suma.minutos ? verTiempo(suma.minutos) : "—"}</th>
+                  <th className="num">{hayCosto ? verMonto(suma.costo) : "—"}</th>
+                  <th className="num">{ganancia === null ? "—" : verMonto(ganancia)}</th>
+                  <th className="num">{ganancia === null || margen(suma.facturado, ganancia) === null ? "—" : `${margen(suma.facturado, ganancia)} %`}</th>
+                </tr>
+              </tfoot>
             </table>
           </div>
         )}
-        <p className="sub" style={{ margin: 0 }}>
-          Lo cobrado es lo que entró de cada cliente en el período por sus facturas y anticipos (los clientes enlazados con la empresa que factura). El tiempo sale de las
-          gestiones de su bitácora con «Tiempo dedicado». Los clientes sin cobros ni tiempo no aparecen.
-        </p>
       </div>
     </Pagina>
+  );
+}
+
+// De dónde sale el costo de la hora.
+function Gastos({ r, fid }: { r: Rentabilidad; fid: string }) {
+  const porDia = r.diasLaborables ? r.gastos.total / BigInt(r.diasLaborables) : null;
+  return (
+    <Panel titulo="De dónde sale el costo" total={`RD$ ${verMonto(r.gastos.total)}`} acciones={<Link className="ui-boton chico" href={`/firma/${fid}/empire/presupuesto`}>Presupuesto</Link>}>
+      <p style={{ marginTop: 0 }}>
+        Gastos pagados RD${verMonto(r.gastos.total)}
+        {porDia !== null && <> · {r.diasLaborables} días laborables · RD${verMonto(porDia)} por día</>}
+        {" "}· {r.minutos ? `${verTiempo(r.minutos)} de trabajos` : "sin tiempo de trabajos"}.
+        {r.fijo && " Se está usando el costo por hora que escribiste, no estos gastos."}
+      </p>
+      {r.gastos.categorias.length > 0 && (
+        <div className="ui-tabla">
+          <table>
+            <tbody>{r.gastos.categorias.map((c) => <tr key={c.nombre}><td>{c.nombre}</td><td className="num">{verMonto(c.monto)}</td></tr>)}</tbody>
+          </table>
+        </div>
+      )}
+      <p className="sub" style={{ marginBottom: 0 }}>No entran el ITBIS ni el impuesto sobre la renta, ni el ahorro, los pagos de deudas o los gastos personales. Si el período no ha terminado, faltan los gastos que aún no se pagan.</p>
+    </Panel>
   );
 }

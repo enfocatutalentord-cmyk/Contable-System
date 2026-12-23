@@ -6,7 +6,7 @@ import {
   pasaFiltro, saldoDeCadaBanco, SIN_TIPO, sinPagarHasta, totalesDe, ultimosDoce, type Filtro, type Ingreso, type PeriodoNegocio,
 } from "./negocio.ts";
 import { estadoPartida } from "./presupuesto.ts";
-import { costoDe, rentabilidadPorCliente } from "./rentabilidad.ts";
+import { calcularRentabilidad } from "./rentabilidad.ts";
 
 // Los cuatro reportes del negocio (entrega 9a). Cada uno arma sus datos una sola vez: la pantalla, el Excel y el PDF salen de lo mismo.
 
@@ -85,7 +85,7 @@ export async function reporteIngresos(tx: Tx, p: PeriodoNegocio, filtro: Filtro,
   };
 }
 
-// El reporte de ingresos con lo que deja cada cliente: lo cobrado menos el tiempo anotado en su bitácora por el costo de la hora.
+// El reporte de ingresos con lo que deja cada cliente: lo cobrado menos lo que cuesta atenderlo (ver lib/rentabilidad.ts).
 // «empresas»: las de la firma que ve la persona (clientesDeFirma).
 export async function ingresosConRentabilidad(d: {
   firmaId: string; propiaId: string; periodo: PeriodoNegocio; filtro: Filtro;
@@ -94,18 +94,18 @@ export async function ingresosConRentabilidad(d: {
   const clientes = d.empresas.filter((c) => !c.propia);
   const activos = new Set(clientes.filter((c) => c.activa && c.estado_cliente !== "retirado" && c.estado_cliente !== "prospecto").map((c) => c.id));
   const r = await conEmpresa(d.propiaId, (tx) => reporteIngresos(tx, d.periodo, d.filtro, activos));
-  const [{ costo_hora }] = await db()<{ costo_hora: string | null }[]>`SELECT costo_hora::text FROM firmas WHERE id = ${d.firmaId}`;
-  const costoHora = costo_hora === null ? null : aCentavos(costo_hora);
   const enElReporte = new Set(r.clientes.map((c) => c.empresaId));
-  const filas = await rentabilidadPorCliente(d.propiaId, clientes.filter((c) => enElReporte.has(c.id)),
-    { desde: d.periodo.desde, hasta: d.periodo.hasta, etiqueta: d.periodo.nombre }, costoHora);
-  // El costo de un cliente sin tiempo anotado es cero, no «sin dato»; sin costo de la hora no hay ninguno.
-  const tiempo = new Map(filas.map((f) => [f.empresaId, f.minutos]));
+  // El mismo cálculo de la pantalla de Rentabilidad: el costo se reparte entre los trabajos de todos los clientes, no solo los del reporte.
+  const calculo = await calcularRentabilidad({
+    firmaId: d.firmaId, propiaId: d.propiaId, clientes, periodo: { desde: d.periodo.desde, hasta: d.periodo.hasta, etiqueta: d.periodo.nombre },
+  });
+  const filas = new Map(calculo.filas.map((f) => [f.empresaId, f]));
+  const hayCosto = calculo.costoHora !== null;
   const rentabilidad = new Map<string, { minutos: number; costo: bigint | null }>();
   for (const id of enElReporte) {
-    if (id) rentabilidad.set(id, { minutos: tiempo.get(id) ?? 0, costo: costoHora === null ? null : costoDe(tiempo.get(id) ?? 0, costoHora) });
+    if (id) rentabilidad.set(id, { minutos: filas.get(id)?.minutos ?? 0, costo: hayCosto ? filas.get(id)?.costo ?? 0n : null });
   }
-  return { ...r, rentabilidad, hayCostoHora: costoHora !== null };
+  return { ...r, rentabilidad, hayCostoHora: hayCosto };
 }
 
 export async function reporteDescuentos(tx: Tx, p: PeriodoNegocio, filtro: Filtro) {

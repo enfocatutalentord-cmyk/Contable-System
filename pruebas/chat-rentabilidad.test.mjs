@@ -5,7 +5,7 @@ import { after, before, test } from "node:test";
 import postgres from "postgres";
 import { ErrorBitacora, leerGestion, leerMinutos, verTiempo } from "../lib/bitacora.ts";
 import { ErrorChat, leerTexto } from "../lib/chat.ts";
-import { cobradoPorHora, costoDe, leerPeriodo, margen } from "../lib/rentabilidad.ts";
+import { costoDe, leerPeriodo, margen } from "../lib/rentabilidad.ts";
 
 const U = "11111111-2222-3333-4444-555555555555";
 const V = "66666666-7777-8888-9999-aaaaaaaaaaaa";
@@ -35,7 +35,7 @@ test("el tiempo de una gestión se escribe en horas y minutos", () => {
   assert.equal(leerGestion(fd, "2026-11-21").minutos, 75);
 });
 
-test("costo, margen y cobrado por hora salen en centavos sin perder nada", () => {
+test("costo y margen salen en centavos sin perder nada", () => {
   assert.equal(costoDe(90, 75000n), 112500n, "1 h 30 min a RD$750 la hora = RD$1,125.00");
   assert.equal(costoDe(1, 75000n), 1250n);
   assert.equal(costoDe(0, 75000n), 0n);
@@ -43,8 +43,6 @@ test("costo, margen y cobrado por hora salen en centavos sin perder nada", () =>
   assert.equal(margen(500000n, 387500n), "77.5");
   assert.equal(margen(500000n, -250000n), "-50.0");
   assert.equal(margen(0n, 100n), null, "sin cobrado no hay margen");
-  assert.equal(cobradoPorHora(500000n, 120), 250000n);
-  assert.equal(cobradoPorHora(500000n, 0), null);
 });
 
 test("el período es un mes o un año completo", () => {
@@ -158,22 +156,26 @@ test("la rentabilidad junta lo cobrado y el tiempo anotado de cada cliente", con
 
   const p = leerPeriodo("2026-11", undefined, "2026-11-21");
   const clientes = [{ id: clienteA, nombre: "Cliente A SRL" }, { id: clienteB, nombre: "Cliente B SRL" }];
-  let filas = await rent.rentabilidadPorCliente(propia, clientes, p, 75000n);
-  const a = filas.find((f) => f.empresaId === clienteA);
-  assert.deepEqual([a.cobrado, a.minutos, a.gestiones, a.sinTiempo, a.costo, a.ganancia], [1500000n, 240, 3, 1, 300000n, 1200000n],
-    "cobrado del mes sin el anulado ni el de octubre; 4 h a RD$750 = RD$3,000");
-  const b = filas.find((f) => f.empresaId === clienteB);
-  assert.deepEqual([b.cobrado, b.minutos, b.costo, b.ganancia], [0n, 60, 75000n, -75000n], "tiempo sin cobros: pérdida");
-  assert.equal(filas[0].empresaId, clienteA, "primero el que más cobró");
+  const calcular = (periodo, propiaId = propia) => rent.calcularRentabilidad({ firmaId: firma, propiaId, clientes, periodo });
+  await sql`UPDATE firmas SET costo_hora = 750 WHERE id = ${firma}`;
+  let r = await calcular(p);
+  const a = r.filas.find((f) => f.empresaId === clienteA);
+  assert.deepEqual([a.cobrado, a.facturado, a.minutos, a.trabajos.length, a.costo, a.ganancia], [1500000n, 0n, 240, 2, 300000n, -300000n],
+    "cobrado del mes sin el anulado ni el de octubre; 4 h a RD$750 = RD$3,000; sin facturas no hay ingreso");
+  const b = r.filas.find((f) => f.empresaId === clienteB);
+  assert.deepEqual([b.cobrado, b.minutos, b.costo], [0n, 60, 75000n]);
+  assert.equal(r.fijo, true);
 
-  filas = await rent.rentabilidadPorCliente(propia, clientes, p, null);
-  assert.deepEqual([filas[0].costo, filas[0].ganancia], [null, null], "sin costo de la hora no hay ganancia");
+  r = await calcular(leerPeriodo(undefined, "2026", "2026-11-21"));
+  const anual = r.filas.find((f) => f.empresaId === clienteA);
+  assert.deepEqual([anual.cobrado, anual.minutos], [11499900n, 840], "el año suma octubre");
 
-  filas = await rent.rentabilidadPorCliente(propia, clientes, leerPeriodo(undefined, "2026", "2026-11-21"), 75000n);
-  assert.deepEqual([filas.find((f) => f.empresaId === clienteA).cobrado, filas.find((f) => f.empresaId === clienteA).minutos], [11499900n, 840n].map((x, i) => (i ? Number(x) : x)), "el año suma octubre");
+  r = await calcular(p, null);
+  assert.equal(r.filas.find((f) => f.empresaId === clienteA).cobrado, 0n, "sin empresa propia no hay cobros que contar");
 
-  filas = await rent.rentabilidadPorCliente(null, clientes, p, 75000n);
-  assert.equal(filas.find((f) => f.empresaId === clienteA).cobrado, 0n, "sin empresa propia no hay cobros que contar");
+  await sql`UPDATE firmas SET costo_hora = NULL WHERE id = ${firma}`;
+  r = await calcular(p);
+  assert.deepEqual([r.costoHora, r.filas[0].costo, r.filas[0].ganancia], [null, null, null], "sin gastos ni costo fijo no hay ganancia");
 });
 
 test("el costo de la hora vive en la firma", conBase, async () => {

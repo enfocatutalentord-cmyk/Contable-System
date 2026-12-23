@@ -11,6 +11,8 @@ import { listarUnidades } from "@/lib/empresa-propia";
 import { CATEGORIAS } from "@/lib/ficha";
 import { listarImpuestos } from "@/lib/fiscal";
 import { aCentavos, hoyISO, verFecha, verMonto } from "@/lib/montos";
+import { horasEnCampo } from "@/lib/rentabilidad";
+import { verTiempo } from "@/lib/bitacora";
 import { puede } from "@/lib/permisos";
 import { CATEGORIAS_PRECIO, GRUPOS_SERVICIO, preciosVigentes } from "@/lib/precios";
 import { LISTA_P01 } from "@/lib/lista-p01";
@@ -24,7 +26,7 @@ export const metadata = { title: "Catálogo de servicios · Empire Tax & Legal" 
 type Servicio = {
   id: string; nombre: string; precio: string; impuesto_id: string | null; impuesto_adicional_id: string | null;
   cuenta_ingreso_id: string | null; activo: boolean; cuenta: string | null; codigo: string | null; grupo: string | null;
-  unidad_id: string | null; unidad: string | null;
+  unidad_id: string | null; unidad: string | null; minutos: number | null;
 };
 
 const TONO_GRUPO: Record<string, Tono> = { contabilidad: "info", control_interno: "espera", auditoria: "aviso", laboral_tss: "ok", tributario: "peligro", otros: "neutro" };
@@ -46,7 +48,7 @@ export default async function Servicios({ params, searchParams }: {
     impuestos: (await listarImpuestos(tx)).filter((i) => i.activo),
     servicios: await tx<Servicio[]>`
       SELECT s.id, s.nombre, s.precio::text, s.impuesto_id, s.impuesto_adicional_id, s.cuenta_ingreso_id, s.activo, s.codigo, s.grupo,
-             s.unidad_id, u.nombre AS unidad, c.codigo || ' · ' || c.nombre AS cuenta
+             s.unidad_id, s.minutos_estandar AS minutos, u.nombre AS unidad, c.codigo || ' · ' || c.nombre AS cuenta
         FROM servicios s LEFT JOIN cuentas c ON c.id = s.cuenta_ingreso_id LEFT JOIN unidades_negocio u ON u.id = s.unidad_id
        ORDER BY s.activo DESC, s.grupo NULLS LAST, s.codigo NULLS LAST, s.nombre`,
     ingresos: (await listarCuentas(tx)).filter((c) => c.tipo === "ingreso" && c.de_detalle && c.activa),
@@ -106,6 +108,7 @@ export default async function Servicios({ params, searchParams }: {
             </select>
           </label>
         )}
+        {empire && <label>Tiempo estándar (horas)<input name="tiempo_estandar" inputMode="decimal" defaultValue={horasEnCampo(enEdicion?.minutos ?? null)} placeholder="Ej.: 2 o 1:30" /></label>}
         <label className="completo">Cuenta de ingreso
           <select name="cuenta_ingreso" defaultValue={enEdicion?.cuenta_ingreso_id ?? ""}>
             <option value="">La de la unidad o la de Configuración de ventas</option>
@@ -174,6 +177,7 @@ export default async function Servicios({ params, searchParams }: {
         </table>
       </div>
       <p>ITBIS: {[visto.impuesto_id, visto.impuesto_adicional_id].filter(Boolean).map((x) => nombreImpuesto.get(x!) ?? "—").join(" + ") || "Sin impuesto"}</p>
+      {empire && <p>Tiempo estándar: {visto.minutos ? verTiempo(visto.minutos) : "sin poner"}</p>}
       {requisitos.length > 0 && <><h3>Lo que se le pide al cliente</h3><ul>{requisitos.map((r) => <li key={r.id}>{r.texto}{!r.obligatorio && <span className="sub"> (opcional)</span>}</li>)}</ul></>}
       {historial.length > 0 && (
         <details>

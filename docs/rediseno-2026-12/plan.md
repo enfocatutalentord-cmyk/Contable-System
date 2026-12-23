@@ -19,7 +19,7 @@ Estado: **entregas 1 a 7 publicadas el 22-dic-2026**; las demás sin empezar. Ca
 | 10 | Facturación | Catálogo en tarjetas, factura con vista previa, Abonos y pagos, reportes (publicada el 23-dic) |
 | 11 | Propuestas y cotizaciones | Anticipo del 60 % y factura final, también desde solicitudes y trámites (publicada el 23-dic) |
 | 12 | Contabilidad | «+ Registrar», plan de pagos, Por pagar, Bancos simplificado (publicada el 23-dic) |
-| 13 | Rentabilidad | Tiempo estándar por servicio y costo real de la firma |
+| 13 | Rentabilidad | Tiempo estándar por servicio y costo real de la firma (lista, sin publicar) |
 | 14 | Laboral | Desglose del sueldo del año usado por Navidad, vacaciones y prestaciones |
 | 15 | Impuestos calculados contra presentados | Falta definir si son de la firma, de los clientes o de ambos |
 

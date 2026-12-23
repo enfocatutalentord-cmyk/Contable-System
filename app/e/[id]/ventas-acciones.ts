@@ -1,5 +1,6 @@
 "use server";
 
+import { leerHoras } from "@/lib/rentabilidad";
 import { leerUnidad } from "@/lib/empresa-propia";
 import { CATEGORIAS_PRECIO, ErrorPrecio, GRUPOS_SERVICIO, guardarPrecios, leerPrecios, type PreciosEntrada } from "@/lib/precios";
 import { conciliarDesdeBanco } from "@/lib/conciliar-documento";
@@ -116,7 +117,10 @@ export async function guardarServicio(empresaId: string, _: Estado, fd: FormData
     if (e instanceof ErrorPrecio) return { error: e.message };
     throw e;
   }
+  // Tiempo estándar (Rentabilidad): el formulario solo lo trae en la empresa que factura.
+  const tiempo = fd.has("tiempo_estandar") ? leerHoras(texto(fd, "tiempo_estandar")) : null;
   if (!nombre) return { error: "Escribe el nombre." };
+  if (tiempo === undefined) return { error: "El tiempo estándar se escribe en horas: 2, 1.5 o 1:30." };
   if (codigo && codigo.length > 20) return { error: "El código va hasta 20 caracteres." };
   if (grupo && !(grupo in GRUPOS_SERVICIO)) return { error: "Elige un grupo de la lista." };
   if (unidad === undefined) return { error: "La unidad de negocio no es válida." };
@@ -136,7 +140,7 @@ export async function guardarServicio(empresaId: string, _: Estado, fd: FormData
         const [c] = await tx<{ tipo: string; de_detalle: boolean }[]>`SELECT tipo, de_detalle FROM cuentas WHERE id = ${cuenta}`;
         if (!c || c.tipo !== "ingreso" || !c.de_detalle) throw new ErrorContable("La cuenta de ingreso debe ser una cuenta de detalle de ingresos");
       }
-      const datos = { nombre, precio, impuesto_id: impuesto, impuesto_adicional_id: adicional, cuenta_ingreso_id: cuenta, codigo, grupo, unidad_id: unidad };
+      const datos = { nombre, precio, impuesto_id: impuesto, impuesto_adicional_id: adicional, cuenta_ingreso_id: cuenta, codigo, grupo, unidad_id: unidad, ...(fd.has("tiempo_estandar") ? { minutos_estandar: tiempo } : {}) };
       let servicioId = id;
       if (id) {
         if (!esUuid(id)) throw new ErrorContable("Dato no válido");
