@@ -20,7 +20,7 @@ Estado: **entregas 1 a 7 publicadas el 22-dic-2026**; las demás sin empezar. Ca
 | 11 | Propuestas y cotizaciones | Anticipo del 60 % y factura final, también desde solicitudes y trámites (publicada el 23-dic) |
 | 12 | Contabilidad | «+ Registrar», plan de pagos, Por pagar, Bancos simplificado (publicada el 23-dic) |
 | 13 | Rentabilidad | Tiempo estándar por servicio y costo real de la firma (publicada el 23-dic) |
-| 14 | Laboral | Desglose del sueldo del año usado por Navidad, vacaciones y prestaciones (lista, sin publicar) |
+| 14 | Laboral | Desglose del sueldo del año usado por Navidad, vacaciones y prestaciones (publicada el 23-dic) |
 | 15 | Impuestos calculados contra presentados | Falta definir si son de la firma, de los clientes o de ambos |
 
 Las pantallas que se eliminan se quitan en la entrega que trae su reemplazo, nunca antes. No se borran datos.
