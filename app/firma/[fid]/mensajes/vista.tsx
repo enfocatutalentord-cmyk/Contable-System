@@ -24,7 +24,7 @@ export async function VistaMensajes({ fid, cobro }: { fid: string; cobro: boolea
       titulo={titulo}
       descripcion={cobro
         ? "Los textos de cobro de Empire: iguala, factura, pago atrasado, pago recibido, cuenta bancaria y el correo de las facturas."
-        : "Los textos que se le mandan a los clientes. Los de cobro están en Contabilidad › Mensajes de cobro."}
+        : "Los textos que se le mandan a los clientes. Los de cobro están en Facturación › Mensajes de cobro."}
       aLaVista
       acciones={firma.administrador && !cobro ? <Link className="ui-boton primario" href={`/firma/${fid}/mensajes/nuevo`}>Crear mensaje</Link> : undefined}
     >

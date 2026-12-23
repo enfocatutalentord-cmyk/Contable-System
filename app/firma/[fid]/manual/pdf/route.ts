@@ -13,7 +13,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ fid: strin
   const contenido: unknown[] = [
     { text: "Manual de uso", style: "portada" },
     { text: "Sistema contable · Empire Tax & Legal", style: "sub" },
-    { text: "Para la secretaria, pantalla por pantalla. Las imágenes son de ejemplo, con datos inventados.", margin: [0, 8, 0, 16] },
+    { text: "Pantalla por pantalla, para el equipo. Las imágenes son de ejemplo, con datos inventados.", margin: [0, 8, 0, 16] },
     ...MANUAL.map((c) => ({ text: [{ text: `${c.titulo}: `, bold: true }, c.pantallas.map((p) => p.titulo).join(" · ")], margin: [0, 0, 0, 6] })),
   ];
   for (const c of MANUAL) {

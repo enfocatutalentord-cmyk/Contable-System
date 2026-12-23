@@ -6,7 +6,7 @@ import { MANUAL } from "@/lib/manual";
 
 export const metadata = { title: "Manual de uso · Empire Tax & Legal" };
 
-// Manual de la secretaria, pantalla por pantalla. Solo para el equipo.
+// Manual de uso, pantalla por pantalla. Solo para el equipo.
 export default async function Manual({ params }: { params: Promise<{ fid: string }> }) {
   const { fid } = await params;
   const { usuario } = await accesoFirma(fid, false);
@@ -15,7 +15,7 @@ export default async function Manual({ params }: { params: Promise<{ fid: string
     <Pagina
       migas={[{ texto: "Administración" }, { texto: "Manual de uso" }]}
       titulo="Manual de uso"
-      descripcion="Para la secretaria, pantalla por pantalla. Las imágenes son de ejemplo, con datos inventados."
+      descripcion="Pantalla por pantalla, para el equipo. Las imágenes son de ejemplo, con datos inventados."
       acciones={<a className="ui-boton" href={`/firma/${fid}/manual/pdf`}><Icono nombre="documento" />Descargar PDF</a>}
     >
       <div className="ui-pila">
