@@ -8,11 +8,11 @@ import { calcularNavidad, leerNavidad } from "@/lib/navidad";
 import { deCentavos, verMonto } from "@/lib/montos";
 import { guardarNavidad } from "../../navidad-acciones";
 
-export type EmpleadoNavidad = { nombre: string; cedula: string; ingreso: string; salida: string; sueldo: string };
-type Fila = EmpleadoNavidad & { incluir: boolean; devengado: string };
+export type EmpleadoNavidad = { nombre: string; cedula: string; ingreso: string; salida: string; sueldo: string; devengado?: string; historial?: string };
+type Fila = Omit<EmpleadoNavidad, "devengado"> & { incluir: boolean; devengado: string };
 const vacia = (): Fila => ({ incluir: true, nombre: "", cedula: "", ingreso: "", salida: "", sueldo: "", devengado: "" });
 
-const CAMPOS: { k: Exclude<keyof Fila, "incluir">; titulo: string; ancho: number; tipo?: string; num?: boolean }[] = [
+const CAMPOS: { k: Exclude<keyof Fila, "incluir" | "historial">; titulo: string; ancho: number; tipo?: string; num?: boolean }[] = [
   { k: "nombre", titulo: "Empleado", ancho: 170 },
   { k: "cedula", titulo: "Cédula", ancho: 130 },
   { k: "ingreso", titulo: "Fecha de ingreso", ancho: 130, tipo: "date" },
@@ -24,7 +24,7 @@ const CAMPOS: { k: Exclude<keyof Fila, "incluir">; titulo: string; ancho: number
 // Una fila por empleado; el resultado se calcula mientras se escribe, con la misma función que usan las descargas.
 export function NavidadForm({ firmaId, empresaId, anio, empleados, puedeGuardar }: { firmaId: string; empresaId: string; anio: number; empleados: EmpleadoNavidad[]; puedeGuardar: boolean }) {
   const [guardado, guardar, guardando] = useActionState<Estado, FormData>(guardarNavidad.bind(null, firmaId, empresaId), {});
-  const [filas, setFilas] = useState<Fila[]>(empleados.length ? empleados.map((e) => ({ ...vacia(), ...e })) : [vacia()]);
+  const [filas, setFilas] = useState<Fila[]>(empleados.length ? empleados.map((e) => ({ ...vacia(), ...e, devengado: e.devengado ?? "" })) : [vacia()]);
   const [minimo, setMinimo] = useState("");
   const cambiar = (i: number, k: keyof Fila, v: string | boolean) => setFilas(filas.map((f, j) => (j === i ? { ...f, [k]: v } : f)));
 
@@ -96,6 +96,14 @@ export function NavidadForm({ firmaId, empresaId, anio, empleados, puedeGuardar 
               </tbody>
             </table>
           </div>
+          {filas.some((f) => f.incluir && f.historial) && (
+            <div>
+              <p className="sub" style={{ margin: 0 }}>Según el historial de sueldo (si cambias el ingreso o la salida, revisa lo devengado):</p>
+              <ul className="sub" style={{ margin: 0, paddingLeft: 18 }}>
+                {filas.filter((f) => f.incluir && f.historial).map((f, i) => <li key={i}>{f.nombre}: {f.historial}</li>)}
+              </ul>
+            </div>
+          )}
           {r.advertencias.map((a) => <p key={a} className="ui-nota aviso" role="status" style={{ margin: 0 }}>{a}</p>)}
           <div className="fila" style={{ alignItems: "center" }}>
             <button type="submit" className="ui-boton primario" data-descarga="1" formAction={`/firma/${firmaId}/navidad/hoja`} formTarget="_blank" name="formato" value="pdf">Hoja en PDF</button>

@@ -33,7 +33,7 @@ function fechaPasada(fd: FormData, k: string, que: string): string | null {
   return v;
 }
 
-export type DatosEmpleado = { nombre: string; cedula: string | null; cargo: string | null; fecha_ingreso: string | null; sueldo: string | null; desde: string };
+export type DatosEmpleado = { nombre: string; cedula: string | null; cargo: string | null; fecha_ingreso: string | null; sueldo: string | null; desde: string; motivo?: string | null };
 
 // Lo que escribe la pantalla al agregar o editar un empleado. «desde» es la fecha desde la que vale un cambio de cargo o de sueldo (hoy si no se dice).
 export function leerDatosEmpleado(fd: FormData): DatosEmpleado {
@@ -52,7 +52,7 @@ export function leerDatosEmpleado(fd: FormData): DatosEmpleado {
   if (sueldo !== null && Number(sueldo) < 0) throw new ErrorEmpleado("Sueldo: no puede ser negativo.");
   return {
     nombre, cedula: ced, cargo: texto(fd, "cargo", 120) || null, fecha_ingreso: fechaPasada(fd, "fecha_ingreso", "Fecha de ingreso"),
-    sueldo, desde: fechaPasada(fd, "desde", "Vigente desde") ?? HOY(),
+    sueldo, desde: fechaPasada(fd, "desde", "Vigente desde") ?? HOY(), motivo: texto(fd, "motivo", 200) || null,
   };
 }
 
@@ -97,6 +97,7 @@ export async function agregarEmpleado(tx: Tx, empresaId: string, d: DatosEmplead
 export async function cambiarEmpleado(tx: Tx, id: string, d: DatosEmpleado) {
   await sinRepetir(tx, d.cedula, id);
   await tx`SELECT set_config('app.fecha_empleado', ${d.desde}, true)`;
+  await tx`SELECT set_config('app.motivo_empleado', ${d.motivo ?? ""}, true)`;
   const r = await tx`UPDATE empleados_empresa SET nombre = ${d.nombre}, cedula = ${d.cedula}, cargo = ${d.cargo}, fecha_ingreso = ${d.fecha_ingreso}, sueldo = ${d.sueldo} WHERE id = ${id}`;
   if (r.count === 0) throw new ErrorEmpleado("No se encontró ese empleado.");
 }
@@ -149,7 +150,7 @@ export function fraseDeEvento(e: { tipo: string; detalle: string | null; antes: 
   switch (e.tipo) {
     case "ingreso": return e.detalle ? `Ingresó como ${e.detalle}.` : "Ingresó.";
     case "cargo": return `Cambió de cargo: ${e.antes ?? "sin cargo"} → ${e.despues ?? "sin cargo"}.`;
-    case "sueldo": return !verSueldos ? "Cambió su sueldo." : e.antes === null && e.detalle ? `${e.detalle}: ${dinero(e.despues)}.` : `Cambió su sueldo: ${dinero(e.antes)} → ${dinero(e.despues)}.`;
+    case "sueldo": return !verSueldos ? "Cambió su sueldo." : e.antes === null && e.detalle ? `${e.detalle}: ${dinero(e.despues)}.` : `Cambió su sueldo: ${dinero(e.antes)} → ${dinero(e.despues)}.${e.detalle ? ` Motivo: ${e.detalle}.` : ""}`;
     case "salida": return e.detalle ? `Salió. Motivo: ${e.detalle}.` : "Salió.";
     default: return e.detalle ?? TIPOS_EVENTO[e.tipo] ?? e.tipo;
   }

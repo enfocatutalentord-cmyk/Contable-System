@@ -13,7 +13,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ fid: str
   const { empresa, permisos } = await exigirPermiso(empresaId, "exportar");
   if (empresa.firma_id !== fid || !puede(permisos, "empresa")) return new Response("No existe", { status: 404 });
   const pdf = q.get("formato") === "pdf";
-  const h = await conEmpresa(empresaId, (tx) => hojaVacaciones(tx, { empresaId, empresa: empresa.nombre + (empresa.rnc ? ` · RNC ${empresa.rnc}` : ""), quien: usuario.nombre, pdf }));
+  const h = await conEmpresa(empresaId, (tx) => hojaVacaciones(tx, { empresaId, empresa: empresa.nombre + (empresa.rnc ? ` · RNC ${empresa.rnc}` : ""), quien: usuario.nombre, pdf, base: q.get("base") === "promedio" ? "promedio" : "ultimo" }));
   return new Response(h.bytes, {
     headers: {
       "Content-Type": pdf ? "application/pdf" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

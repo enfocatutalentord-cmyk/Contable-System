@@ -6,6 +6,7 @@ import { Icono } from "@/app/ui/icono";
 import { Formulario } from "@/app/formulario";
 import { accesoFirma, esUuid, exigirPermiso, soloCliente } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
+import { historialDeSueldos, periodosDe, type Periodo } from "@/lib/desglose-sueldo";
 import { cronologiaDe, fraseDeEvento, listarEmpleados, TIPOS_EVENTO, type Empleado, type Evento } from "@/lib/empleados-gestion";
 import { clientesDeFirma } from "@/lib/firma";
 import { aCentavos, deCentavos, hoyISO, verFecha, verMonto } from "@/lib/montos";
@@ -36,6 +37,7 @@ export default async function Empleados({ params, searchParams }: { params: Prom
   const mostrarSalieron = sp.salieron === "1";
   const abierto = esUuid(sp.ver ?? "") ? lista.find((e) => e.id === sp.ver) : undefined;
   const eventos = abierto && elegido ? await conEmpresa(elegido.id, (tx) => cronologiaDe(tx, abierto.id)) : [];
+  const sueldos = abierto && elegido ? periodosDe((await conEmpresa(elegido.id, historialDeSueldos)).get(abierto.id) ?? []) : [];
   const nomina = activos.reduce((s, e) => s + (e.sueldo ? aCentavos(e.sueldo) : 0n), 0n);
   const base = elegido ? `/firma/${fid}/empleados?empresa=${elegido.id}` : "";
 
@@ -73,7 +75,7 @@ export default async function Empleados({ params, searchParams }: { params: Prom
           </Cifras>
 
           {abierto ? (
-            <Detalle fid={fid} empresaId={elegido.id} empleado={abierto} eventos={eventos} volver={`${base}${mostrarSalieron ? "&salieron=1" : ""}`} />
+            <Detalle fid={fid} empresaId={elegido.id} empleado={abierto} eventos={eventos} sueldos={sueldos} volver={`${base}${mostrarSalieron ? "&salieron=1" : ""}`} />
           ) : (
             <>
               <Panel titulo="Empleados de hoy">
@@ -131,11 +133,12 @@ function CamposEmpleado({ e }: { e?: Empleado }) {
       <label style={{ flex: "1 1 140px" }}>Fecha de ingreso<input name="fecha_ingreso" type="date" max={hoyISO()} defaultValue={e?.fecha_ingreso ?? ""} /></label>
       <label style={{ flex: "1 1 130px" }}>Sueldo RD$<input name="sueldo" inputMode="decimal" defaultValue={e?.sueldo ?? ""} /></label>
       {e && <label style={{ flex: "1 1 150px" }}>Cambios vigentes desde<input name="desde" type="date" max={hoyISO()} defaultValue={hoyISO()} /></label>}
+      {e && <label style={{ flex: "2 1 220px" }}>Motivo del cambio de sueldo<input name="motivo" maxLength={200} placeholder="Aumento, ascenso, ajuste…" /></label>}
     </div>
   );
 }
 
-function Detalle({ fid, empresaId, empleado: e, eventos, volver }: { fid: string; empresaId: string; empleado: Empleado; eventos: Evento[]; volver: string }) {
+function Detalle({ fid, empresaId, empleado: e, eventos, sueldos, volver }: { fid: string; empresaId: string; empleado: Empleado; eventos: Evento[]; sueldos: Periodo[]; volver: string }) {
   return (
     <>
       <p><Link href={volver}>← Volver a la lista</Link></p>
@@ -144,6 +147,27 @@ function Detalle({ fid, empresaId, empleado: e, eventos, volver }: { fid: string
           <CamposEmpleado e={e} />
           <p className="sub" style={{ margin: "0 0 8px" }}>Si cambias el cargo o el sueldo, queda anotado en su cronología con la fecha de «Cambios vigentes desde».</p>
         </Formulario>
+      </Panel>
+
+      <Panel titulo="Historial de sueldo">
+        {sueldos.length === 0 ? <p className="sub" style={{ margin: 0 }}>Todavía no tiene sueldo registrado.</p> : (
+          <div className="ui-tabla">
+            <table>
+              <thead><tr><th>Desde</th><th>Hasta</th><th className="num">Sueldo mensual RD$</th><th>Motivo</th></tr></thead>
+              <tbody>
+                {[...sueldos].reverse().map((s) => (
+                  <tr key={s.desde}>
+                    <td>{verFecha(s.desde)}</td>
+                    <td>{s.hasta ? verFecha(s.hasta) : "Hoy"}</td>
+                    <td className="num">{verMonto(s.sueldo)}</td>
+                    <td>{s.motivo ?? "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <p className="sub" style={{ marginBottom: 0 }}>La Navidad, las vacaciones y las prestaciones toman estos sueldos. Para anotar un sueldo anterior, guarda ese monto con su fecha en «Cambios vigentes desde» y después vuelve a guardar el actual con la suya.</p>
       </Panel>
 
       <Panel titulo="Su cronología">

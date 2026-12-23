@@ -3,6 +3,7 @@ import { Pagina, Panel, Vacio } from "@/app/ui/componentes";
 import { Icono } from "@/app/ui/icono";
 import { accesoFirma, esUuid, exigirPermiso, soloCliente } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
+import { historialDeSueldos } from "@/lib/desglose-sueldo";
 import { clientesDeFirma } from "@/lib/firma";
 import { prestacionesGuardadas, type PrestacionesGuardada } from "@/lib/pdf-prestaciones";
 import { puede } from "@/lib/permisos";
@@ -30,9 +31,10 @@ export default async function Prestaciones({ params, searchParams }: { params: P
     if (puede(permisos, "empresa")) {
       puedeGuardar = puede(permisos, "adjuntar");
       guardadas = await conEmpresa(elegido.id, (tx) => prestacionesGuardadas(tx, elegido.id));
-      empleados = (await conEmpresa(elegido.id, (tx) => tx<{ nombre: string; cedula: string | null; ingreso: string | null; sueldo: string | null }[]>`
-        SELECT nombre, cedula, to_char(fecha_ingreso, 'YYYY-MM-DD') AS ingreso, sueldo::text AS sueldo FROM empleados_empresa ORDER BY orden`))
-        .map((e) => ({ nombre: e.nombre, cedula: e.cedula, ingreso: e.ingreso ?? "", sueldo: e.sueldo ?? "" }));
+      const sueldos = await conEmpresa(elegido.id, historialDeSueldos);
+      empleados = (await conEmpresa(elegido.id, (tx) => tx<{ id: string; nombre: string; cedula: string | null; ingreso: string | null; sueldo: string | null }[]>`
+        SELECT id, nombre, cedula, to_char(fecha_ingreso, 'YYYY-MM-DD') AS ingreso, sueldo::text AS sueldo FROM empleados_empresa ORDER BY orden`))
+        .map((e) => ({ nombre: e.nombre, cedula: e.cedula, ingreso: e.ingreso ?? "", sueldo: e.sueldo ?? "", cambios: sueldos.get(e.id) ?? [] }));
     }
   }
 

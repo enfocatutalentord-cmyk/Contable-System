@@ -2,6 +2,7 @@ import { DECISIONES, FUENTE, REGLAS, TERMINACIONES, type Entrada, type Resultado
 import type { Tx } from "./db";
 import { armarPdf } from "./exportar.ts";
 import { limpiar } from "./pdf-analisis.ts";
+import { resumenDe, subtotal, type Tramo } from "./desglose-sueldo.ts";
 import { deCentavos, verFecha, verMonto } from "./montos.ts";
 
 const VERDE = "#003D19", DORADO = "#B88A40";
@@ -13,6 +14,21 @@ export function docPrestaciones(p: { empresa: string; rnc: string | null; entrad
   const cab = (t: string, alinear = "left") => ({ text: t, bold: true, color: "#ffffff", fillColor: VERDE, alignment: alinear });
   const linea = { hLineWidth: (i: number) => (i === 1 ? 0.8 : 0.3), vLineWidth: () => 0, hLineColor: (i: number) => (i === 1 ? DORADO : "#cccccc"), paddingTop: () => 3, paddingBottom: () => 3 };
   const dato = (k: string, v: string) => [{ text: k, bold: true }, { text: limpiar(v) }];
+
+  // Solo se muestra una tabla si da exactamente la cifra que se usó (si se escribió otra a mano, la tabla no la explica).
+  const desgloseEnHoja = (titulo: string, tramos: Tramo[] | undefined, usado: bigint | null, cual: "promedio" | "total") => {
+    if (!tramos?.length || usado === null) return [];
+    const x = resumenDe(tramos);
+    if (x[cual] !== usado) return [];
+    const pesos = (c: bigint) => verMonto(deCentavos(c));
+    const der = (t: string, negrita = false) => ({ text: t, alignment: "right", bold: negrita });
+    return [{ unbreakable: true, stack: [h2(titulo), { table: { headerRows: 1, widths: [60, 40, "*", "*"], body: [
+      [cab("Meses"), cab("Días"), cab("Sueldo por mes", "right"), cab("Subtotal", "right")],
+      ...tramos.map((t) => [{ text: String(t.meses) }, { text: String(t.dias) }, der(pesos(t.sueldo)), der(pesos(subtotal(t)))]),
+      [{ text: "Total devengado", bold: true, colSpan: 3 }, {}, {}, der(pesos(x.total), true)],
+      [{ text: "Promedio mensual", bold: true, colSpan: 3 }, {}, {}, der(pesos(x.promedio), true)],
+    ] }, layout: linea }] }];
+  };
 
   const contenido = [
     { columns: [
@@ -27,6 +43,8 @@ export function docPrestaciones(p: { empresa: string; rnc: string | null; entrad
       dato("Salario mensual", `RD$${verMonto(deCentavos(e.sueldo))}`), dato("Salario diario (÷ 23.83)", `RD$${verMonto(r.salarioDiario)}`),
       ...(e.promedio !== null ? [dato("Promedio del último año", `RD$${verMonto(deCentavos(e.promedio))}`), dato("Salario diario con el promedio", `RD$${verMonto(r.salarioDiarioPromedio)}`)] : []),
     ] }, layout: "noBorders" },
+    ...desgloseEnHoja("Sueldo del último año trabajado", e.desglose?.ultimo, e.promedio, "promedio"),
+    ...desgloseEnHoja("Sueldo devengado este año", e.desglose?.anio, e.devengadoAnio, "total"),
     h2("Cálculo"),
     { table: { headerRows: 1, widths: ["auto", 62, 26, "*", "auto"], body: [
       [cab("Concepto"), cab("Artículos"), cab("Días", "right"), cab("Cómo se calcula"), cab("RD$", "right")],

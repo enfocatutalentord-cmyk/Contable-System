@@ -1,6 +1,7 @@
 import type { Tx } from "./db";
 import { aCentavos, deCentavos, verFecha } from "./montos.ts";
 import { antiguedad, diasVacacionesDelAnio, sumarDias, sumarMeses } from "./prestaciones.ts";
+import { historialDeSueldos, inicioUltimoAnio, resumenDe, tramosDe } from "./desglose-sueldo.ts";
 
 // Vacaciones por empleado (ajustes del 11-dic, entrega 5). Código de Trabajo, arts. 177 a 184: 14 días laborables de salario al cumplir
 // cada año de trabajo continuo hasta cinco, 18 desde los cinco. Salario diario = mensual ÷ 23.83 (Reglamento, arts. 14 y 32).
@@ -28,10 +29,23 @@ export function vacacionesDe(e: EmpleadoVac, hoy: string): FilaVac {
   return { ...base, anios, cumplidas, proxima: sumarMeses(e.ingreso, 12 * (anios + 1)), dias, monto, estado: anotadas ? "anotadas" : pronto ? "pronto" : "toca" };
 }
 
-export const empleadosConVacaciones = (tx: Tx) => tx<EmpleadoVac[]>`
-  SELECT e.nombre, coalesce(e.cedula, '') AS cedula, to_char(e.fecha_ingreso, 'YYYY-MM-DD') AS ingreso, e.sueldo::text AS sueldo,
+const listaDeEmpleados = (tx: Tx) => tx<(EmpleadoVac & { id: string })[]>`
+  SELECT e.id, e.nombre, coalesce(e.cedula, '') AS cedula, to_char(e.fecha_ingreso, 'YYYY-MM-DD') AS ingreso, e.sueldo::text AS sueldo,
          (SELECT to_char(max(v.fecha), 'YYYY-MM-DD') FROM empleados_eventos v WHERE v.empleado_id = e.id AND v.tipo = 'vacaciones') AS tomadas
     FROM empleados_empresa e WHERE e.salio IS NULL ORDER BY e.orden`;
+
+// Con la base «promedio», el sueldo de cada quien es el promedio de su último año según el historial.
+export type BaseVacaciones = "ultimo" | "promedio";
+export async function empleadosConVacaciones(tx: Tx, base: BaseVacaciones = "ultimo", hoy = ""): Promise<EmpleadoVac[]> {
+  const filas = [...await listaDeEmpleados(tx)];
+  if (base !== "promedio") return filas;
+  const sueldos = await historialDeSueldos(tx);
+  return filas.map((e) => {
+    if (!e.ingreso || e.ingreso > hoy) return e;
+    const tramos = tramosDe(sueldos.get(e.id) ?? [], inicioUltimoAnio(e.ingreso, hoy), hoy);
+    return tramos.length > 1 ? { ...e, sueldo: deCentavos(resumenDe(tramos).promedio) } : e;
+  });
+}
 
 // Para las alertas (sin montos): desde 30 días antes de cumplir el año y hasta 60 después, si no se han anotado.
 export function avisoVacaciones(f: FilaVac, hoy: string): { texto: string; fecha: string } | null {
@@ -39,11 +53,11 @@ export function avisoVacaciones(f: FilaVac, hoy: string): { texto: string; fecha
   return { fecha: f.cumplidas, texto: `${f.nombre}: ${f.cumplidas > hoy ? "le tocan" : "le tocaron"} ${f.dias} días de vacaciones el ${verFecha(f.cumplidas)}` };
 }
 
-export function tablaVacaciones(filas: FilaVac[], empresa: string, generado: string) {
+export function tablaVacaciones(filas: FilaVac[], empresa: string, generado: string, base: BaseVacaciones = "ultimo") {
   const conDias = filas.filter((f) => f.dias > 0);
   return {
     titulo: "Vacaciones", empresa, generado, horizontal: true,
-    detalle: "Código de Trabajo, arts. 177 a 184: 14 días laborables de 1 a 5 años, 18 desde los 5 · salario diario = mensual ÷ 23.83",
+    detalle: "Código de Trabajo, arts. 177 a 184: 14 días laborables de 1 a 5 años, 18 desde los 5 · salario diario = mensual ÷ 23.83" + (base === "promedio" ? " · con el promedio del último año" : " · con el último sueldo"),
     columnas: [
       { titulo: "Empleado", ancho: 30 }, { titulo: "Cédula", ancho: 15 }, { titulo: "Ingreso", ancho: 12 }, { titulo: "Años", ancho: 7 },
       { titulo: "Cumple el año", ancho: 14 }, { titulo: "Días", ancho: 7 }, { titulo: "Salario de vacaciones", num: true }, { titulo: "Recibido conforme", ancho: 26 },

@@ -3,8 +3,9 @@ import { Pagina, Panel, Vacio } from "@/app/ui/componentes";
 import { Icono } from "@/app/ui/icono";
 import { accesoFirma, esUuid, exigirPermiso, soloCliente } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
+import { historialDeSueldos, resumenDe, textoTramos, tramosDe } from "@/lib/desglose-sueldo";
 import { clientesDeFirma } from "@/lib/firma";
-import { hoyISO } from "@/lib/montos";
+import { deCentavos, hoyISO } from "@/lib/montos";
 import { navidadesGuardadas, type NavidadGuardada } from "@/lib/navidad";
 import { puede } from "@/lib/permisos";
 import { NavidadForm, type EmpleadoNavidad } from "./navidad-form";
@@ -33,12 +34,20 @@ export default async function Navidad({ params, searchParams }: { params: Promis
       puedeGuardar = puede(permisos, "adjuntar");
       guardadas = await conEmpresa(elegido.id, (tx) => navidadesGuardadas(tx, elegido.id));
       // Los que trabajan y los que salieron en ese año: a ellos también les toca su parte.
-      empleados = [...await conEmpresa(elegido.id, (tx) => tx<EmpleadoNavidad[]>`
-        SELECT nombre, coalesce(cedula, '') AS cedula, coalesce(to_char(fecha_ingreso, 'YYYY-MM-DD'), '') AS ingreso,
+      const sueldos = await conEmpresa(elegido.id, historialDeSueldos);
+      const filas = [...await conEmpresa(elegido.id, (tx) => tx<(EmpleadoNavidad & { id: string })[]>`
+        SELECT id, nombre, coalesce(cedula, '') AS cedula, coalesce(to_char(fecha_ingreso, 'YYYY-MM-DD'), '') AS ingreso,
                coalesce(to_char(salio, 'YYYY-MM-DD'), '') AS salida, coalesce(sueldo::text, '') AS sueldo
           FROM empleados_empresa
          WHERE (salio IS NULL OR salio >= ${`${anio}-01-01`}::date) AND (fecha_ingreso IS NULL OR fecha_ingreso <= ${`${anio}-12-31`}::date)
          ORDER BY (salio IS NOT NULL), orden`)];
+      // Con más de un sueldo en el año, lo devengado sale de su historial; con uno solo se sigue estimando con el sueldo.
+      empleados = filas.map(({ id, ...e }) => {
+        const desde = e.ingreso > `${anio}-01-01` ? e.ingreso : `${anio}-01-01`;
+        const hasta = e.salida && e.salida < `${anio}-12-31` ? e.salida : `${anio}-12-31`;
+        const tramos = tramosDe(sueldos.get(id) ?? [], desde, hasta);
+        return tramos.length > 1 ? { ...e, devengado: deCentavos(resumenDe(tramos).total), historial: textoTramos(tramos) } : e;
+      });
     }
   }
 

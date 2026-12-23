@@ -9,7 +9,7 @@ import { descripcionVacaciones } from "@/lib/vacaciones";
 import { hojaVacaciones } from "@/lib/vacaciones-hoja";
 import type { Estado } from "../acciones-cuenta";
 
-export async function guardarVacaciones(firmaId: string, empresaId: string): Promise<Estado> {
+export async function guardarVacaciones(firmaId: string, empresaId: string, base: "ultimo" | "promedio"): Promise<Estado> {
   const { usuario } = await accesoFirma(firmaId, false);
   if (await soloCliente(firmaId, usuario.id) || !esUuid(empresaId)) return { error: "Elige el cliente." };
   const { empresa, permisos } = await exigirPermiso(empresaId, "adjuntar");
@@ -17,7 +17,7 @@ export async function guardarVacaciones(firmaId: string, empresaId: string): Pro
   if (!puede(permisos, "empresa")) return { error: "Guardar la hoja pide el permiso para ver los sueldos del cliente." };
   try {
     const n = await conEmpresa(empresaId, async (tx) => {
-      const h = await hojaVacaciones(tx, { empresaId, empresa: empresa.nombre + (empresa.rnc ? ` · RNC ${empresa.rnc}` : ""), quien: usuario.nombre, pdf: true });
+      const h = await hojaVacaciones(tx, { empresaId, empresa: empresa.nombre + (empresa.rnc ? ` · RNC ${empresa.rnc}` : ""), quien: usuario.nombre, pdf: true, base: base === "promedio" ? "promedio" : "ultimo" });
       if (!h.n) return 0;
       await guardarArchivos(tx, {
         empresaId, usuarioId: usuario.id, archivos: [{ nombre: `Vacaciones_${empresa.rnc ?? "cliente"}.pdf`, bytes: h.bytes }], carpeta: "05",

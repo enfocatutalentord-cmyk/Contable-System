@@ -18,9 +18,10 @@ const ESTADOS: Record<FilaVac["estado"], { texto: string; tono: "ok" | "aviso" |
   primer_anio: { texto: "No ha cumplido el año", tono: "info" }, sin_fecha: { texto: "Falta la fecha de ingreso", tono: "info" },
 };
 
-export default async function Vacaciones({ params, searchParams }: { params: Promise<{ fid: string }>; searchParams: Promise<{ empresa?: string }> }) {
+export default async function Vacaciones({ params, searchParams }: { params: Promise<{ fid: string }>; searchParams: Promise<{ empresa?: string; base?: string }> }) {
   const { fid } = await params;
   const sp = await searchParams;
+  const base = sp.base === "promedio" ? "promedio" : "ultimo";
   const { firma, usuario } = await accesoFirma(fid, false);
   if (await soloCliente(fid, usuario.id)) notFound();
   const clientes = (await clientesDeFirma(fid, usuario.id, firma.administrador)).filter((c) => c.estado_cliente !== "retirado" && c.estado_cliente !== "prospecto");
@@ -32,7 +33,7 @@ export default async function Vacaciones({ params, searchParams }: { params: Pro
     ve = puede(permisos, "empresa");
     guarda = ve && puede(permisos, "adjuntar");
     baja = ve && puede(permisos, "exportar");
-    if (ve) filas = [...await conEmpresa(elegido.id, empleadosConVacaciones)].map((e) => vacacionesDe(e, hoyISO()));
+    if (ve) filas = (await conEmpresa(elegido.id, (tx) => empleadosConVacaciones(tx, base, hoyISO()))).map((e) => vacacionesDe(e, hoyISO()));
   }
   const hay = filas.some((f) => f.dias > 0);
   return (
@@ -43,6 +44,12 @@ export default async function Vacaciones({ params, searchParams }: { params: Pro
           <select name="empresa" required defaultValue={elegido?.id ?? ""}>
             <option value="" disabled>Elige el cliente</option>
             {clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+          </select>
+        </label>
+        <label>Se pagan con
+          <select name="base" defaultValue={base}>
+            <option value="ultimo">El último sueldo</option>
+            <option value="promedio">El promedio del último año</option>
           </select>
         </label>
         <button className="ui-boton primario" type="submit">Continuar<Icono nombre="flecha" /></button>
@@ -72,11 +79,11 @@ export default async function Vacaciones({ params, searchParams }: { params: Pro
           <p className="sub">Cuando las tome, anótalas en <Link href={`/firma/${fid}/empleados?empresa=${elegido.id}`}>Empleados por cliente</Link> y el aviso se quita.</p>
           {hay && baja && (
             <p className="fila">
-              <a className="ui-boton" href={`/firma/${fid}/vacaciones/hoja?empresa=${elegido.id}&formato=pdf`}>PDF</a>
-              <a className="ui-boton" href={`/firma/${fid}/vacaciones/hoja?empresa=${elegido.id}&formato=xlsx`}>Excel</a>
+              <a className="ui-boton" href={`/firma/${fid}/vacaciones/hoja?empresa=${elegido.id}&formato=pdf&base=${base}`}>PDF</a>
+              <a className="ui-boton" href={`/firma/${fid}/vacaciones/hoja?empresa=${elegido.id}&formato=xlsx&base=${base}`}>Excel</a>
             </p>
           )}
-          {hay && guarda && <Formulario accion={guardarVacaciones.bind(null, fid, elegido.id)} boton="Guardar en el expediente" className="fila"><span /></Formulario>}
+          {hay && guarda && <Formulario accion={guardarVacaciones.bind(null, fid, elegido.id, base)} boton="Guardar en el expediente" className="fila"><span /></Formulario>}
         </Panel>
       )}
     </Pagina>

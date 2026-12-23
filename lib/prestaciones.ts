@@ -1,4 +1,5 @@
 import { aCentavos, deCentavos, leerMonto, verMonto } from "./montos.ts";
+import { leerTramos, type Tramo } from "./desglose-sueldo.ts";
 
 // Prioridad 3 · P3g · Prestaciones laborales: preaviso, cesantía, vacaciones y salario de Navidad de un empleado que termina su contrato.
 // Todas las reglas salen del texto del Código de Trabajo (Ley 16-92) y de su Reglamento 258-93 tal como los publica el Ministerio de Trabajo
@@ -24,7 +25,12 @@ export type Entrada = {
   vacacionesPendientes: number; // años completos cuyas vacaciones no se han disfrutado
   devengadoAnio: bigint | null; // salarios ordinarios realmente devengados en el año de la terminación (para Navidad); si falta, se estima
   salarioMinimo: bigint | null; // para el tope de cinco salarios mínimos del salario de Navidad; si falta, no se aplica
+  baseCesantia?: Base;        // con qué sueldo se pagan preaviso y cesantía; si no se dice, el promedio (Art. 85)
+  baseVacaciones?: Base;      // con qué sueldo se pagan las vacaciones; si no se dice, el de hoy
+  desglose?: Desglose;        // la tabla del sueldo que se ve en la hoja; no cambia las cuentas (el promedio y lo devengado ya vienen arriba)
 };
+export type Base = "promedio" | "ultimo";
+export type Desglose = { ultimo: Tramo[]; anio: Tramo[] };
 
 export type Concepto = { clave: string; nombre: string; articulos: string; dias: number | null; formula: string; monto: string; nota?: string };
 export type Resultado = {
@@ -108,7 +114,8 @@ const porDias = (mensual: bigint, dias: number | bigint) => redondear(mensual * 
 
 export function calcular(e: Entrada): Resultado {
   const a = antiguedad(e.ingreso, e.termino);
-  const promedio = e.promedio ?? e.sueldo;
+  const promedio = e.baseCesantia === "ultimo" ? e.sueldo : e.promedio ?? e.sueldo;
+  const baseVac = e.baseVacaciones === "promedio" ? e.promedio ?? e.sueldo : e.sueldo;
   const conCesantia = TERMINACIONES[e.terminacion].conCesantia;
   const diario = (m: bigint) => porDias(m, 1);
   const moneda = (c: bigint) => `RD$${verMonto(deCentavos(c))}`;
@@ -150,8 +157,8 @@ export function calcular(e: Entrada): Resultado {
     clave: "vacaciones", nombre: "Vacaciones no disfrutadas", articulos: "Arts. 177 a 184", dias: diasVac,
     formula: diasVac === 0 ? "No hay vacaciones por pagar."
       : [periodos ? `${periodos} ${periodos === 1 ? "período completo" : "períodos completos"} = ${diasPeriodos} días` : "", diasFraccion ? `fracción del año actual = ${diasFraccion} días` : ""].filter(Boolean).join(" + ")
-        + `; ${diasVac} días × ${moneda(diario(e.sueldo))} de salario diario`,
-    monto: deCentavos(porDias(e.sueldo, diasVac)),
+        + `; ${diasVac} días × ${moneda(diario(baseVac))} de salario diario`,
+    monto: deCentavos(porDias(baseVac, diasVac)),
   });
 
   // Salario de Navidad (Arts. 219 a 222): la duodécima parte de lo ordinario devengado en el año calendario.
@@ -179,7 +186,10 @@ export function calcular(e: Entrada): Resultado {
   if (e.terminacion === "despido_injustificado") advertencias.push("En el despido injustificado, el Art. 95 suma además los salarios desde la demanda hasta la sentencia, hasta seis meses: depende de la sentencia y no está en este cálculo.");
   if (e.vacacionesPendientes > a.anios) advertencias.push(`Solo hay ${a.anios} ${a.anios === 1 ? "año completo" : "años completos"}: se contaron ${periodos} ${periodos === 1 ? "período" : "períodos"} de vacaciones.`);
   if (e.termino > new Date().toISOString().slice(0, 10)) advertencias.push("La fecha de terminación es futura: es un cálculo estimado.");
-  if (e.promedio !== null && e.promedio !== e.sueldo) advertencias.push("El preaviso y la cesantía se calcularon con el promedio del último año; las vacaciones y la Navidad, con el sueldo de hoy.");
+  if (e.promedio !== null && e.promedio !== e.sueldo) {
+    const de = (conPromedio: boolean) => (conPromedio ? "con el promedio del último año" : "con el sueldo de hoy");
+    advertencias.push(`El preaviso y la cesantía se calcularon ${de(promedio !== e.sueldo)}; las vacaciones, ${de(baseVac !== e.sueldo)}.`);
+  }
 
   return {
     antiguedad: verAntiguedad(a), salarioDiario: deCentavos(diario(e.sueldo)), salarioDiarioPromedio: deCentavos(diario(promedio)),
@@ -222,9 +232,14 @@ export function leerEntrada(fd: FormData): Entrada | string {
   if (typeof dado === "string") return dado;
   const pendientes = entero(txt("vacaciones_pendientes"), "Períodos de vacaciones pendientes", 60);
   if (typeof pendientes === "string") return pendientes;
+  const tabla = (t: "ultimo" | "anio") => leerTramos(Array.from({ length: Math.min(Number(txt(`${t}_n`)) || 0, 60) }, (_, i) => ({
+    meses: txt(`${t}_${i}_meses`), dias: txt(`${t}_${i}_dias`), sueldo: txt(`${t}_${i}_sueldo`),
+  }))) ?? [];
   return {
+    desglose: { ultimo: tabla("ultimo"), anio: tabla("anio") },
     nombre: txt("nombre").slice(0, 120) || "Empleado", ingreso, termino, sueldo, promedio: promedio && promedio > 0n ? promedio : null, terminacion,
     preavisoDado: dado, vacacionesPendientes: pendientes, devengadoAnio: devengado, salarioMinimo: minimo && minimo > 0n ? minimo : null,
+    baseCesantia: txt("base_cesantia") === "ultimo" ? "ultimo" : "promedio", baseVacaciones: txt("base_vacaciones") === "promedio" ? "promedio" : "ultimo",
   };
 }
 
