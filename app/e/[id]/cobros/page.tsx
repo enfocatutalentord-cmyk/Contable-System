@@ -1,84 +1,116 @@
 import Link from "next/link";
 import { Descargar } from "@/app/descargar";
-import { Cajas, Chip, Cifra, Cifras, Pagina, Vacio } from "@/app/ui/componentes";
+import { Chip, Cifra, Cifras, ListaEstado, Pagina, Vacio } from "@/app/ui/componentes";
+import { FichaLateral } from "@/app/ui/ficha-lateral";
 import { Icono } from "@/app/ui/icono";
+import { RangoFechas } from "@/app/ui/rango-fechas";
 import { accesoEmpresa } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
-import { consultaFiltros, leerFiltrosPagos, listarCobros } from "@/lib/listas";
-import { verFecha, verMonto } from "@/lib/montos";
+import { leerFiltrosPagos, listarCobros } from "@/lib/listas";
+import { hoyISO, verFecha, verMonto } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
+import { puedeVer } from "@/lib/pestanas";
+import { anticiposSinAplicar } from "@/lib/reportes-facturacion";
 import { usaRetenciones } from "@/lib/uso-retenciones";
+import { PestanasFacturacion } from "../facturacion-pestanas";
+import { PestanasPagos } from "./pestanas-pagos";
 
 export const metadata = { title: "Abonos y pagos · Empire Tax & Legal" };
 
-// Abonos y pagos de los clientes: recibos de ingreso. Un cobro puede saldar varias facturas del mismo cliente.
+const FORMAS = ["efectivo", "transferencia", "cheque", "tarjeta", "permuta", "otro"];
+const inicial = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
+// Pagos recibidos (rediseño, entrega 10): un pago por línea; al tocarlo se ve su recibo sin salir de la lista.
 export default async function Cobros({ params, searchParams }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ mes?: string; q?: string }>;
+  searchParams: Promise<{ q?: string; desde?: string; hasta?: string; forma?: string; envio?: string }>;
 }) {
   const { id } = await params;
   const sp = await searchParams;
-  const { permisos, empire } = await accesoEmpresa(id);
-  const filtros = leerFiltrosPagos(sp);
-  const { mes, q } = filtros;
-  const { filas, retiene } = await conEmpresa(id, async (tx) => ({ filas: await listarCobros(tx, filtros), retiene: await usaRetenciones(tx, id, !!empire) }));
-  const vigentes = filas.filter((f) => !f.anulado && f.moneda === "DOP");
-  const anulados = filas.filter((f) => f.anulado).length;
-  const total = (campo: "recibido" | "retenciones") => vigentes.reduce((s, f) => s + Number(f[campo]), 0);
-  const conRetenciones = retiene || filas.some((f) => Number(f.retenciones) > 0); // lo ya guardado se sigue viendo
+  const { permisos, pestanas, empire } = await accesoEmpresa(id);
+  const hoy = hoyISO();
+  const filtros = { ...leerFiltrosPagos(sp), desde: sp.desde || `${hoy.slice(0, 7)}-01`, hasta: sp.hasta || hoy };
+  const d = await conEmpresa(id, async (tx) => ({
+    filas: await listarCobros(tx, leerFiltrosPagos(filtros)),
+    // Recibos ya enviados al cliente y los comprobantes adjuntos de cada pago.
+    datos: await tx<{ numero: number; enviado: boolean; adjuntos: { id: string; nombre: string }[] | null }[]>`
+      SELECT c.numero,
+             EXISTS (SELECT 1 FROM mensajes_enviados m WHERE m.ref_tipo = 'cobro' AND m.ref_id = c.id) AS enviado,
+             (SELECT json_agg(json_build_object('id', x.id, 'nombre', x.nombre)) FROM documentos x WHERE x.entidad = 'cobro' AND x.entidad_id = c.id AND NOT x.eliminado) AS adjuntos
+        FROM cobros c WHERE c.empresa_id = empresa_actual()`,
+    anticipos: await anticiposSinAplicar(tx),
+    retiene: await usaRetenciones(tx, id, !!empire),
+  }));
+  const porNumero = new Map(d.datos.map((x) => [x.numero, x]));
+  const vigentes = d.filas.filter((f) => !f.anulado);
+  const sinEnviar = vigentes.filter((f) => !porNumero.get(f.numero)?.enviado);
+  const lista = sp.envio === "sin" ? sinEnviar : d.filas;
+  const recibido = vigentes.filter((f) => f.moneda === "DOP").reduce((s, f) => s + Number(f.recibido), 0);
+  const consulta = new URLSearchParams({ desde: filtros.desde, hasta: filtros.hasta, q: filtros.q, forma: filtros.forma ?? "" });
+  const enlace = (envio: string) => `/e/${id}/cobros?${new URLSearchParams({ ...Object.fromEntries(consulta), ...(envio ? { envio } : {}) })}`;
 
   return (
     <Pagina
       migas={[{ texto: "Facturación" }, { texto: "Abonos y pagos" }]}
       titulo="Abonos y pagos"
-      descripcion="Recibos de ingreso. Un cobro puede saldar varias facturas del mismo cliente."
-      acciones={
-        <>
-          {puede(permisos, "exportar") && <Descargar href={`/e/${id}/exportar/cobros?${consultaFiltros(filtros)}`} />}
-          {puede(permisos, "contabilizar") && <Link className="ui-boton primario" href={`/e/${id}/cobros/nuevo`}><Icono nombre="mas" />Registrar cobro</Link>}
-        </>
-      }
+      acciones={<>
+        {puede(permisos, "exportar") && <Descargar href={`/e/${id}/exportar/cobros?${consulta}`} />}
+        {puede(permisos, "contabilizar") && puedeVer(pestanas, "/cxc") && <Link className="ui-boton primario" href={`/e/${id}/cxc/pagar`}><Icono nombre="mas" />Registrar cobro</Link>}
+      </>}
     >
+      <PestanasFacturacion id={id} actual="pagos" pestanas={pestanas} />
+      <PestanasPagos id={id} actual="recibidos" pestanas={pestanas} />
       <Cifras>
-        <Cifra etiqueta="Recibido" valor={`RD$ ${verMonto(total("recibido"))}`} nota={`${vigentes.length} ${vigentes.length === 1 ? "cobro" : "cobros"} en pesos`} tono="ok" />
-        {conRetenciones && <Cifra etiqueta="Retenciones" valor={`RD$ ${verMonto(total("retenciones"))}`} nota="Descontadas por los clientes" />}
-        <Cifra etiqueta="Anulados" valor={anulados} tono={anulados ? "aviso" : "neutro"} />
+        <Cifra etiqueta="Recibido en el período" valor={`RD$ ${verMonto(recibido)}`} nota={`${vigentes.length} pago${vigentes.length === 1 ? "" : "s"}`} tono="ok" href={enlace("")} activa={sp.envio !== "sin"} />
+        <Cifra etiqueta="Recibos sin enviar" valor={sinEnviar.length} tono={sinEnviar.length ? "aviso" : "neutro"} href={enlace("sin")} activa={sp.envio === "sin"} />
+        {puedeVer(pestanas, "/anticipos") && (
+          <Cifra etiqueta="Anticipos sin aplicar" valor={d.anticipos.length} nota={d.anticipos.length ? `RD$ ${verMonto(d.anticipos.reduce((s, a) => s + a.saldo, 0n))}` : undefined}
+            tono={d.anticipos.length ? "info" : "neutro"} href={`/e/${id}/anticipos`} />
+        )}
       </Cifras>
 
-      <form className="ui-filtros" aria-label="Filtros">
-        <label style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>Mes<input type="month" name="mes" defaultValue={mes} /></label>
-        <input type="search" name="q" defaultValue={q} placeholder="Buscar por cliente, referencia o n.º" aria-label="Buscar por cliente, referencia o número" />
+      <form className="ui-filtros" aria-label="Filtros" style={{ alignItems: "flex-end" }}>
+        <RangoFechas desde={filtros.desde} hasta={filtros.hasta} />
+        <label>Forma de pago
+          <select name="forma" defaultValue={filtros.forma ?? ""}><option value="">Todas</option>{FORMAS.map((f) => <option key={f} value={f}>{inicial(f)}</option>)}</select>
+        </label>
+        <input type="search" name="q" defaultValue={filtros.q} placeholder="Cliente, referencia o n.º" aria-label="Buscar por cliente, referencia o número" />
         <button className="ui-boton"><Icono nombre="buscar" />Ver</button>
-        {(q || !mes) && <Link href={`/e/${id}/cobros`}>Quitar filtros</Link>}
       </form>
 
-      {filas.length === 0 ? (
-        <div className="ui-panel"><Vacio icono="factura" titulo={q ? "Ningún cobro cumple la búsqueda" : "No hay cobros en este mes"} texto="Los recibos de ingreso que registres aparecen aquí." /></div>
+      {lista.length === 0 ? (
+        <div className="ui-panel"><Vacio icono="factura" titulo="No hay pagos con ese filtro" /></div>
       ) : (
-        <Cajas filas={filas} abierto={!!q}
-          grupo={(f) => f.anulado ? "Anulados" : f.forma_pago.charAt(0).toUpperCase() + f.forma_pago.slice(1)}
-          total={(parte) => `RD$ ${verMonto(parte.filter((f) => f.moneda === "DOP").reduce((a, f) => a + Number(f.recibido), 0))}`}>
-          {(parte) => (
-        <div className="ui-tabla">
-          <table>
-            <thead><tr><th>Recibo</th><th>Fecha</th><th>Cliente</th><th>Facturas</th><th>Forma</th><th className="num">Recibido</th>{conRetenciones && <th className="num">Retenciones</th>}</tr></thead>
-            <tbody>
-              {parte.map((f) => (
-                <tr key={f.numero} className={f.anulado ? "anulado" : undefined}>
-                  <td><Link href={`/e/${id}/cobros/${f.numero}`}><strong>{f.numero}</strong></Link>{f.anulado && <> <Chip>Anulado</Chip></>}</td>
-                  <td>{verFecha(f.fecha)}</td>
-                  <td>{f.cliente}</td>
-                  <td>{f.facturas}</td>
-                  <td style={{ textTransform: "capitalize" }}>{f.forma_pago}</td>
-                  <td className="num">{f.moneda === "USD" && "US$ "}{verMonto(f.recibido)}</td>
-                  {conRetenciones && <td className="num">{verMonto(f.retenciones, true)}</td>}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-          )}
-        </Cajas>
+        <ListaEstado>
+          {lista.map((f) => {
+            const x = porNumero.get(f.numero);
+            const monto = `${f.moneda === "USD" ? "US$" : "RD$"} ${verMonto(f.recibido)}`;
+            const recibo = `/e/${id}/exportar/recibo?numero=${f.numero}`;
+            return (
+              <FichaLateral key={f.numero} tono={f.anulado ? "neutro" : x?.enviado ? "ok" : "aviso"} titulo={`Recibo ${f.numero} · ${f.cliente}`}
+                linea={<>
+                  <span className="nombre">{f.cliente}</span>
+                  <span className="que">{verFecha(f.fecha)} · recibo {f.numero} · {inicial(f.forma_pago)}{f.facturas ? ` · ${f.facturas}` : ""}</span>
+                  <span className="fin"><strong>{monto}</strong> {f.anulado ? <Chip>Anulado</Chip> : x?.enviado ? <Chip tono="ok">Enviado</Chip> : <Chip tono="aviso">Sin enviar</Chip>}</span>
+                </>}>
+                <dl className="ui-datos">
+                  <dt>Fecha</dt><dd>{verFecha(f.fecha)}</dd>
+                  <dt>Recibido</dt><dd>{monto}</dd>
+                  {(d.retiene || Number(f.retenciones) > 0) && <><dt>Retenciones</dt><dd>{verMonto(f.retenciones)}</dd></>}
+                  <dt>Forma de pago</dt><dd>{inicial(f.forma_pago)}{f.referencia ? ` · ${f.referencia}` : ""}</dd>
+                  <dt>Facturas que salda</dt><dd>{f.facturas || "—"}</dd>
+                  <dt>Comprobante</dt>
+                  <dd>{x?.adjuntos?.length ? x.adjuntos.map((a) => <div key={a.id}><a href={`/e/${id}/documentos/${a.id}`} target="_blank" rel="noreferrer">{a.nombre}</a></div>) : "Sin adjunto"}</dd>
+                </dl>
+                <div className="ui-fila" style={{ marginBottom: 10 }}>
+                  <Link className="ui-boton primario" href={`/e/${id}/cobros/${f.numero}`}>{f.anulado ? "Ver el pago" : "Enviar o anular"}</Link>
+                  {puede(permisos, "exportar") && <a className="ui-boton" href={`${recibo}&formato=pdf`}>Descargar el recibo</a>}
+                </div>
+                {puede(permisos, "exportar") && <iframe title={`Recibo ${f.numero}`} src={`${recibo}&formato=pdf&ver=1`} loading="lazy" style={{ width: "100%", height: 420, border: "1px solid var(--borde)" }} />}
+              </FichaLateral>
+            );
+          })}
+        </ListaEstado>
       )}
     </Pagina>
   );

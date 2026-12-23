@@ -27,7 +27,7 @@ export type Grupo = { titulo?: string; enlaces: Enlace[]; plegable?: boolean }; 
 export type SeccionMenu = { clave: string; titulo: string; grupos: Grupo[]; nota?: string };
 
 // Pantallas dentro de una pestaña que tienen su propio acceso en el menú.
-const SUBRUTAS = ["/cxc/pagar", "/cxc/lista", "/facturas/nueva", "/facturas/electronica", "/expediente/legales", "/dgii/fuera-606", "/igualas/precios", "/tramites/calendario", "/tramites/nuevo", "/tramites/reportes"];
+const SUBRUTAS = ["/cxc/pagar", "/cxc/lista", "/facturas/nueva", "/facturas/electronica", "/facturas/reportes", "/facturas/configuracion", "/expediente/legales", "/dgii/fuera-606", "/igualas/precios", "/tramites/calendario", "/tramites/nuevo", "/tramites/reportes"];
 const RUTAS = [...PESTANAS_CLIENTE.flatMap((s) => s.enlaces.map(([r]) => r)), ...SUBRUTAS];
 const NOMBRES = new Map(PESTANAS_CLIENTE.flatMap((s) => s.enlaces));
 
@@ -81,13 +81,12 @@ export function armarMenus(d: DatosMenu): SeccionMenu[] {
     // Trámites y solicitudes es menú propio, entre los tres primeros (ajustes del 11-dic-2026).
     seccion("tramites", "Trámites y solicitudes", [f("/tramites", "Trámites abiertos"), f("/solicitudes", "Solicitudes"), f("/tramites/calendario", "Calendario de trabajo"), f("/documentos-tramites", "Documentos de los trámites"), c("/solicitudes", "Formularios"), ...si(d.admin, f("/tipos-tramite", "Configuración de trámites"), f("/tipos-solicitud", "Tipos de solicitud"))]),
     // Lo que Empire le factura a sus clientes (no su contabilidad): el catálogo de servicios, facturar, las facturas emitidas, las igualas y los abonos.
+    // Rediseño, entrega 10: pantallas de trabajo, Reportes y Configuración (catálogo, precios, igualas, recurrentes y comprobantes).
     seccion("facturacion", "Facturación", [
-      e("/servicios", "Catálogo de servicios"), e("/facturas/nueva", "Facturar", "/facturas"), e("/facturas", "Facturas emitidas"),
-      e("/igualas", "Igualas"), e("/igualas/precios", "Precios por cliente", "/igualas"), e("/recurrentes", "Facturas recurrentes"), e("/propuestas", "Propuestas"), e("/cobros", "Abonos y pagos"),
-      e("/cxc/lista", "Lista de cobros", "/cxc"), e("/cxc", "Cuentas por cobrar"),
-      // Registrar un pago pide ver los cobros y, como se abre desde Cuentas por cobrar, también esa pantalla.
-      d.pestanasPropia !== false && puedeVer(d.pestanasPropia, "/cxc") ? e("/cxc/pagar", "Pagos de clientes", "/cobros") : null,
-      e("/facturas/electronica", "Factura electrónica", "/facturas"),
+      e("/facturas/nueva", "Nueva factura", "/facturas"), e("/propuestas", "Propuestas"), e("/cobros", "Abonos y pagos"),
+      // Quien cobra sin ver los pagos recibidos entra directo a «Por cobrar».
+      d.pestanasPropia !== false && !puedeVer(d.pestanasPropia, "/cobros") ? e("/cxc/lista", "Por cobrar", "/cxc") : null,
+      e("/facturas/reportes", "Reportes de facturación", "/facturas"), e("/facturas/configuracion", "Configuración de facturación", "/facturas"),
     ]),
     seccion("facturas", "Facturas y documentos", [f("/facturas-subidas", "Facturas y documentos")]),
     seccion("impuestos", "Impuestos", [
@@ -196,6 +195,11 @@ export function enlaceActivo(secciones: SeccionMenu[], ruta: string): Set<string
   if (!activos.length && /^\/e\/[^/]+(\/(empresa|expediente|bitacora)(\/.*)?)?$/.test(ruta)) {
     return new Set(todos.filter((x) => !x.base && x.href.endsWith("/clientes")).map((x) => x.href));
   }
+  // Lo que se abre desde Configuración o Reportes de facturación marca esa entrada.
+  const dentroDe = /^\/e\/[^/]+\/(servicios|igualas|recurrentes|comprobantes)(\/|$)/.test(ruta) ? "/facturas/configuracion"
+    : /^\/e\/[^/]+\/cxc\/(pagar|lista)(\/|$)/.test(ruta) ? "/cobros"
+    : /^\/e\/[^/]+\/(facturas|cxc)(\/|$)/.test(ruta) ? "/facturas/reportes" : null;
+  if (!activos.length && dentroDe) return new Set(todos.filter((x) => x.ruta === dentroDe).map((x) => x.href));
   return new Set(activos.map((x) => x.href));
 }
 

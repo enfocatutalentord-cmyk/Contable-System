@@ -97,7 +97,9 @@ export async function guardarCliente(empresaId: string, _: Estado, fd: FormData)
 // ───── Productos y servicios ─────
 
 export async function guardarServicio(empresaId: string, _: Estado, fd: FormData): Promise<Estado> {
-  const { usuario, empresa } = await exigirPermiso(empresaId, "registrar", "/servicios");
+  const { usuario, empresa, empire, autorizaDescuentos } = await exigirPermiso(empresaId, "registrar", "/servicios");
+  // Los precios del catálogo de la firma solo los cambia la administradora (rediseño, entrega 10).
+  if (empire && !autorizaDescuentos) return { error: "Los servicios y precios los cambia la administradora." };
   const id = texto(fd, "id");
   const nombre = texto(fd, "nombre");
   const precio = leerMonto(texto(fd, "precio"));
@@ -211,7 +213,8 @@ function leerLineas(fd: FormData): LineaEntrada[] | string {
 // Guarda la factura como borrador o, con accion=emitir, la guarda y la emite (toma NCF y registra el asiento).
 export async function guardarFactura(empresaId: string, facturaId: string | null, _: Estado, fd: FormData): Promise<Estado> {
   const { usuario, permisos, empire, autorizaDescuentos } = await exigirPermiso(empresaId, "registrar", "/facturas");
-  const emitirAhora = texto(fd, "accion") === "emitir";
+  const conPago = texto(fd, "accion") === "emitir_pago"; // emitir y seguir a registrar el pago
+  const emitirAhora = conPago || texto(fd, "accion") === "emitir";
   if (emitirAhora && !puede(permisos, "contabilizar")) return { error: "Tu perfil no permite emitir; guárdala como borrador." };
   const clienteId = texto(fd, "cliente");
   const tipo = texto(fd, "tipo");
@@ -257,6 +260,7 @@ export async function guardarFactura(empresaId: string, facturaId: string | null
     return { error: mensajeError(e) };
   }
   revalidatePath(`/e/${empresaId}`, "layout");
+  if (ncf && conPago && moneda === "DOP") redirect(`/e/${empresaId}/cxc/pagar?cliente=${clienteId}&factura=${id}`);
   redirect(`/e/${empresaId}/facturas/${id}?${ncf ? "emitida" : "guardada"}=1`);
 }
 

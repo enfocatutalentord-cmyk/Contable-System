@@ -3,6 +3,7 @@ import { Descargar } from "@/app/descargar";
 import { Cajas, Chip, Cifra, Cifras, Pagina, Vacio, type Tono } from "@/app/ui/componentes";
 import { Icono } from "@/app/ui/icono";
 import { accesoEmpresa } from "@/lib/acceso";
+import { PestanasFacturacion } from "../facturacion-pestanas";
 import { conEmpresa } from "@/lib/db";
 import { consultaFiltros, estadoFactura, ESTADOS_FACTURA as ESTADOS, leerFiltrosDocumentos, listarFacturas, type FilaFactura } from "@/lib/listas";
 import { verFecha, verMonto } from "@/lib/montos";
@@ -21,7 +22,7 @@ export default async function Facturas({ params, searchParams }: {
 }) {
   const { id } = await params;
   const sp = await searchParams;
-  const { permisos } = await accesoEmpresa(id);
+  const { permisos, pestanas, empire } = await accesoEmpresa(id);
   const filtros = leerFiltrosDocumentos(sp, ESTADOS);
   const { mes, estado, q, hoy, servicio = "" } = filtros;
   const filtrando = estado !== "todas" || !!q || !!servicio;
@@ -41,7 +42,7 @@ export default async function Facturas({ params, searchParams }: {
 
   return (
     <Pagina
-      migas={[{ texto: "Facturación" }, { texto: "Facturas emitidas" }]}
+      migas={[{ texto: "Facturación" }, { texto: "Reportes", href: `/e/${id}/facturas/reportes` }, { texto: "Facturas emitidas" }]}
       titulo="Facturas emitidas"
       descripcion="Facturas y notas de crédito. El borrador no tiene NCF: lo toma al emitirse."
       acciones={
@@ -51,6 +52,7 @@ export default async function Facturas({ params, searchParams }: {
         </>
       }
     >
+      {empire && <PestanasFacturacion id={id} actual="reportes" pestanas={pestanas} />}
       {sp.descartada && <p className="exito" role="status">Borrador descartado. Queda constancia en el historial de cambios.</p>}
 
       <Cifras>

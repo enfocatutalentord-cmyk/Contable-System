@@ -1,10 +1,11 @@
 "use client";
 
 import { alEnviar } from "@/app/enviar";
+import Link from "next/link";
 import { useActionState, useState } from "react";
 import type { Estado } from "@/app/acciones-cuenta";
 import { TIPOS_INGRESO } from "@/lib/fiscal";
-import { verMonto } from "@/lib/montos";
+import { verFecha, verMonto } from "@/lib/montos";
 import { SelectorUnidad, type UnidadOpcion } from "@/app/unidad";
 import { Panel } from "@/app/ui/componentes";
 import { Icono } from "@/app/ui/icono";
@@ -57,7 +58,7 @@ function rebaja(texto: string | undefined, importe: number): number {
   return Math.min(Math.max(v, 0), importe);
 }
 
-export function FormularioFactura({ accion, clientes, servicios, impuestos, impuestoPorDefecto, hoy, disponibles, puedeEmitir, inicial, unidades = [], empire = false, autoriza = false }: {
+export function FormularioFactura({ accion, clientes, servicios, impuestos, impuestoPorDefecto, hoy, disponibles, puedeEmitir, inicial, unidades = [], empire = false, autoriza = false, emisor, saldos = {}, empresaId, cobra = false }: {
   accion: (estado: Estado, fd: FormData) => Promise<Estado>;
   clientes: ClienteFactura[];
   servicios: ServicioFactura[];
@@ -70,6 +71,10 @@ export function FormularioFactura({ accion, clientes, servicios, impuestos, impu
   unidades?: UnidadOpcion[];
   empire?: boolean;   // factura de Empire: precio del catálogo, descuentos aparte y con o sin ITBIS (3c)
   autoriza?: boolean; // quien autoriza descuentos
+  emisor?: { nombre: string; rnc: string | null; direccion: string | null }; // para la vista previa
+  saldos?: Record<string, string>; // lo que debe cada cliente
+  empresaId?: string;
+  cobra?: boolean; // puede registrar el pago al emitir
 }) {
   const vacia = (): Linea => ({ servicioId: "", descripcion: "", cantidad: "1", precio: "", impuesto: impuestoPorDefecto, adicional: "" });
   const [estado, enviar, enviando] = useActionState(accion, {});
@@ -81,6 +86,12 @@ export function FormularioFactura({ accion, clientes, servicios, impuestos, impu
   const [tipoIngreso, setTipoIngreso] = useState(inicial?.tipoIngreso ?? "01");
   const [lineas, setLineas] = useState<Linea[]>(inicial?.lineas.length ? inicial.lineas : [vacia()]);
   const cliente = clientes.find((c) => c.id === clienteId);
+  const [buscado, setBuscado] = useState("");
+  const [notas, setNotas] = useState(inicial?.notas ?? "");
+  const fiscal = tipo !== "SC";
+  const llano = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const encontrados = clientes.filter((c) => c.id === clienteId || llano(`${c.nombre} ${c.rnc ?? ""}`).includes(llano(buscado.trim())));
+  const conUnidad = unidades.length > 0 && !empire; // en la factura de la firma la unidad la pone el servicio
   // Solo los impuestos vigentes en la fecha de la factura.
   const vigentes = impuestos.filter((i) => i.vigente_desde <= fecha && (!i.vigente_hasta || i.vigente_hasta >= fecha));
   const principales = vigentes.filter((i) => i.tipo === "itbis" || i.tipo === "exento");
@@ -149,34 +160,37 @@ export function FormularioFactura({ accion, clientes, servicios, impuestos, impu
   const invalido = !clienteId || total <= 0 || lineaInvalida;
 
   return (
-    <form onSubmit={alEnviar(enviar)} className="ui-factura ancha">
+    <form onSubmit={alEnviar(enviar)} className="ui-factura-nueva">
       <div className="ui-factura-contenido">
-        <Panel titulo="Datos del comprobante">
+        <Panel titulo="Cliente y comprobante">
           <div className="ui-form-grilla">
+            <label className="completo">Buscar el cliente<input type="search" value={buscado} onChange={(e) => setBuscado(e.target.value)} placeholder="Nombre o RNC" /></label>
             <label className="completo">Cliente
               <select name="cliente" value={clienteId} onChange={(e) => elegirCliente(e.target.value)} required>
                 <option value="">Elige el cliente…</option>
-                {clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}{c.rnc ? ` · ${c.rnc}` : ""}</option>)}
+                {encontrados.map((c) => <option key={c.id} value={c.id}>{c.nombre}{c.rnc ? ` · ${c.rnc}` : ""}</option>)}
               </select>
             </label>
-            <label>Comprobante
-              <select name="tipo" value={tipo} onChange={(e) => setTipo(e.target.value)}>
-                {TIPOS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-              </select>
+            {cliente && (
+              <p className="completo ui-nota" style={{ margin: 0 }}>
+                <strong>{cliente.nombre}</strong> · {cliente.rnc ?? "Sin RNC ni cédula"}
+                {cliente.tipo_cliente && <> · {cliente.tipo_cliente === "iguala" ? "Fijo con iguala" : "Por facturación"}</>}
+                {cliente.categoria && <> · {NOMBRE_CATEGORIA[cliente.categoria]}</>}
+                {" · "}{saldos[cliente.id] ? <>Debe <strong>RD$ {saldos[cliente.id]}</strong></> : "No debe nada"}
+              </p>
+            )}
+            <label className="completo casilla">
+              <input type="checkbox" checked={fiscal} onChange={(e) => setTipo(e.target.checked ? (cliente?.ncf_predeterminado && cliente.ncf_predeterminado !== "SC" ? cliente.ncf_predeterminado : cliente?.rnc ? "B01" : "B02") : "SC")} /> Con valor fiscal
             </label>
+            {fiscal ? (
+              <label className="completo">Comprobante
+                <select name="tipo" value={tipo} onChange={(e) => setTipo(e.target.value)}>
+                  {TIPOS.filter(([k]) => k !== "SC").map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                </select>
+              </label>
+            ) : <input type="hidden" name="tipo" value="SC" />}
             <label>Fecha<input type="date" name="fecha" value={fecha} onChange={(e) => { setFecha(e.target.value); if (cliente) setVence(sumarDias(e.target.value, cliente.dias_credito)); }} required /></label>
             <label>Vence<input type="date" name="vence" value={vence} min={fecha} onChange={(e) => setVence(e.target.value)} required /></label>
-            <label>Moneda
-              <select name="moneda" value={moneda} onChange={(e) => setMoneda(e.target.value)}>
-                <option value="DOP">Pesos (DOP)</option><option value="USD">Dólares (USD)</option>
-              </select>
-            </label>
-            {moneda === "USD" && <label>Tasa del dólar<input name="tasa" inputMode="decimal" placeholder="60.50" defaultValue={inicial?.tasa} required /></label>}
-            <label>Tipo de ingreso (607)
-              <select name="tipo_ingreso" value={tipoIngreso} onChange={(e) => setTipoIngreso(e.target.value)}>
-                {Object.entries(TIPOS_INGRESO).map(([k, v]) => <option key={k} value={k}>{k} · {v}</option>)}
-              </select>
-            </label>
           </div>
           {(cliente || (tipo !== "SC" && (disponibles[tipo] ?? 0) === 0) || sinRnc) && (
             <div style={{ display: "grid", gap: 8, marginTop: 12 }}>
@@ -187,7 +201,7 @@ export function FormularioFactura({ accion, clientes, servicios, impuestos, impu
                     : <>Este cliente no tiene tipo (fijo con iguala o por facturación). Se pone en la ficha de su empresa.</>}
                 </p>
               )}
-              {tipo !== "SC" && (disponibles[tipo] ?? 0) === 0 && <p className="ui-nota aviso">No tienes comprobantes {tipo} disponibles. Puedes guardar el borrador; para emitir, agrega el rango en Comprobantes fiscales.</p>}
+              {tipo !== "SC" && (disponibles[tipo] ?? 0) === 0 && <p className="ui-nota aviso">No tienes comprobantes {tipo} disponibles. Puedes guardar el borrador; para emitir, agrega el rango. {empresaId && <Link href={`/e/${empresaId}/comprobantes`}>Agregar rango</Link>}</p>}
               {sinRnc && <p className="ui-nota aviso">Este cliente no tiene RNC ni cédula. Para {tipo} hace falta: usa B02 (consumo) o agrega su identificación.</p>}
             </div>
           )}
@@ -201,11 +215,6 @@ export function FormularioFactura({ accion, clientes, servicios, impuestos, impu
                 {autoriza ? "." : " y la factura espera hasta que la dueña lo autorice (tienes que decir por qué)."}
                 {!autoriza && " Si cobras más, solo escribe por qué: no necesita autorización."} También puedes poner un descuento aparte (un monto, o un porcentaje como 10%).
               </p>
-            )}
-            {empire && exento && (
-              <label className="casilla">
-                <input type="checkbox" checked={sinItbis} onChange={(e) => conOSin(e.target.checked)} /> Factura sin ITBIS (queda como venta exenta en el 607 y el IT-1)
-              </label>
             )}
             {cliente && servicios.some((s) => Object.keys(s.precios).length) && (
               <p className="ui-nota">
@@ -226,7 +235,7 @@ export function FormularioFactura({ accion, clientes, servicios, impuestos, impu
               <thead>
                 <tr>
                   <th style={{ minWidth: 170 }}>Producto o servicio</th><th style={{ minWidth: 200 }}>Descripción</th><th className="num">Cantidad</th>
-                  <th className="num">Precio</th>{empire && <th className="num">Descuento</th>}<th>ITBIS</th>{adicionales.length > 0 && <th>Otro cargo</th>}{unidades.length > 0 && <th>Unidad</th>}<th className="num">Importe</th><th />
+                  <th className="num">Precio</th>{empire && <th className="num">Descuento</th>}<th>ITBIS</th>{adicionales.length > 0 && <th>Otro cargo</th>}{conUnidad && <th>Unidad</th>}<th className="num">Importe</th><th />
                 </tr>
               </thead>
               <tbody>
@@ -256,7 +265,7 @@ export function FormularioFactura({ accion, clientes, servicios, impuestos, impu
                         </select>
                       </td>
                     )}
-                    {unidades.length > 0 && (
+                    {conUnidad && (
                       <td><SelectorUnidad unidades={unidades} valor={l.unidad ?? ""} cambiar={(v) => cambiar(i, "unidad", v)} etiqueta={`Unidad de la línea ${i + 1}`} /></td>
                     )}
                     <td className="num">{verMonto(calc[i].sub)}</td>
@@ -280,13 +289,50 @@ export function FormularioFactura({ accion, clientes, servicios, impuestos, impu
         )}
 
         <Panel titulo="Notas">
-          <label>Notas (salen en la factura)<textarea name="notas" rows={2} defaultValue={inicial?.notas} /></label>
+          <label>Notas (salen en la factura)<textarea name="notas" rows={2} value={notas} onChange={(e) => setNotas(e.target.value)} /></label>
         </Panel>
+
+        <details className="ui-panel" open={moneda === "USD" || undefined}>
+          <summary style={{ padding: "12px 16px", cursor: "pointer" }}><strong>Opciones fiscales</strong> <span className="sub">moneda, tipo de ingreso, ITBIS y factura electrónica</span></summary>
+          <div className="cuerpo">
+            <div className="ui-form-grilla">
+              <label>Moneda
+                <select name="moneda" value={moneda} onChange={(e) => setMoneda(e.target.value)}>
+                  <option value="DOP">Pesos (DOP)</option><option value="USD">Dólares (USD)</option>
+                </select>
+              </label>
+              {moneda === "USD" && <label>Tasa del dólar<input name="tasa" inputMode="decimal" placeholder="60.50" defaultValue={inicial?.tasa} required /></label>}
+              <label>Tipo de ingreso (607)
+                <select name="tipo_ingreso" value={tipoIngreso} onChange={(e) => setTipoIngreso(e.target.value)}>
+                  {Object.entries(TIPOS_INGRESO).map(([k, v]) => <option key={k} value={k}>{k} · {v}</option>)}
+                </select>
+              </label>
+              {empire && exento && (
+                <label className="completo casilla">
+                  <input type="checkbox" checked={sinItbis} onChange={(e) => conOSin(e.target.checked)} /> Factura sin ITBIS (queda como venta exenta en el 607 y el IT-1)
+                </label>
+              )}
+            </div>
+            {empresaId && <p className="sub" style={{ marginBottom: 0 }}><Link href={`/e/${empresaId}/facturas/electronica`}>Factura electrónica: cómo va y cómo registrar una e-CF</Link></p>}
+          </div>
+        </details>
       </div>
 
-      <section className="ui-panel ui-resumen" aria-label="Totales de la factura">
-        <header><h2>Totales</h2></header>
+      <section className="ui-panel ui-vista-factura" aria-label="Vista previa de la factura">
+        <header><h2>Así va quedando</h2></header>
         <div className="cuerpo">
+          {emisor && <p style={{ marginTop: 0 }}><strong>{emisor.nombre}</strong>{emisor.rnc && <><br />RNC {emisor.rnc}</>}{emisor.direccion && <><br />{emisor.direccion}</>}</p>}
+          <p>
+            <strong>{fiscal ? TIPOS.find(([k]) => k === tipo)?.[1] : "Factura sin comprobante fiscal"}</strong><br />
+            Fecha {verFecha(fecha)} · vence {verFecha(vence)}<br />
+            {cliente ? <>Cliente: {cliente.nombre}{cliente.rnc ? ` · ${cliente.rnc}` : ""}</> : <span className="sub">Elige el cliente</span>}
+          </p>
+          <table>
+            <thead><tr><th>Descripción</th><th className="num">Cant.</th><th className="num">Importe</th></tr></thead>
+            <tbody>
+              {lineas.map((l, i) => (l.descripcion || l.precio) ? <tr key={i}><td>{l.descripcion || "—"}</td><td className="num">{l.cantidad}</td><td className="num">{verMonto(calc[i].sub)}</td></tr> : null)}
+            </tbody>
+          </table>
           <dl>
             {descontado > 0 && <><dt>Precio</dt><dd>{verMonto(r2(subtotal + descontado))}</dd><dt>Descuento</dt><dd>-{verMonto(descontado)}</dd></>}
             <dt>Subtotal</dt><dd>{verMonto(subtotal)}</dd>
@@ -294,21 +340,26 @@ export function FormularioFactura({ accion, clientes, servicios, impuestos, impu
             {otros > 0 && <><dt>Otros cargos</dt><dd>{verMonto(otros)}</dd></>}
           </dl>
           <dl className="total"><dt>Total {simbolo}</dt><dd>{verMonto(total)}</dd></dl>
-          <div className="botones">
-            {puedeEmitir && !pideAutorizacion && (
-              <button className="ui-boton primario lleno" name="accion" value="emitir" disabled={enviando || invalido || !!sinRnc}>
-                {enviando ? "Guardando…" : "Emitir factura"}
-              </button>
-            )}
-            <button className={`ui-boton${pideAutorizacion ? " primario lleno" : ""}`} name="accion" value="borrador" disabled={enviando || invalido}>{pideAutorizacion ? "Guardar y pedir el descuento" : "Guardar borrador"}</button>
-          </div>
-          <p className="sub" style={{ marginTop: 12, fontSize: ".85rem" }}>
-            El borrador no tiene NCF ni asiento y se puede cambiar. Al emitir toma el siguiente NCF y registra el asiento;
-            después solo se corrige con una nota de crédito o anulándola.
-          </p>
-          {estado.error && <p className="ui-nota error" role="alert">{estado.error}</p>}
+          {notas && <p style={{ whiteSpace: "pre-wrap" }}>{notas}</p>}
+          <p className="sub" style={{ marginBottom: 0 }}>El borrador no tiene NCF ni asiento. Al emitir toma el número y después solo se corrige con nota de crédito o anulándola.</p>
         </div>
       </section>
+
+      <div className="ui-barra-factura">
+        <div className="montos">
+          <span>Subtotal {verMonto(subtotal)}</span><span>ITBIS {verMonto(itbis)}</span><strong>Total {simbolo} {verMonto(total)}</strong>
+        </div>
+        <div className="botones">
+          <button className={`ui-boton${pideAutorizacion ? " primario" : ""}`} name="accion" value="borrador" disabled={enviando || invalido}>{pideAutorizacion ? "Guardar y pedir el descuento" : "Guardar borrador"}</button>
+          {puedeEmitir && !pideAutorizacion && (
+            <>
+              {cobra && moneda === "DOP" && <button className="ui-boton" name="accion" value="emitir_pago" disabled={enviando || invalido || !!sinRnc}>Emitir y registrar pago</button>}
+              <button className="ui-boton primario" name="accion" value="emitir" disabled={enviando || invalido || !!sinRnc}>{enviando ? "Guardando…" : "Emitir factura"}</button>
+            </>
+          )}
+        </div>
+        {estado.error && <p className="ui-nota error" role="alert" style={{ flexBasis: "100%", margin: 0 }}>{estado.error}</p>}
+      </div>
     </form>
   );
 }

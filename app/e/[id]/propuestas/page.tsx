@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Cajas, Chip, Cifra, Cifras, Pagina, Vacio, type Tono } from "@/app/ui/componentes";
 import { Icono } from "@/app/ui/icono";
 import { accesoEmpresa } from "@/lib/acceso";
+import { PestanasFacturacion } from "../facturacion-pestanas";
 import { conEmpresa } from "@/lib/db";
 import { hoyISO, verFecha, verMonto } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
@@ -14,7 +15,7 @@ const TONO: Record<string, Tono> = { borrador: "aviso", enviada: "info", aceptad
 // Propuestas de servicios: se cotiza con la lista de precios y el descuento a la vista; aceptada, pasa a factura o iguala.
 export default async function Propuestas({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { permisos } = await accesoEmpresa(id);
+  const { permisos, pestanas } = await accesoEmpresa(id);
   const hoy = hoyISO();
   const filas = await conEmpresa(id, (tx) => tx<{
     id: string; numero: number; cliente: string; fecha: string; valida_hasta: string; estado: string; final: string; descuento: string;
@@ -36,6 +37,7 @@ export default async function Propuestas({ params }: { params: Promise<{ id: str
       descripcion="Cotizaciones de servicios: el precio sale de la lista según la categoría del cliente y el descuento se ve aparte. Llevan requisitos, anticipo, forma de pago y fecha de entrega. Aceptada, se convierte en factura o en iguala."
       acciones={puede(permisos, "registrar") ? <Link className="ui-boton primario" href={`/e/${id}/propuestas/nueva`}><Icono nombre="mas" />Nueva propuesta</Link> : undefined}
     >
+      <PestanasFacturacion id={id} actual="propuestas" pestanas={pestanas} />
       <Cifras>
         <Cifra etiqueta="Borradores" valor={cuenta("borrador")} tono={cuenta("borrador") ? "aviso" : "neutro"} />
         <Cifra etiqueta="Enviadas" valor={cuenta("enviada")} />

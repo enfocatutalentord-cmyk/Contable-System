@@ -14,7 +14,8 @@ export const ESTADOS_COMPRA: Record<string, string> = {
 };
 
 export type FiltrosDocumentos = { mes: string; estado: string; q: string; hoy: string; servicio?: string };
-export type FiltrosPagos = { mes: string; q: string };
+// `desde` y `hasta` (solo cobros) mandan sobre el mes; `forma` es la forma de pago.
+export type FiltrosPagos = { mes: string; q: string; desde?: string; hasta?: string; forma?: string };
 
 export function leerFiltrosDocumentos(sp: { mes?: string; estado?: string; q?: string; servicio?: string }, estados: Record<string, string>): FiltrosDocumentos {
   const hoy = hoyISO();
@@ -22,8 +23,9 @@ export function leerFiltrosDocumentos(sp: { mes?: string; estado?: string; q?: s
   return { mes: mesValido(sp.mes, hoy.slice(0, 7), true), estado: estados[sp.estado ?? ""] ? sp.estado! : "todas", q: (sp.q ?? "").trim(), hoy, servicio };
 }
 
-export function leerFiltrosPagos(sp: { mes?: string; q?: string }): FiltrosPagos {
-  return { mes: mesValido(sp.mes, hoyISO().slice(0, 7), false), q: (sp.q ?? "").trim() };
+export function leerFiltrosPagos(sp: { mes?: string; q?: string; desde?: string; hasta?: string; forma?: string }): FiltrosPagos {
+  const dia = (s: string | undefined) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : undefined);
+  return { mes: mesValido(sp.mes, hoyISO().slice(0, 7), false), q: (sp.q ?? "").trim(), desde: dia(sp.desde), hasta: dia(sp.hasta), forma: sp.forma || undefined };
 }
 
 export const consultaFiltros = (f: Partial<FiltrosDocumentos>) =>
@@ -110,13 +112,15 @@ export type FilaCobro = {
   referencia: string | null; anulado: boolean; facturas: string | null;
 };
 
-export function listarCobros(tx: Tx, { mes, q }: FiltrosPagos) {
+export function listarCobros(tx: Tx, { mes, q, desde, hasta, forma }: FiltrosPagos) {
+  const rango = !!(desde || hasta);
   return tx<FilaCobro[]>`
     SELECT c.numero, to_char(c.fecha, 'YYYY-MM-DD') AS fecha, cl.nombre AS cliente, c.moneda, c.recibido::text,
            (c.retencion_itbis + c.retencion_isr)::text AS retenciones, c.forma_pago, c.referencia, c.anulado,
            (SELECT string_agg(f.ncf, ', ' ORDER BY f.ncf) FROM aplicaciones_cobro a JOIN facturas f ON f.id = a.factura_id WHERE a.cobro_id = c.id) AS facturas
       FROM cobros c JOIN clientes cl ON cl.id = c.cliente_id
-     WHERE to_char(c.fecha, 'YYYY-MM') = ${mes}
+     WHERE (CASE WHEN ${rango} THEN c.fecha BETWEEN ${desde ?? "1900-01-01"}::date AND ${hasta ?? "2999-12-31"}::date ELSE to_char(c.fecha, 'YYYY-MM') = ${mes} END)
+       AND (${forma ?? ""} = '' OR c.forma_pago = ${forma ?? ""})
        AND (${q} = '' OR cl.nombre ILIKE ${"%" + q + "%"} OR c.referencia ILIKE ${"%" + q + "%"} OR c.numero::text = ${q})
      ORDER BY c.fecha DESC, c.numero DESC`;
 }

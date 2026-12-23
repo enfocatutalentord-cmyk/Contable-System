@@ -10,6 +10,8 @@ import { hoyISO, verFecha, verMonto } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
 import { puedeVer } from "@/lib/pestanas";
 import { listarSuspensiones, queFalta, resumenSuspension } from "@/lib/suspensiones";
+import { PestanasFacturacion } from "../../facturacion-pestanas";
+import { PestanasPagos } from "../../cobros/pestanas-pagos";
 import { anotarCobroAccion, hacerCargoAccion, levantarSuspensionAccion } from "../../cobranza-acciones";
 
 export const metadata = { title: "Lista de cobros · Empire Tax & Legal" };
@@ -49,7 +51,7 @@ export default async function ListaDeCobros({ params, searchParams }: {
     const anteriores = suspensiones.filter((s) => s.levantada);
     return (
       <Pagina
-        migas={[{ texto: "Clientes" }, { texto: "Lista de cobros", href: base }, { texto: fila.cliente }]}
+        migas={[{ texto: "Facturación" }, { texto: "Por cobrar", href: base }, { texto: fila.cliente }]}
         titulo={fila.cliente}
         descripcion="Cómo va su cobro y cómo paga. Es información interna: no sale en el reporte ni en la aplicación del cliente."
         acciones={<>
@@ -181,11 +183,13 @@ export default async function ListaDeCobros({ params, searchParams }: {
 
   return (
     <Pagina
-      migas={[{ texto: "Clientes" }, { texto: "Lista de cobros" }]}
-      titulo="Lista de cobros"
+      migas={[{ texto: "Facturación" }, { texto: "Abonos y pagos", href: `/e/${id}/cobros` }, { texto: "Por cobrar" }]}
+      titulo="Por cobrar"
       descripcion="Cada cliente con su situación: lo que debe y de qué meses, lo que ha pagado y su última nota. Entra a un cliente para anotar lo que dijo y cuándo volver a llamarlo."
-      acciones={<Link className="ui-boton" href={`/e/${id}/cxc`}>Cuentas por cobrar</Link>}
+      acciones={<Link className="ui-boton" href={`/e/${id}/cxc`}>Por antigüedad</Link>}
     >
+      <PestanasFacturacion id={id} actual="pagos" pestanas={pestanas} />
+      <PestanasPagos id={id} actual="cobrar" pestanas={pestanas} />
       <Cifras>
         <Cifra etiqueta="Por cobrar" valor={`RD$${verMonto(todas.reduce((s, f) => s + f.saldo, 0n))}`} nota={`${todas.filter((f) => f.saldo > 0n).length} cliente(s)`} />
         <Cifra etiqueta="Suspendidos" valor={cuantos("suspendido")} href={`${base}?ver=suspendido`} activa={ver === "suspendido"} tono={cuantos("suspendido") ? "peligro" : "neutro"} />

@@ -366,3 +366,30 @@ a.ui-linea:hover { background: var(--fila-alterna); text-decoration: none; }
 .ui-avance { display: grid; gap: 4px; margin-bottom: 14px; max-width: 520px; }
 .ui-avance label { font-weight: 650; }
 .ui-avance progress { width: 100%; height: 10px; accent-color: var(--ok); }
+
+/* Tarjetas que llevan a otra pantalla (Facturación, rediseño entrega 10). */
+.ui-tarjetas { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.ui-tarjeta { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); color: var(--texto); }
+.ui-tarjeta:hover { text-decoration: none; border-color: var(--dorado); }
+.ui-tarjeta .sub { margin: 0; }
+.ui-tarjeta[aria-current="true"] { border-color: var(--dorado); box-shadow: 0 0 0 1px var(--dorado); }
+.ui-tarjeta .desde { font-weight: 700; font-variant-numeric: tabular-nums; }
+.ui-tarjeta .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+
+/* Catálogo: tarjetas y, al tocar una, su panel al lado. */
+.ui-catalogo { display: grid; gap: 14px; align-items: start; }
+@media (min-width: 1000px) { .ui-catalogo.con-panel { grid-template-columns: minmax(0, 1fr) minmax(340px, 430px); } }
+@media (max-width: 999px) { .ui-catalogo.con-panel > .panel-servicio { order: -1; } }
+.ui-menu-puntos { position: relative; }
+.ui-menu-puntos > summary { list-style: none; cursor: pointer; }
+.ui-menu-puntos > div { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; display: grid; gap: 6px; min-width: 230px; padding: 10px; background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); }
+
+/* Factura nueva: formulario a la izquierda, cómo va quedando a la derecha y los botones fijos abajo. */
+.ui-factura-nueva { display: grid; gap: 14px; align-items: start; }
+@media (min-width: 1100px) { .ui-factura-nueva { grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr); } .ui-factura-nueva > .ui-vista-factura { position: sticky; top: 76px; } }
+.ui-vista-factura .cuerpo { font-size: .88rem; }
+.ui-vista-factura table { width: 100%; }
+.ui-vista-factura td, .ui-vista-factura th { padding: 4px 6px; }
+.ui-barra-factura { grid-column: 1 / -1; position: sticky; bottom: 0; z-index: 10; display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; justify-content: space-between; padding: 10px 14px; background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); }
+.ui-barra-factura .montos { display: flex; flex-wrap: wrap; gap: 4px 18px; font-variant-numeric: tabular-nums; }
+.ui-barra-factura .botones { display: flex; flex-wrap: wrap; gap: 8px; }

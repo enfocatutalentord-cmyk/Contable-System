@@ -46,11 +46,12 @@ test("el seguimiento deja de estar pendiente al anotar otra cosa o al pagar todo
   assert.equal(promedioDias([]), null);
 });
 
-test("«Lista de cobros» está en el menú Facturación y la cuida Cuentas por cobrar", () => {
+test("«Por cobrar» está en Facturación y la cuida Cuentas por cobrar", () => {
   const menu = (pestanasPropia) => armarMenus({ firmaId: "f", empresaId: null, admin: false, crearClientes: false, sinNegocio: false, auditoria: false,
     propias: [{ id: "emp", nombre: "Empire", empire: true }], pestanas: null, pestanasPropia });
-  const de = (p) => menu(p).find((s) => s.clave === "facturacion")?.grupos.flatMap((g) => g.enlaces).find((x) => x.nombre === "Lista de cobros");
-  assert.equal(de(null).href, "/e/emp/cxc/lista");
+  const de = (p) => menu(p).find((s) => s.clave === "facturacion")?.grupos.flatMap((g) => g.enlaces).find((x) => x.nombre === "Por cobrar");
+  // Con los pagos a la vista, se llega por «Abonos y pagos › Por cobrar» (rediseño, entrega 10); quien no los ve entra directo.
+  assert.equal(de(null), undefined);
   assert.equal(de(["", "/cxc"]).href, "/e/emp/cxc/lista");
   assert.equal(de(["", "/cobros"]), undefined);
 });

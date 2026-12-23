@@ -24,7 +24,7 @@ test("cada menú despliega lo suyo: el chat no está en ninguno, la ficha va en 
   assert.deepEqual(nombresDe(m, "firma"), ["Inicio de la firma", "Por aprobar", "Tareas del mes", "Reportes del mes",
     "Bitácora de la firma", "Mensajes predeterminados", "Rentabilidad por cliente"]);
   assert.deepEqual(nombresDe(m, "clientes"), ["Lista de clientes", "Nuevo cliente", "Reportes de clientes", "Configuración de clientes"]);
-  assert.deepEqual(nombresDe(m, "facturacion"), ["Catálogo de servicios", "Facturar", "Facturas emitidas", "Igualas", "Precios por cliente", "Facturas recurrentes", "Propuestas", "Abonos y pagos", "Lista de cobros", "Cuentas por cobrar", "Pagos de clientes", "Factura electrónica"]);
+  assert.deepEqual(nombresDe(m, "facturacion"), ["Nueva factura", "Propuestas", "Abonos y pagos", "Reportes de facturación", "Configuración de facturación"]);
   assert.deepEqual(nombresDe(m, "impuestos"), ["Impuestos del mes", "Calendario fiscal", "Reportes DGII", "Facturas fuera del 606", "Consultas DGII", "Notificaciones y pago de impuestos", "Comprobantes NCF",
     "Perfil fiscal", "Firmantes de e-CF", "Tasas", "Retenciones"]);
   assert.deepEqual(nombresDe(m, "tramites"), ["Trámites abiertos", "Solicitudes", "Calendario de trabajo", "Documentos de los trámites", "Formularios", "Configuración de trámites", "Tipos de solicitud"]);
@@ -64,8 +64,8 @@ test("dentro de Empire, lo de un cliente pide elegirlo y Contabilidad lleva a su
   assert.equal(enlace(m, "impuestos", "Reportes DGII").href, "/firma/f/elegir?a=%2Fdgii");
   assert.equal(enlace(m, "contabilidad", "Reportes DGII").href, "/e/emp/dgii");
   assert.equal(enlace(m, "contabilidad", "Presupuesto").href, "/firma/f/empire/presupuesto");
-  assert.equal(enlace(m, "facturacion", "Pagos de clientes").href, "/e/emp/cxc/pagar");
-  assert.equal(enlace(m, "facturacion", "Igualas").href, "/e/emp/igualas");
+  assert.equal(enlace(m, "facturacion", "Nueva factura").href, "/e/emp/facturas/nueva");
+  assert.equal(enlace(m, "facturacion", "Configuración de facturación").href, "/e/emp/facturas/configuracion");
 });
 
 test("Facturar y Facturas emitidas no se marcan a la vez", () => {
@@ -81,7 +81,7 @@ test("quien lleva la marca «sin negocio» conserva la facturación de Empire pe
   assert.deepEqual(m.filter((s) => ["contabilidad", "laboratorio"].includes(s.clave)), []);
   assert.equal(nombresDe(m, "firma").includes("Rentabilidad por cliente"), false);
   assert.equal(nombresDe(m, "reportes").includes("Reportes del negocio"), false);
-  assert.ok(nombresDe(m, "facturacion").includes("Facturar") && nombresDe(m, "facturacion").includes("Igualas"));
+  assert.ok(nombresDe(m, "facturacion").includes("Nueva factura") && nombresDe(m, "facturacion").includes("Configuración de facturación"));
   assert.equal(todos(m).some((x) => x.href.includes("/empire/presupuesto")), false);
 });
 
@@ -139,8 +139,8 @@ test("se marca la pantalla abierta y su menú", () => {
   assert.deepEqual(activos(sin, "/firma/f/tramites/abc/123"), ["/firma/f/tramites"]);
   assert.equal(seccionActual(sin, enlaceActivo(sin, "/firma/f/cartas"), false), "laboral");
   const dentro = armarMenus({ ...admin, empresaId: "emp" });
-  assert.deepEqual(activos(dentro, "/e/emp/cxc/pagar"), ["/e/emp/cxc/pagar"]);
-  assert.equal(seccionActual(dentro, enlaceActivo(dentro, "/e/emp/cxc/pagar"), true), "facturacion", "esa pantalla solo está en Facturación");
+  assert.deepEqual(activos(dentro, "/e/emp/cxc/pagar"), ["/e/emp/cobros"], "registrar un pago se marca como Abonos y pagos");
+  assert.equal(seccionActual(dentro, enlaceActivo(dentro, "/e/emp/cxc/pagar"), true), "contabilidad", "está en dos: gana Contabilidad dentro de Empire");
   assert.equal(seccionActual(dentro, enlaceActivo(dentro, "/e/emp/igualas"), true), "contabilidad", "está en dos: gana Contabilidad dentro de Empire");
   assert.equal(seccionActual(dentro, enlaceActivo(dentro, "/e/emp/documentos/x"), true), "contabilidad");
 });

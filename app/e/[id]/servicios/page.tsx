@@ -2,7 +2,7 @@ import { BotonesLista } from "@/app/botones-lista";
 import Link from "next/link";
 import { Descargar } from "@/app/descargar";
 import { Formulario } from "@/app/formulario";
-import { Chip, Cifra, Cifras, ListaDetalle, Pagina, Panel, Vacio } from "@/app/ui/componentes";
+import { Chip, Cifra, Cifras, Pagina, Panel, Vacio, type Tono } from "@/app/ui/componentes";
 import { Icono } from "@/app/ui/icono";
 import { accesoEmpresa, misFirmas } from "@/lib/acceso";
 import { listarCuentas } from "@/lib/cuentas";
@@ -10,11 +10,12 @@ import { conEmpresa } from "@/lib/db";
 import { listarUnidades } from "@/lib/empresa-propia";
 import { CATEGORIAS } from "@/lib/ficha";
 import { listarImpuestos } from "@/lib/fiscal";
-import { hoyISO, verMonto } from "@/lib/montos";
+import { aCentavos, hoyISO, verFecha, verMonto } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
 import { CATEGORIAS_PRECIO, GRUPOS_SERVICIO, preciosVigentes } from "@/lib/precios";
 import { LISTA_P01 } from "@/lib/lista-p01";
 import { requisitosDeServicio } from "@/lib/trabajos";
+import { PestanasFacturacion } from "../facturacion-pestanas";
 import { cargarLista, guardarServicio } from "../ventas-acciones";
 import { agregarRequisitoServicio, quitarRequisitoServicio } from "../trabajo-acciones";
 
@@ -26,15 +27,17 @@ type Servicio = {
   unidad_id: string | null; unidad: string | null;
 };
 
-// Catálogo de servicios con su lista de precios: precio general y uno por categoría de cliente, con fecha de vigencia.
-// La factura toma el de la categoría del cliente. Lista a la izquierda; a la derecha se edita o se crea uno nuevo.
+const TONO_GRUPO: Record<string, Tono> = { contabilidad: "info", control_interno: "espera", auditoria: "aviso", laboral_tss: "ok", tributario: "peligro", otros: "neutro" };
+
+// Catálogo de servicios en tarjetas (rediseño, entrega 10): al tocar una se ve su precio por categoría y su historial.
+// La factura toma el precio de la categoría del cliente; los fijos usan sus precios acordados.
 export default async function Servicios({ params, searchParams }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ editar?: string; nuevo?: string; grupo?: string }>;
+  searchParams: Promise<{ editar?: string; nuevo?: string; grupo?: string; ver?: string; q?: string; vista?: string }>;
 }) {
   const { id } = await params;
-  const { editar, nuevo, grupo } = await searchParams;
-  const { permisos, usuario } = await accesoEmpresa(id);
+  const { editar, nuevo, grupo, ver, q = "", vista } = await searchParams;
+  const { permisos, usuario, pestanas, empire, autorizaDescuentos } = await accesoEmpresa(id);
   const esPropia = (await misFirmas(usuario.id)).some((f) => f.empresa_propia_id === id);
   const puedeCargar = puede(permisos, "empresa") && esPropia;
   const totalP01 = Object.values(LISTA_P01).flat().length;
@@ -50,24 +53,30 @@ export default async function Servicios({ params, searchParams }: {
     precios: await preciosVigentes(tx, hoy),
     unidades: await listarUnidades(tx),
   }));
-  const editable = puede(permisos, "registrar");
+  const editable = puede(permisos, "registrar") && (!empire || !!autorizaDescuentos);
   const nombreImpuesto = new Map(impuestos.map((i) => [i.id, i.nombre]));
   const principales = impuestos.filter((i) => i.tipo === "itbis" || i.tipo === "exento");
   const adicionales = impuestos.filter((i) => i.tipo !== "itbis" && i.tipo !== "exento");
   const enEdicion = editable ? servicios.find((s) => s.id === editar) : undefined;
+  const visto = enEdicion ? undefined : servicios.find((s) => s.id === ver);
+  const historial = visto ? await conEmpresa(id, (tx) => tx<{ categoria: string; precio: string; desde: string }[]>`
+    SELECT categoria, precio::text, to_char(vigente_desde, 'YYYY-MM-DD') AS desde FROM precios_servicio WHERE servicio_id = ${visto.id}
+     ORDER BY vigente_desde DESC, categoria`) : [];
   const creando = editable && !enEdicion && nuevo === "1";
   const vigentes = enEdicion ? precios.get(enEdicion.id) ?? {} : {};
   // Requisitos del servicio: lo que se le pide al cliente; se copian a cada trabajo nuevo de este servicio.
-  const requisitos = enEdicion && esPropia ? await conEmpresa(id, (tx) => requisitosDeServicio(tx, enEdicion.id)) : [];
-  const visibles = grupo ? servicios.filter((s) => (s.grupo ?? "ninguno") === grupo) : servicios;
-  const conPrecios = servicios.some((s) => precios.has(s.id));
+  const paraRequisitos = enEdicion ?? visto;
+  const requisitos = paraRequisitos && esPropia ? await conEmpresa(id, (tx) => requisitosDeServicio(tx, paraRequisitos.id)) : [];
+  const llano = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const visibles = servicios.filter((s) => (!grupo || (s.grupo ?? "otros") === grupo) && (!q.trim() || llano(`${s.codigo ?? ""} ${s.nombre}`).includes(llano(q.trim()))));
+  // «Desde»: el precio más bajo entre las categorías; sin ellas, el general.
+  const desdeDe = (s: Servicio) => Object.values(precios.get(s.id) ?? {}).reduce<string | null>((m, p) => (m === null || aCentavos(p) < aCentavos(m) ? p : m), null);
   const sinImpuesto = servicios.filter((s) => s.activo && !s.impuesto_id).length;
   const base = `/e/${id}/servicios`;
   const enlace = (cambios: Record<string, string | null>) => {
-    const q = new URLSearchParams();
-    if (grupo) q.set("grupo", grupo);
-    for (const [k, v] of Object.entries(cambios)) { if (v) q.set(k, v); else q.delete(k); }
-    const s = q.toString();
+    const u = new URLSearchParams();
+    for (const [k, v] of Object.entries({ grupo, q, vista, ...cambios })) { if (v) u.set(k, v); }
+    const s = u.toString();
     return s ? `${base}?${s}` : base;
   };
 
@@ -128,7 +137,7 @@ export default async function Servicios({ params, searchParams }: {
           </label>
         )}
       </Formulario>
-      <div className="ui-fila ui-aparte"><Link className="ui-boton chico" href={enlace({ editar: null, nuevo: null })}>Cancelar</Link></div>
+      <div className="ui-fila ui-aparte"><Link className="ui-boton chico" href={enlace({})}>Cancelar</Link></div>
 
       {enEdicion && esPropia && (
         <div className="ui-aparte">
@@ -149,19 +158,53 @@ export default async function Servicios({ params, searchParams }: {
     </Panel>
   );
 
+  const ficha = visto && (
+    <Panel titulo={visto.nombre} acciones={<Link className="ui-boton chico" href={enlace({ ver: null })}>Cerrar</Link>}>
+      <p style={{ marginTop: 0 }}>
+        <Chip tono={TONO_GRUPO[visto.grupo ?? "otros"]}>{GRUPOS_SERVICIO[visto.grupo ?? "otros"]}</Chip> {!visto.activo && <Chip>Inactivo</Chip>}
+        {visto.codigo && <span className="sub"> · código {visto.codigo}</span>}
+      </p>
+      <div className="ui-tabla">
+        <table>
+          <thead><tr><th>Categoría</th><th className="num">Precio sin ITBIS</th></tr></thead>
+          <tbody>
+            {CATEGORIAS_PRECIO.map((c) => <tr key={c}><td>{CATEGORIAS[c]}</td><td className="num">{precios.get(visto.id)?.[c] !== undefined ? verMonto(precios.get(visto.id)![c]!) : "—"}</td></tr>)}
+            <tr><td>General</td><td className="num">{verMonto(visto.precio)}</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>ITBIS: {[visto.impuesto_id, visto.impuesto_adicional_id].filter(Boolean).map((x) => nombreImpuesto.get(x!) ?? "—").join(" + ") || "Sin impuesto"}</p>
+      {requisitos.length > 0 && <><h3>Lo que se le pide al cliente</h3><ul>{requisitos.map((r) => <li key={r.id}>{r.texto}{!r.obligatorio && <span className="sub"> (opcional)</span>}</li>)}</ul></>}
+      {historial.length > 0 && (
+        <details>
+          <summary>Historial de precios ({historial.length})</summary>
+          <ul>{historial.map((h) => <li key={`${h.categoria}-${h.desde}`}>{verFecha(h.desde)} · {CATEGORIAS[h.categoria]}: {verMonto(h.precio)}</li>)}</ul>
+        </details>
+      )}
+      {editable && <p style={{ marginBottom: 0 }}><Link className="ui-boton primario" href={enlace({ ver: null, editar: visto.id })}><Icono nombre="editar" />Editar</Link></p>}
+    </Panel>
+  );
+  const panel = formulario || ficha;
+
   return (
     <Pagina
-      migas={[{ texto: "Facturación" }, { texto: "Catálogo de servicios" }]}
+      migas={[{ texto: "Facturación" }, { texto: "Configuración", href: `/e/${id}/facturas/configuracion` }, { texto: "Catálogo de servicios" }]}
       titulo="Catálogo de servicios"
       descripcion="Lo que vendes, con un precio general y, si quieres, uno por categoría de cliente. La factura toma el de la categoría del cliente. Los precios no incluyen ITBIS."
       acciones={
         <>
-          {puede(permisos, "exportar") && <Descargar href={`/e/${id}/exportar/lista-precios`} />}
-          <BotonesLista tipo="servicios" destino={id} importar={editable ? `/e/${id}/servicios/importar` : null} />
-          {editable && <Link className="ui-boton primario" href={enlace({ nuevo: "1", editar: null })}><Icono nombre="mas" />Nuevo servicio</Link>}
+          <details className="ui-menu-puntos">
+            <summary className="ui-boton" aria-label="Más opciones">⋯</summary>
+            <div>
+              {puede(permisos, "exportar") && <Descargar href={`/e/${id}/exportar/lista-precios`} />}
+              <BotonesLista tipo="servicios" destino={id} importar={editable ? `/e/${id}/servicios/importar` : null} />
+            </div>
+          </details>
+          {editable && <Link className="ui-boton primario" href={enlace({ nuevo: "1", editar: null, ver: null })}><Icono nombre="mas" />Nuevo servicio</Link>}
         </>
       }
     >
+      {empire && <PestanasFacturacion id={id} actual="config" pestanas={pestanas} />}
       <Cifras>
         <Cifra etiqueta="Activos" valor={servicios.filter((s) => s.activo).length} tono="ok" />
         <Cifra etiqueta="Inactivos" valor={servicios.filter((s) => !s.activo).length} />
@@ -181,55 +224,52 @@ export default async function Servicios({ params, searchParams }: {
         </details>
       )}
 
-      <ListaDetalle
-        hayDetalle={!!(enEdicion || creando)}
-        volver={{ href: enlace({ editar: null, nuevo: null }), texto: "Volver a la lista" }}
-        lista={
-          <>
-            <div className="ui-ld-cab">
-              <nav className="ui-pastillas" aria-label="Grupo">
-                <Link className="ui-pastilla" href={enlace({ grupo: null })} aria-current={!grupo ? "true" : undefined}>Todos</Link>
-                {Object.entries(GRUPOS_SERVICIO).filter(([k]) => servicios.some((s) => s.grupo === k)).map(([k, v]) => (
-                  <Link key={k} className="ui-pastilla" href={enlace({ grupo: k, editar: null, nuevo: null })} aria-current={grupo === k ? "true" : undefined}>{v}</Link>
+      <nav className="ui-pastillas" aria-label="Categoría" style={{ marginBottom: 10 }}>
+        <Link className="ui-pastilla" href={enlace({ grupo: null })} aria-current={!grupo ? "true" : undefined}>Todos</Link>
+        {Object.entries(GRUPOS_SERVICIO).map(([k, v]) => <Link key={k} className="ui-pastilla" href={enlace({ grupo: k })} aria-current={grupo === k ? "true" : undefined}>{v}</Link>)}
+      </nav>
+      <form className="ui-filtros" aria-label="Buscar">
+        {grupo && <input type="hidden" name="grupo" value={grupo} />}
+        {vista && <input type="hidden" name="vista" value={vista} />}
+        <input type="search" name="q" defaultValue={q} placeholder="Buscar un servicio" aria-label="Buscar un servicio" />
+        <button className="ui-boton"><Icono nombre="buscar" />Buscar</button>
+        <Link href={enlace({ vista: vista === "lista" ? null : "lista" })}>{vista === "lista" ? "Ver en tarjetas" : "Ver en lista"}</Link>
+      </form>
+      <div className={`ui-catalogo${panel ? " con-panel" : ""}`}>
+        {visibles.length === 0 ? (
+          <div className="ui-panel"><Vacio icono="documento" titulo={servicios.length ? "Ningún servicio con ese filtro" : "Todavía no hay servicios"} /></div>
+        ) : vista === "lista" ? (
+          <div className="ui-tabla">
+            <table>
+              <thead><tr><th>Servicio</th><th>Categoría</th><th className="num">Desde</th></tr></thead>
+              <tbody>
+                {visibles.map((s) => (
+                  <tr key={s.id} className={s.activo ? undefined : "anulado"}>
+                    <td><Link href={enlace({ ver: s.id, editar: null, nuevo: null })}>{s.nombre}</Link></td>
+                    <td>{GRUPOS_SERVICIO[s.grupo ?? "otros"]}</td>
+                    <td className="num">{verMonto(desdeDe(s) ?? s.precio)}</td>
+                  </tr>
                 ))}
-              </nav>
-            </div>
-            {visibles.length ? (
-              <div className="items" role="list">
-                {visibles.map((s) => {
-                  const p = precios.get(s.id) ?? {};
-                  const impuestosDe = [s.impuesto_id, s.impuesto_adicional_id].filter(Boolean).map((i) => nombreImpuesto.get(i!) ?? "—").join(" + ");
-                  const ficha = (
-                    <>
-                      <span className="linea"><span className="nombre">{s.codigo && <span className="sub-item">{s.codigo} · </span>}{s.nombre}</span><span className="precio">{verMonto(s.precio)}</span></span>
-                      {s.grupo && <span className="sub-item">{GRUPOS_SERVICIO[s.grupo]}{s.unidad ? ` · ${s.unidad}` : ""}</span>}
-                      <span className="chips">
-                        {!s.activo && <Chip>Inactivo</Chip>}
-                        {impuestosDe ? <Chip>{impuestosDe}</Chip> : <Chip tono="aviso">Sin impuesto</Chip>}
-                        {conPrecios && CATEGORIAS_PRECIO.filter((c) => p[c] !== undefined).map((c) => <Chip key={c} tono="info">{CATEGORIAS[c]} {verMonto(p[c]!)}</Chip>)}
-                      </span>
-                    </>
-                  );
-                  return editable ? (
-                    <Link key={s.id} role="listitem" href={enlace({ editar: s.id, nuevo: null })} className={`ui-item${s.activo ? "" : " apagado"}`} aria-current={enEdicion?.id === s.id ? "true" : undefined}>{ficha}</Link>
-                  ) : (
-                    <div key={s.id} role="listitem" className={`ui-item${s.activo ? "" : " apagado"}`}>{ficha}</div>
-                  );
-                })}
-              </div>
-            ) : (
-              <Vacio icono="documento" titulo="Todavía no hay productos ni servicios" texto="Crea el primero para poder facturarlo."
-                accion={editable ? <Link className="ui-boton chico primario" href={enlace({ nuevo: "1" })}>Nuevo servicio</Link> : undefined} />
-            )}
-          </>
-        }
-        detalle={formulario || (
-          <Panel>
-            <Vacio icono="editar" titulo={editable ? "Elige un servicio para editarlo" : "Catálogo de servicios"}
-              texto={editable ? "O crea uno nuevo con el botón de arriba." : "Aquí ves los servicios y sus precios por categoría."} />
-          </Panel>
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="ui-tarjetas">
+            {visibles.map((s) => (
+              <Link key={s.id} className="ui-tarjeta" href={enlace({ ver: s.id, editar: null, nuevo: null })} aria-current={ver === s.id || editar === s.id ? "true" : undefined}>
+                <strong>{s.nombre}</strong>
+                <span className="desde">{desdeDe(s) ? "Desde " : ""}RD$ {verMonto(desdeDe(s) ?? s.precio)}</span>
+                <span className="chips">
+                  <Chip tono={TONO_GRUPO[s.grupo ?? "otros"]}>{GRUPOS_SERVICIO[s.grupo ?? "otros"]}</Chip>
+                  {!s.impuesto_id ? <Chip tono="aviso">Sin impuesto</Chip> : impuestos.find((x) => x.id === s.impuesto_id)?.tipo === "itbis" && <Chip>Con ITBIS</Chip>}
+                  {!s.activo && <Chip>Inactivo</Chip>}
+                </span>
+              </Link>
+            ))}
+          </div>
         )}
-      />
+        {panel && <div className="panel-servicio">{panel}</div>}
+      </div>
     </Pagina>
   );
 }

@@ -618,7 +618,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const archivo = SIN_PERIODO.test(reporte) ? nombre : `${nombre}-${desde}-a-${hasta}`;
   const cabeceras = (tipo: string, ext: string) => ({
     "Content-Type": tipo,
-    "Content-Disposition": `attachment; filename="${archivo}.${ext}"`,
+    // «ver=1» lo abre dentro de la pantalla (vista previa del recibo) en vez de descargarlo.
+      "Content-Disposition": `${sp.ver === "1" && ext === "pdf" ? "inline" : "attachment"}; filename="${archivo}.${ext}"`,
     "Cache-Control": "private, no-store",
   });
   if (formato === "pdf") return new Response(new Uint8Array(await aPdf(tabla)), { headers: cabeceras("application/pdf", "pdf") });
