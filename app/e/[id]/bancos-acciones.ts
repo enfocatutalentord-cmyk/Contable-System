@@ -4,12 +4,13 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { esUuid, exigirPermiso } from "@/lib/acceso";
 import { CAMPOS, MENSAJE_XLS, tipoEstadoCuenta, type Formato, type TipoArchivo } from "@/lib/archivos-banco";
-import { ErrorContable } from "@/lib/asientos";
+import { ajustarSaldo } from "@/lib/ajuste-saldo";
+import { bitacora, ErrorContable } from "@/lib/asientos";
 import { confirmarImportacion, deshacerImportacion } from "@/lib/bancos";
 import { conciliar, desconciliar, excluir, REGLAS_SUGERIDAS, registrarDesdeMovimiento, reincluir } from "@/lib/conciliacion";
 import { autorizaPresupuesto, conEmpresa, mensajeError, type Tx } from "@/lib/db";
 import { huella, nombreSeguro, TAMANO_DIRECTO } from "@/lib/documentos";
-import { leerMonto } from "@/lib/montos";
+import { aCentavos, leerMonto, verMonto } from "@/lib/montos";
 import { esUsoBanco } from "@/lib/uso-banco";
 import { cerrarConciliacion, reabrirConciliacion } from "@/lib/reporte-conciliacion";
 import type { Estado } from "../../acciones-cuenta";
@@ -367,4 +368,26 @@ export async function reabrirMesBanco(empresaId: string, cuentaBancariaId: strin
   }
   revalidatePath(`/e/${empresaId}`, "layout");
   redirect(`/e/${empresaId}/bancos/${cuentaBancariaId}/conciliacion?mes=${periodo}&reabierto=1`);
+}
+
+// «Ajustar saldo»: se escribe lo que dice el banco y queda el asiento por la diferencia.
+export async function ajustarSaldoAccion(empresaId: string, cuentaId: string, _: Estado, fd: FormData): Promise<Estado> {
+  const { usuario } = await exigirPermiso(empresaId, "contabilizar", "/bancos");
+  const escrito = texto(fd, "saldo"), monto = leerMonto(escrito.replace(/^-/, ""));
+  const contra = texto(fd, "contra"), fecha = texto(fd, "fecha");
+  if (monto === null) return { error: "Escribe el saldo que dice el banco." };
+  if (!esUuid(cuentaId) || !esUuid(contra)) return { error: "Elige contra qué cuenta va la diferencia." };
+  if (!FECHA.test(fecha)) return { error: "La fecha no es válida." };
+  try {
+    const r = await conEmpresa(empresaId, async (tx) => {
+      await autorizaPresupuesto(tx, true, fd);
+      const r = await ajustarSaldo(tx, empresaId, usuario.id, { cuentaId, contraId: contra, fecha, saldoBanco: escrito.startsWith("-") ? -aCentavos(monto) : aCentavos(monto) });
+      await bitacora(tx, empresaId, usuario.id, "saldo_ajustado", { cuenta: cuentaId, asiento: r.numero });
+      return r;
+    });
+    revalidatePath(`/e/${empresaId}`, "layout");
+    return { ok: `Ajustado: asiento n.º ${r.numero} por RD$${verMonto(r.diferencia < 0n ? -r.diferencia : r.diferencia)}.` };
+  } catch (e) {
+    return { error: mensajeError(e) };
+  }
 }

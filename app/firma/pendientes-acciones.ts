@@ -69,7 +69,7 @@ export async function anotarGastoAccion(firmaId: string, _: Estado, fd: FormData
 
 // Al pagar, la fila sale de «Por pagar»: se vuelve a la misma vista del presupuesto con el aviso de lo que quedó registrado.
 const volver = (firmaId: string, vista: string, hecho: string) =>
-  `/firma/${firmaId}/empire/presupuesto?${/^anio=\d{4}&mes=\d{1,2}$/.test(vista) ? `${vista}&` : ""}${hecho}#por-pagar`;
+  `/firma/${firmaId}/empire/presupuesto?ver=por-pagar&${/^anio=\d{4}&mes=\d{1,2}$/.test(vista) ? `${vista}&` : ""}${hecho}`;
 
 // Pagar completa una factura de suplidor: queda el pago en Compras, su asiento y la deuda rebajada.
 export async function pagarCompraAccion(firmaId: string, vista: string, compraId: string, _: Estado, fd: FormData): Promise<Estado> {

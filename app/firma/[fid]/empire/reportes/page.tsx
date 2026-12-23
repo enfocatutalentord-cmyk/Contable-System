@@ -85,7 +85,7 @@ export default async function ReportesEmpire({ params, searchParams }: { params:
           )}
         </Panel>
 
-        <Panel id="pagar" titulo="Qué hay que pagar" total={`RD$ ${verMonto(r.totalPorPagar)}`} acciones={<Link className="ui-boton chico" href={`/firma/${fid}/empire/presupuesto#por-pagar`}>Pagar desde el presupuesto</Link>}>
+        <Panel id="pagar" titulo="Qué hay que pagar" total={`RD$ ${verMonto(r.totalPorPagar)}`} acciones={<Link className="ui-boton chico" href={`/firma/${fid}/empire/presupuesto?ver=por-pagar`}>Pagar desde el presupuesto</Link>}>
           {r.porPagar.length === 0 ? <Vacio icono="factura" titulo="Nada pendiente" texto="No hay facturas de suplidores, gastos anotados, cuotas ni impuestos por pagar." /> : (
             <div className="ui-tabla">
               <table>
@@ -131,6 +131,31 @@ export default async function ReportesEmpire({ params, searchParams }: { params:
               </table>
             </div>
           )}
+        </Panel>
+
+        <Panel id="ingresos" titulo={`Ingresos por cliente · ${nombrePeriodo}`} total={`RD$ ${verMonto(r.ingresosClientes.reduce((a, c) => a + c.cobrado, 0n))}`}>
+          {r.ingresosClientes.length === 0 ? <Vacio icono="documento" titulo="Sin cobros" texto="No se cobró ninguna factura en este período." /> : (
+            <div className="ui-tabla"><table>
+              <thead><tr><th>Cliente</th><th className="num">Cobrado (RD$)</th></tr></thead>
+              <tbody>{r.ingresosClientes.map((c) => <tr key={c.cliente}><td>{c.cliente}</td><td className="num">{verMonto(c.cobrado)}</td></tr>)}</tbody>
+            </table></div>
+          )}
+        </Panel>
+
+        <Panel id="compras" titulo={`Compras por suplidor · ${nombrePeriodo}`} total={`RD$ ${verMonto(r.compras.reduce((a, c) => a + c.monto, 0n))}`}>
+          {r.compras.length === 0 ? <Vacio icono="factura" titulo="Sin compras" texto="No hay facturas de suplidores registradas en este período." /> : (
+            <div className="ui-tabla"><table>
+              <thead><tr><th>Suplidor</th><th className="num">Facturas</th><th className="num">Total (RD$)</th></tr></thead>
+              <tbody>{r.compras.map((c) => <tr key={c.proveedor}><td>{c.proveedor}</td><td className="num">{c.facturas}</td><td className="num">{verMonto(c.monto)}</td></tr>)}</tbody>
+            </table></div>
+          )}
+        </Panel>
+
+        <Panel id="bancos" titulo={`Flujo de caja y bancos · ${nombrePeriodo}`} total={`RD$ ${verMonto(r.bancos.reduce((a, b) => a + b.saldo, 0n))}`} acciones={<Link className="ui-boton chico" href={`${e}/bancos`}>Bancos</Link>}>
+          <div className="ui-tabla"><table>
+            <thead><tr><th>Cuenta</th><th className="num">Entró</th><th className="num">Salió</th><th className="num">Saldo al final</th></tr></thead>
+            <tbody>{r.bancos.map((b) => <tr key={b.id}><td>{b.codigo} · {b.nombre}</td><td className="num">{verMonto(b.entradas)}</td><td className="num">{verMonto(b.salidas)}</td><td className="num">{verMonto(b.saldo)}</td></tr>)}</tbody>
+          </table></div>
         </Panel>
 
         <Panel id="resultado" titulo="Estados financieros" total={`RD$ ${verMonto(r.resultado.utilidad)}`} acciones={<Link className="ui-boton chico" href={`${e}/estados`}>Ver completos</Link>}>

@@ -16,6 +16,7 @@ export default async function ConfiguracionFacturacion({ params }: { params: Pro
     ["Catálogo de servicios", "Servicios, precios por categoría y lista de precios", "/servicios", "/servicios"],
     ["Igualas del mes", "Las facturas fijas de cada mes: revisar, emitir y cobrar", "/igualas", "/igualas"],
     ["Precios por cliente", "Precios acordados por un tiempo", "/igualas/precios", "/igualas"],
+    ["Clientes de la facturación", "Datos fiscales y condiciones de a quién se factura", "/clientes", "/clientes"],
     ["Facturas recurrentes", "Las que se repiten cada cierto tiempo", "/recurrentes", "/recurrentes"],
     ["Rangos de comprobantes", "Los NCF autorizados y cuántos quedan", "/comprobantes", "/comprobantes"],
     ["Factura electrónica", "Cómo va y cómo registrar una e-CF emitida fuera", "/facturas/electronica", "/facturas"],

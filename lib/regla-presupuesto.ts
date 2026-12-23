@@ -44,8 +44,10 @@ const filasDelMes = (tx: Tx, anio: number, mes: number, lista: Lista) => tx<{ ca
 
 async function presupuestado(tx: Tx, anio: number, mes: number, lista: Lista, categoria: string) {
   const escrito = (await filasDelMes(tx, anio, mes, lista)).reduce((s, f) => (igual(f.categoria) === igual(categoria) ? s + aCentavos(f.monto) : s), 0n);
-  if (lista !== "deuda") return escrito;
-  const plan = (await planDelAnio(tx, anio)).deuda[mes - 1];
+  if (lista !== "deuda" && lista !== "oficina") return escrito;
+  const comprometido = await planDelAnio(tx, anio);
+  const plan = lista === "deuda" ? comprometido.deuda[mes - 1]
+    : [...comprometido.oficina].reduce((s, [k, v]) => (igual(k) === igual(categoria) ? s + v[mes - 1] : s), 0n);
   return plan > escrito ? plan : escrito;
 }
 

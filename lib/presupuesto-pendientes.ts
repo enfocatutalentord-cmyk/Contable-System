@@ -10,17 +10,18 @@ import { registrarSalida } from "./salidas.ts";
 export type GastoPendiente = {
   id: string; tipo: "oficina" | "personal"; fecha: string; categoria: string | null; descripcion: string | null; monto: bigint;
   cuentaId: string; cuenta: string; unidadId: string | null; estado: "pendiente" | "pagado" | "descartado"; salidaNumero: number | null;
+  plan: string | null; // la línea del plan de pagos de la que salió
 };
 
 export async function listarPendientes(tx: Tx, todos = false): Promise<GastoPendiente[]> {
-  const f = await tx<{ id: string; tipo: "oficina" | "personal"; fecha: string; categoria: string | null; descripcion: string | null; monto: string; cuenta_id: string; cuenta: string; unidad_id: string | null; estado: GastoPendiente["estado"]; salida: number | null }[]>`
+  const f = await tx<{ id: string; tipo: "oficina" | "personal"; fecha: string; categoria: string | null; descripcion: string | null; monto: string; cuenta_id: string; cuenta: string; unidad_id: string | null; estado: GastoPendiente["estado"]; salida: number | null; plan_id: string | null }[]>`
     SELECT g.id, g.tipo, to_char(g.fecha, 'YYYY-MM-DD') AS fecha, g.categoria, g.descripcion, g.monto::text, g.cuenta_destino_id AS cuenta_id,
-           c.codigo || ' · ' || c.nombre AS cuenta, g.unidad_id, g.estado, s.numero AS salida
+           c.codigo || ' · ' || c.nombre AS cuenta, g.unidad_id, g.estado, s.numero AS salida, g.plan_id
       FROM gastos_pendientes g JOIN cuentas c ON c.id = g.cuenta_destino_id LEFT JOIN salidas s ON s.id = g.salida_id
      WHERE ${todos} OR g.estado = 'pendiente' ORDER BY g.estado = 'pendiente' DESC, g.fecha, g.creado`;
   return f.map((x) => ({
     id: x.id, tipo: x.tipo, fecha: x.fecha, categoria: x.categoria, descripcion: x.descripcion, monto: aCentavos(x.monto), cuentaId: x.cuenta_id, cuenta: x.cuenta,
-    unidadId: x.unidad_id, estado: x.estado, salidaNumero: x.salida,
+    unidadId: x.unidad_id, estado: x.estado, salidaNumero: x.salida, plan: x.plan_id,
   }));
 }
 

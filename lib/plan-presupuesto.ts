@@ -1,10 +1,11 @@
 import { alMes, planDeCuotas, type Frecuencia } from "./cuotas.ts";
 import type { Tx } from "./db.ts";
 import { aCentavos } from "./montos.ts";
+import { fechasDePago, listarPlan } from "./plan-pagos.ts";
 
-// Lo que el Registro ya dejó comprometido cada mes de un año, sin escribirlo a mano: las cuotas de los planes de deuda aprobados y lo que
-// se aparta para cada meta de ahorro. Devuelve doce montos por lista.
-export async function planDelAnio(tx: Tx, anio: number): Promise<{ deuda: bigint[]; ahorro: bigint[] }> {
+// Lo que el Registro ya dejó comprometido cada mes de un año, sin escribirlo a mano: las cuotas de los planes de deuda aprobados, lo que
+// se aparta para cada meta de ahorro y los pagos fijos del plan. Devuelve doce montos por lista y, de los pagos fijos, los de cada categoría.
+export async function planDelAnio(tx: Tx, anio: number): Promise<{ deuda: bigint[]; ahorro: bigint[]; oficina: Map<string, bigint[]> }> {
   const deuda = Array<bigint>(12).fill(0n), ahorro = Array<bigint>(12).fill(0n);
   const deudas = await tx<{ inicial: string; cuota: string; frecuencia: Frecuencia; primera: string }[]>`
     SELECT balance_inicial::text AS inicial, pago_mensual::text AS cuota, frecuencia, to_char(primera_cuota, 'YYYY-MM-DD') AS primera
@@ -24,5 +25,14 @@ export async function planDelAnio(tx: Tx, anio: number): Promise<{ deuda: bigint
       if (mes >= m.desde && (!m.hasta || mes <= m.hasta)) ahorro[i] += alMes(aCentavos(m.aporte), m.frecuencia);
     }
   }
-  return { deuda, ahorro };
+  const oficina = new Map<string, bigint[]>();
+  for (const p of await listarPlan(tx)) {
+    for (const f of fechasDePago(p, `${anio}-12-31`)) {
+      if (Number(f.slice(0, 4)) !== anio) continue;
+      const meses = oficina.get(p.categoria) ?? Array<bigint>(12).fill(0n);
+      meses[Number(f.slice(5, 7)) - 1] += p.monto;
+      oficina.set(p.categoria, meses);
+    }
+  }
+  return { deuda, ahorro, oficina };
 }

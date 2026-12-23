@@ -83,10 +83,12 @@ export function armarMenus(d: DatosMenu): SeccionMenu[] {
     // Lo que Empire le factura a sus clientes (no su contabilidad): el catálogo de servicios, facturar, las facturas emitidas, las igualas y los abonos.
     // Rediseño, entrega 10: pantallas de trabajo, Reportes y Configuración (catálogo, precios, igualas, recurrentes y comprobantes).
     seccion("facturacion", "Facturación", [
-      e("/facturas/nueva", "Nueva factura", "/facturas"), e("/propuestas", "Propuestas"), e("/cobros", "Abonos y pagos"),
+      e("/facturas/nueva", "Nueva factura", "/facturas"), e("/facturas", "Facturas emitidas"), e("/propuestas", "Propuestas"), e("/cobros", "Abonos y pagos"),
       // Quien cobra sin ver los pagos recibidos entra directo a «Por cobrar».
       d.pestanasPropia !== false && !puedeVer(d.pestanasPropia, "/cobros") ? e("/cxc/lista", "Por cobrar", "/cxc") : null,
       e("/facturas/reportes", "Reportes de facturación", "/facturas"), e("/facturas/configuracion", "Configuración de facturación", "/facturas"),
+      // Lo del cobro de cada mes (antes estaba en Contabilidad; rediseño, entrega 12).
+      ...si(d.admin && !d.sinNegocio && !!empire, f("/empire/tareas", "Tareas de cobro"), f("/empire/mensajes", "Mensajes de cobro"), f("/empire/cargo-aplicacion", "Cargo por la aplicación")),
     ]),
     seccion("facturas", "Facturas y documentos", [f("/facturas-subidas", "Facturas y documentos")]),
     seccion("impuestos", "Impuestos", [
@@ -122,6 +124,8 @@ export function armarMenus(d: DatosMenu): SeccionMenu[] {
   return secciones.filter((s) => s.grupos.length || s.nota);
 }
 
+const EN_OTRO_LUGAR = ["/facturas", "/igualas", "/recurrentes", "/propuestas", "/cobros", "/anticipos", "/cxc", "/clientes", "/servicios", "/compras", "/pagos", "/cxp", "/salidas"];
+
 // Menú «Contabilidad»: Empire con su presupuesto, sus cobros y todas sus herramientas; las demás empresas de la dueña, si quedan.
 function contabilidad(d: DatosMenu, firma: string, empire: Propia | null, e: (ruta: string, nombre: string, permiso?: string) => Enlace | null): SeccionMenu {
   const grupos: Grupo[] = [];
@@ -148,16 +152,14 @@ function contabilidad(d: DatosMenu, firma: string, empire: Propia | null, e: (ru
     const firmaEnlace = (ruta: string, nombre: string) => ({ href: firma + ruta, nombre });
     const grupos_: [string, (Enlace | null)[]][] = [
       ["Presupuesto", [firmaEnlace("/empire/presupuesto", "Presupuesto"), firmaEnlace("/empire/reportes", "Reportes de Empire"), negocio]],
-      ["Facturación y cobros", [...de("/facturas", "/igualas", "/recurrentes", "/propuestas", "/cobros", "/anticipos", "/cxc", "/clientes", "/servicios"),
-        firmaEnlace("/empire/tareas", "Tareas de cobro"), firmaEnlace("/empire/mensajes", "Mensajes de cobro"), firmaEnlace("/empire/cargo-aplicacion", "Cargo por la aplicación")]],
-      ["Compras y pagos", de("/compras", "/pagos", "/cxp", "/proveedores", "/salidas")],
       ["Bancos", de("/bancos")],
       ["Asientos y libros", de("/asientos", "/plantillas", "/cierres", "/diario", "/mayor", "/balanza")],
       ["Estados financieros", de("/estados")],
       ["Impuestos", de("/dgii", "/comprobantes", "/fiscal", "/certificado", "/fiscal/impuestos", "/fiscal/retenciones")],
-      ["Configuración", de("/empresa", "/catalogo", "/configuracion", "/usuarios", "/historial")],
+      ["Configuración", de("/empresa", "/catalogo", "/configuracion", "/proveedores", "/usuarios", "/historial")],
     ];
-    const puestas = new Set(grupos_.flatMap(([, l]) => l.map((x) => x?.href)));
+    // Facturar y cobrar está en el menú Facturación; comprar y pagar, dentro del Presupuesto (rediseño, entrega 12).
+    const puestas = new Set([...grupos_.flatMap(([, l]) => l), ...de(...EN_OTRO_LUGAR)].map((x) => x?.href));
     grupos_[grupos_.length - 1][1].push(...propias.filter((p) => !puestas.has(p.enlace.href)).map((p) => p.enlace)); // una pestaña nueva no se pierde
     for (const [titulo, enlaces] of grupos_) {
       const l = enlaces.filter((x): x is Enlace => !!x);
@@ -196,8 +198,8 @@ export function enlaceActivo(secciones: SeccionMenu[], ruta: string): Set<string
     return new Set(todos.filter((x) => !x.base && x.href.endsWith("/clientes")).map((x) => x.href));
   }
   // Lo que se abre desde Configuración o Reportes de facturación marca esa entrada.
-  const dentroDe = /^\/e\/[^/]+\/(servicios|igualas|recurrentes|comprobantes)(\/|$)/.test(ruta) ? "/facturas/configuracion"
-    : /^\/e\/[^/]+\/cxc\/(pagar|lista)(\/|$)/.test(ruta) ? "/cobros"
+  const dentroDe = /^\/e\/[^/]+\/(servicios|igualas|recurrentes|comprobantes|clientes)(\/|$)/.test(ruta) ? "/facturas/configuracion"
+    : /^\/e\/[^/]+\/(cxc\/(pagar|lista)|anticipos)(\/|$)/.test(ruta) ? "/cobros"
     : /^\/e\/[^/]+\/(facturas|cxc)(\/|$)/.test(ruta) ? "/facturas/reportes" : null;
   if (!activos.length && dentroDe) return new Set(todos.filter((x) => x.ruta === dentroDe).map((x) => x.href));
   return new Set(activos.map((x) => x.href));

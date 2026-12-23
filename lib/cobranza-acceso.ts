@@ -3,10 +3,12 @@ import { avisosDeAgenda, pendientesDe } from "./agenda-auxiliar.ts";
 import { alertasDeIgualas } from "./alertas.ts";
 import { arranqueDeEmpresa } from "./arranque.ts";
 import { seguimientos, type Seguimiento } from "./cobranza.ts";
-import { avisosDeCuotas } from "./cuotas.ts";
+import { avisosDeCuotas, DIAS_AVISO_CUOTA } from "./cuotas.ts";
+import { prepararPlan } from "./plan-pagos.ts";
+import { listarPendientes } from "./presupuesto-pendientes.ts";
 import { conEmpresa, conUsuario, db } from "./db.ts";
 import { avisosDeDescuentos } from "./descuentos.ts";
-import { verFecha } from "./montos.ts";
+import { verFecha, verMonto } from "./montos.ts";
 import { listarDeudas } from "./presupuesto-metas.ts";
 import { avisosDeSuspension, esQuienAutoriza } from "./suspensiones.ts";
 import { puedeVer } from "./pestanas.ts";
@@ -58,9 +60,18 @@ export async function avisosDeDeudas(firmaId: string, usuarioId: string, hoy: st
   const [f] = await db()<{ propia: string | null }[]>`SELECT empresa_propia_id AS propia FROM firmas WHERE id = ${firmaId}`;
   if (!f?.propia) return [];
   const propia = f.propia;
-  const deudas = await conEmpresa(propia, (tx) => listarDeudas(tx, hoy));
-  return avisosDeCuotas(deudas, hoy).map((a) => ({
-    ...a, tipo: "deuda", enlace: `/firma/${firmaId}/empire/presupuesto#por-pagar`, clienteId: propia, cliente: "Presupuesto",
+  const { deudas, pendientes } = await conEmpresa(propia, async (tx) => {
+    await prepararPlan(tx, propia, usuarioId, hoy);
+    return { deudas: await listarDeudas(tx, hoy), pendientes: await listarPendientes(tx) };
+  });
+  // Los pagos anotados o del plan avisan desde 5 días antes, igual que las cuotas.
+  const limite = new Date(Date.parse(`${hoy}T00:00:00Z`) + DIAS_AVISO_CUOTA * 86400000).toISOString().slice(0, 10);
+  const porPagar = pendientes.filter((g) => g.tipo === "oficina" && g.fecha <= limite).map((g) => ({
+    nivel: (g.fecha < hoy ? "urgente" : "aviso") as "urgente" | "aviso", orden: g.fecha,
+    texto: `${g.descripcion || g.categoria}: RD$${verMonto(g.monto)}, ${g.fecha < hoy ? `venció el ${verFecha(g.fecha)}` : g.fecha === hoy ? "vence hoy" : `vence el ${verFecha(g.fecha)}`}`,
+  }));
+  return [...avisosDeCuotas(deudas, hoy), ...porPagar].map((a) => ({
+    ...a, tipo: "deuda", enlace: `/firma/${firmaId}/empire/presupuesto?ver=por-pagar`, clienteId: propia, cliente: "Presupuesto",
   }));
 }
 

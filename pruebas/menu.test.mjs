@@ -24,7 +24,7 @@ test("cada menú despliega lo suyo: el chat no está en ninguno, la ficha va en 
   assert.deepEqual(nombresDe(m, "firma"), ["Inicio de la firma", "Por aprobar", "Tareas del mes", "Reportes del mes",
     "Bitácora de la firma", "Mensajes predeterminados", "Rentabilidad por cliente"]);
   assert.deepEqual(nombresDe(m, "clientes"), ["Lista de clientes", "Nuevo cliente", "Reportes de clientes", "Configuración de clientes"]);
-  assert.deepEqual(nombresDe(m, "facturacion"), ["Nueva factura", "Propuestas", "Abonos y pagos", "Reportes de facturación", "Configuración de facturación"]);
+  assert.deepEqual(nombresDe(m, "facturacion"), ["Nueva factura", "Facturas emitidas", "Propuestas", "Abonos y pagos", "Reportes de facturación", "Configuración de facturación", "Tareas de cobro", "Mensajes de cobro", "Cargo por la aplicación"]);
   assert.deepEqual(nombresDe(m, "impuestos"), ["Impuestos del mes", "Calendario fiscal", "Reportes DGII", "Facturas fuera del 606", "Consultas DGII", "Notificaciones y pago de impuestos", "Comprobantes NCF",
     "Perfil fiscal", "Firmantes de e-CF", "Tasas", "Retenciones"]);
   assert.deepEqual(nombresDe(m, "tramites"), ["Trámites abiertos", "Solicitudes", "Calendario de trabajo", "Documentos de los trámites", "Formularios", "Configuración de trámites", "Tipos de solicitud"]);
@@ -89,11 +89,14 @@ test("Contabilidad tiene todas las herramientas de Empire, aunque se esté en ot
   const rutas = new Set(enlacesDe(armarMenus(admin), "contabilidad").filter((x) => x.base === "/e/emp").map((x) => x.ruta));
   const todas = PESTANAS_CLIENTE.filter((s) => s.grupo !== "Cliente elegido").flatMap((s) => s.enlaces.map(([r]) => r)).filter((r) => !["/cxc/estado", "/cxp/estado", "/socia"].includes(r));
   assert.ok(!rutas.has("/socia"), "la cuenta de la socia ya no está en el menú: lo personal va aparte");
-  assert.deepEqual(todas.filter((r) => !rutas.has(r)), ["/fiscal/retenciones"], "apagadas, las retenciones no salen");
+  // Facturar está en el menú Facturación y comprar y pagar dentro del Presupuesto (rediseño, entrega 12).
+  const enOtroLugar = ["/facturas", "/igualas", "/recurrentes", "/propuestas", "/cobros", "/anticipos", "/cxc", "/clientes", "/servicios", "/compras", "/pagos", "/cxp", "/salidas"];
+  assert.deepEqual(todas.filter((r) => !rutas.has(r) && !enOtroLugar.includes(r)), ["/fiscal/retenciones"], "apagadas, las retenciones no salen");
+  assert.deepEqual(enOtroLugar.filter((r) => rutas.has(r)), []);
   const con = armarMenus({ ...admin, propias: [{ ...empire, retenciones: true }] });
   assert.ok(enlacesDe(con, "contabilidad").some((x) => x.ruta === "/fiscal/retenciones"));
   assert.deepEqual(con.find((s) => s.clave === "contabilidad").grupos.filter((g) => g.plegable).map((g) => g.titulo),
-    ["Presupuesto", "Facturación y cobros", "Compras y pagos", "Bancos", "Asientos y libros", "Estados financieros", "Impuestos", "Configuración"]);
+    ["Presupuesto", "Bancos", "Asientos y libros", "Estados financieros", "Impuestos", "Configuración"]);
 });
 
 test("ninguna pantalla de un cliente se queda sin su lugar en los menús", () => {
@@ -140,8 +143,8 @@ test("se marca la pantalla abierta y su menú", () => {
   assert.equal(seccionActual(sin, enlaceActivo(sin, "/firma/f/cartas"), false), "laboral");
   const dentro = armarMenus({ ...admin, empresaId: "emp" });
   assert.deepEqual(activos(dentro, "/e/emp/cxc/pagar"), ["/e/emp/cobros"], "registrar un pago se marca como Abonos y pagos");
-  assert.equal(seccionActual(dentro, enlaceActivo(dentro, "/e/emp/cxc/pagar"), true), "contabilidad", "está en dos: gana Contabilidad dentro de Empire");
-  assert.equal(seccionActual(dentro, enlaceActivo(dentro, "/e/emp/igualas"), true), "contabilidad", "está en dos: gana Contabilidad dentro de Empire");
+  assert.equal(seccionActual(dentro, enlaceActivo(dentro, "/e/emp/cxc/pagar"), true), "facturacion", "cobrar está en Facturación (entrega 12)");
+  assert.equal(seccionActual(dentro, enlaceActivo(dentro, "/e/emp/igualas"), true), "facturacion");
   assert.equal(seccionActual(dentro, enlaceActivo(dentro, "/e/emp/documentos/x"), true), "contabilidad");
 });
 

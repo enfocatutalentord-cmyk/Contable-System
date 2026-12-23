@@ -7,6 +7,7 @@ import { conEmpresa } from "@/lib/db";
 import { hoyISO, verFecha, verMonto } from "@/lib/montos";
 import { categoriasDe, CLASES, claveMonto, MESES, montosEscritos, sembrarCategorias, type Categoria } from "@/lib/presupuesto";
 import { FRECUENCIAS, planDeCuotas } from "@/lib/cuotas";
+import { listarPlan, type LineaPlan } from "@/lib/plan-pagos";
 import { planDelAnio } from "@/lib/plan-presupuesto";
 import { cuentasDePresupuesto, listarDeudas, listarMetas, TIPOS_META, TIPO_DEUDA_NEGOCIO } from "@/lib/presupuesto-metas";
 import { cuentasDeIngreso, type TipoPartida } from "@/lib/presupuesto-partidas";
@@ -16,9 +17,10 @@ import {
   agregarCategoriaAccion, aprobarPlanAccion, cambiarCategoriaAccion, copiarAnioAccion, crearCuentasAccion, guardarPresupuestoAccion, guardarDeudaAccion, guardarMetaAccion, quitarCategoriaAccion,
   quitarDeudaAccion, quitarMetaAccion,
 } from "../../../../presupuesto-acciones";
+import { guardarPlanAccion, quitarPlanAccion } from "../../../../registrar-acciones";
 import { PestanasPresupuesto } from "../pestanas";
 
-export const metadata = { title: "Registro del presupuesto · Empire Tax & Legal" };
+export const metadata = { title: "Configuración del presupuesto · Empire Tax & Legal" };
 
 type Cuenta = { id: string; codigo: string; nombre: string };
 const opciones = (cuentas: Cuenta[]) => cuentas.map((c) => <option key={c.id} value={c.id}>{c.codigo} · {c.nombre}</option>);
@@ -68,6 +70,30 @@ function Partidas({ fid, tipo, partidas, cuentas, ejemplo }: { fid: string; tipo
   );
 }
 
+// Los campos de una línea del plan de pagos, para agregar y para cambiar.
+function CamposPlan({ l, categorias, suplidores, bancos }: { l?: LineaPlan; categorias: Categoria[]; suplidores: { id: string; nombre: string }[]; bancos: Cuenta[] }) {
+  return (
+    <>
+      <label style={{ flex: "2 1 220px" }}>Nombre<input name="nombre" required maxLength={120} defaultValue={l?.nombre} placeholder="Ej.: Alquiler de la oficina" /></label>
+      <label style={{ flex: "1 1 200px" }}>Categoría (pone la cuenta)
+        <select key={l?.categoria ?? "nueva"} name="categoria" required defaultValue={l?.categoria ?? ""}>
+          <option value="" disabled>Elige…</option>{categorias.map((c) => <option key={c.id} value={c.nombre}>{c.nombre}</option>)}
+        </select>
+      </label>
+      <label style={{ flex: "1 1 180px" }}>Suplidor
+        <select key={l?.proveedorId ?? "sin"} name="proveedor" defaultValue={l?.proveedorId ?? ""}><option value="">Sin suplidor</option>{suplidores.map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}</select>
+      </label>
+      <label style={{ flex: "1 1 200px" }}>Se paga desde
+        <select key={l?.bancoId ?? "sin"} name="banco" defaultValue={l?.bancoId ?? ""}><option value="">El banco de siempre</option>{opciones(bancos)}</select>
+      </label>
+      <label style={{ width: 140 }}>Monto (RD$)<input name="monto" inputMode="decimal" required defaultValue={l ? verMonto(l.monto) : ""} /></label>
+      <label>Cada cuánto<select key={l?.frecuencia ?? "mensual"} name="frecuencia" defaultValue={l?.frecuencia ?? "mensual"}>{frecuencias}</select></label>
+      <label>Desde (primer pago)<input type="date" name="primera" required defaultValue={l?.primera} /></label>
+      <label>Hasta (vacío: sigue)<input type="date" name="hasta" defaultValue={l?.hasta ?? ""} /></label>
+    </>
+  );
+}
+
 // Donde la firma crea con sus palabras todo lo que lleva el presupuesto (pedido del 9-dic-2026). Solo administradores.
 export default async function RegistroPresupuesto({ params, searchParams }: {
   params: Promise<{ fid: string }>; searchParams: Promise<{ anio?: string; mes?: string }>;
@@ -76,7 +102,7 @@ export default async function RegistroPresupuesto({ params, searchParams }: {
   const sp = await searchParams;
   const { firma } = await accesoFirma(fid, true, true);
   const empresaId = firma.empresa_propia_id;
-  const migas = [{ texto: "Contabilidad" }, { texto: "Presupuesto", href: `/firma/${fid}/empire/presupuesto` }, { texto: "Registro" }];
+  const migas = [{ texto: "Contabilidad" }, { texto: "Presupuesto", href: `/firma/${fid}/empire/presupuesto` }, { texto: "Configuración" }];
   if (!empresaId) {
     return (
       <Pagina migas={migas} titulo="Presupuesto">
@@ -95,7 +121,7 @@ export default async function RegistroPresupuesto({ params, searchParams }: {
       opciones: await cuentasParaSalida(tx), cuentasIngreso: await cuentasDeIngreso(tx),
       metas: (await listarMetas(tx, hoy)).filter((m) => m.activa),
       deudas: (await listarDeudas(tx, hoy)).filter((x) => x.activa && x.deNegocio),
-      cuentas: await cuentasDePresupuesto(tx), contra: await cuentasContra(tx),
+      cuentas: await cuentasDePresupuesto(tx), contra: await cuentasContra(tx), fijos: await listarPlan(tx),
     };
   });
   const sinCuenta = d.gastos.filter((c) => !c.cuentaId);
@@ -108,9 +134,37 @@ export default async function RegistroPresupuesto({ params, searchParams }: {
 
   return (
     <Pagina migas={migas} titulo="Presupuesto"
-      descripcion="Aquí se crea y se planifica todo lo que lleva el presupuesto: deudas con su plan de cuotas, ahorro, gastos, ingresos y los montos de cada mes. Cada cosa queda unida a la contabilidad. En «Presupuesto del mes» solo se ve y se paga.">
+      descripcion="Aquí se crea y se planifica todo lo que lleva el presupuesto: deudas con su plan de cuotas, ahorro, gastos, ingresos y los montos de cada mes. Cada cosa queda unida a la contabilidad. En las demás pestañas se ve y se paga.">
       <PestanasPresupuesto firmaId={fid} actual="configuracion" />
       <div className="ui-pila">
+        <Panel id="plan" titulo="Plan de pagos" total={d.fijos.length}>
+          <p className="sub">
+            Lo fijo se escribe una sola vez: alquiler, luz, internet, teléfono, sistema, sueldos. Cada mes entra solo al presupuesto y cada fecha
+            sale en «Por pagar» con su aviso. Un cambio de monto vale de este mes en adelante. Los préstamos en cuotas van en «Deudas del negocio»,
+            el ahorro en «Metas de ahorro» y el 10 % de la aplicación en <Link href={`/firma/${fid}/empire/cargo-aplicacion`}>su pantalla</Link>.
+          </p>
+          <Formulario accion={guardarPlanAccion.bind(null, fid, null)} boton="Agregar al plan" className="fila">
+            <CamposPlan categorias={d.gastos.filter((c) => c.activa)} suplidores={d.cuentas.suplidores} bancos={d.opciones.efectivo} />
+          </Formulario>
+          {d.fijos.length > 0 && (
+            <ul className="ui-partidas">
+              {d.fijos.map((l) => (
+                <li key={l.id}>
+                  <details>
+                    <summary><span><strong>{l.nombre}</strong></span><span className="sub">RD$ {verMonto(l.monto)} · {FRECUENCIAS[l.frecuencia].toLowerCase()} · desde {verFecha(l.primera)}{l.hasta && ` hasta ${verFecha(l.hasta)}`}</span></summary>
+                    <div className="fila" style={{ alignItems: "flex-end" }}>
+                      <Formulario accion={guardarPlanAccion.bind(null, fid, l.id)} boton="Guardar" className="fila">
+                        <CamposPlan l={l} categorias={d.gastos.filter((c) => c.activa || c.nombre === l.categoria)} suplidores={d.cuentas.suplidores} bancos={d.opciones.efectivo} />
+                      </Formulario>
+                      <Formulario accion={quitarPlanAccion.bind(null, fid, l.id)} boton="Quitar" className="fila boton-chico"><></></Formulario>
+                    </div>
+                  </details>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+
         <Panel id="gastos" titulo="Gastos de la oficina">
           <p className="sub">Alquiler, luz, nómina, combustible… Cada uno sale en el presupuesto del mes y en la lista al anotar un gasto. Quitar uno solo lo esconde: lo ya gastado se sigue viendo.</p>
           {sinCuenta.length > 0 && (
@@ -267,7 +321,7 @@ export default async function RegistroPresupuesto({ params, searchParams }: {
               <table>
                 <thead><tr><th>Gasto de oficina</th><th>Tipo</th><th className="num">Presupuestado (RD$)</th></tr></thead>
                 <tbody>
-                  {d.gastos.filter((c) => c.activa).map((c) => <tr key={c.id}><td>{c.nombre}</td><td>{CLASES[c.clase]}</td><td className="num">{casilla("oficina", c.nombre, c.nombre)}</td></tr>)}
+                  {d.gastos.filter((c) => c.activa).map((c) => <tr key={c.id}><td>{c.nombre}{(d.plan.oficina.get(c.nombre)?.[mes - 1] ?? 0n) > 0n && <div className="sub" style={{ margin: 0 }}>Del plan de pagos: {verMonto(d.plan.oficina.get(c.nombre)![mes - 1])}</div>}</td><td>{CLASES[c.clase]}</td><td className="num">{casilla("oficina", c.nombre, c.nombre)}</td></tr>)}
                   {([["ahorro", "Ahorro del mes"], ["deuda", "Pago de deudas del mes"]] as const).map(([lista, nombre]) => (
                     <tr key={lista}>
                       <td>{nombre}{d.plan[lista][mes - 1] > 0n && <div className="sub" style={{ margin: 0 }}>Ya comprometido: {verMonto(d.plan[lista][mes - 1])}</div>}</td>

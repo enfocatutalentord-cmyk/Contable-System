@@ -159,6 +159,10 @@ export async function cambiarCategoria(tx: Tx, id: string, nombre: string, cuent
   const n = nombreCategoria(nombre);
   const [antes] = await tx<{ lista: string; nombre: string }[]>`SELECT lista, nombre FROM presupuesto_categorias WHERE id = ${id}`;
   await tx`UPDATE presupuesto_categorias SET nombre = ${n}, cuenta_id = ${cuentaId} WHERE id = ${id}`;
+  if (antes && antes.lista === "oficina" && antes.nombre !== n) {
+    await tx`UPDATE plan_pagos SET categoria = ${n} WHERE categoria = ${antes.nombre}`;
+    await tx`UPDATE gastos_pendientes SET categoria = ${n} WHERE categoria = ${antes.nombre} AND tipo = 'oficina' AND estado = 'pendiente'`;
+  }
   // Lo presupuestado va por el nombre: al cambiarlo, sus montos se van con él.
   if (antes && antes.nombre !== n) {
     await tx`
@@ -180,13 +184,19 @@ export async function cuentaDeCategoria(tx: Tx, categoria: string): Promise<stri
 export const quitarCategoria = (tx: Tx, id: string) => tx`UPDATE presupuesto_categorias SET activa = false WHERE id = ${id}`;
 
 // Lo presupuestado de un año: clave «lista|categoria|mes» → centavos.
-// Lo presupuestado. En ahorro y deudas vale lo mayor entre lo escrito a mano y lo que dejó comprometido el Registro.
+// Lo presupuestado. En ahorro, deudas y pagos fijos vale lo mayor entre lo escrito a mano y lo que dejó comprometido el Registro.
 export async function montosDelAnio(tx: Tx, anio: number) {
   const m = await montosEscritos(tx, anio);
   const plan = await planDelAnio(tx, anio);
   for (const lista of ["ahorro", "deuda"] as const) {
     plan[lista].forEach((monto, i) => {
       const k = `${lista}|Total|${i + 1}`;
+      if (monto > (m.get(k) ?? 0n)) m.set(k, monto);
+    });
+  }
+  for (const [categoria, meses] of plan.oficina) {
+    meses.forEach((monto, i) => {
+      const k = `oficina|${categoria}|${i + 1}`;
       if (monto > (m.get(k) ?? 0n)) m.set(k, monto);
     });
   }
@@ -215,6 +225,16 @@ export async function guardarMonto(tx: Tx, empresaId: string, anio: number, mes:
   await tx`
     INSERT INTO presupuesto_montos (empresa_id, anio, mes, lista, categoria, monto) VALUES (${empresaId}, ${anio}, ${mes}, ${lista}, ${categoria}, ${deCentavos(monto)})
     ON CONFLICT (empresa_id, anio, mes, lista, categoria) DO UPDATE SET monto = EXCLUDED.monto`;
+}
+
+// Copia lo escrito en el mes anterior, solo donde este mes no tiene nada.
+export async function copiarMesAnterior(tx: Tx, empresaId: string, anio: number, mes: number) {
+  const [a, m] = mes === 1 ? [anio - 1, 12] : [anio, mes - 1];
+  const r = await tx`
+    INSERT INTO presupuesto_montos (empresa_id, anio, mes, lista, categoria, monto)
+    SELECT empresa_id, ${anio}, ${mes}, lista, categoria, monto FROM presupuesto_montos WHERE anio = ${a} AND mes = ${m} AND empresa_id = ${empresaId}
+    ON CONFLICT (empresa_id, anio, mes, lista, categoria) DO NOTHING RETURNING id`;
+  return r.length;
 }
 
 // Copia lo presupuestado de un año a otro (solo donde el año nuevo no tiene nada): «cada año arranca con los mismos meses y categorías».

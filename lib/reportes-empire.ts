@@ -5,7 +5,7 @@ import type { Celda, Tabla } from "./exportar.ts";
 import { aCentavos, deCentavos, verFecha, verMonto } from "./montos.ts";
 import { cuentasFiscales, montosDelAnio, realDelAnio } from "./presupuesto.ts";
 import { comprasPorPagar } from "./presupuesto-centro.ts";
-import { listarDeudas } from "./presupuesto-metas.ts";
+import { ingresosPorCliente, listarDeudas, saldosDeBancos, type SaldoBanco } from "./presupuesto-metas.ts";
 import { listarPendientes } from "./presupuesto-pendientes.ts";
 import { saldosPorCuenta } from "./reportes.ts";
 
@@ -22,6 +22,9 @@ export type ReporteEmpire = {
   totalPorPagar: bigint;
   gastos: { codigo: string; cuenta: string; monto: bigint }[];
   presupuesto: { concepto: string; presupuestado: bigint; real: bigint }[]; // del período, mes a mes sumado
+  compras: { proveedor: string; facturas: number; monto: bigint }[]; // compras registradas en el período
+  ingresosClientes: { cliente: string; cobrado: bigint }[];
+  bancos: SaldoBanco[]; // lo que entró y salió de cada banco o caja en el período y con cuánto quedó
   resultado: { ingresos: bigint; costos: bigint; gastos: bigint; utilidad: bigint };
   situacion: { activos: bigint; pasivos: bigint; patrimonio: bigint };
 };
@@ -88,7 +91,19 @@ export async function reporteEmpire(tx: Tx, d: { desde: string; hasta: string; c
   }
   const presupuesto = [...partidas.values()].filter((p) => p.presupuestado || p.real).sort((a, b) => a.concepto.localeCompare(b.concepto, "es"));
 
+  const compras = await tx<{ proveedor: string; facturas: number; monto: string }[]>`
+    SELECT p.nombre AS proveedor, count(*)::int AS facturas,
+           sum(round(c.total * c.tasa, 2) * CASE WHEN c.compra_origen_id IS NULL THEN 1 ELSE -1 END)::text AS monto
+      FROM compras c JOIN proveedores p ON p.id = c.proveedor_id
+     WHERE c.estado = 'registrada' AND NOT c.anulada AND c.fecha BETWEEN ${d.desde} AND ${d.hasta}
+     GROUP BY p.id, p.nombre ORDER BY sum(c.total * c.tasa) DESC, p.nombre`;
+  const porCliente = new Map<string, bigint>();
+  for (const x of await ingresosPorCliente(tx, d.desde, d.hasta)) porCliente.set(x.cliente, (porCliente.get(x.cliente) ?? 0n) + x.cobrado);
+
   return {
+    compras: compras.map((c) => ({ ...c, monto: aCentavos(c.monto) })),
+    ingresosClientes: [...porCliente].map(([cliente, cobrado]) => ({ cliente, cobrado })).sort((a, b) => (a.cobrado > b.cobrado ? -1 : a.cobrado < b.cobrado ? 1 : 0)),
+    bancos: await saldosDeBancos(tx, d.desde, d.hasta),
     presupuesto,
     deben, adelantado: aCentavos(adelantado), totalDeben: suma(deben, (x) => x.saldo) + aCentavos(adelantado),
     porPagar, totalPorPagar: suma(porPagar, (x) => x.monto),
@@ -185,6 +200,12 @@ export function tablaReporteEmpire(r: ReporteEmpire, d: { empresa: string; detal
   titulo("En qué se gastó");
   for (const g of r.gastos) fila(g.cuenta, g.codigo, null, g.monto);
   total("Total gastado", r.resultado.costos + r.resultado.gastos);
+  titulo("Ingresos cobrados por cliente");
+  for (const c of r.ingresosClientes) fila(c.cliente, "", null, c.cobrado);
+  titulo("Compras por suplidor");
+  for (const c of r.compras) fila(c.proveedor, `${c.facturas} ${c.facturas === 1 ? "factura" : "facturas"}`, null, c.monto);
+  titulo("Flujo de caja por banco");
+  for (const b of r.bancos) fila(b.nombre, `entró ${verMonto(b.entradas)} · salió ${verMonto(b.salidas)} · saldo`, null, b.saldo);
   titulo("Quiénes deben");
   for (const c of r.deben) fila(c.cliente, `${c.facturas} ${c.facturas === 1 ? "factura" : "facturas"}${c.diasAtraso > 0 ? ` · ${c.diasAtraso} días de atraso` : ""}`, null, c.saldo);
   if (r.adelantado > 0n) fila("Impuestos adelantados por clientes", "sin devolver", null, r.adelantado);

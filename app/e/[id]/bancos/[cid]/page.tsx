@@ -33,7 +33,8 @@ export default async function CuentaBanco({ params, searchParams }: {
   const { id, cid } = await params;
   const sp = await searchParams;
   if (!esUuid(cid)) notFound();
-  const { permisos, autorizaDescuentos } = await accesoEmpresa(id);
+  const { permisos, autorizaDescuentos, empire } = await accesoEmpresa(id);
+  const firmaId = empire ? (await conEmpresa(id, (tx) => tx<{ firma_id: string }[]>`SELECT firma_id FROM empresas WHERE id = ${id}`))[0]?.firma_id : null;
   const subir = await conEmpresa(id, (tx) => puedeSubirPresupuesto(tx, autorizaDescuentos));
   const filtro = FILTROS[sp.estado ?? ""] ? sp.estado! : "pendiente";
   const datos = await conEmpresa(id, async (tx) => {
@@ -144,6 +145,9 @@ export default async function CuentaBanco({ params, searchParams }: {
                         )}
                         {!s && <div className="sub" style={{ margin: 0 }}>Sin sugerencia.</div>}
                         <Link href={`/e/${id}/bancos/${cid}/m/${m.id}`}>{s ? "Otra opción" : "Buscar o registrar"}</Link>
+                        {firmaId && !usd && !s && (
+                          <Link href={`/firma/${firmaId}/empire/presupuesto?registrar=${Number(m.monto) < 0 ? "gasto" : "ingreso"}&monto=${encodeURIComponent(verMonto(m.monto.replace("-", "")))}&fecha=${m.fecha}&banco=${c.cuenta_id}`}>Registrar en el presupuesto</Link>
+                        )}
                       </div>
                     )}
                     {m.estado === "conciliado" && (
