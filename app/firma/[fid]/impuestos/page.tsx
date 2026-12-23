@@ -52,7 +52,7 @@ export default async function ImpuestosDelMes({ params, searchParams }: {
       migas={[{ texto: "Impuestos" }, { texto: "Impuestos del mes" }]}
       titulo="Impuestos del mes"
       descripcion={`Lo que declara cada cliente en ${nombreMes(mes)} según su perfil fiscal: revisar las compras, preparar y presentar cada formulario (con su constancia y monto a pagar). Toca la casilla de un cliente y su formulario se abre aquí mismo.`}
-      acciones={<Descargar href={`/firma/${fid}/impuestos/exportar?mes=${mes}`} />}
+      acciones={<><Link className="ui-boton" href={`/firma/${fid}/impuestos/comparar?mes=${mes}`}>Calculado contra presentado</Link><Descargar href={`/firma/${fid}/impuestos/exportar?mes=${mes}`} /></>}
     >
       <Cifras>
         <Cifra etiqueta="Clientes al día" valor={`${cuenta.listos} de ${todas.length}`} tono={todas.length > 0 && cuenta.listos === todas.length ? "ok" : "neutro"} />

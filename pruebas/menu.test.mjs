@@ -25,7 +25,7 @@ test("cada menú despliega lo suyo: el chat no está en ninguno, la ficha va en 
     "Bitácora de la firma", "Mensajes predeterminados", "Rentabilidad por cliente"]);
   assert.deepEqual(nombresDe(m, "clientes"), ["Lista de clientes", "Nuevo cliente", "Reportes de clientes", "Configuración de clientes"]);
   assert.deepEqual(nombresDe(m, "facturacion"), ["Nueva factura", "Facturas emitidas", "Propuestas", "Abonos y pagos", "Reportes de facturación", "Configuración de facturación", "Tareas de cobro", "Mensajes de cobro", "Cargo por la aplicación"]);
-  assert.deepEqual(nombresDe(m, "impuestos"), ["Impuestos del mes", "Calendario fiscal", "Reportes DGII", "Facturas fuera del 606", "Consultas DGII", "Notificaciones y pago de impuestos", "Comprobantes NCF",
+  assert.deepEqual(nombresDe(m, "impuestos"), ["Impuestos del mes", "Calculado contra presentado", "Calendario fiscal", "Reportes DGII", "Facturas fuera del 606", "Consultas DGII", "Notificaciones y pago de impuestos", "Comprobantes NCF",
     "Perfil fiscal", "Firmantes de e-CF", "Tasas", "Retenciones"]);
   assert.deepEqual(nombresDe(m, "tramites"), ["Trámites abiertos", "Solicitudes", "Calendario de trabajo", "Documentos de los trámites", "Formularios", "Configuración de trámites", "Tipos de solicitud"]);
   assert.deepEqual(nombresDe(m, "documentos"), ["Ver documentos del cliente", "Documentos y plantillas", "Documentos de empresa", "Cartas", "Documentos de Empire", "Formatos guardados", "Firma digital"]);

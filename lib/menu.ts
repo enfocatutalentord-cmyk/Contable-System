@@ -92,7 +92,7 @@ export function armarMenus(d: DatosMenu): SeccionMenu[] {
     ]),
     seccion("facturas", "Facturas y documentos", [f("/facturas-subidas", "Facturas y documentos")]),
     seccion("impuestos", "Impuestos", [
-      f("/impuestos", "Impuestos del mes"), f("/calendario", "Calendario fiscal"), c("/dgii"), c("/dgii/fuera-606", "Facturas fuera del 606", "/dgii"), f("/consultas-dgii", "Consultas DGII"),
+      f("/impuestos", "Impuestos del mes"), f("/impuestos/comparar", "Calculado contra presentado"), f("/calendario", "Calendario fiscal"), c("/dgii"), c("/dgii/fuera-606", "Facturas fuera del 606", "/dgii"), f("/consultas-dgii", "Consultas DGII"),
       c("/notificaciones", "Notificaciones y pago de impuestos"), c("/comprobantes"),
       c("/fiscal"), f("/firmantes", "Firmantes de e-CF"), c("/fiscal/impuestos", "Tasas"), c("/fiscal/retenciones"),
     ]),

@@ -587,3 +587,14 @@ dialog.ventana-registrar .cuerpo { padding: 14px 16px 18px; }
 
 /* Entrega 12: una tarjeta por cuenta de banco. */
 .tarjetas-banco { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; align-items: start; }
+
+/* Calculado contra presentado: en el celular cada línea es un bloque, para ver las dos cifras y la diferencia sin deslizar. */
+@media (max-width: 640px) {
+  .tabla-comparar table, .tabla-comparar tbody, .tabla-comparar tr, .tabla-comparar td { display: block; width: auto; min-width: 0; }
+  .tabla-comparar thead { display: none; }
+  .tabla-comparar tr { padding: 8px 0; border-bottom: 1px solid var(--borde, #8884); }
+  .tabla-comparar td { border: 0; padding: 3px 10px; text-align: left; }
+  .tabla-comparar td:first-child { font-weight: 600; }
+  .tabla-comparar td[data-rotulo] { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .tabla-comparar td[data-rotulo]::before { content: attr(data-rotulo); opacity: .75; }
+}
