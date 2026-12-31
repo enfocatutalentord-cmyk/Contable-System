@@ -72,12 +72,12 @@ jobs:
           echo "NOMBRE=$nombre" >> "$GITHUB_ENV"
           rm respaldo.dump
 
-      - name: Guardar la copia cifrada (90 días)
+      - name: Guardar la copia cifrada (30 días)
         uses: actions/upload-artifact@v4
         with:
           name: ${{ env.NOMBRE }}
           path: |
             ${{ env.NOMBRE }}.dump.enc
             ${{ env.NOMBRE }}.sha256
-          retention-days: 90
+          retention-days: 30
           if-no-files-found: error

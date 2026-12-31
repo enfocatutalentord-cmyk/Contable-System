@@ -9,7 +9,7 @@ un usuario sin ese privilegio no podría copiarlas.)
 2. **Copia quincenal cifrada (GitHub Actions, `.github/workflows/respaldo.yml`).** Los días 1 y 15 de cada mes a las
    5:17 a. m. saca una copia completa, **la restaura en una base de prueba y compara las cantidades** (empresas, asientos,
    líneas, documentos, usuarios); si no coinciden, falla y GitHub avisa por correo. La copia se guarda cifrada (AES-256)
-   90 días como artefacto de la ejecución (quedan unas seis a la vez). Se pidió quincenal y no diaria (21-nov-2026); entre
+   30 días como artefacto de la ejecución (quedan unas dos a la vez; con 90 días no cabrían en el espacio gratis de GitHub). Se pidió quincenal y no diaria (21-nov-2026); entre
    una copia y otra el respaldo es el historial de Neon (capa 1), y antes de un cambio grande se puede sacar una a mano
    con **Run workflow**. Para volver a diaria o pasar a mensual, solo cambia la línea `cron` del archivo
    (`"17 9 * * *"` diaria, `"17 9 1 * *"` mensual).

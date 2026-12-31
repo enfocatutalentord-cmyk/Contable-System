@@ -348,7 +348,8 @@ Notas de infraestructura que costaron tiempo:
   GitHub → Settings → Secrets: `DATABASE_URL` (conexión directa de Neon, sin pooler) y `RESPALDO_CLAVE`. Ver `docs/respaldos.md`.
   **31-dic-2026: secretos puestos y primer respaldo correcto** (corrida manual n.º 32, `respaldo-2026-12-31`, unos 181 MB, restaurado en prueba:
   47 empresas, 261 documentos, 28 asientos y 6 usuarios iguales a producción). Con 90 días de retención las copias pasarían de los 500 MB
-  gratis de GitHub: propuesto guardar 30 días.
+  gratis de GitHub: desde el 31-dic cada copia se guarda 30 días («Sí, publica»). La n.º 32 conserva sus 90 días: borrarla cuando la del
+  1-ene salga bien.
 
 ## Estado por fase
 
