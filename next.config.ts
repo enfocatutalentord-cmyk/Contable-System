@@ -10,7 +10,7 @@ const config: NextConfig = {
     "/firma/[fid]/informe/archivo": ["./public/marca/logo.png"],
     "/firma/[fid]/informe": ["./public/marca/logo.png"],
     // Representaciones impresas de la certificación e-CF: logo de la marca y fuentes del PDF.
-    "/e/[id]/fiscal/ecf/pruebas/archivo": ["./public/marca/logo.png", "./node_modules/pdfkit/js/data/**/*", "./node_modules/pdfmake/**/*"],
+    "/e/[id]/fiscal/ecf/pruebas/archivo": ["./public/marca/logo.png", "./public/marca/logo-inverso.png", "./node_modules/pdfkit/js/data/**/*", "./node_modules/pdfmake/**/*"],
     "/firma/[fid]/manual/pdf": ["./public/manual/*", "./node_modules/pdfkit/js/data/**/*", "./node_modules/pdfmake/**/*"],
     "/e/[id]/exportar/[reporte]": ["./node_modules/pdfkit/js/data/**/*", "./node_modules/pdfmake/**/*"],
   },
