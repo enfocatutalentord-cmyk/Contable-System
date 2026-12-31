@@ -346,6 +346,9 @@ Notas de infraestructura que costaron tiempo:
   casilla 1); antes de julio no se cargó tasa de alquileres.
 - **Respaldos:** `.github/workflows/respaldo.yml` (**quincenal, días 1 y 15**, desde el 21-nov-2026 por pedido de Patricia; antes diario; pg_dump cifrado AES-256 con prueba de restauración; se puede sacar uno a mano con «Run workflow»). Necesita en
   GitHub → Settings → Secrets: `DATABASE_URL` (conexión directa de Neon, sin pooler) y `RESPALDO_CLAVE`. Ver `docs/respaldos.md`.
+  **31-dic-2026: secretos puestos y primer respaldo correcto** (corrida manual n.º 32, `respaldo-2026-12-31`, unos 181 MB, restaurado en prueba:
+  47 empresas, 261 documentos, 28 asientos y 6 usuarios iguales a producción). Con 90 días de retención las copias pasarían de los 500 MB
+  gratis de GitHub: propuesto guardar 30 días.
 
 ## Estado por fase
 
