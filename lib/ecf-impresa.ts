@@ -55,7 +55,8 @@ export function urlDelQr(d: Impreso, ambiente: string): string {
   if (d.rncComprador) q.set("RncComprador", d.rncComprador);
   q.set("ENCF", d.encf); q.set("FechaEmision", d.fechaEmision); q.set("MontoTotal", d.total);
   q.set("FechaFirma", d.fechaFirma); q.set("CodigoSeguridad", d.codigo);
-  return `https://ecf.dgii.gov.do/${ambiente}/ConsultaTimbre?${q.toString().replace(/\+/g, "%20")}`;
+  // La fecha y hora de firma lleva el espacio como %20 y los dos puntos tal cual, como en los ejemplos del Informe Técnico.
+  return `https://ecf.dgii.gov.do/${ambiente}/ConsultaTimbre?${q.toString().replace(/\+/g, "%20").replace(/%3A/g, ":")}`;
 }
 
 const NOMBRES: Record<string, string> = {
@@ -66,30 +67,36 @@ const NOMBRES: Record<string, string> = {
 
 const verMonto = (s: string | null) => (s === null ? "" : Number(s).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 
+// Tipos sin fecha de vencimiento de la secuencia: factura de consumo (32) y nota de crédito (34); la DGII lo exige así en la representación impresa.
+export const SIN_VENCIMIENTO = new Set(["32", "34"]);
+
 export async function pdfImpreso(d: Impreso, ambiente: string, logo: string | null): Promise<Buffer> {
   const url = urlDelQr(d, ambiente);
   const qr = await QRCode.toDataURL(url, { errorCorrectionLevel: "M", margin: 2, width: 360 });
-  const f = (a: string, b: string | null) => (b ? [{ text: a, bold: true, color: "#555555" }, { text: limpiar(b) }] : null);
-  const filas = [
-    f("RNC emisor", d.rncEmisor), f("Razón social", d.razonEmisor), f("Dirección", d.direccionEmisor),
-    f("Fecha de emisión", d.fechaEmision), f("Fecha de vencimiento de la secuencia", d.vencimiento),
-    f("RNC comprador", d.rncComprador), f("Razón social comprador", d.razonComprador),
-    d.referencia ? f("Documento que modifica", `${d.referencia.ncf} (${d.referencia.fecha})`) : null,
-    d.referencia?.razon ? f("Razón de la modificación", d.referencia.razon) : null,
-  ].filter((x): x is NonNullable<typeof x> => !!x);
+  const linea = (a: string, b: string | null) => (b ? { text: [{ text: `${a}: `, bold: true, color: "#555555" }, { text: limpiar(b) }], margin: [0, 1, 0, 1] } : null);
   const cab = (x: string, a = "left") => ({ text: x, bold: true, color: "#ffffff", fillColor: VERDE, alignment: a });
+  const izquierda = [
+    logo ? { image: logo, fit: [130, 55], margin: [0, 0, 0, 4] } : null,
+    { text: limpiar(d.razonEmisor), bold: true, fontSize: 11, color: VERDE },
+    linea("RNC", d.rncEmisor), linea("Dirección", d.direccionEmisor),
+    linea("Fecha de emisión", d.fechaEmision),   // a la izquierda, bajo los datos del emisor
+  ].filter((x) => x);
+  const derecha = [
+    { text: NOMBRES[d.tipo] ?? `e-CF tipo ${d.tipo}`, bold: true, fontSize: 13, color: VERDE, alignment: "right" },
+    { text: `e-NCF: ${d.encf}`, bold: true, fontSize: 11, alignment: "right", margin: [0, 3, 0, 0] },
+    ...(!SIN_VENCIMIENTO.has(d.tipo) && d.vencimiento ? [{ text: `Fecha de vencimiento: ${d.vencimiento}`, alignment: "right", margin: [0, 2, 0, 0] }] : []),
+  ];
+  const comprador = [
+    linea("Razón social del comprador", d.razonComprador), linea("RNC / identificación del comprador", d.rncComprador),
+    d.referencia ? linea("Documento que modifica", `${d.referencia.ncf} (${d.referencia.fecha})`) : null,
+    d.referencia?.razon ? linea("Razón de la modificación", d.referencia.razon) : null,
+  ].filter((x) => x);
   const doc = {
     pageSize: "LETTER", pageMargins: [40, 40, 40, 40], defaultStyle: { font: "Helvetica", fontSize: 9 },
     content: [
-      { columns: [
-        logo ? { image: logo, fit: [130, 60], width: 140 } : { text: limpiar(d.razonEmisor), bold: true, fontSize: 12, color: VERDE, width: 140 },
-        { stack: [
-          { text: NOMBRES[d.tipo] ?? `e-CF tipo ${d.tipo}`, bold: true, fontSize: 13, color: VERDE, alignment: "right" },
-          { text: `e-NCF: ${d.encf}`, bold: true, fontSize: 11, alignment: "right", margin: [0, 3, 0, 0] },
-        ] },
-      ] },
-      { canvas: [{ type: "line", x1: 0, y1: 4, x2: 532, y2: 4, lineWidth: 1.2, lineColor: DORADO }], margin: [0, 0, 0, 8] },
-      { table: { widths: [170, "*"], body: filas }, layout: "noBorders" },
+      { columns: [{ stack: izquierda, width: "*" }, { stack: derecha, width: 230 }] },
+      { canvas: [{ type: "line", x1: 0, y1: 4, x2: 532, y2: 4, lineWidth: 1.2, lineColor: DORADO }], margin: [0, 2, 0, 6] },
+      ...(comprador.length ? [{ stack: comprador }] : []),
       { text: "Detalle", bold: true, fontSize: 11, color: VERDE, margin: [0, 12, 0, 3] },
       { table: { headerRows: 1, widths: [24, "*", 50, 70, 80], body: [
         [cab("#"), cab("Descripción"), cab("Cant.", "right"), cab("Precio", "right"), cab("Monto", "right")],
@@ -101,14 +108,12 @@ export async function pdfImpreso(d: Impreso, ambiente: string, logo: string | nu
         ...(d.itbis ? [["ITBIS", { text: verMonto(d.itbis), alignment: "right" }]] : []),
         [{ text: "Total", bold: true }, { text: `RD$ ${verMonto(d.total)}`, bold: true, alignment: "right" }],
       ] }, layout: "noBorders", margin: [300, 8, 0, 0] },
-      { columns: [
-        { image: qr, width: 120 },
-        { stack: [
-          { text: `Código de seguridad: ${d.codigo}`, bold: true, margin: [0, 18, 0, 3] },
-          { text: `Fecha de firma digital: ${d.fechaFirma}` },
-          { text: "Escanee el código para verificar este comprobante en la DGII.", color: "#555555", margin: [0, 6, 0, 0] },
-        ], margin: [12, 0, 0, 0] },
-      ], margin: [0, 18, 0, 0] },
+      // Código QR y, debajo de él, el código de seguridad y la fecha y hora de la firma digital.
+      { stack: [
+        { image: qr, width: 130 },
+        { text: `Código de seguridad: ${d.codigo}`, bold: true, margin: [0, 2, 0, 1] },
+        { text: `Fecha y hora de firma digital: ${d.fechaFirma}` },
+      ], margin: [0, 18, 0, 0], unbreakable: true },
     ],
   };
   return armarPdf(doc);
