@@ -205,12 +205,12 @@ function diagonal(d: Datos, r: Recursos, conVenc: boolean) {
     content: [
       // Izquierda: logo, emisor y fecha de emisión.
       r.logo ? { image: r.logo, fit: [66, 68], absolutePosition: { x: 40, y: 32 } } : { text: "" },
-      { absolutePosition: { x: 118, y: 40 }, width: 190, stack: [
-        { text: limpiar(d.razonEmisor), bold: true, fontSize: 12.5, color: VERDE },
+      { absolutePosition: { x: 118, y: 40 }, table: { widths: [178], body: [[{ border: [false, false, false, false], margin: [0, 0, 0, 0], stack: [
+        { text: limpiar(d.razonEmisor), bold: true, fontSize: d.razonEmisor.length > 30 ? 10.5 : d.razonEmisor.length > 22 ? 12 : 13.5, color: VERDE },
         { text: `RNC ${d.rncEmisor}`, color: GRIS, bold: true, margin: [0, 3, 0, 0] },
-        { text: limpiar(d.direccionEmisor), color: GRIS, margin: [0, 1, 0, 0] },
+        { text: limpiar(d.direccionEmisor), color: GRIS, fontSize: 8, margin: [0, 1, 0, 0] },
         { text: [{ text: "Fecha de emisión  ", color: GRIS }, { text: d.fechaEmision, bold: true, color: VERDE }], margin: [0, 6, 0, 0] },
-      ] },
+      ] }]] }, layout: "noBorders" },
       // Derecha, sobre la banda: tipo de comprobante, e-NCF y vencimiento.
       { absolutePosition: { x: 392, y: 30 }, width: 180, stack: [
         { text: titulo, bold: true, fontSize: titulo.length > 10 ? 18 : 31, color: "#ffffff", alignment: "right" },
