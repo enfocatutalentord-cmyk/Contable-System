@@ -1849,3 +1849,6 @@ Ojo: con FORCE RLS, consultar las tablas con `psql` como dueño devuelve 0 filas
   permisos» en Contabilidad, Administración antes de Laboratorio de Imperios (al final, con Talleres dentro), «Unidad de negocio» fuera de las
   pantallas de registro (`UNIDAD_A_LA_VISTA` en `lib/empresa-propia.ts`; lo guardado se conserva; el panel de Configuración de cuentas sigue) y
   cuotas quincenales en dos fechas fijas (15 y 30) en vez de cada quince días.
+- **Hora dominicana en la base** (31-dic-2026; sin migración; en la rama `claude/fecha-hora-rd`, **sin publicar**): la base guarda en UTC y lo hecho
+  después de las 8 p. m. quedaba con la fecha del día siguiente (el último día, en el mes siguiente). `lib/db.ts` pide `America/Santo_Domingo` en la
+  conexión y en cada transacción. No reescribe las fechas ya guardadas. Prueba `pruebas/hora-rd.test.mjs`. Falta confirmarlo en Neon al publicar.

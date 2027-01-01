@@ -7,7 +7,7 @@ import { DECISIONES, FUENTE, REGLAS, TERMINACIONES, type Terminacion } from "@/l
 import type { Estado } from "@/app/acciones-cuenta";
 import { buscarPorCedula } from "@/lib/empleados";
 import { aFilas, inicioDelAnio, inicioUltimoAnio, leerTramos, resumenDe, subtotal, tramosDe, type Cambio, type FilaDesglose } from "@/lib/desglose-sueldo";
-import { deCentavos, verMonto } from "@/lib/montos";
+import { deCentavos, hoyISO, verMonto } from "@/lib/montos";
 import { fechaValidaISO } from "@/lib/prestaciones";
 import { calcularPrestaciones, guardarPrestacionesEnExpediente, type EstadoPrestaciones } from "../../prestaciones-acciones";
 
@@ -15,7 +15,7 @@ export type EmpleadoFicha = { nombre: string; cedula: string | null; ingreso: st
 type Tabla = "ultimo" | "anio";
 const CAMPO: Record<Tabla, "promedio" | "devengado"> = { ultimo: "promedio", anio: "devengado" };
 
-const hoy = () => new Date().toISOString().slice(0, 10);
+const hoy = hoyISO;
 
 // La calculadora: datos del empleado (de la ficha o a mano), cómo terminó el contrato y lo que cambia el cálculo. Muestra cada concepto con su artículo.
 export function Calculadora({ firmaId, empresaId, empleados, puedeGuardar }: { firmaId: string; empresaId: string; empleados: EmpleadoFicha[]; puedeGuardar: boolean }) {

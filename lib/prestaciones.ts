@@ -1,4 +1,4 @@
-import { aCentavos, deCentavos, leerMonto, verMonto } from "./montos.ts";
+import { aCentavos, deCentavos, leerMonto, verMonto, hoyISO } from "./montos.ts";
 import { leerTramos, type Tramo } from "./desglose-sueldo.ts";
 
 // Prioridad 3 · P3g · Prestaciones laborales: preaviso, cesantía, vacaciones y salario de Navidad de un empleado que termina su contrato.
@@ -185,7 +185,7 @@ export function calcular(e: Entrada): Resultado {
   if (e.ingreso <= "1992-05-29") advertencias.push("Ingresó antes de la promulgación del Código (29 de mayo de 1992): el Art. 80 manda calcular los años anteriores con 15 días de salario por año. Esta calculadora usa la escala actual para todos los años: hay que separar esa parte a mano.");
   if (e.terminacion === "despido_injustificado") advertencias.push("En el despido injustificado, el Art. 95 suma además los salarios desde la demanda hasta la sentencia, hasta seis meses: depende de la sentencia y no está en este cálculo.");
   if (e.vacacionesPendientes > a.anios) advertencias.push(`Solo hay ${a.anios} ${a.anios === 1 ? "año completo" : "años completos"}: se contaron ${periodos} ${periodos === 1 ? "período" : "períodos"} de vacaciones.`);
-  if (e.termino > new Date().toISOString().slice(0, 10)) advertencias.push("La fecha de terminación es futura: es un cálculo estimado.");
+  if (e.termino > hoyISO()) advertencias.push("La fecha de terminación es futura: es un cálculo estimado.");
   if (e.promedio !== null && e.promedio !== e.sueldo) {
     const de = (conPromedio: boolean) => (conPromedio ? "con el promedio del último año" : "con el sueldo de hoy");
     advertencias.push(`El preaviso y la cesantía se calcularon ${de(promedio !== e.sueldo)}; las vacaciones, ${de(baseVac !== e.sueldo)}.`);

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { esUuid, exigirPermiso } from "@/lib/acceso";
 import { conEmpresa, db, mensajeError } from "@/lib/db";
 import { cambiarVisibilidad, ErrorExpediente, esCarpeta, guardarArchivos, leerArchivos, retirarDelExpediente } from "@/lib/expediente";
+import { hoyISO } from "@/lib/montos";
 import { abrirConstitucion, ErrorTramite, ESTADOS_PASO, PASOS } from "@/lib/tramites";
 import type { Estado } from "../../acciones-cuenta";
 
@@ -76,7 +77,7 @@ export async function guardarPaso(empresaId: string, paso: number, _: Estado, fd
     const archivos = await leerArchivos(fd, "documento", 1);
     await conEmpresa(empresaId, async (tx) => {
       const [doc] = await guardarArchivos(tx, { empresaId, usuarioId: usuario.id, archivos, carpeta: "01", anio: null, descripcion: `Paso ${paso}: ${PASOS[paso - 1]}` });
-      const r = await tx`UPDATE pasos_constitucion SET estado = ${estado}, fecha = ${fecha ?? (estado === "hecho" ? new Date().toISOString().slice(0, 10) : null)},
+      const r = await tx`UPDATE pasos_constitucion SET estado = ${estado}, fecha = ${fecha ?? (estado === "hecho" ? hoyISO() : null)},
                            responsable_id = ${responsable}, nota = ${nota}, documento_id = COALESCE(${doc ?? null}::uuid, documento_id)
                          WHERE empresa_id = ${empresaId} AND paso = ${paso}`;
       if (!r.count) throw new ErrorTramite("Abre primero la lista de pasos.");
