@@ -20,10 +20,15 @@ test("el QR leído coincide con el enlace del XML (>= 250 mil y consumo)", async
     const url = urlDelQr(d, "certecf");
     assert.equal(d.codigo, "ABCdef");
     if (tipo === "32" && total === "1180.00") assert.match(url, /^https:\/\/fc\.dgii\.gov\.do\/certecf\/ConsultaTimbreFC\?RncEmisor=133097346&ENCF=E320000000101&MontoTotal=1180\.00&CodigoSeguridad=ABCdef$/);
-    else assert.match(url, /^https:\/\/ecf\.dgii\.gov\.do\/certecf\/ConsultaTimbre\?RncEmisor=133097346&RncComprador=131880681&ENCF=E\d+&FechaEmision=22-12-2026&MontoTotal=[\d.]+&FechaFirma=22-12-2026%2010%3A00%3A00&CodigoSeguridad=ABCdef$/);
+    else assert.match(url, /^https:\/\/ecf\.dgii\.gov\.do\/certecf\/ConsultaTimbre\?RncEmisor=133097346&RncComprador=131880681&ENCF=E\d+&FechaEmision=22-12-2026&MontoTotal=[\d.]+&FechaFirma=22-12-2026%2010:00:00&CodigoSeguridad=ABCdef$/);
     const png = PNG.sync.read(Buffer.from((await QRCode.toDataURL(url, { errorCorrectionLevel: "M", margin: 2, width: 360 })).split(",")[1], "base64"));
     assert.equal(jsQR(new Uint8ClampedArray(png.data), png.width, png.height)?.data, url);
     const pdf = await pdfImpreso(d, "certecf", null);
     assert.equal(pdf.subarray(0, 4).toString(), "%PDF");
   }
+});
+
+test("32 y 34 no llevan fecha de vencimiento en la impresión", async () => {
+  const { SIN_VENCIMIENTO } = await import("../lib/ecf-impresa.ts");
+  assert.deepEqual([...SIN_VENCIMIENTO].sort(), ["32", "34"]);
 });
