@@ -101,7 +101,7 @@ test("Contabilidad tiene todas las herramientas de Empire, aunque se esté en ot
   assert.ok(enlacesDe(con, "contabilidad").some((x) => x.ruta === "/fiscal/retenciones"));
   assert.deepEqual(con.find((s) => s.clave === "contabilidad").grupos.filter((g) => g.plegable).map((g) => g.titulo),
     ["Presupuesto", "Bancos", "Asientos y libros", "Estados financieros", "Impuestos", "Reportes", "Configuración"]);
-  assert.deepEqual(con.find((s) => s.clave === "contabilidad").grupos[0].enlaces.map((x) => x.nombre), ["Resumen"]);
+  assert.deepEqual(con.find((s) => s.clave === "contabilidad").grupos[0].enlaces.map((x) => x.nombre), ["Cargar gasto", "Resumen"]);
   assert.equal(enlacesDe(con, "contabilidad").some((x) => /Empire/.test(x.nombre)), false, "no se repite «Empire»");
 });
 

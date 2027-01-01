@@ -78,6 +78,8 @@ test("tarea fija → bitácora → reporte; mensaje automático por correo, con 
     });
     assert.equal(fijas.length, 1);
     await conUsuario(usuario, (tx) => marcarTarea(tx, { firmaId: firma, tareaId: fijas[0].id, hecha: true, usuarioId: usuario, hoy: "2026-12-15" }));
+    // La gestión nace con la fecha de hoy de verdad; la prueba la deja en el mes del reporte.
+    await sql`UPDATE gestiones SET fecha = '2026-12-15' WHERE empresa_id = ${conCorreo}`;
     assert.equal(await conEmpresa(conCorreo, (tx) => generarReporte(tx, conCorreo, "202612", usuario, hoy)), true);
     const [r] = await sql`SELECT estado, datos FROM reportes_mensuales WHERE empresa_id = ${conCorreo}`;
     assert.equal(r.estado, "aprobado");

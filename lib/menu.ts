@@ -147,7 +147,7 @@ function contabilidad(d: DatosMenu, firma: string, empire: Propia | null, e: (ru
   // Solo quien administra ve la contabilidad y el presupuesto; la facturación tiene su propio menú (11-dic-2026). Va por grupos que se
   // abren y se cierran, con el presupuesto primero (correcciones del 12-dic).
   if (empire && d.pestanasPropia !== false && d.admin) {
-    agregar(undefined, [e("", "Resumen")]);
+    agregar(undefined, [{ href: `${firma}/empire/cargar-gasto`, nombre: "Cargar gasto" }, e("", "Resumen")]);
     const propias = pestanas(empire, d.pestanasPropia);
     const de = (...rutas: string[]) => rutas.map((r) => propias.find((p) => p.enlace.ruta === r)?.enlace ?? null);
     const firmaEnlace = (ruta: string, nombre: string) => ({ href: firma + ruta, nombre });

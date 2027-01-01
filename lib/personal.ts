@@ -21,20 +21,22 @@ export async function cuentasPersonales(tx: Tx): Promise<CuentaPersonal[]> {
   return f.map((x) => ({ id: x.id, nombre: x.nombre, banco: x.banco, numero: x.numero, paraQue: x.para_que, saldo: aCentavos(x.saldo) }));
 }
 
-export type MovimientoPersonal = { id: string; cuentaId: string; fecha: string; monto: bigint; tipo: string; concepto: string; deEmpresa: boolean };
+export type MovimientoPersonal = { id: string; cuentaId: string; fecha: string; monto: bigint; tipo: string; concepto: string; deEmpresa: boolean; foto: boolean };
 export async function movimientosPersonales(tx: Tx, limite = 200): Promise<MovimientoPersonal[]> {
-  const f = await tx<{ id: string; cuenta_id: string; fecha: string; monto: string; tipo: string; concepto: string; salida_id: string | null }[]>`
-    SELECT m.id, m.cuenta_id, to_char(m.fecha, 'YYYY-MM-DD') AS fecha, m.monto::text, m.tipo, m.concepto, m.salida_id
+  const f = await tx<{ id: string; cuenta_id: string; fecha: string; monto: string; tipo: string; concepto: string; salida_id: string | null; foto: boolean }[]>`
+    SELECT m.id, m.cuenta_id, to_char(m.fecha, 'YYYY-MM-DD') AS fecha, m.monto::text, m.tipo, m.concepto, m.salida_id,
+           EXISTS (SELECT 1 FROM fotos_personales f WHERE f.movimiento_id = m.id) AS foto
       FROM movimientos_personales m LEFT JOIN salidas s ON s.id = m.salida_id
      WHERE ${tx.unsafe(VIVOS)} ORDER BY m.fecha DESC, m.creado DESC LIMIT ${limite}`;
-  return f.map((x) => ({ id: x.id, cuentaId: x.cuenta_id, fecha: x.fecha, monto: aCentavos(x.monto), tipo: x.tipo, concepto: x.concepto, deEmpresa: !!x.salida_id }));
+  return f.map((x) => ({ id: x.id, cuentaId: x.cuenta_id, fecha: x.fecha, monto: aCentavos(x.monto), tipo: x.tipo, concepto: x.concepto, deEmpresa: !!x.salida_id, foto: x.foto }));
 }
 
 async function anotar(tx: Tx, empresaId: string, usuarioId: string, d: { cuentaId: string; fecha: string; monto: bigint; tipo: string; concepto: string; salidaId?: string | null }) {
   const [c] = await tx<{ id: string }[]>`SELECT id FROM cuentas_personales WHERE id = ${d.cuentaId} AND activa`;
   if (!c) throw new ErrorPresupuesto("Esa cuenta personal no existe.");
-  await tx`INSERT INTO movimientos_personales (empresa_id, cuenta_id, fecha, monto, tipo, concepto, salida_id, creado_por)
-           VALUES (${empresaId}, ${d.cuentaId}, ${d.fecha}, ${deCentavos(d.monto)}, ${d.tipo}, ${d.concepto.slice(0, 200)}, ${d.salidaId ?? null}, ${usuarioId})`;
+  const [{ id }] = await tx<{ id: string }[]>`INSERT INTO movimientos_personales (empresa_id, cuenta_id, fecha, monto, tipo, concepto, salida_id, creado_por)
+           VALUES (${empresaId}, ${d.cuentaId}, ${d.fecha}, ${deCentavos(d.monto)}, ${d.tipo}, ${d.concepto.slice(0, 200)}, ${d.salidaId ?? null}, ${usuarioId}) RETURNING id`;
+  return id;
 }
 
 export async function crearCuentaPersonal(tx: Tx, empresaId: string, usuarioId: string, d: {
@@ -54,7 +56,7 @@ export async function crearCuentaPersonal(tx: Tx, empresaId: string, usuarioId: 
 export async function anotarPersonal(tx: Tx, empresaId: string, usuarioId: string, d: { cuentaId: string; fecha: string; monto: bigint; entra: boolean; concepto: string }) {
   if (d.monto <= 0n) throw new ErrorPresupuesto("Escribe el monto.");
   if (!d.concepto.trim()) throw new ErrorPresupuesto("Escribe de qué es.");
-  await anotar(tx, empresaId, usuarioId, { ...d, monto: d.entra ? d.monto : -d.monto, tipo: d.entra ? "ingreso" : "gasto", concepto: d.concepto.trim() });
+  return anotar(tx, empresaId, usuarioId, { ...d, monto: d.entra ? d.monto : -d.monto, tipo: d.entra ? "ingreso" : "gasto", concepto: d.concepto.trim() });
 }
 
 export async function ajustarPersonal(tx: Tx, empresaId: string, usuarioId: string, d: { cuentaId: string; fecha: string; saldoBanco: bigint }) {

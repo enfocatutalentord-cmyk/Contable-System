@@ -33,7 +33,7 @@ Reglas:
 - dudosos: los campos que devolviste pero cuya lectura no es segura (borroso, cortado, tachado).`;
 
 export type Lectura = { esFactura: boolean; legible: boolean; nombreEmisor: string | null; rncEmisor: string | null; nombreComprador: string | null; rncComprador: string | null;
-  ncf: string | null; fecha: string | null; subtotal: string | null; itbis: string | null; total: string | null; dudosos: CampoIa[] };
+  ncf: string | null; fecha: string | null; subtotal: string | null; itbis: string | null; total: string | null; dudosos: CampoIa[]; tipoGasto?: string | null };
 
 // Saca el texto de la respuesta: el paso «model_output» (puede haber antes uno de razonamiento).
 export function textoDeRespuesta(r: unknown): string {
@@ -65,18 +65,27 @@ export function interpretar(crudo: unknown): Lectura {
   };
 }
 
+// Para «Cargar gasto»: también puede ser un comprobante de transferencia o un recibo, y se pide el tipo de gasto entre los de la firma.
+const DE_GASTO = `
+Aquí también puede ser un comprobante de transferencia o depósito, o un recibo sin valor fiscal: llena fecha, total y en nombre_emisor a quién se le pagó.`;
+const conTipos = (tipos: string[]) => ({
+  esquema: { ...ESQUEMA, properties: { ...ESQUEMA.properties, tipo_gasto: nulo({ type: "string", enum: tipos }) }, required: [...ESQUEMA.required, "tipo_gasto"] },
+  texto: `${INSTRUCCIONES}${DE_GASTO}\n- tipo_gasto: el de la lista que mejor describa lo que se pagó; null si ninguno es claro.`,
+});
+
 export const iaDisponible = () => !!process.env.GEMINI_API_KEY;
 
 // Envía el archivo. Los mensajes de error no llevan la llave ni el contenido.
-export async function leerFactura(archivo: { tipo: string; bytes: Uint8Array }, o: { llave?: string; pedir?: typeof fetch; url?: string; esperaMs?: number } = {}): Promise<Lectura> {
+export async function leerFactura(archivo: { tipo: string; bytes: Uint8Array }, o: { llave?: string; pedir?: typeof fetch; url?: string; esperaMs?: number; tipos?: string[] } = {}): Promise<Lectura> {
   const llave = o.llave ?? process.env.GEMINI_API_KEY;
   if (!llave) throw new ErrorLectura("La llave de IA no está puesta en este ambiente.");
   const parte = archivo.tipo === "application/pdf" ? "document" : "image";
   const url = o.url ?? ((!process.env.VERCEL && process.env.GEMINI_URL_PRUEBA) || URL_IA); // la de prueba solo fuera de Vercel
+  const pedido = o.tipos?.length ? conTipos(o.tipos) : { esquema: ESQUEMA, texto: INSTRUCCIONES };
   const cuerpo = JSON.stringify({
     model: MODELO_IA, generation_config: { thinking_level: "minimal" },
-    input: [{ type: parte, data: Buffer.from(archivo.bytes).toString("base64"), mime_type: archivo.tipo }, { type: "text", text: INSTRUCCIONES }],
-    response_format: { type: "text", mime_type: "application/json", schema: ESQUEMA },
+    input: [{ type: parte, data: Buffer.from(archivo.bytes).toString("base64"), mime_type: archivo.tipo }, { type: "text", text: pedido.texto }],
+    response_format: { type: "text", mime_type: "application/json", schema: pedido.esquema },
   });
   let r!: Response;
   // Google a veces responde 503 («alta demanda») por unos segundos: se reintenta antes de rendirse.
@@ -105,7 +114,9 @@ export async function leerFactura(archivo: { tipo: string; bytes: Uint8Array }, 
     if (e instanceof ErrorLectura) throw e;
     throw new ErrorLectura("La IA devolvió algo que no se entiende. Inténtalo de nuevo.");
   }
-  return interpretar(json);
+  const lectura = interpretar(json);
+  const tipo = (json as { tipo_gasto?: unknown }).tipo_gasto;
+  return o.tipos ? { ...lectura, tipoGasto: typeof tipo === "string" && o.tipos.includes(tipo) ? tipo : null } : lectura;
 }
 
 export type Actuales = { rnc: string | null; nombre: string | null; ncf: string | null; fecha: string | null; subtotal: string | null; itbis: string | null; total: string | null };

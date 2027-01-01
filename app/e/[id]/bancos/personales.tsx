@@ -36,7 +36,8 @@ export function Personales({ fid, cuentas, movimientos }: { fid: string; cuentas
               <tbody>
                 {suyos.map((m) => (
                   <tr key={m.id}>
-                    <td>{verFecha(m.fecha)}</td><td>{m.concepto}</td>
+                    <td>{verFecha(m.fecha)}</td>
+                    <td>{m.concepto}{m.foto && <> · <a href={`/firma/${fid}/empire/cargar-gasto/foto/${m.id}`} target="_blank" rel="noreferrer">Ver foto</a></>}</td>
                     <td className="num">{m.monto > 0n ? verMonto(m.monto) : ""}</td><td className="num">{m.monto < 0n ? verMonto(-m.monto) : ""}</td>
                     <td>{!m.deEmpresa && <Formulario accion={quitarPersonalAccion.bind(null, fid, m.id)} boton="Quitar" className="fila boton-chico"><></></Formulario>}</td>
                   </tr>

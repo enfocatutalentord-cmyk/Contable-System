@@ -183,7 +183,7 @@ test("cierre del ejercicio 2025: propuesta, asiento, bloqueo, traspaso y deshace
   assert.equal(p.resultado, 500000n);
   assert.deepEqual(p.lineas.map((l) => [l.codigo, l.debe, l.haber]), [["410101", 500000n, 0n]]);
   const cerrar = (fin) => leer((tx) => cerrarEjercicio(tx, { empresaId: empresa, fin, mesCierre: 12, cuentaResultadoId: cuentas["310302"], usuarioId: ana }));
-  await assert.rejects(cerrar("2026-12-31"), /todavía no ha terminado/);
+  await assert.rejects(cerrar(`${new Date().getFullYear()}-12-31`), /todavía no ha terminado/);
   await assert.rejects(cerrar("2025-11-30"), /no es el fin de un ejercicio/);
   await cerrar("2025-12-31");
   await assert.rejects(cerrar("2025-12-31"), /ya está cerrado/);
