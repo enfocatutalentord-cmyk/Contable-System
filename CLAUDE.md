@@ -1921,8 +1921,9 @@ Ojo: con FORCE RLS, consultar las tablas con `psql` como dueño devuelve 0 filas
   sueldo ni gasto; se liquida al cierre) más el movimiento personal. El ahorro repartido suma a la meta pero no cuenta como el ahorro
   presupuestado del mes en que se mueve. «Deshacer el reparto» anula sus transferencias. **Por confirmar:** que «producido» sea lo cobrado
   (no lo facturado) y, con la contadora, que lo que va a lo personal sea cuenta de la socia.
-- **Fases 2 y 3 · Entrega 9 · Resumen y Reportes** («Sí, empieza la 9», 1-ene-2027; sin migración; rama `claude/rediseno-sistema-firma-634271`,
-  **sin publicar**). El Resumen de Empire (`app/e/[id]/resumen-empire.tsx`, `lib/resumen-contable.ts`) se elige por mes o año y se baja en PDF
+- **Fases 2 y 3 · Entrega 9 · Resumen y Reportes** («Sí, empieza la 9», 1-ene-2027; sin migración; **en `main` y producción el 1-ene-2027**,
+  «Publica», `e44b2d7`; comprobado sin sesión: Vercel terminó bien, entrar, registro y recuperar abren, las pantallas nuevas piden entrar,
+  una dirección inventada da 404 y la tarea diaria y la entrada de Vendario responden 401; falta revisarla con la cuenta real). El Resumen de Empire (`app/e/[id]/resumen-empire.tsx`, `lib/resumen-contable.ts`) se elige por mes o año y se baja en PDF
   (`/firma/[fid]/empire/resumen`): ingresos cobrados y facturados, gastos contra presupuesto, ganancia, dinero en bancos con la última
   conciliación, presupuesto contra real, 12 meses, por cobrar, próximos pagos, impuestos del mes, nómina **estimada** con los sueldos de hoy
   (la real llega con Laboral, entrega 10) y avisos solo de contabilidad. Solo quien administra y ve el negocio; quien solo factura ve
