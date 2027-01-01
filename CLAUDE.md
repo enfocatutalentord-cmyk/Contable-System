@@ -1971,3 +1971,7 @@ Ojo: con FORCE RLS, consultar las tablas con `psql` como dueño devuelve 0 filas
   los títulos de la pestaña. La 13 va en partes; faltan: asistente de arranque y plantillas listas; tareas según la iguala y recordatorios
   automáticos; Inicio ajustable; correo a tarea; respaldo diario (ojo: a unos 181 MB por copia, 30 días no caben en los 500 MB gratis de
   GitHub: decidir cuántas guardar o pagar espacio).
+- **Fases 2 y 3 · Entrega 13b · Inicio ajustable** («Sí, empiézalo», 1-ene-2027; **migración 160**; en la rama, sin publicar). Botón
+  «Elegir mis cuadros» en el Inicio de la firma: cada persona marca los cinco cuadros y «Cobros», «Otros avisos» y «Por aprobar»; solo
+  cambia el suyo (`miembros_firma.inicio_ocultos`). Lo escondido con algo vencido o de hoy sigue nombrado debajo, y «Lo más urgente» no se
+  quita. No se puede cambiar el orden.

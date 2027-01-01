@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { CUADROS, estadoItem, masUrgentes, nombreCategoria, OTRAS, resumenDe, saludoDe, type Item } from "@/lib/inicio-tarjetas";
+import { CUADROS, ELEGIBLES, estadoItem, masUrgentes, nombreCategoria, OTRAS, resumenDe, saludoDe, type Item } from "@/lib/inicio-tarjetas";
 import { Formulario } from "@/app/formulario";
 import { devolverPendiente } from "../pendientes-hechos-acciones";
+import { guardarCuadrosInicio } from "../inicio-acciones";
 import { Panel, Vacio } from "@/app/ui/componentes";
 import { Icono } from "@/app/ui/icono";
 import { accesoEmpresa, accesoFirma, soloCliente } from "@/lib/acceso";
@@ -97,7 +98,13 @@ export default async function InicioFirma({ params, searchParams }: {
     const q = new URLSearchParams({ ...(u ? { u } : {}), ...extra }).toString();
     return q ? `${ruta}?${q}` : ruta;
   };
-  const otrasCuentas = Object.keys(OTRAS).map((c) => ({ clave: c, n: deCategoria(c).filter(tocaYa).length })).filter((x) => x.n > 0);
+  // Los cuadros que esta persona escondió (entrega 13b). Lo escondido que tenga algo vencido o de hoy sigue nombrado debajo, para que no se pierda.
+  const [mio] = equipo ? await db()<{ inicio_ocultos: string[] }[]>`SELECT inicio_ocultos FROM miembros_firma WHERE firma_id = ${fid} AND usuario_id = ${usuario.id}` : [];
+  const ocultos = new Set(mio?.inicio_ocultos ?? []);
+  const cuadros = CUADROS.filter((c) => !ocultos.has(c.clave));
+  const otrasCuentas = Object.keys(OTRAS).map((c) => ({ clave: c, n: deCategoria(c).filter(tocaYa).length })).filter((x) => x.n > 0 && !ocultos.has(x.clave));
+  const escondidos = ELEGIBLES.filter((c) => ocultos.has(c.clave))
+    .map((c) => ({ ...c, n: c.clave === "aprobar" ? porAprobar : deCategoria(c.clave).filter(tocaYa).length })).filter((c) => c.n > 0);
   const lineas = (l: Item[]) => <ListaPendientes items={l} abiertas={abiertas} ctx={ctx} />;
   return (
     <>
@@ -181,7 +188,7 @@ export default async function InicioFirma({ params, searchParams }: {
       {equipo && pestana === "hoy" && (
         <>
           <div className="inicio-tarjetas">
-            {CUADROS.map((c) => {
+            {cuadros.map((c) => {
               const r = resumenDe(deCategoria(c.clave), hoy);
               const titulo = c.clave === "tareas" && administra && u !== usuario.id ? (u ? "Tareas para hoy" : "Tareas del equipo para hoy") : c.titulo;
               return (
@@ -198,13 +205,30 @@ export default async function InicioFirma({ params, searchParams }: {
               );
             })}
           </div>
-          {(otrasCuentas.length > 0 || porAprobar > 0) && (
+          {(otrasCuentas.length > 0 || (porAprobar > 0 && !ocultos.has("aprobar"))) && (
             <p className="inicio-otras">
               <span className="sub">También:</span>
               {otrasCuentas.map((o) => <Link key={o.clave} className="ui-pastilla" aria-current={ver === o.clave} href={`${enlace({ ver: o.clave })}#lista`}>{OTRAS[o.clave]} {o.n}</Link>)}
-              {porAprobar > 0 && <Link className="ui-pastilla" href={`${ruta}/aprobaciones`}>Por aprobar {porAprobar}</Link>}
+              {porAprobar > 0 && !ocultos.has("aprobar") && <Link className="ui-pastilla" href={`${ruta}/aprobaciones`}>Por aprobar {porAprobar}</Link>}
             </p>
           )}
+          {escondidos.length > 0 && (
+            <p className="inicio-otras">
+              <span className="sub">Con pendientes en cuadros que escondiste:</span>
+              {escondidos.map((o) => <Link key={o.clave} className="ui-pastilla" href={o.clave === "aprobar" ? `${ruta}/aprobaciones` : `${enlace({ ver: o.clave })}#lista`}>{o.titulo} {o.n}</Link>)}
+            </p>
+          )}
+          <details className="inicio-elegir">
+            <summary className="ui-boton chico">Elegir mis cuadros</summary>
+            <p className="sub">Marca lo que quieres ver en tu Inicio. Solo cambia el tuyo.</p>
+            <Formulario accion={guardarCuadrosInicio.bind(null, fid)} boton="Guardar mi Inicio" className="fila">
+              {ELEGIBLES.map((c) => (
+                <label key={c.clave} style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: "1 1 100%" }}>
+                  <input type="checkbox" name="cuadro" value={c.clave} defaultChecked={!ocultos.has(c.clave)} style={{ minHeight: 0 }} /> {c.titulo}
+                </label>
+              ))}
+            </Formulario>
+          </details>
         </>
       )}
 

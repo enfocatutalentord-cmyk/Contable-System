@@ -12,6 +12,11 @@ export const CUADROS = [
 export const OTRAS: Record<string, string> = { cobros: "Cobros", otros: "Otros avisos" };
 export const nombreCategoria = (c: string) => CUADROS.find((x) => x.clave === c)?.titulo ?? OTRAS[c] ?? c;
 
+// Lo que cada persona puede quitar de su Inicio (fase 2, entrega 13b). «Lo más urgente» no se quita: es la red de seguridad.
+export const ELEGIBLES: { clave: string; titulo: string }[] = [...CUADROS, ...Object.entries(OTRAS).map(([clave, titulo]) => ({ clave, titulo })), { clave: "aprobar", titulo: "Por aprobar" }];
+// Lo desmarcado en «Elegir mis cuadros».
+export const ocultosDe = (marcados: string[]) => ELEGIBLES.map((x) => x.clave).filter((c) => !marcados.includes(c));
+
 export type Item = {
   id: string; categoria: string; texto: string; cliente: string; fecha: string | null; enEspera: boolean;
   responsableId: string | null; responsable: string | null; enlace: string | null;
