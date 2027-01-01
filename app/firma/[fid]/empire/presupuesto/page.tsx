@@ -4,7 +4,9 @@ import { SubirPresupuesto } from "@/app/subir-presupuesto";
 import { Chip, Cifra, Cifras, Pagina, Panel, type Tono } from "@/app/ui/componentes";
 import { accesoFirma, esUuid } from "@/lib/acceso";
 import { FORMAS_PAGO, TIPOS_GASTO } from "@/lib/compras";
-import { FRECUENCIAS } from "@/lib/cuotas";
+import { alMes, FRECUENCIAS, planDeCuotas } from "@/lib/cuotas";
+import { cuentasContra } from "@/lib/deuda-asiento";
+import { planDelAnio } from "@/lib/plan-presupuesto";
 import { movimientosDeBancos, TIPOS_MOVIMIENTO } from "@/lib/movimientos-firma";
 import { listarPlan, prepararPlan } from "@/lib/plan-pagos";
 import { deudaPorCliente } from "@/lib/cxc";
@@ -14,11 +16,11 @@ import { estadoResultados, inicioEjercicio } from "@/lib/estados";
 import { hoyISO, verFecha, verMonto } from "@/lib/montos";
 import {
   categoriasDe, cuentasFiscales, CLASES, claveMonto, type Clase, desviacion, diasDelMes, estadoPartida, GRUPOS_INGRESO, igualasEsperadas, ingresosDelAnio, MESES, metaDiaria, metaQuincenal,
-  montosDelAnio, necesidadDelMes, realDelAnio, sembrarCategorias, sumar, totalIngresos, type GrupoIngreso,
+  montosDelAnio, montosEscritos, necesidadDelMes, realDelAnio, sembrarCategorias, sumar, totalIngresos, type GrupoIngreso,
 } from "@/lib/presupuesto";
 import { bancosDelPresupuesto, comprasPorPagar, estadoDeBanco } from "@/lib/presupuesto-centro";
 import { cuentasDePresupuesto, ingresosPorCliente, listarDeudas, listarMetas } from "@/lib/presupuesto-metas";
-import { ingresosPorPartida } from "@/lib/presupuesto-partidas";
+import { cuentasDeIngreso, ingresosPorPartida } from "@/lib/presupuesto-partidas";
 import { listarPendientes } from "@/lib/presupuesto-pendientes";
 import { fueraDelMes, reglaPresupuesto } from "@/lib/regla-presupuesto";
 import { CATEGORIAS_PERSONALES, cuentasParaSalida } from "@/lib/salidas";
@@ -31,7 +33,8 @@ import { anotarGastoAccion, descartarPendienteAccion, marcarPagadoAccion, pagarC
 import {
   copiarMesAccion, registrarDeudaAccion, registrarFacturaAccion, registrarPersonalAccion, registrarPorPagarAccion, registrarTraspasoAccion,
 } from "../../../registrar-acciones";
-import { PestanasPresupuesto, VISTAS, type Vista } from "./pestanas";
+import { PanelDeudas, PanelMetas, PanelMontos, PanelPlan, Partidas } from "./formularios";
+import { VISTAS_PRESUPUESTO as VISTAS, type Vista } from "@/lib/vistas-presupuesto";
 import { Registrar } from "./registrar";
 
 export const metadata = { title: "Presupuesto · Empire Tax & Legal" };
@@ -93,7 +96,10 @@ export default async function Presupuesto({ params, searchParams }: {
       metas: await listarMetas(tx, hoy), deudas: await listarDeudas(tx, hoy),
       clientes: await ingresosPorCliente(tx, inicioMes, finMes),
       regla: await reglaPresupuesto(tx), fuera: await fueraDelMes(tx, anio, mes),
-      suplidores: (await cuentasDePresupuesto(tx)).suplidores, plan: await listarPlan(tx), fiscales: await cuentasFiscales(tx),
+      cuentas: await cuentasDePresupuesto(tx), plan: await listarPlan(tx), fiscales: await cuentasFiscales(tx),
+      comprometido: await planDelAnio(tx, anio), escritos: await montosEscritos(tx, anio), contra: await cuentasContra(tx),
+      cuentasIngreso: await cuentasDeIngreso(tx), todosIngreso: await categoriasDe(tx, "ingreso", false),
+      tiposMeta: (await categoriasDe(tx, "meta")).map((x) => x.nombre),
       movimientos: ver === "movimientos" ? await movimientosDeBancos(tx, { desde: inicioMes, hasta: finMes, ...filtro }) : [],
     };
   });
@@ -245,13 +251,58 @@ export default async function Presupuesto({ params, searchParams }: {
     ...otras.map(([k, v]) => ({ nombre: k, p: 0n, r: v })),
   ].filter((x) => x.p > 0n || x.r > 0n).sort((a, b) => (b.r > a.r ? 1 : b.r < a.r ? -1 : b.p > a.p ? 1 : -1));
   const fiscales = d.fiscales;
+
+  // Fase 2, entrega 3: las líneas de ingresos y de gastos del mes, con lo presupuestado, lo real y cuándo se paga.
+  const otrosPorNombre = d.otrosIngresos.reduce((a, x) => a + x.monto, 0n);
+  const grupos = (Object.keys(GRUPOS_INGRESO) as GrupoIngreso[]).filter((g) => g !== "otros").map((g) => {
+    const nombre = GRUPOS_INGRESO[g];
+    const escrito = presup("ingreso", nombre);
+    return { nombre, clase: g === "igualas" ? "Fijo" : "Variable", sePaga: g === "igualas" ? "25 al 30" : "—", p: escrito || (g === "igualas" ? d.esperado.facturado : 0n), r: ing[g], siempre: g === "igualas" || g === "servicios" };
+  });
+  const lineasIngreso = [
+    ...grupos,
+    ...d.partidasIngreso.map((x) => ({ nombre: x.nombre, clase: "Variable", sePaga: "—", p: presup("ingreso", x.nombre), r: deCategoria(new Map(d.otrosIngresos.map((o) => [o.nombre, o.monto])), x.nombre), siempre: true })),
+    { nombre: GRUPOS_INGRESO.otros, clase: "Variable", sePaga: "—", p: 0n, r: ing.otros - otrosPorNombre, siempre: false },
+  ].filter((x) => x.siempre || x.p > 0n || x.r !== 0n);
+  const presIngresos = lineasIngreso.reduce((a, x) => a + x.p, 0n);
+  const libre = presIngresos - presOficina - presDeuda - presAhorro;
+  const sePaga = (categoria: string) => [...new Set(d.plan.filter((x) => x.categoria.trim().toUpperCase() === categoria.trim().toUpperCase())
+    .map((x) => (x.frecuencia === "quincenal" ? "15 y 30" : x.frecuencia === "mensual" ? `Día ${Number(x.primera.slice(8))}` : FRECUENCIAS[x.frecuencia])))].join(", ") || "—";
+  const claseDe = (nombre: string) => { const c = categorias.find((x) => x.nombre === nombre); return c ? CLASES[c.clase] : "—"; };
+  const lineasGasto = [...barras].sort((a, b) => (b.p > a.p ? 1 : b.p < a.p ? -1 : b.r > a.r ? 1 : -1));
+  const cuotasDelMes = deudas.filter((x) => x.aprobada && x.primera).map((x) => ({
+    x, monto: planDeCuotas(x.primera!, x.inicial, x.pagoMensual, x.frecuencia).filter((q) => q.fecha >= inicioMes && q.fecha <= finMes).reduce((a, q) => a + q.monto, 0n),
+  })).filter((q) => q.monto > 0n);
+  const metasDelMes = d.metas.filter((m) => m.activa && m.aportePlan > 0n);
+  const avance = (p: bigint, r: bigint, esIngreso: boolean) => {
+    const pct = p > 0n ? Math.max(0, Math.min(100, Number((r * 100n) / p))) : r > 0n ? 100 : 0;
+    const clase = esIngreso ? "" : p > 0n && r > p ? "peligro" : p > 0n && r * 10n >= p * 9n ? "aviso" : p === 0n && r > 0n ? "peligro" : "";
+    return <div className={`barra-gasto sola ${clase}`}><span className="riel" role="img" aria-label={`${pct} %`}><span style={{ width: `${pct}%` }} /></span></div>;
+  };
+  const tablaLineas = (titulo: string, lineas: { nombre: string; clase: string; sePaga: string; p: bigint; r: bigint }[], esIngreso: boolean) => (
+    <div className="ui-tabla">
+      <table>
+        <thead><tr><th>{titulo}</th><th>Clase</th><th>{esIngreso ? "Se cobra" : "Se paga"}</th><th className="num">Presupuestado</th><th className="num">Real</th><th className="num">{esIngreso ? "Falta" : "Disponible"}</th><th>Avance</th></tr></thead>
+        <tbody>
+          {lineas.map((x) => (
+            <tr key={x.nombre}><td>{x.nombre}</td><td>{x.clase}</td><td>{x.sePaga}</td><td className="num">{verMonto(x.p)}</td><td className="num">{verMonto(x.r)}</td><td className="num">{verMonto(x.p - x.r)}</td><td>{avance(x.p, x.r, esIngreso)}</td></tr>
+          ))}
+          {lineas.length === 0 && <tr><td colSpan={7} className="sub">Todavía no hay montos ni movimientos en este mes.</td></tr>}
+          <tr style={{ fontWeight: 700 }}>
+            <td colSpan={3}>Total</td><td className="num">{verMonto(lineas.reduce((a, x) => a + x.p, 0n))}</td><td className="num">{verMonto(lineas.reduce((a, x) => a + x.r, 0n))}</td>
+            <td className="num">{verMonto(lineas.reduce((a, x) => a + x.p - x.r, 0n))}</td><td />
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  );
   const registrar = (
     <Registrar
       key={`${sp.registrar ?? ""}-${sp.pendiente ?? ""}-${sp.monto ?? ""}-${sp.fecha ?? ""}`}
       inicial={{ que: sp.registrar, monto: sp.monto?.slice(0, 20), fecha: /^\d{4}-\d{2}-\d{2}$/.test(sp.fecha ?? "") ? sp.fecha : undefined, banco: filtro.bancoId ?? undefined, pendiente: sp.pendiente && esUuid(sp.pendiente) ? sp.pendiente : undefined, nombre: sp.nombre?.slice(0, 200), categoria: sp.categoria?.slice(0, 80) }}
       datos={{
         categorias: categorias.map((c) => ({ nombre: c.nombre, cuentaId: c.cuentaId, fiscal: !!c.cuentaId && fiscales.has(c.cuentaId) })),
-        gastos: d.opciones.gastos, efectivo: d.opciones.efectivo, socias: d.opciones.socias, suplidores: d.suplidores,
+        gastos: d.opciones.gastos, efectivo: d.opciones.efectivo, socias: d.opciones.socias, suplidores: d.cuentas.suplidores,
         deudas: deudas.filter((x) => x.deNegocio).map((x) => ({ id: x.id, acreedor: x.acreedor, cuota: verMonto(x.pagoMensual), saldo: verMonto(x.saldo) })),
         ingresos: d.partidasIngreso.map((x) => ({ id: x.id, nombre: x.nombre })), metas: d.metas.filter((x) => x.activa).map((x) => ({ id: x.id, nombre: x.nombre })),
         personales: CATEGORIAS_PERSONALES, tiposGasto: Object.entries(TIPOS_GASTO), frecuencias: Object.entries(FRECUENCIAS),
@@ -267,12 +318,11 @@ export default async function Presupuesto({ params, searchParams }: {
 
   return (
     <Pagina
-      migas={[{ texto: "Contabilidad" }, { texto: "Presupuesto" }]}
-      titulo="Presupuesto"
+      migas={[{ texto: "Contabilidad" }, { texto: "Presupuesto", href: base }, { texto: VISTAS.find(([k]) => k === ver)![1] }]}
+      titulo={VISTAS.find(([k]) => k === ver)![1]}
       descripcion="Aquí se maneja la oficina: lo que entra, lo que hay que pagar y lo que se gasta, mes por mes. Es el mismo registro de la contabilidad: cada pago cae en su cuenta y mueve su banco. Lo cobrado de las facturas entra solo; solo lo cobrado cuenta como ingreso."
       acciones={registrar}
     >
-      <PestanasPresupuesto firmaId={fid} actual={ver} mes={vista} />
       <nav className="ui-pastillas" aria-label="Mes" style={{ marginBottom: 14, alignItems: "center" }}>
         <Link className="ui-pastilla" href={enlace(a0, m0)} aria-label="Mes anterior">←</Link>
         <strong style={{ minWidth: 150, textAlign: "center" }}>{MESES[mes - 1]} {anio}</strong>
@@ -313,8 +363,8 @@ export default async function Presupuesto({ params, searchParams }: {
           </div>
         </Panel>
 
-            <Panel abierto titulo={`Gastos por categoría · ${nombreMes}`} total={`RD$ ${verMonto(realOficina)} de ${verMonto(presOficina)}`}>
-              {barras.length === 0 && <p className="sub" style={{ margin: 0 }}>Todavía no hay gastos ni montos en este mes. Escríbelos en <Link href={`${configurar}?anio=${anio}&mes=${mes}#montos`}>Configuración</Link>.</p>}
+            <Panel titulo={`Gastos por categoría · ${nombreMes}`} total={`RD$ ${verMonto(realOficina)} de ${verMonto(presOficina)}`}>
+              {barras.length === 0 && <p className="sub" style={{ margin: 0 }}>Todavía no hay gastos ni montos en este mes. Escríbelos en <Link href={`${base}?ver=presupuesto&${vista}#montos`}>Presupuesto</Link>.</p>}
               {barras.map((x) => {
                 const est = estadoPartida(x.p, x.r);
                 const ancho = x.p > 0n ? Math.min(100, Number((x.r * 100n) / x.p)) : 100;
@@ -327,7 +377,7 @@ export default async function Presupuesto({ params, searchParams }: {
                 );
               })}
             </Panel>
-            <Panel abierto titulo="Próximos pagos (7 días)" total={`RD$ ${verMonto(proximos.reduce((a, x) => a + x.monto, 0n))}`} acciones={<Link className="ui-boton chico" href={`${base}?ver=por-pagar&${vista}`}>Ver todo lo por pagar</Link>}>
+            <Panel titulo="Próximos pagos (7 días)" total={`RD$ ${verMonto(proximos.reduce((a, x) => a + x.monto, 0n))}`} acciones={<Link className="ui-boton chico" href={`${base}?ver=por-pagar&${vista}`}>Ver todo lo por pagar</Link>}>
               {proximos.length === 0 ? <p className="sub" style={{ margin: 0 }}>No hay pagos en los próximos 7 días.</p> : (
                 <div className="ui-tabla"><table>
                   <thead><tr><th>Vence</th><th>Qué</th><th className="num">RD$</th></tr></thead>
@@ -405,13 +455,25 @@ export default async function Presupuesto({ params, searchParams }: {
             </table>
           </div>
         </Panel>
-        <Panel titulo="Ingresos del mes por cliente" total={`RD$ ${verMonto(d.clientes.reduce((a, c) => a + c.cobrado, 0n))}`}>
+        <Panel titulo="Ingresos del mes por cliente" total={`RD$ ${verMonto(totalIng)}`}>
           <div className="ui-tabla">
             <table>
               <thead><tr><th>Cliente</th><th>Grupo</th><th className="num">Cobrado (RD$)</th></tr></thead>
               <tbody>
                 {d.clientes.map((c, i) => <tr key={i}><td>{c.cliente}</td><td>{GRUPOS_INGRESO[c.grupo]}</td><td className="num">{verMonto(c.cobrado)}</td></tr>)}
-                {d.clientes.length === 0 && <tr><td colSpan={3} className="sub">No se cobró ninguna factura este mes. Los anticipos se cuentan arriba, en su grupo.</td></tr>}
+                {d.clientes.length === 0 && <tr><td colSpan={3} className="sub">No se cobró ninguna factura este mes.</td></tr>}
+                {(() => {
+                  // Lo que no viene de una factura cobrada, para que el total sea el mismo de «Ingresos cobrados».
+                  const deFacturas = d.clientes.reduce((a, c) => a + c.cobrado, 0n);
+                  const otrosDinero = totalIng - deFacturas - ing.anticipos;
+                  return (
+                    <>
+                      {ing.anticipos !== 0n && <tr><td colSpan={2}>Anticipos recibidos (todavía sin aplicar a una factura)</td><td className="num">{verMonto(ing.anticipos)}</td></tr>}
+                      {otrosDinero !== 0n && <tr><td colSpan={2}>Otros ingresos sin factura (banco, asientos e ingresos anotados)</td><td className="num">{verMonto(otrosDinero)}</td></tr>}
+                      <tr style={{ fontWeight: 700 }}><td colSpan={2}>Total: lo mismo que «Ingresos cobrados»</td><td className="num">{verMonto(totalIng)}</td></tr>
+                    </>
+                  );
+                })()}
               </tbody>
             </table>
           </div>
@@ -422,68 +484,63 @@ export default async function Presupuesto({ params, searchParams }: {
 
       {ver === "presupuesto" && (
         <div className="ui-pila">
+          <Cifras>
+            <Cifra etiqueta="Ingresos esperados" valor={verMonto(presIngresos)} nota={`cobrado ${verMonto(totalIng)}`} tono="ok" />
+            <Cifra etiqueta="Gastos presupuestados" valor={verMonto(presOficina)} nota={`gastado ${verMonto(realOficina)}`} tono={realOficina > presOficina && presOficina > 0n ? "peligro" : "neutro"} />
+            <Cifra etiqueta="Deudas del mes" valor={verMonto(presDeuda)} nota={`pagado ${verMonto(real.deuda)}`} />
+            <Cifra etiqueta="Ahorro planificado" valor={verMonto(presAhorro)} nota={`ahorrado ${verMonto(real.ahorro)}`} />
+            <Cifra etiqueta="Queda libre" valor={verMonto(libre)} nota="ingresos − gastos − deudas − ahorro" tono={libre < 0n ? "peligro" : "neutro"} />
+          </Cifras>
           <div className="fila" style={{ alignItems: "center" }}>
-            <Link className="ui-boton" href={`${configurar}?anio=${anio}&mes=${mes}#montos`}>Escribir los montos</Link>
+            <a className="ui-boton primario" href="#agregar">+ Agregar línea</a>
+            <a className="ui-boton" href="#montos">Escribir los montos</a>
             <Formulario accion={copiarMesAccion.bind(null, fid, anio, mes)} boton="Copiar del mes anterior" className="fila boton-chico"><></></Formulario>
           </div>
-        <Panel id="del-mes" abierto titulo={`Presupuestado contra real · ${nombreMes}`} total={`RD$ ${verMonto(realOficina)} de ${verMonto(presOficina)}`}>
-          <p className="sub">
-            Los montos se escriben en el <Link href={`${configurar}?anio=${anio}&mes=${mes}#montos`}>Registro</Link>. «Real» es el dinero que de verdad salió en cada categoría: pagos a suplidores, gastos registrados, impuestos, TSS y lo anotado en el banco.
-            A un suplidor con retención le cuenta lo que se le entregó; la retención cuenta al pagarla a la DGII.
-            {sinCuenta > 0 && <> {sinCuenta === 1 ? "Hay 1 categoría" : `Hay ${sinCuenta} categorías`} sin cuenta: <Link href={`${configurar}#gastos`}>{sinCuenta === 1 ? "créasela" : "créaselas"}</Link> para que sus pagos caigan solos.</>}
+          <Panel titulo="Ingresos">{tablaLineas("Ingreso", lineasIngreso, true)}</Panel>
+          <Panel titulo="Gastos por tipo de gasto">
+            {tablaLineas("Tipo de gasto", lineasGasto.map((x) => ({ ...x, clase: claseDe(x.nombre), sePaga: sePaga(x.nombre) })), false)}
+            {sinCuenta > 0 && <p className="sub">{sinCuenta === 1 ? "Hay 1 tipo de gasto" : `Hay ${sinCuenta} tipos de gasto`} sin cuenta: <Link href={`${configurar}#gastos`}>{sinCuenta === 1 ? "créasela" : "créaselas"}</Link> para que sus pagos caigan solos.</p>}
+            <p className="sub">«Real» es el dinero que de verdad salió. A un proveedor con retención le cuenta lo que se le entregó; la retención cuenta al pagarla a la DGII.</p>
+          </Panel>
+          <Panel titulo="Deudas y cuotas del mes">
+            <div className="ui-tabla">
+              <table>
+                <thead><tr><th>Deuda</th><th>Próxima cuota</th><th className="num">Presupuestado</th></tr></thead>
+                <tbody>
+                  {cuotasDelMes.map(({ x, monto }) => <tr key={x.id}><td>{x.acreedor}</td><td>{x.cuota ? verFecha(x.cuota.fecha) : "Saldada"}</td><td className="num">{verMonto(monto)}</td></tr>)}
+                  {cuotasDelMes.length === 0 && <tr><td colSpan={3} className="sub">No hay cuotas este mes. Las deudas se registran en <Link href={`${base}?ver=por-pagar&${vista}#deudas`}>Por pagar</Link>.</td></tr>}
+                  <tr style={{ fontWeight: 700 }}><td colSpan={2}>Total del mes · pagado {verMonto(real.deuda)}</td><td className="num">{verMonto(presDeuda)}</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </Panel>
+          <Panel titulo="Ahorro">
+            <div className="ui-tabla">
+              <table>
+                <thead><tr><th>Meta</th><th className="num">Apartar en el mes</th></tr></thead>
+                <tbody>
+                  {metasDelMes.map((m) => <tr key={m.id}><td>{m.nombre}</td><td className="num">{verMonto(alMes(m.aportePlan, m.frecuencia))}</td></tr>)}
+                  {metasDelMes.length === 0 && <tr><td colSpan={2} className="sub">Ninguna meta tiene monto para apartar. Se crean en <Link href={`${base}?ver=ahorro&${vista}#metas`}>Ahorro y metas</Link>.</td></tr>}
+                  <tr style={{ fontWeight: 700 }}><td>Total del mes · ahorrado {verMonto(real.ahorro)}</td><td className="num">{verMonto(presAhorro)}</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </Panel>
+          <p className="ui-nota" style={{ margin: 0 }}>
+            Ingresos {verMonto(presIngresos)} − Gastos {verMonto(presOficina)} − Deudas {verMonto(presDeuda)} − Ahorro {verMonto(presAhorro)} = <strong>Queda libre RD$ {verMonto(libre)}</strong>
           </p>
-          <>
-            <h3 style={{ marginTop: 0 }}>Gastos de oficina</h3>
+          <Panel id="agregar" titulo="+ Agregar línea" total="Ingreso o gasto">
+            <p>Un gasto nuevo es un <Link href={`${configurar}#gastos`}>tipo de gasto</Link>; si se paga igual todos los meses, ponlo en <a href="#plan">Gastos fijos</a>.</p>
+            <h3>Ingresos propios (además de lo que se factura)</h3>
+            <Partidas fid={fid} tipo="ingreso" partidas={d.todosIngreso} cuentas={d.cuentasIngreso} ejemplo="Ej.: Talleres y actividades" />
+          </Panel>
+          <PanelMontos fid={fid} anio={anio} mes={mes} gastos={categorias} plan={d.comprometido} escritos={d.escritos}
+            ingresos={[...grupos.map((g) => ({ nombre: g.nombre, sugerido: g.nombre === GRUPOS_INGRESO.igualas ? d.esperado.facturado : undefined })), ...d.partidasIngreso.map((x) => ({ nombre: x.nombre }))]} />
+          <PanelPlan fid={fid} gastos={categorias} suplidores={d.cuentas.suplidores} bancos={d.opciones.efectivo} fijos={d.plan} />
+          <Panel titulo="Fijo, variable, anual y esporádico" total={`RD$ ${verMonto(presOficina)}`}>
             <div className="ui-tabla">
               <table>
-                <thead><tr><th>Categoría</th><th>Tipo</th><th className="num">Presupuestado (RD$)</th><th className="num">Real (RD$)</th><th className="num">Diferencia</th><th className="num">% desv.</th><th>Estado</th></tr></thead>
-                <tbody>
-                  {categorias.map((c) => {
-                    const p = presup("oficina", c.nombre), r = deCategoria(real.oficina, c.nombre);
-                    const est = estadoPartida(p, r), dv = desviacion(p, r);
-                    return (
-                      <tr key={c.id}>
-                        <td>{c.nombre}</td>
-                        <td>{CLASES[c.clase]}</td>
-                        <td className="num">{verMonto(p)}</td>
-                        <td className="num">{verMonto(r)}</td>
-                        <td className="num">{verMonto(r - p)}</td>
-                        <td className="num">{dv === null ? "" : `${dv > 0 ? "+" : ""}${dv.toFixed(1)} %`}</td>
-                        <td><Chip tono={tono[est]}>{est}</Chip></td>
-                      </tr>
-                    );
-                  })}
-                  {otras.map(([k, v]) => (
-                    <tr key={`o-${k}`}>
-                      <td><em>{k}</em> <span className="sub">(no está en la lista)</span></td><td>—</td><td className="num">—</td><td className="num">{verMonto(v)}</td><td className="num">{verMonto(v)}</td><td /><td><Chip tono="peligro">Sin presupuesto</Chip></td>
-                    </tr>
-                  ))}
-                  <tr style={{ fontWeight: 700 }}>
-                    <td colSpan={2}>Total</td><td className="num">{verMonto(presOficina)}</td><td className="num">{verMonto(realOficina)}</td><td className="num">{verMonto(realOficina - presOficina)}</td><td /><td />
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <h3>Ahorro y deudas comprometidos</h3>
-            <div className="ui-tabla">
-              <table>
-                <thead><tr><th /><th className="num">Presupuestado (RD$)</th><th className="num">Real (RD$)</th><th>Estado</th></tr></thead>
-                <tbody>
-                  {([["ahorro", "Ahorro del mes", presAhorro, real.ahorro], ["deuda", "Pago de deudas del mes", presDeuda, real.deuda]] as const).map(([lista, nombre, p, r]) => (
-                    <tr key={lista}>
-                      <td>{nombre}</td>
-                      <td className="num">{verMonto(p)}</td>
-                      <td className="num">{verMonto(r)}</td>
-                      <td><Chip tono={tono[estadoPartida(p, r)]}>{estadoPartida(p, r)}</Chip></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <h3>Fijo, variable y esporádico</h3>
-            <div className="ui-tabla">
-              <table>
-                <thead><tr><th>Tipo de gasto</th><th className="num">Presupuestado (RD$)</th><th className="num">Real (RD$)</th><th className="num">Diferencia</th></tr></thead>
+                <thead><tr><th>Clase de gasto</th><th className="num">Presupuestado (RD$)</th><th className="num">Real (RD$)</th><th className="num">Diferencia</th></tr></thead>
                 <tbody>
                   {(Object.keys(CLASES) as Clase[]).map((k) => {
                     const deEsta = categorias.filter((c) => c.clase === k);
@@ -493,9 +550,8 @@ export default async function Presupuesto({ params, searchParams }: {
                 </tbody>
               </table>
             </div>
-          </>
-        </Panel>
-        <Panel id="regla" titulo="Nada se paga fuera del presupuesto"
+          </Panel>
+        <Panel id="regla" titulo="Nada se paga fuera del presupuesto" total={d.regla ? "Encendida" : "Apagada"}
           acciones={<Chip tono={d.regla ? "ok" : "neutro"}>{d.regla ? `Encendida desde ${MESES[Number(d.regla.slice(5, 7)) - 1].toLowerCase()} ${d.regla.slice(0, 4)}` : "Apagada"}</Chip>}>
           <p className="sub" style={{ marginTop: 0 }}>
             {d.regla
@@ -564,7 +620,7 @@ export default async function Presupuesto({ params, searchParams }: {
       {ver === "por-pagar" && (
         <div className="ui-pila">
           <p className="sub" style={{ margin: 0 }}>
-            También: <Link href={`${e}/compras`}>facturas de compra</Link>, <Link href={`${e}/pagos`}>pagos hechos</Link> (y pagar con retenciones o en dólares), <Link href={`${e}/cxp`}>cuentas por pagar por antigüedad</Link> y <Link href={`${configurar}#plan`}>plan de pagos</Link>.
+            También: <Link href={`${e}/compras`}>facturas de compra</Link>, <Link href={`${e}/pagos`}>pagos hechos</Link> (y pagar con retenciones o en dólares), <Link href={`${e}/cxp`}>cuentas por pagar por antigüedad</Link> y <Link href={`${base}?ver=presupuesto&${vista}#plan`}>gastos fijos</Link>.
           </p>
         <Panel id="por-pagar" titulo="Por pagar" total={`RD$ ${verMonto(porPagar)}`} abierto acciones={<Link className="ui-boton chico" href={`${e}/compras/nueva`}>+ Registrar la factura de un suplidor</Link>}>
           {numeroDe(sp.pago) && <p className="ui-nota ok" role="status">Pagado: quedó el pago n.º {sp.pago} en Pagos, con su asiento.</p>}
@@ -584,7 +640,7 @@ export default async function Presupuesto({ params, searchParams }: {
             </table>
           </div>
         </Panel>
-        <Panel titulo="Deudas del negocio" total={`RD$ ${verMonto(deudas.reduce((a, x) => a + x.saldo, 0n))}`} acciones={<Link className="ui-boton chico" href={`${configurar}#deudas`}>Crear o cambiar</Link>}>
+        <Panel titulo="Deudas del negocio" total={`RD$ ${verMonto(deudas.reduce((a, x) => a + x.saldo, 0n))}`} acciones={<a className="ui-boton chico" href="#deudas">Crear o cambiar</a>}>
           <p className="sub">
             Lo que Empire debe con un acuerdo de pago: a un banco, un suplidor o una persona. Con la fecha de la próxima cuota, cada una sale en
             «Por pagar» y en las alertas. De cada pago, el capital baja la deuda y los intereses son gasto. Una factura ya registrada en Compras no
@@ -614,6 +670,7 @@ export default async function Presupuesto({ params, searchParams }: {
             </table>
           </div>
         </Panel>
+        <PanelDeudas fid={fid} hoy={hoy} deudas={deudas} cuentas={d.cuentas} contra={d.contra} />
         </div>
       )}
 
@@ -648,7 +705,7 @@ export default async function Presupuesto({ params, searchParams }: {
 
       {ver === "ahorro" && (
         <div className="ui-pila">
-        <Panel abierto titulo="Metas de ahorro" total={d.metas.filter((m) => m.activa).length} acciones={<Link className="ui-boton chico" href={`${configurar}#metas`}>Crear o cambiar</Link>}>
+        <Panel abierto titulo="Metas de ahorro" total={d.metas.filter((m) => m.activa).length} acciones={<a className="ui-boton chico" href="#metas">Crear o cambiar</a>}>
           <p className="sub">Cada aporte se registra con «+ Registrar › Ahorro o traspaso», eligiendo la meta. El acumulado cuenta todo lo aportado, de cualquier año: los saldos pasan solos al año siguiente.</p>
           <div className="ui-tabla">
             <table>
@@ -661,12 +718,13 @@ export default async function Presupuesto({ params, searchParams }: {
                     <td><Chip tono={m.estado === "Vencida" ? "peligro" : m.estado === "Cumplida" ? "ok" : "neutro"}>{m.estado}</Chip></td>
                   </tr>
                 ))}
-                {d.metas.every((m) => !m.activa) && <tr><td colSpan={8} className="sub">Todavía no hay metas. Créala en Configuración.</td></tr>}
+                {d.metas.every((m) => !m.activa) && <tr><td colSpan={8} className="sub">Todavía no hay metas. Créala en «Crear o cambiar una meta».</td></tr>}
                 {d.metas.some((m) => m.activa) && <tr style={{ fontWeight: 700 }}><td colSpan={6}>Total de aportes mensuales necesarios</td><td className="num">{verMonto(d.metas.reduce((a, m) => a + m.aporte, 0n))}</td><td /></tr>}
               </tbody>
             </table>
           </div>
         </Panel>
+        <PanelMetas fid={fid} metas={d.metas.filter((m) => m.activa)} ahorro={d.cuentas.ahorro} tipos={d.tiposMeta} />
         <Panel abierto titulo="La aplicación · el 10 %" total={`RD$ ${verMonto(d.ingresos[mes - 1].cargo_app)} cobrado`} acciones={<Link className="ui-boton chico" href={`/firma/${fid}/empire/cargo-aplicacion`}>Pasar el 10 % a su cuenta</Link>}>
           <p className="sub">
             Lo cobrado por el <Link href={`/firma/${fid}/empire/cargo-aplicacion`}>cargo por la aplicación</Link> entra como ingreso; lo que se paga de

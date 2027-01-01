@@ -1,4 +1,5 @@
 import type { Tx } from "./db.ts";
+import { TIPOS_META } from "./presupuesto-metas.ts";
 import { cuentaBajo } from "./empresa-propia.ts";
 import { aCentavos, deCentavos } from "./montos.ts";
 import { planDelAnio } from "./plan-presupuesto.ts";
@@ -7,7 +8,7 @@ import { planDelAnio } from "./plan-presupuesto.ts";
 // Rediseño por menú, entrega E (1-dic-2026): es el centro. Cada categoría tiene su cuenta y lo real sale de todo lo que de verdad se pagó
 // —salidas, pagos a suplidores y lo registrado en el banco o en asientos—. Lo personal no es de Empire: no entra.
 
-export type ListaPresupuesto = "oficina" | "personal" | "ingreso";
+export type ListaPresupuesto = "oficina" | "personal" | "ingreso" | "meta";
 export const MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
 
 // Categorías de la hoja «Configuración» del Excel (se pueden agregar, renombrar o quitar desde la pantalla).
@@ -83,16 +84,19 @@ export const metaQuincenal = (buscar: bigint) => buscar / 2n;
 
 // ───── Base de datos ─────
 
-export const CLASES = { fijo: "Fijo", variable: "Variable", esporadico: "Esporádico" };
+export const CLASES = { fijo: "Fijo", variable: "Variable", anual: "Anual", esporadico: "Esporádico" };
+export const COMPROBANTES = { si: "Sí", no: "No", a_veces: "A veces" };
+export type Comprobante = keyof typeof COMPROBANTES;
 export type Clase = keyof typeof CLASES;
 export type Categoria = {
-  clase: Clase; // fijo, variable o esporádico (12-dic)
+  clase: Clase; // fijo, variable, anual o esporádico
+  comprobante: Comprobante; va606: boolean; proveedores: string[]; // tipos de gasto (fase 2)
   id: string; nombre: string; orden: number; activa: boolean; cuentaId: string | null; cuenta: string | null; aplicacion: boolean;
 };
 
 // La primera vez carga las partidas del Excel con los montos vacíos (no hay montos reales cargados), cada una con su cuenta si es evidente.
 export async function sembrarCategorias(tx: Tx, empresaId: string) {
-  const [{ n }] = await tx<{ n: number }[]>`SELECT count(*)::int AS n FROM presupuesto_categorias`;
+  const [{ n }] = await tx<{ n: number }[]>`SELECT count(*)::int AS n FROM presupuesto_categorias WHERE lista <> 'meta'`;
   if (n === 0) {
     for (const [lista, nombres] of [["oficina", CATEGORIAS_OFICINA], ["personal", CATEGORIAS_PERSONAL]] as const) {
       for (const [i, nombre] of nombres.entries()) {
@@ -106,6 +110,15 @@ export async function sembrarCategorias(tx: Tx, empresaId: string) {
   }
   await asegurarCategoriaApp(tx, empresaId);
   await asegurarCategoriasFiscales(tx, empresaId);
+  await asegurarTiposDeMeta(tx, empresaId);
+}
+
+// Los tipos de meta de ahorro son una lista de la firma: la primera vez se cargan los de siempre.
+async function asegurarTiposDeMeta(tx: Tx, empresaId: string) {
+  if ((await tx`SELECT 1 FROM presupuesto_categorias WHERE lista = 'meta' LIMIT 1`).length) return;
+  for (const [i, nombre] of TIPOS_META.entries()) {
+    await tx`INSERT INTO presupuesto_categorias (empresa_id, lista, nombre, orden) VALUES (${empresaId}, 'meta', ${nombre}, ${i}) ON CONFLICT DO NOTHING`;
+  }
 }
 
 // Cada pago de impuestos o de la TSS tiene su categoría, unida a su cuenta; si se le cambia el nombre, sigue siendo ella.
@@ -132,7 +145,7 @@ async function asegurarCategoriaApp(tx: Tx, empresaId: string) {
 }
 
 export const categoriasDe = (tx: Tx, lista: ListaPresupuesto, soloActivas = true) => tx<Categoria[]>`
-  SELECT p.id, p.nombre, p.orden, p.activa, p.cuenta_id AS "cuentaId", c.codigo || ' · ' || c.nombre AS cuenta, p.aplicacion, p.clase
+  SELECT p.id, p.nombre, p.orden, p.activa, p.cuenta_id AS "cuentaId", c.codigo || ' · ' || c.nombre AS cuenta, p.aplicacion, p.clase, p.comprobante, p.va_606 AS "va606", p.proveedores::text[] AS proveedores
     FROM presupuesto_categorias p LEFT JOIN cuentas c ON c.id = p.cuenta_id
    WHERE p.lista = ${lista} AND (p.activa OR NOT ${soloActivas}) ORDER BY p.orden, p.nombre`;
 
@@ -163,6 +176,7 @@ export async function cambiarCategoria(tx: Tx, id: string, nombre: string, cuent
     await tx`UPDATE plan_pagos SET categoria = ${n} WHERE categoria = ${antes.nombre}`;
     await tx`UPDATE gastos_pendientes SET categoria = ${n} WHERE categoria = ${antes.nombre} AND tipo = 'oficina' AND estado = 'pendiente'`;
   }
+  if (antes && antes.lista === "meta" && antes.nombre !== n) await tx`UPDATE metas_ahorro SET tipo = ${n} WHERE tipo = ${antes.nombre}`;
   // Lo presupuestado va por el nombre: al cambiarlo, sus montos se van con él.
   if (antes && antes.nombre !== n) {
     await tx`
@@ -178,6 +192,36 @@ export async function cuentaDeCategoria(tx: Tx, categoria: string): Promise<stri
     SELECT cuenta_id FROM presupuesto_categorias
      WHERE lista = 'oficina' AND cuenta_id IS NOT NULL AND lower(btrim(nombre)) = lower(btrim(${categoria}))`;
   return r?.cuenta_id ?? null;
+}
+
+// Lo que cada tipo de gasto dice de su comprobante: si lo lleva, si va al 606 y sus proveedores de siempre.
+export async function datosDeComprobante(tx: Tx, id: string, comprobante: string, va606: boolean, proveedores: string[]) {
+  if (!Object.hasOwn(COMPROBANTES, comprobante)) throw new Error("Di si este gasto lleva comprobante.");
+  await tx`
+    UPDATE presupuesto_categorias SET comprobante = ${comprobante}, va_606 = ${va606 && comprobante !== "no"},
+           proveedores = ARRAY(SELECT id FROM proveedores WHERE id = ANY(${proveedores}::uuid[]))
+     WHERE id = ${id} AND lista = 'oficina'`;
+}
+
+export const reanudarCategoria = (tx: Tx, id: string) => tx`UPDATE presupuesto_categorias SET activa = true WHERE id = ${id}`;
+
+// Borrar del todo solo lo que nunca se usó; lo demás se pausa para que lo ya anotado siga teniendo su nombre.
+export async function eliminarCategoria(tx: Tx, id: string) {
+  const [c] = await tx<{ lista: string; nombre: string; aplicacion: boolean; codigo: string | null }[]>`
+    SELECT p.lista, p.nombre, p.aplicacion, cu.codigo FROM presupuesto_categorias p LEFT JOIN cuentas cu ON cu.id = p.cuenta_id WHERE p.id = ${id}`;
+  if (!c) throw new Error("Eso ya no está en la lista.");
+  if (c.aplicacion || (c.codigo && Object.hasOwn(CATEGORIAS_FISCALES, c.codigo))) throw new Error(`«${c.nombre}» la usa el sistema: no se elimina.`);
+  const [{ usada }] = await tx<{ usada: boolean }[]>`
+    SELECT CASE ${c.lista}
+      WHEN 'meta' THEN EXISTS (SELECT 1 FROM metas_ahorro WHERE tipo = ${c.nombre})
+      ELSE EXISTS (SELECT 1 FROM presupuesto_montos WHERE lista = ${c.lista} AND categoria = ${c.nombre})
+        OR EXISTS (SELECT 1 FROM gastos_pendientes WHERE categoria = ${c.nombre})
+        OR EXISTS (SELECT 1 FROM plan_pagos WHERE categoria = ${c.nombre})
+        OR EXISTS (SELECT 1 FROM salidas WHERE categoria = ${c.nombre})
+        OR EXISTS (SELECT 1 FROM presupuesto_categorias p JOIN lineas_asiento l ON l.cuenta_id = p.cuenta_id WHERE p.id = ${id})
+      END AS usada`;
+  if (usada) throw new Error(`«${c.nombre}» ya se usó: páusalo para que no salga en las listas.`);
+  await tx`DELETE FROM presupuesto_categorias WHERE id = ${id}`;
 }
 
 // No se borra: se esconde (lo que ya se gastó con esa categoría se sigue viendo en los años anteriores).
@@ -215,7 +259,7 @@ export const claveMonto = (lista: string, categoria: string, mes: number) => `${
 
 // Guarda lo presupuestado de una categoría: 0 o vacío quita el renglón.
 export async function guardarMonto(tx: Tx, empresaId: string, anio: number, mes: number, lista: string, categoria: string, monto: bigint) {
-  if (!["oficina", "personal", "ahorro", "deuda"].includes(lista)) throw new Error("La lista no es válida.");
+  if (!["oficina", "personal", "ahorro", "deuda", "ingreso"].includes(lista)) throw new Error("La lista no es válida.");
   if (mes < 1 || mes > 12) throw new Error("El mes no es válido.");
   if (monto < 0n) throw new Error("El monto no puede ser negativo.");
   if (monto === 0n) {

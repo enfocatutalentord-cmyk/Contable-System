@@ -70,7 +70,7 @@ export function Marco({ firma, clientes, actual, usuario, perfil, admin, crearCl
       </header>
       <div className="app">
         <nav className="menu" id="menu-principal" aria-label="Menú principal">
-          <Menu {...datosMenu} soloCliente={soloCliente} />
+          <Suspense><Menu {...datosMenu} soloCliente={soloCliente} /></Suspense>
         </nav>
         <div className="principal">
           {franja}

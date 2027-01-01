@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { accesosDirectos, armarMenus, enlaceActivo, seccionActual, type DatosMenu } from "@/lib/menu";
 import { PESTANAS_CLIENTE, puedeVer, FUERA_DEL_MENU } from "@/lib/pestanas";
@@ -51,7 +51,9 @@ export function Menu({ soloCliente, ...datos }: DatosMenu & { soloCliente: boole
   }
 
   const secciones = armarMenus(datos);
-  const activos = enlaceActivo(secciones, ruta);
+  // Las pantallas del presupuesto comparten dirección: las distingue «ver».
+  const ver = useSearchParams().get("ver");
+  const activos = enlaceActivo(secciones, /\/empire\/presupuesto$/.test(ruta) ? `${ruta}?ver=${ver ?? "resumen"}` : ruta);
   const directos = accesosDirectos(datos.firmaId);
   const aqui = enlaceActivo([{ clave: "directos", titulo: "", grupos: [{ enlaces: directos }] }], ruta);
   const enContabilidad = datos.propias.some((p) => p.id === datos.empresaId) || ruta.startsWith(`/firma/${datos.firmaId}/empire`)

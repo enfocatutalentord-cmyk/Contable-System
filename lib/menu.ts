@@ -1,3 +1,4 @@
+import { VISTAS_PRESUPUESTO } from "./vistas-presupuesto.ts";
 import { FUERA_DEL_MENU, GRUPO_PRIVADO, PESTANAS_CLIENTE, PESTANAS_CONTABLES, PESTANAS_SOLO_PROPIA, puedeVer } from "./pestanas.ts";
 
 // El menú del equipo (rediseño por menú, entrega C; documento «Sistema Empire · Rediseño por menú», 30-nov-2026): cada nombre es un menú
@@ -124,7 +125,7 @@ export function armarMenus(d: DatosMenu): SeccionMenu[] {
   return secciones.filter((s) => s.grupos.length || s.nota);
 }
 
-const EN_OTRO_LUGAR = ["/facturas", "/igualas", "/recurrentes", "/propuestas", "/cobros", "/anticipos", "/cxc", "/clientes", "/servicios", "/compras", "/pagos", "/cxp", "/salidas", "/usuarios"];
+const EN_OTRO_LUGAR = ["/facturas", "/igualas", "/recurrentes", "/propuestas", "/cobros", "/anticipos", "/cxc", "/clientes", "/servicios", "/compras", "/pagos", "/cxp", "/salidas", "/usuarios", "/proveedores"];
 
 // Menú «Contabilidad»: la de Empire, con su presupuesto y todas sus herramientas; las demás empresas de la dueña, si quedan.
 function contabilidad(d: DatosMenu, firma: string, empire: Propia | null, e: (ruta: string, nombre: string, permiso?: string) => Enlace | null): SeccionMenu {
@@ -151,7 +152,10 @@ function contabilidad(d: DatosMenu, firma: string, empire: Propia | null, e: (ru
     const de = (...rutas: string[]) => rutas.map((r) => propias.find((p) => p.enlace.ruta === r)?.enlace ?? null);
     const firmaEnlace = (ruta: string, nombre: string) => ({ href: firma + ruta, nombre });
     const grupos_: [string, (Enlace | null)[]][] = [
-      ["Presupuesto", [firmaEnlace("/empire/presupuesto", "Presupuesto"), ...de("/proveedores")]],
+      ["Presupuesto", [
+        ...VISTAS_PRESUPUESTO.map(([k, n]) => firmaEnlace(`/empire/presupuesto?ver=${k}`, n)),
+        firmaEnlace("/empire/presupuesto/configuracion", "Configuración del presupuesto"),
+      ]],
       ["Bancos", de("/bancos")],
       ["Asientos y libros", de("/asientos", "/plantillas", "/cierres", "/diario", "/mayor", "/balanza")],
       ["Estados financieros", de("/estados")],

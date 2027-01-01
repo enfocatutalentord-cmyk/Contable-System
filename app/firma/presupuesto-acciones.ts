@@ -6,7 +6,7 @@ import { bitacora, ErrorContable } from "@/lib/asientos";
 import { conEmpresa, db, mensajeError } from "@/lib/db";
 import { aCentavos, hoyISO, leerMonto } from "@/lib/montos";
 import {
-  cambiarCategoria, copiarAnio, guardarMonto, MESES, quitarCategoria, realDelAnio,
+  agregarCategoria, cambiarCategoria, CLASES, copiarAnio, datosDeComprobante, eliminarCategoria, guardarMonto, MESES, quitarCategoria, realDelAnio, reanudarCategoria,
 } from "@/lib/presupuesto";
 import { aprobarPlan, ErrorPresupuesto, guardarDeuda, guardarMeta, quitarDeuda, quitarMeta } from "@/lib/presupuesto-metas";
 import { anotarIngreso, crearCuentasQueFaltan, crearPartida, type TipoPartida } from "@/lib/presupuesto-partidas";
@@ -116,7 +116,8 @@ export async function agregarCategoriaAccion(firmaId: string, tipo: TipoPartida,
     await conEmpresa(empresaId, async (tx) => {
       await crearPartida(tx, empresaId, tipo, nombre, opcional(texto(fd, "cuenta")));
       const [c] = await tx<{ id: string }[]>`SELECT id FROM presupuesto_categorias WHERE lista = ${tipo} AND lower(btrim(nombre)) = lower(${nombre.trim()})`;
-      if (tipo === "oficina" && c && texto(fd, "clase")) await tx`UPDATE presupuesto_categorias SET clase = ${["fijo", "esporadico"].includes(texto(fd, "clase")) ? texto(fd, "clase") : "variable"} WHERE id = ${c.id}`;
+      if (tipo === "oficina" && c && texto(fd, "clase")) await tx`UPDATE presupuesto_categorias SET clase = ${Object.hasOwn(CLASES, texto(fd, "clase")) ? texto(fd, "clase") : "variable"} WHERE id = ${c.id}`;
+      if (tipo === "oficina" && c && texto(fd, "comprobante")) await datosDeComprobante(tx, c.id, texto(fd, "comprobante"), !!fd.get("va606"), proveedoresDe(fd));
     });
     revalidatePath(`/firma/${firmaId}/empire/presupuesto`, "layout");
     return { ok: `«${nombre}» agregado.` };
@@ -161,7 +162,10 @@ export async function cambiarCategoriaAccion(firmaId: string, id: string, _: Est
   try {
     const { empresaId } = await propia(firmaId);
     if (!esUuid(id)) return { error: "La categoría no existe." };
-    await conEmpresa(empresaId, (tx) => cambiarCategoria(tx, id, texto(fd, "nombre"), opcional(texto(fd, "cuenta")), texto(fd, "clase")));
+    await conEmpresa(empresaId, async (tx) => {
+      await cambiarCategoria(tx, id, texto(fd, "nombre"), opcional(texto(fd, "cuenta")), texto(fd, "clase"));
+      if (texto(fd, "comprobante")) await datosDeComprobante(tx, id, texto(fd, "comprobante"), !!fd.get("va606"), proveedoresDe(fd));
+    });
     revalidatePath(`/firma/${firmaId}/empire/presupuesto`, "layout");
     return { ok: "Guardado." };
   } catch (e) {
@@ -175,9 +179,48 @@ export async function quitarCategoriaAccion(firmaId: string, id: string, _: Esta
     if (!esUuid(id)) return { error: "La categoría no existe." };
     await conEmpresa(empresaId, (tx) => quitarCategoria(tx, id));
     revalidatePath(`/firma/${firmaId}/empire/presupuesto`, "layout");
-    return { ok: "Quitado de las listas. Los años anteriores lo conservan." };
+    return { ok: "Pausado: deja de salir en las listas. Los años anteriores lo conservan." };
   } catch (e) {
     return { error: e instanceof Error && !("code" in e) ? e.message : mensajeError(e) };
+  }
+}
+
+const proveedoresDe = (fd: FormData) => fd.getAll("proveedores").map(String).filter(esUuid).slice(0, 30);
+
+// Pausar (quitarCategoriaAccion), reanudar y eliminar lo que nunca se usó.
+export async function reanudarCategoriaAccion(firmaId: string, id: string, _: Estado): Promise<Estado> {
+  try {
+    const { empresaId } = await propia(firmaId);
+    if (!esUuid(id)) return { error: "Eso no existe." };
+    await conEmpresa(empresaId, (tx) => reanudarCategoria(tx, id));
+    revalidatePath(`/firma/${firmaId}/empire/presupuesto`, "layout");
+    return { ok: "Vuelve a salir en las listas." };
+  } catch (e) {
+    return { error: msg(e) };
+  }
+}
+
+export async function eliminarCategoriaAccion(firmaId: string, id: string, _: Estado): Promise<Estado> {
+  try {
+    const { empresaId } = await propia(firmaId);
+    if (!esUuid(id)) return { error: "Eso no existe." };
+    await conEmpresa(empresaId, (tx) => eliminarCategoria(tx, id));
+    revalidatePath(`/firma/${firmaId}/empire/presupuesto`, "layout");
+    return { ok: "Eliminado." };
+  } catch (e) {
+    return { error: msg(e) };
+  }
+}
+
+export async function agregarTipoMetaAccion(firmaId: string, _: Estado, fd: FormData): Promise<Estado> {
+  try {
+    const { empresaId } = await propia(firmaId);
+    const nombre = texto(fd, "nombre").slice(0, 40);
+    await conEmpresa(empresaId, (tx) => agregarCategoria(tx, empresaId, "meta", nombre));
+    revalidatePath(`/firma/${firmaId}/empire/presupuesto`, "layout");
+    return { ok: `«${nombre}» agregado.` };
+  } catch (e) {
+    return { error: msg(e) };
   }
 }
 

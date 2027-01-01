@@ -63,7 +63,11 @@ test("dentro de Empire, lo de un cliente pide elegirlo y Contabilidad lleva a su
   const m = armarMenus({ ...admin, empresaId: "emp" });
   assert.equal(enlace(m, "impuestos", "Reportes DGII").href, "/firma/f/elegir?a=%2Fdgii");
   assert.equal(enlace(m, "contabilidad", "Reportes DGII").href, "/e/emp/dgii");
-  assert.equal(enlace(m, "contabilidad", "Presupuesto").href, "/firma/f/empire/presupuesto");
+  assert.deepEqual(m.find((s) => s.clave === "contabilidad").grupos.find((g) => g.titulo === "Presupuesto").enlaces.map((x) => x.nombre),
+    ["Resumen del mes", "Presupuesto", "Por pagar", "Movimientos", "Ahorro y metas", "Configuración del presupuesto"]);
+  assert.equal(enlace(m, "contabilidad", "Por pagar").href, "/firma/f/empire/presupuesto?ver=por-pagar");
+  assert.deepEqual([...enlaceActivo(m, "/firma/f/empire/presupuesto?ver=resumen")], ["/firma/f/empire/presupuesto?ver=resumen"]);
+  assert.deepEqual([...enlaceActivo(m, "/firma/f/empire/presupuesto/configuracion")], ["/firma/f/empire/presupuesto/configuracion"]);
   assert.equal(enlace(m, "facturacion", "Nueva factura").href, "/e/emp/facturas/nueva");
   assert.equal(enlace(m, "facturacion", "Configuración de facturación").href, "/e/emp/facturas/configuracion");
 });
@@ -90,7 +94,7 @@ test("Contabilidad tiene todas las herramientas de Empire, aunque se esté en ot
   const todas = PESTANAS_CLIENTE.filter((s) => s.grupo !== "Cliente elegido").flatMap((s) => s.enlaces.map(([r]) => r)).filter((r) => !["/cxc/estado", "/cxp/estado", "/socia"].includes(r));
   assert.ok(!rutas.has("/socia"), "la cuenta de la socia ya no está en el menú: lo personal va aparte");
   // Facturar está en el menú Facturación y comprar y pagar dentro del Presupuesto (rediseño, entrega 12).
-  const enOtroLugar = ["/facturas", "/igualas", "/recurrentes", "/propuestas", "/cobros", "/anticipos", "/cxc", "/clientes", "/servicios", "/compras", "/pagos", "/cxp", "/salidas", "/usuarios"];
+  const enOtroLugar = ["/facturas", "/igualas", "/recurrentes", "/propuestas", "/cobros", "/anticipos", "/cxc", "/clientes", "/servicios", "/compras", "/pagos", "/cxp", "/salidas", "/usuarios", "/proveedores"]; // proveedores: en la configuración del presupuesto
   assert.deepEqual(todas.filter((r) => !rutas.has(r) && !enOtroLugar.includes(r)), ["/fiscal/retenciones"], "apagadas, las retenciones no salen");
   assert.deepEqual(enOtroLugar.filter((r) => rutas.has(r)), []);
   const con = armarMenus({ ...admin, propias: [{ ...empire, retenciones: true }] });

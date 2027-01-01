@@ -1859,3 +1859,13 @@ Ojo: con FORCE RLS, consultar las tablas con `psql` como dueño devuelve 0 filas
   abierto (`abierto`/`open`) se queda a la vista en la misma pantalla. Las pantallas nuevas deben seguir usando `<details>`/`Panel total`. 978
   pruebas (975 pasan, 3 omitidas); probado en local (presupuesto, formatos, Inicio, 375 px); **no probados en pantalla** el panel de Impuestos
   del mes ni la ventana de WhatsApp, y el manual de uso conserva las capturas anteriores.
+- **Fases 2 y 3 · Entrega 3 · Presupuesto** («Sí, empieza la 3», 31-dic; **migración 152**; rama `claude/rediseno-sistema-firma-634271`, **sin
+  publicar**). En el menú, Contabilidad › «Presupuesto» despliega Resumen del mes, Presupuesto, Por pagar, Movimientos, Ahorro y metas y
+  Configuración del presupuesto (sin pestañas dentro de la pantalla; `lib/vistas-presupuesto.ts`). **Presupuesto:** cinco cuadros y cuatro
+  bloques (ingresos, gastos por tipo, cuotas y ahorro) con clase, cuándo se paga, presupuestado, real y avance; ahí se agregan líneas, se
+  escriben los montos (también los ingresos esperados, lista «ingreso») y los gastos fijos. **Configuración:** solo tipos de gasto (clase fijo,
+  variable, anual; comprobante sí/no/a veces; va al 606; proveedores), proveedores y tipos de meta; se pausan, reanudan y eliminan (eliminar solo
+  lo nunca usado). Deudas en cuotas pasan a «Por pagar» y metas a «Ahorro y metas» (`presupuesto/formularios.tsx`). «Ingresos por cliente» suma
+  aparte anticipos y otros para cuadrar con lo cobrado. Comprobante, 606 y proveedores **solo se guardan**: el registro de pagos los usará en las
+  entregas 4 y 6. No se incluyó el dinero personal de la dueña (falta decidirlo). 979 pruebas (975 pasan, 3 omitidas y 1 venció por tiempo de
+  conexión y sola pasa); probado en local (gasto fijo, montos, configuración, menú, 375 px). El manual de uso sigue con las pantallas anteriores.

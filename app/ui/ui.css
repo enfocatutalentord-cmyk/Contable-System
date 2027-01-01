@@ -418,6 +418,9 @@ html:has(.contenido details[data-pantalla][open]) { overflow: hidden; }
 .contenido details[data-pantalla][open] > :not(summary) { max-width: 1100px; margin-left: auto; margin-right: auto; }
 .contenido details[data-pantalla][open] > .cuerpo { padding: 0; }
 
+.barra-gasto.sola { display: block; min-width: 90px; margin: 0; }
+.barra-gasto.sola .riel { display: block; }
+
 /* Las partidas que se abren (presupuesto) también son cuadritos. */
 .contenido .ui-partidas:has(> li > details) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 10px; border-top: 0; }
 .contenido .ui-partidas:has(> li > details) > li { border: 0; display: grid; }

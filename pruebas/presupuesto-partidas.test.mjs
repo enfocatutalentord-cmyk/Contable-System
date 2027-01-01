@@ -5,7 +5,7 @@ import { after, before, test } from "node:test";
 import postgres from "postgres";
 import { revertirAsiento } from "../lib/asientos.ts";
 import { CATALOGO_RD, nivelDeCodigo, TIPO_POR_CLASE } from "../lib/catalogo-rd.ts";
-import { cambiarCategoria, categoriasDe, guardarMonto, ingresosDelAnio, montosDelAnio, quitarCategoria, realDelAnio, sembrarCategorias } from "../lib/presupuesto.ts";
+import { cambiarCategoria, categoriasDe, datosDeComprobante, eliminarCategoria, reanudarCategoria, agregarCategoria, guardarMonto, ingresosDelAnio, montosDelAnio, quitarCategoria, realDelAnio, sembrarCategorias } from "../lib/presupuesto.ts";
 import { anotarIngreso, crearCuentasQueFaltan, crearPartida, ingresosPorPartida } from "../lib/presupuesto-partidas.ts";
 import { registrarSalida } from "../lib/salidas.ts";
 
@@ -134,4 +134,32 @@ test("al cambiarle el nombre, lo presupuestado se va con él", conBase, async ()
   const montos = await leer((tx) => montosDelAnio(tx, 2026));
   assert.equal(montos.get("oficina|Agua, café y limpieza|3"), 100000n);
   assert.equal(montos.get("oficina|Agua y café|3"), undefined);
+});
+
+test("los tipos de gasto y de meta: comprobante, pausar, reanudar y eliminar solo lo que no se usó", conBase, async () => {
+  await leer((tx) => crearPartida(tx, empresa, "oficina", "Agua de botellón"));
+  const agua = (await lista("oficina"))["Agua de botellón"];
+  await leer((tx) => cambiarCategoria(tx, agua.id, agua.nombre, agua.cuentaId, "anual"));
+  await leer((tx) => datosDeComprobante(tx, agua.id, "si", true, [crypto.randomUUID()]));
+  const guardada = (await lista("oficina"))["Agua de botellón"];
+  assert.deepEqual([guardada.clase, guardada.comprobante, guardada.va606, guardada.proveedores], ["anual", "si", true, []], "un proveedor que no existe no se guarda");
+  await leer((tx) => datosDeComprobante(tx, agua.id, "no", true, []));
+  assert.equal((await lista("oficina"))["Agua de botellón"].va606, false, "sin comprobante no va al 606");
+
+  await leer((tx) => quitarCategoria(tx, agua.id));
+  assert.equal((await lista("oficina"))["Agua de botellón"], undefined);
+  await leer((tx) => reanudarCategoria(tx, agua.id));
+  await leer((tx) => guardarMonto(tx, empresa, 2031, 1, "oficina", "Agua de botellón", 50000n));
+  await assert.rejects(leer((tx) => eliminarCategoria(tx, agua.id)), /ya se usó/);
+  await leer((tx) => guardarMonto(tx, empresa, 2031, 1, "oficina", "Agua de botellón", 0n));
+  await leer((tx) => eliminarCategoria(tx, agua.id));
+  assert.equal((await lista("oficina"))["Agua de botellón"], undefined);
+
+  assert.ok((await lista("meta"))["Fondo de emergencia"], "los tipos de meta de siempre vienen cargados");
+  await leer((tx) => agregarCategoria(tx, empresa, "meta", "Mudanza"));
+  const mudanza = (await lista("meta")).Mudanza.id;
+  await leer((tx) => eliminarCategoria(tx, mudanza));
+  assert.equal((await lista("meta")).Mudanza, undefined);
+  await leer((tx) => guardarMonto(tx, empresa, 2031, 1, "ingreso", "Igualas", 100000n));
+  assert.equal((await leer((tx) => montosDelAnio(tx, 2031))).get("ingreso|Igualas|1"), 100000n);
 });
