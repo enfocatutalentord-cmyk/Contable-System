@@ -442,3 +442,13 @@ dialog.ventana-registrar .cuerpo { max-width: 900px; margin: 0 auto; }
   .contenido details[data-pantalla][open] > summary { position: static; margin: 0 0 10px; }
   .contenido details[data-pantalla][open] > summary::before { content: none; }
 }
+
+/* Por pagar (fase 2, entrega 4): una línea por pago, con casilla y el color de su fecha a la izquierda. */
+.lista-pagos { list-style: none; margin: 0; padding: 0; }
+.lista-pagos li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 8px 10px 10px; border-top: 1px solid var(--borde); border-left: 4px solid var(--borde); }
+.lista-pagos li.vencido { border-left-color: #c0392b; }
+.lista-pagos li.semana { border-left-color: var(--dorado); }
+.lista-pagos input[type="checkbox"] { width: 18px; height: 18px; min-height: 0; margin: 0; }
+.lista-pagos .num { font-weight: 700; text-align: right; white-space: nowrap; }
+.chip-vencido { color: #c0392b; font-weight: 700; }
+@media (max-width: 560px) { .lista-pagos li { grid-template-columns: 22px minmax(0, 1fr); } .lista-pagos li > :last-child { grid-column: 2; justify-self: start; text-align: left; } }

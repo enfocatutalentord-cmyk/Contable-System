@@ -5,10 +5,11 @@ import { redirect } from "next/navigation";
 import { accesoFirma, esUuid } from "@/lib/acceso";
 import { bitacora } from "@/lib/asientos";
 import { autorizaPresupuesto, conEmpresa, mensajeError } from "@/lib/db";
-import { aCentavos, leerMonto } from "@/lib/montos";
-import { pagarDesdePresupuesto } from "@/lib/presupuesto-centro";
-import { ErrorPresupuesto } from "@/lib/presupuesto-metas";
-import { agregarPendiente, descartarPendiente, marcarPagado } from "@/lib/presupuesto-pendientes";
+import { leerArchivos } from "@/lib/expediente";
+import { aCentavos, hoyISO, leerMonto } from "@/lib/montos";
+import { pagarVarios, registrarDeuda } from "@/lib/por-pagar";
+import { ErrorPresupuesto, listarDeudas, listarMetas } from "@/lib/presupuesto-metas";
+import { agregarPendiente, descartarPendiente } from "@/lib/presupuesto-pendientes";
 import { fechaValida } from "@/lib/reportes";
 import { registrarSalida } from "@/lib/salidas";
 import type { Estado } from "../acciones-cuenta";
@@ -67,82 +68,77 @@ export async function anotarGastoAccion(firmaId: string, _: Estado, fd: FormData
   }
 }
 
-// Al pagar, la fila sale de «Por pagar»: se vuelve a la misma vista del presupuesto con el aviso de lo que quedó registrado.
+// La fila sale de «Por pagar»: se vuelve a la misma vista del presupuesto con el aviso de lo que quedó registrado.
 const volver = (firmaId: string, vista: string, hecho: string) =>
   `/firma/${firmaId}/empire/presupuesto?ver=por-pagar&${/^anio=\d{4}&mes=\d{1,2}$/.test(vista) ? `${vista}&` : ""}${hecho}`;
 
-// Pagar completa una factura de suplidor: queda el pago en Compras, su asiento y la deuda rebajada.
-export async function pagarCompraAccion(firmaId: string, vista: string, compraId: string, _: Estado, fd: FormData): Promise<Estado> {
-  let numero: number;
+// Fase 2, entrega 4: pagar de una vez lo marcado en «Por pagar». O se guarda todo o no se guarda nada.
+export async function pagarVariosAccion(firmaId: string, vista: string, _: Estado, fd: FormData): Promise<Estado> {
+  let pagos: number;
   try {
     const { usuario, empresaId } = await propia(firmaId);
-    if (!esUuid(compraId)) return { error: "La factura no existe." };
     const origen = texto(fd, "origen"), fecha = texto(fd, "fecha");
-    if (!esUuid(origen)) return { error: "Elige de qué banco o caja sale el dinero." };
+    if (!esUuid(origen)) return { error: "Elige de qué cuenta salió el dinero." };
     if (!fechaValida(fecha)) return { error: "La fecha del pago no es válida." };
+    const lineas: { clave: string; monto: bigint; interes: bigint }[] = [];
+    for (const clave of fd.getAll("clave").map(String)) {
+      const monto = leerMonto(texto(fd, `monto:${clave}`)), interes = leerMonto(texto(fd, `interes:${clave}`) || "0");
+      if (monto === null || interes === null) return { error: "Revisa los montos: hay uno que no se entiende." };
+      lineas.push({ clave, monto: aCentavos(monto), interes: aCentavos(interes) });
+    }
+    const [archivo] = await leerArchivos(fd, "comprobante", 1);
+    const hoy = hoyISO();
     const r = await conEmpresa(empresaId, async (tx) => {
       await autorizaPresupuesto(tx, true, fd);
-      return pagarDesdePresupuesto(tx, empresaId, usuario.id, compraId, {
-        origenId: origen, fecha, formaPago: texto(fd, "forma"), referencia: texto(fd, "referencia").slice(0, 80) || null,
+      const r = await pagarVarios(tx, empresaId, usuario.id, {
+        origenId: origen, fecha, formaPago: texto(fd, "forma"), referencia: texto(fd, "referencia").slice(0, 60) || null,
+        archivo: archivo ?? null, lineas, hoy, deudas: await listarDeudas(tx, hoy), metas: await listarMetas(tx, hoy),
       });
+      await bitacora(tx, empresaId, usuario.id, "salida_registrada", { desde: "por_pagar", pagos: r.pagos });
+      return r;
     });
     alDia(firmaId, empresaId);
-    numero = r.numero;
+    pagos = r.pagos;
   } catch (e) {
     return { error: msg(e) };
   }
-  redirect(volver(firmaId, vista, `pago=${numero}`));
+  redirect(volver(firmaId, vista, `pagados=${pagos}&t=${Date.now()}`));
 }
 
-export async function marcarPagadoAccion(firmaId: string, vista: string, id: string, _: Estado, fd: FormData): Promise<Estado> {
-  let numero: number;
+// «+ Registrar factura o deuda»: de una sola vez o en cuotas, cada una con su fecha y su monto.
+export async function registrarDeudaFacturaAccion(firmaId: string, vista: string, _: Estado, fd: FormData): Promise<Estado> {
+  let hecho: string;
   try {
     const { usuario, empresaId } = await propia(firmaId);
-    if (!esUuid(id)) return { error: "El gasto no existe." };
-    const origen = texto(fd, "origen"), fecha = texto(fd, "fecha");
-    if (!esUuid(origen)) return { error: "Elige de dónde salió el dinero." };
-    if (!fechaValida(fecha)) return { error: "La fecha del pago no es válida." };
-    const s = await conEmpresa(empresaId, async (tx) => {
+    const total = leerMonto(texto(fd, "total")), itbis = leerMonto(texto(fd, "itbis") || "0"), fecha = texto(fd, "fecha"), cuenta = texto(fd, "cuenta");
+    if (total === null || itbis === null) return { error: "Escribe el total y el ITBIS como vienen en la factura." };
+    if (!fechaValida(fecha)) return { error: "La fecha no es válida." };
+    if (!esUuid(cuenta)) return { error: "Elige el tipo de gasto y su cuenta." };
+    const fechas = fd.getAll("cuota_fecha").map(String), montos = fd.getAll("cuota_monto").map(String);
+    const cuotas: { fecha: string; monto: bigint }[] = [];
+    for (const [i, f] of fechas.entries()) {
+      const monto = leerMonto(montos[i] ?? "");
+      if (!fechaValida(f) || monto === null) return { error: `Revisa la cuota ${i + 1}: su fecha o su monto.` };
+      cuotas.push({ fecha: f, monto: aCentavos(monto) });
+    }
+    const proveedor = texto(fd, "proveedor");
+    const [archivo] = await leerArchivos(fd, "archivo", 1);
+    const r = await conEmpresa(empresaId, async (tx) => {
       await autorizaPresupuesto(tx, true, fd);
-      const s = await marcarPagado(tx, empresaId, usuario.id, id, { origenId: origen, fecha, referencia: texto(fd, "referencia").slice(0, 80) || null });
-      await bitacora(tx, empresaId, usuario.id, "salida_registrada", { salida: s.id, gastoPendiente: id });
-      return s;
-    });
-    alDia(firmaId, empresaId);
-    numero = s.numero;
-  } catch (e) {
-    return { error: msg(e) };
-  }
-  redirect(volver(firmaId, vista, `salida=${numero}`));
-}
-
-// 4b: pagar la cuota de una deuda desde «Por pagar». El monto se puede cambiar; si trae intereses, esos son gasto y el resto baja la deuda.
-export async function pagarCuotaAccion(firmaId: string, vista: string, deudaId: string, _: Estado, fd: FormData): Promise<Estado> {
-  let numero: number;
-  try {
-    const { usuario, empresaId } = await propia(firmaId);
-    if (!esUuid(deudaId)) return { error: "La deuda no existe." };
-    const origen = texto(fd, "origen"), fecha = texto(fd, "fecha");
-    const monto = leerMonto(texto(fd, "monto")), interes = leerMonto(texto(fd, "interes") || "0");
-    if (monto === null || aCentavos(monto) <= 0n) return { error: "Escribe cuánto se pagó." };
-    if (interes === null) return { error: "Los intereses no son válidos." };
-    if (!esUuid(origen)) return { error: "Elige de qué banco o caja sale el dinero." };
-    if (!fechaValida(fecha)) return { error: "La fecha del pago no es válida." };
-    const s = await conEmpresa(empresaId, async (tx) => {
-      await autorizaPresupuesto(tx, true, fd);
-      const s = await registrarSalida(tx, empresaId, usuario.id, {
-        tipo: "deuda", fecha, origenId: origen, destinoId: "", monto: aCentavos(monto), interes: aCentavos(interes), deudaId,
-        referencia: texto(fd, "referencia").slice(0, 80) || null,
+      const r = await registrarDeuda(tx, empresaId, usuario.id, {
+        proveedorId: esUuid(proveedor) ? proveedor : "", nombre: texto(fd, "nombre").slice(0, 120), rnc: texto(fd, "rnc"), ncf: texto(fd, "ncf"), fecha,
+        concepto: texto(fd, "concepto").slice(0, 200), categoria: texto(fd, "categoria").slice(0, 80), cuentaId: cuenta,
+        total: aCentavos(total), itbis: aCentavos(itbis), tipoGasto: texto(fd, "tipo_gasto"), archivo: archivo ?? null, cuotas,
       });
-      await bitacora(tx, empresaId, usuario.id, "salida_registrada", { salida: s.id, deuda: deudaId });
-      return s;
+      if (r.ncf) await bitacora(tx, empresaId, usuario.id, "compra_registrada", { ncf: r.ncf, desde: "por_pagar" });
+      return r;
     });
     alDia(firmaId, empresaId);
-    numero = s.numero;
+    hecho = `registrada=${r.cuotas}&t=${Date.now()}`;
   } catch (e) {
     return { error: msg(e) };
   }
-  redirect(volver(firmaId, vista, `salida=${numero}`));
+  redirect(volver(firmaId, vista, hecho));
 }
 
 export async function descartarPendienteAccion(firmaId: string, id: string, _: Estado): Promise<Estado> {

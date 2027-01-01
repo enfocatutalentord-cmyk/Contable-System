@@ -1868,3 +1868,12 @@ Ojo: con FORCE RLS, consultar las tablas con `psql` como dueño devuelve 0 filas
   aparte anticipos y otros para cuadrar con lo cobrado. Comprobante, 606 y proveedores **solo se guardan**: el registro de pagos los usará en las
   entregas 4 y 6. No se incluyó el dinero personal de la dueña (falta decidirlo). 979 pruebas (975 pasan, 3 omitidas y 1 venció por tiempo de
   conexión y sola pasa); probado en local (gasto fijo, montos, configuración, menú, 375 px). El manual de uso sigue con las pantallas anteriores.
+- **Fases 2 y 3 · Entrega 4 · Por pagar** («Sí, empieza la 4», 31-dic; **migración 153**; rama `claude/rediseno-sistema-firma-634271`, **sin
+  publicar**). «Por pagar»: cuadros (vencido, esta semana, el mes, pagado), una lista con casillas (facturas, gastos, cuotas, préstamos y lo que
+  toca ahorrar) y «Pagar seleccionados» en pantalla completa (cuenta, fecha, forma, referencia, comprobante; pago parcial; todo o nada;
+  `lib/por-pagar.ts`). «+ Registrar factura o deuda»: de una vez o en cuotas, con fechas y montos que se pueden cambiar y sugerencia según lo
+  libre del mes; con NCF es una compra (va al 606) con su calendario (`cuotas_compra`), sin NCF un gasto pendiente por cuota. Las cuotas
+  comprometen su tipo de gasto en el presupuesto. Los préstamos con intereses siguen aparte (`deudas_presupuesto`), y en ellos un pago parcial
+  sigue cerrando la cuota. Movimientos y Ahorro y metas no cambiaron. Sin NCF no se adjunta archivo al registrar (sí al pagar). 983 pruebas
+  (978 pasan, 3 omitidas y 2 vencieron por tiempo de conexión; repetidas, esos archivos pasan); probado en local (3 cuotas, pagar dos a la
+  vez, factura con NCF, 375 px). No probado: adjuntar un comprobante desde la pantalla. El manual de uso sigue con las pantallas anteriores.

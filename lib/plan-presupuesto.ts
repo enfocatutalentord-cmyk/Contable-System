@@ -34,5 +34,22 @@ export async function planDelAnio(tx: Tx, anio: number): Promise<{ deuda: bigint
       oficina.set(p.categoria, meses);
     }
   }
+  // Las cuentas en cuotas (entrega 4 de la fase 2) también comprometen su tipo de gasto en el mes de cada cuota.
+  const cuotas = await tx<{ categoria: string; mes: number; monto: string }[]>`
+    SELECT categoria, extract(month FROM fecha)::int AS mes, monto::text FROM (
+      SELECT categoria, fecha, monto FROM gastos_pendientes
+       WHERE grupo IS NOT NULL AND estado <> 'descartado' AND categoria IS NOT NULL
+      UNION ALL
+      SELECT (SELECT k.nombre FROM lineas_compra l JOIN presupuesto_categorias k ON k.cuenta_id = l.cuenta_id AND k.lista = 'oficina'
+               WHERE l.compra_id = q.compra_id ORDER BY l.subtotal DESC, k.activa DESC, k.orden, k.nombre LIMIT 1), q.fecha, q.monto
+        FROM cuotas_compra q JOIN compras c ON c.id = q.compra_id WHERE NOT c.anulada) x
+     WHERE categoria IS NOT NULL AND extract(year FROM fecha) = ${anio}`;
+  const deCuotas = new Map<string, bigint[]>();
+  for (const c of cuotas) {
+    const meses = deCuotas.get(c.categoria) ?? Array<bigint>(12).fill(0n);
+    meses[c.mes - 1] += aCentavos(c.monto);
+    deCuotas.set(c.categoria, meses);
+  }
+  for (const [categoria, meses] of deCuotas) oficina.set(categoria, meses.map((v, i) => v + (oficina.get(categoria)?.[i] ?? 0n)));
   return { deuda, ahorro, oficina };
 }

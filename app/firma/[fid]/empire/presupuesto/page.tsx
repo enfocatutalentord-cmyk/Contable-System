@@ -3,8 +3,10 @@ import { Formulario } from "@/app/formulario";
 import { SubirPresupuesto } from "@/app/subir-presupuesto";
 import { Chip, Cifra, Cifras, Pagina, Panel, type Tono } from "@/app/ui/componentes";
 import { accesoFirma, esUuid } from "@/lib/acceso";
-import { FORMAS_PAGO, TIPOS_GASTO } from "@/lib/compras";
+import { TIPOS_GASTO } from "@/lib/compras";
 import { alMes, FRECUENCIAS, planDeCuotas } from "@/lib/cuotas";
+import { lineasPorPagar, pagadoEnElMes, type Linea } from "@/lib/por-pagar";
+import { ListaPorPagar, NuevaDeuda, type Fila } from "./por-pagar";
 import { cuentasContra } from "@/lib/deuda-asiento";
 import { planDelAnio } from "@/lib/plan-presupuesto";
 import { movimientosDeBancos, TIPOS_MOVIMIENTO } from "@/lib/movimientos-firma";
@@ -29,7 +31,7 @@ import { cuentaDeAhorro, cuentaParaPagar, USOS_BANCO } from "@/lib/uso-banco";
 import {
   anotarAhorroAccion, anotarIngresoAccion, reglaPresupuestoAccion, subirALoGastadoAccion,
 } from "../../../presupuesto-acciones";
-import { anotarGastoAccion, descartarPendienteAccion, marcarPagadoAccion, pagarCompraAccion, pagarCuotaAccion } from "../../../pendientes-acciones";
+import { anotarGastoAccion, descartarPendienteAccion, pagarVariosAccion, registrarDeudaFacturaAccion } from "../../../pendientes-acciones";
 import {
   copiarMesAccion, registrarDeudaAccion, registrarFacturaAccion, registrarPersonalAccion, registrarPorPagarAccion, registrarTraspasoAccion,
 } from "../../../registrar-acciones";
@@ -40,15 +42,13 @@ import { Registrar } from "./registrar";
 export const metadata = { title: "Presupuesto · Empire Tax & Legal" };
 
 const tono: Record<ReturnType<typeof estadoPartida>, Tono> = { "Sin presupuesto": "neutro", Excedido: "peligro", "Cerca del límite": "aviso", Dentro: "ok" };
-// Las formas con las que se paga de un toque desde aquí (las demás, en Pagos).
-const FORMAS_RAPIDAS = ["02", "01", "03"];
 
 // El presupuesto de Empire como centro (rediseño por menú, entrega E): lo que entra, lo que hay que pagar, lo que se gasta y cómo cuadran los
 // bancos, mes por mes. Es el mismo registro de la contabilidad: cada pago cae en su cuenta y mueve su banco. Solo administradores.
 export default async function Presupuesto({ params, searchParams }: {
   params: Promise<{ fid: string }>; searchParams: Promise<{
     anio?: string; mes?: string; ver?: string; pago?: string; salida?: string; tipo?: string; banco?: string; categoria?: string;
-    registrar?: string; monto?: string; fecha?: string; pendiente?: string; nombre?: string;
+    registrar?: string; monto?: string; fecha?: string; pendiente?: string; nombre?: string; pagados?: string; registrada?: string; t?: string;
   }>;
 }) {
   const { fid } = await params;
@@ -79,8 +79,10 @@ export default async function Presupuesto({ params, searchParams }: {
     await sembrarCategorias(tx, empresaId);
     await prepararPlan(tx, empresaId, usuario.id, hoy);
     const [{ mes_cierre }] = await tx<{ mes_cierre: number }[]>`SELECT mes_cierre FROM empresas WHERE id = ${empresaId}`;
+    const metas = await listarMetas(tx, hoy), deudas = await listarDeudas(tx, hoy);
     return {
       categorias: await categoriasDe(tx, "oficina", false),
+      lineas: await lineasPorPagar(tx, { hoy, anio, mes, deudas, metas }),
       partidasIngreso: await categoriasDe(tx, "ingreso"), otrosIngresos: await ingresosPorPartida(tx, inicioMes, finMes),
       montos: await montosDelAnio(tx, anio), real: await realDelAnio(tx, anio), ingresos: await ingresosDelAnio(tx, anio),
       esperado: await igualasEsperadas(tx, `${anio}${mm}`),
@@ -93,13 +95,14 @@ export default async function Presupuesto({ params, searchParams }: {
         { titulo: "Acumulado del ejercicio", desde: inicioEjercicio(finMes, mes_cierre), hasta: finMes },
       ], "cuentas"),
       bancos: await bancosDelPresupuesto(tx, inicioMes, finMes),
-      metas: await listarMetas(tx, hoy), deudas: await listarDeudas(tx, hoy),
+      metas, deudas,
       clientes: await ingresosPorCliente(tx, inicioMes, finMes),
       regla: await reglaPresupuesto(tx), fuera: await fueraDelMes(tx, anio, mes),
       cuentas: await cuentasDePresupuesto(tx), plan: await listarPlan(tx), fiscales: await cuentasFiscales(tx),
       comprometido: await planDelAnio(tx, anio), escritos: await montosEscritos(tx, anio), contra: await cuentasContra(tx),
       cuentasIngreso: await cuentasDeIngreso(tx), todosIngreso: await categoriasDe(tx, "ingreso", false),
       tiposMeta: (await categoriasDe(tx, "meta")).map((x) => x.nombre),
+      pagado: await pagadoEnElMes(tx, inicioMes, finMes),
       movimientos: ver === "movimientos" ? await movimientosDeBancos(tx, { desde: inicioMes, hasta: finMes, ...filtro }) : [],
     };
   });
@@ -119,13 +122,12 @@ export default async function Presupuesto({ params, searchParams }: {
   const excesoOficina = [...real.oficina].reduce((a, [k, v]) => { const p = presup("oficina", k); return a + (v > p ? v - p : 0n); }, 0n);
 
   // Lo que hay que pagar (facturas de suplidores y gastos anotados) y lo que deben los clientes, a hoy.
-  // 4b: de cada deuda con fechas, lo atrasado o la próxima cuota.
-  const conCuota = d.deudas.filter((x) => x.activa && x.deNegocio && x.cuota);
-  const porPagar = d.compras.reduce((a, c) => a + c.saldoPesos, 0n) + d.pendientes.reduce((a, g) => a + g.monto, 0n)
-    + conCuota.reduce((a, x) => a + x.cuota!.debe, 0n);
-  const vencido = d.compras.filter((c) => c.vence < hoy).reduce((a, c) => a + c.saldoPesos, 0n)
-    + d.pendientes.filter((g) => g.fecha < hoy).reduce((a, g) => a + g.monto, 0n)
-    + conCuota.filter((x) => x.cuota!.atrasadas > 0).reduce((a, x) => a + x.cuota!.debe, 0n);
+  // Lo que hay que pagar, de la misma lista que «Por pagar» (el ahorro se ve allí, pero no es una deuda).
+  const debidas = d.lineas.filter((x) => x.tipo !== "meta");
+  const enPesos = (x: Linea) => (x.moneda === "DOP" ? x.monto : d.compras.find((c) => c.id === x.compraId)?.saldoPesos ?? 0n);
+  const sumaDe = (l: Linea[]) => l.reduce((a, x) => a + enPesos(x), 0n);
+  const porPagar = sumaDe(debidas);
+  const vencido = sumaDe(debidas.filter((x) => x.fecha < hoy));
   const porCobrar = d.cobrar.reduce((a, c) => a + c.saldo, 0n);
 
   // El 10 % de la aplicación: lo cobrado por el cargo contra lo gastado en la categoría de la aplicación.
@@ -172,79 +174,33 @@ export default async function Presupuesto({ params, searchParams }: {
   const numeroDe = (v?: string) => (v && /^\d{1,9}$/.test(v) ? v : null);
   const chico = { maxWidth: 210 };
 
-  // Facturas de suplidores, gastos anotados y cuotas de deudas en una sola lista, por la fecha en que toca pagarlos.
-  const lineasPorPagar = [
-    ...conCuota.map((x) => ({
-      fecha: x.cuota!.fecha,
-      fila: (
-        <tr key={`deuda-${x.id}`}>
-          <td>{verFecha(x.cuota!.fecha)}{x.cuota!.atrasadas > 0 && <> <Chip tono="peligro">{x.cuota!.atrasadas > 1 ? `${x.cuota!.atrasadas} atrasadas` : "Vencido"}</Chip></>}</td>
-          <td>{x.acreedor}<div className="sub" style={{ margin: 0 }}>Cuota de {verMonto(x.pagoMensual)} · se deben {verMonto(x.saldo)}</div></td>
-          <td>Pago de deudas</td>
-          <td className="num">{verMonto(x.cuota!.debe)}</td>
-          <td><details><summary>Registrar pago</summary>
-            <Formulario accion={pagarCuotaAccion.bind(null, fid, vista, x.id)} boton="Pagar la cuota" className="fila">
-              <input name="monto" inputMode="decimal" aria-label={`Cuánto se paga a ${x.acreedor}`} defaultValue={verMonto(x.cuota!.monto)} style={{ width: 120 }} />
-              <input name="interes" inputMode="decimal" aria-label={`De ese pago, intereses, a ${x.acreedor}`} placeholder="Intereses" style={{ width: 110 }} />
-              <select name="origen" aria-label={`Sale de, para ${x.acreedor}`} defaultValue={bancoSugerido} style={chico}>{opcionesBanco}</select>
-              <input type="date" name="fecha" defaultValue={hoy} aria-label="Fecha del pago" />
-              {subir && <SubirPresupuesto />}
-            </Formulario>
-          </details></td>
-        </tr>
-      ),
-    })),
-    ...d.compras.map((c) => ({
-      fecha: c.vence,
-      fila: (
-        <tr key={c.id}>
-          <td>{verFecha(c.vence)}{c.vence < hoy && <> <Chip tono="peligro">Vencido</Chip></>}</td>
-          <td>{c.proveedor}<div className="sub" style={{ margin: 0 }}>Factura <Link href={`${e}/compras/${c.id}`}>{c.ncf}</Link></div></td>
-          <td>{c.categoria}</td>
-          <td className="num">{c.moneda === "DOP" ? verMonto(c.saldo) : `${c.moneda} ${verMonto(c.saldo)}`}</td>
-          <td>
-            {c.noDirecto ? <><Link href={`${e}/pagos/nuevo?compra=${c.id}`}>Pagar en Pagos</Link><div className="sub" style={{ margin: 0 }}>porque {c.noDirecto}</div></> : (
-              <details><summary>Registrar pago</summary><Formulario accion={pagarCompraAccion.bind(null, fid, vista, c.id)} boton="Pagar" className="fila">
-                <select name="origen" aria-label={`Sale de, para ${c.proveedor}`} defaultValue={bancoSugerido} style={chico}>{opcionesBanco}</select>
-                <select name="forma" aria-label="Forma de pago" defaultValue="02" style={chico}>{FORMAS_RAPIDAS.map((k) => <option key={k} value={k}>{FORMAS_PAGO[k]}</option>)}</select>
-                <input type="date" name="fecha" defaultValue={hoy} aria-label="Fecha del pago" />
-                {subir && <SubirPresupuesto />}
-              </Formulario></details>
-            )}
-          </td>
-        </tr>
-      ),
-    })),
-    ...d.pendientes.map((g) => ({
-      fecha: g.fecha,
-      fila: (
-        <tr key={g.id}>
-          <td>{verFecha(g.fecha)}{g.fecha < hoy && <> <Chip tono="peligro">Vencido</Chip></>}</td>
-          <td>{g.descripcion || g.categoria || "Gasto anotado"}<div className="sub" style={{ margin: 0 }}>{g.cuenta}</div></td>
-          <td>{g.categoria ?? "—"}</td>
-          <td className="num">{verMonto(g.monto)}</td>
-          <td><details><summary>Registrar pago</summary>
-            <Formulario accion={marcarPagadoAccion.bind(null, fid, vista, g.id)} boton="Pagar" className="fila">
-              <select name="origen" aria-label={`Sale de, para ${g.descripcion || g.categoria || "el gasto"}`} defaultValue={(g.plan && bancoDelPlan.get(g.plan)) || bancoSugerido} style={chico}>{opcionesBanco}</select>
-              <input type="date" name="fecha" defaultValue={hoy} aria-label="Fecha del pago" />
-              {subir && <SubirPresupuesto />}
-            </Formulario>
-            <Link className="sub" href={`${base}?ver=por-pagar&${vista}&registrar=gasto&pendiente=${g.id}&monto=${encodeURIComponent(verMonto(g.monto))}&nombre=${encodeURIComponent(g.descripcion || g.categoria || "")}&categoria=${encodeURIComponent(g.categoria ?? "")}`}>Llegó la factura con NCF</Link>
-            <Formulario accion={descartarPendienteAccion.bind(null, fid, g.id)} boton="Descartar" className="fila boton-chico"><></></Formulario>
-          </details></td>
-        </tr>
-      ),
-    })),
-  ].sort((a, b) => a.fecha.localeCompare(b.fecha));
+  // «Por pagar»: cada línea como la ve la pantalla.
+  const en6 = new Date(Date.parse(`${hoy}T00:00:00Z`) + 6 * 86400000).toISOString().slice(0, 10);
+  const filasPagar: Fila[] = d.lineas.map((x) => ({
+    clave: x.clave, tipo: x.tipo, fecha: x.fecha, ver: verFecha(x.fecha), titulo: x.titulo, detalle: x.detalle, monto: verMonto(x.monto),
+    texto: x.moneda === "DOP" ? `RD$ ${verMonto(x.monto)}` : `${x.moneda} ${verMonto(x.monto)}`,
+    estado: x.fecha < hoy ? "vencido" : x.fecha <= en6 ? "semana" : "luego",
+    directo: x.noDirecto ?? null,
+    enlace: x.compraId ? (x.noDirecto ? `${e}/pagos/nuevo?compra=${x.compraId}` : `${e}/compras/${x.compraId}`) : null,
+    enlaceTexto: x.noDirecto ? "Pagar en Pagos" : "ver la factura",
+  }));
+  const extras = Object.fromEntries(d.lineas.filter((x) => x.gastoId).map((x) => [x.clave, (
+    <details key={x.clave}><summary>Factura o descartar</summary>
+      <p><Link href={`${base}?ver=por-pagar&${vista}&registrar=gasto&pendiente=${x.gastoId}&monto=${encodeURIComponent(verMonto(x.monto))}&nombre=${encodeURIComponent(x.titulo)}&categoria=${encodeURIComponent(x.categoria)}`}>Llegó la factura con NCF</Link></p>
+      <Formulario accion={descartarPendienteAccion.bind(null, fid, x.gastoId!)} boton="Descartar este pago" className="fila boton-chico"><></></Formulario>
+    </details>
+  )]));
+  const cifraDe = (l: Linea[]) => ({ valor: `RD$ ${verMonto(sumaDe(l))}`, nota: l.length === 1 ? "1 pago" : `${l.length} pagos` });
+  const cifrasPagar = {
+    vencido: cifraDe(d.lineas.filter((x) => x.fecha < hoy)),
+    semana: cifraDe(d.lineas.filter((x) => x.fecha >= hoy && x.fecha <= en6)),
+    mes: cifraDe(d.lineas.filter((x) => x.fecha >= inicioMes && x.fecha <= finMes)),
+  };
 
   const [a0, m0] = mes === 1 ? [anio - 1, 12] : [anio, mes - 1];
   const [a1, m1] = mes === 12 ? [anio + 1, 1] : [anio, mes + 1];
   const en7 = new Date(Date.parse(`${hoy}T00:00:00Z`) + 7 * 86400000).toISOString().slice(0, 10);
-  const proximos = [
-    ...conCuota.map((x) => ({ fecha: x.cuota!.fecha, que: x.acreedor, monto: x.cuota!.debe })),
-    ...d.compras.map((c) => ({ fecha: c.vence, que: `${c.proveedor} · ${c.ncf}`, monto: c.saldoPesos })),
-    ...d.pendientes.map((g) => ({ fecha: g.fecha, que: g.descripcion || g.categoria || "Gasto anotado", monto: g.monto })),
-  ].filter((x) => x.fecha <= en7).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const proximos = debidas.map((x) => ({ fecha: x.fecha, que: x.titulo, monto: enPesos(x) })).filter((x) => x.fecha <= en7);
   // Gasto por categoría contra lo presupuestado, lo más grande primero.
   const barras = [
     ...categorias.map((c) => ({ nombre: c.nombre, p: presup("oficina", c.nombre), r: deCategoria(real.oficina, c.nombre) })),
@@ -619,27 +575,24 @@ export default async function Presupuesto({ params, searchParams }: {
 
       {ver === "por-pagar" && (
         <div className="ui-pila">
-          <p className="sub" style={{ margin: 0 }}>
-            También: <Link href={`${e}/compras`}>facturas de compra</Link>, <Link href={`${e}/pagos`}>pagos hechos</Link> (y pagar con retenciones o en dólares), <Link href={`${e}/cxp`}>cuentas por pagar por antigüedad</Link> y <Link href={`${base}?ver=presupuesto&${vista}#plan`}>gastos fijos</Link>.
-          </p>
-        <Panel id="por-pagar" titulo="Por pagar" total={`RD$ ${verMonto(porPagar)}`} abierto acciones={<Link className="ui-boton chico" href={`${e}/compras/nueva`}>+ Registrar la factura de un suplidor</Link>}>
-          {numeroDe(sp.pago) && <p className="ui-nota ok" role="status">Pagado: quedó el pago n.º {sp.pago} en Pagos, con su asiento.</p>}
-          {numeroDe(sp.salida) && <p className="ui-nota ok" role="status">Pagado: quedó la salida n.º {sp.salida}, con su asiento.</p>}
-          <p className="sub">
-            Las facturas de suplidores registradas, los gastos anotados y las cuotas de las deudas. Nada de esto resta del presupuesto ni del banco
-            hasta que se paga; al pagarlo queda su asiento y baja el banco. La factura de un suplidor con comprobante va al 606.
-          </p>
-          <div className="ui-tabla">
-            <table>
-              <thead><tr><th>Vence</th><th>A quién o qué</th><th>Categoría</th><th className="num">Por pagar</th><th>Pagar</th></tr></thead>
-              <tbody>
-                {lineasPorPagar.map((x) => x.fila)}
-                {lineasPorPagar.length === 0 && <tr><td colSpan={5} className="sub">No hay nada por pagar.</td></tr>}
-                {lineasPorPagar.length > 0 && <tr style={{ fontWeight: 700 }}><td colSpan={3}>Total por pagar (en pesos)</td><td className="num">{verMonto(porPagar)}</td><td /></tr>}
-              </tbody>
-            </table>
+          {numeroDe(sp.pagados) && <p className="ui-nota ok" role="status">{sp.pagados === "1" ? "Pago guardado" : `${sp.pagados} pagos guardados`}, con su asiento. Lo encuentras en Movimientos.</p>}
+          {numeroDe(sp.registrada) && <p className="ui-nota ok" role="status">Registrado{Number(sp.registrada) > 1 ? ` en ${sp.registrada} cuotas` : ""}. Sale en Por pagar en su fecha.</p>}
+          <div className="ui-cifras">
+            <Cifra etiqueta="Vencido" valor={cifrasPagar.vencido.valor} nota={cifrasPagar.vencido.nota} tono="peligro" />
+            <Cifra etiqueta="Esta semana" valor={cifrasPagar.semana.valor} nota={cifrasPagar.semana.nota} tono="aviso" />
+            <Cifra etiqueta={`En ${nombreMes}`} valor={cifrasPagar.mes.valor} nota={cifrasPagar.mes.nota} tono="info" />
+            <Cifra etiqueta={`Pagado en ${nombreMes}`} valor={`RD$ ${verMonto(d.pagado.total)}`} nota={d.pagado.pagos === 1 ? "1 pago" : `${d.pagado.pagos} pagos`} tono="ok" />
           </div>
-        </Panel>
+          <div>
+            <NuevaDeuda key={sp.t ?? "nueva"} accion={registrarDeudaFacturaAccion.bind(null, fid, vista)} hoy={hoy} subir={subir} hayNcf
+              proveedores={d.cuentas.suplidores} categorias={categorias.filter((c) => !fiscales.has(c.cuentaId ?? "")).map((c) => ({ nombre: c.nombre, cuentaId: c.cuentaId }))}
+              gastos={d.opciones.gastos} tiposGasto={Object.entries(TIPOS_GASTO)} frecuencias={Object.entries(FRECUENCIAS)} disponible={Number(libre > 0n ? libre : 0n)} />
+          </div>
+          <ListaPorPagar key={`lista-${sp.t ?? ""}`} filas={filasPagar} accion={pagarVariosAccion.bind(null, fid, vista)} efectivo={d.opciones.efectivo}
+            banco={bancoSugerido} hoy={hoy} subir={subir} descartar={extras} />
+          <p className="sub" style={{ margin: 0 }}>
+            También: <Link href={`${e}/compras`}>facturas de compra</Link> (con varias líneas o en dólares, <Link href={`${e}/compras/nueva`}>formulario completo</Link>), <Link href={`${e}/pagos`}>pagos hechos</Link>, <Link href={`${e}/cxp`}>cuentas por pagar por antigüedad</Link> y <Link href={`${base}?ver=presupuesto&${vista}#plan`}>gastos fijos</Link>.
+          </p>
         <Panel titulo="Deudas del negocio" total={`RD$ ${verMonto(deudas.reduce((a, x) => a + x.saldo, 0n))}`} acciones={<a className="ui-boton chico" href="#deudas">Crear o cambiar</a>}>
           <p className="sub">
             Lo que Empire debe con un acuerdo de pago: a un banco, un suplidor o una persona. Con la fecha de la próxima cuota, cada una sale en

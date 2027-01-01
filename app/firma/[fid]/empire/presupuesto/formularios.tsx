@@ -215,7 +215,7 @@ export function PanelMetas({ fid, metas, ahorro, tipos }: { fid: string; metas: 
 
 export function PanelDeudas({ fid, hoy, deudas, cuentas, contra }: { fid: string; hoy: string; deudas: Deuda[]; cuentas: CuentasPresupuesto; contra: Awaited<ReturnType<typeof cuentasContra>> }) {
   return (
-    <Panel id="deudas" titulo="Registrar o cambiar una deuda en cuotas" total={deudas.some((x) => !x.aprobada) ? "Hay un plan por aprobar" : deudas.length}>
+    <Panel id="deudas" titulo="Agregar o cambiar un préstamo" total={deudas.some((x) => !x.aprobada) ? "Hay un plan por aprobar" : deudas.length}>
       <p className="sub">
         Lo que Empire debe con un acuerdo de pago: a un banco, un suplidor o una persona. Con la fecha de la próxima cuota, cada una sale en
         «Por pagar» y en las alertas. Una factura ya registrada en Compras no se carga aquí: ya sale en «Por pagar».

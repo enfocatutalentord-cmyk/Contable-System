@@ -40,20 +40,22 @@ export async function comprasPorPagar(tx: Tx): Promise<CompraPorPagar[]> {
 // Pagar completa una factura de suplidor desde el presupuesto (en pesos y sin retenciones; las demás se pagan en su pantalla).
 export async function pagarDesdePresupuesto(
   tx: Tx, empresaId: string, usuarioId: string, compraId: string,
-  d: { origenId: string; fecha: string; formaPago: string; referencia?: string | null },
+  d: { origenId: string; fecha: string; formaPago: string; referencia?: string | null; monto?: bigint }, // sin monto, todo el saldo
 ): Promise<{ numero: number; monto: bigint; proveedor: string }> {
   await tx`SELECT 1 FROM compras WHERE id = ${compraId} FOR UPDATE`;
   const c = (await comprasPorPagar(tx)).find((x) => x.id === compraId);
   if (!c) throw new ErrorContable("Esa factura ya no está por pagar.");
   if (c.noDirecto) throw new ErrorContable(`Esta factura ${c.noDirecto}: regístrale el pago en Pagos.`);
   if (!(await cuentasParaSalida(tx)).efectivo.some((x) => x.id === d.origenId)) throw new ErrorContable("Elige el banco o la caja en pesos de donde sale el dinero.");
+  const monto = d.monto ?? c.saldo;
+  if (monto <= 0n || monto > c.saldo) throw new ErrorContable("El pago no puede pasar de lo que falta de la factura.");
   const [{ proveedor_id }] = await tx<{ proveedor_id: string }[]>`SELECT proveedor_id FROM compras WHERE id = ${compraId}`;
   const numero = await registrarPago(tx, {
     empresaId, usuarioId, proveedorId: proveedor_id, fecha: d.fecha, moneda: "DOP", tasa: tasaDeTexto("1"), cuentaOrigenId: d.origenId,
-    formaPago: d.formaPago, referencia: d.referencia ?? null, notas: "Pagado desde el presupuesto", pagado: c.saldo, retenciones: [],
-    aplicaciones: [{ compraId, monto: c.saldo }],
+    formaPago: d.formaPago, referencia: d.referencia ?? null, notas: "Pagado desde el presupuesto", pagado: monto, retenciones: [],
+    aplicaciones: [{ compraId, monto }],
   });
-  return { numero, monto: c.saldo, proveedor: c.proveedor };
+  return { numero, monto, proveedor: c.proveedor };
 }
 
 export type BancoPresupuesto = SaldoBanco & {
