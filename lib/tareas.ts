@@ -89,7 +89,8 @@ export type TareaFija = Tarea & { plantilla_id: string | null; detalle: string |
 export const tareasDelMes = (tx: Tx, firmaId: string, mes: string, seccion: SeccionTarea, arrastrar = false) => tx<TareaFija[]>`
   SELECT t.id, t.titulo, to_char(t.desde, 'YYYY-MM-DD') AS desde, to_char(t.hasta, 'YYYY-MM-DD') AS hasta, t.estado, t.empresa_id,
          e.nombre AS cliente, t.responsable_id, r.nombre AS responsable, h.nombre AS hecha_por, t.hecha_en,
-         t.tipo, to_char(t.hora, 'HH24:MI') AS hora, t.creado_por, t.tramite_id, t.plantilla_id, p.detalle, COALESCE(p.categoria, 'otras') AS categoria
+         t.tipo, to_char(t.hora, 'HH24:MI') AS hora, t.creado_por, t.tramite_id, t.plantilla_id, p.detalle,
+         CASE WHEN t.obligacion IS NOT NULL THEN 'impuestos' ELSE COALESCE(p.categoria, 'otras') END AS categoria
     FROM tareas t LEFT JOIN empresas e ON e.id = t.empresa_id LEFT JOIN usuarios r ON r.id = t.responsable_id LEFT JOIN usuarios h ON h.id = t.hecha_por
     LEFT JOIN plantillas_tarea p ON p.id = t.plantilla_id
    WHERE t.firma_id = ${firmaId} AND t.tipo = 'cronograma' AND NOT t.cancelada

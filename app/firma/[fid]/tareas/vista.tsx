@@ -8,6 +8,7 @@ import { conUsuario } from "@/lib/db";
 import { equipoDe } from "@/lib/firma";
 import { historialDe } from "@/lib/mi-agenda";
 import { hoyISO } from "@/lib/montos";
+import { generarTareasDeImpuestos } from "@/lib/impuestos-por-iguala";
 import { CATEGORIAS_TAREA, CUADROS_TAREA, enCuadro, generarTareas, tareasDelMes, veTarea, type CuadroTarea, type SeccionTarea, type TareaFija } from "@/lib/tareas";
 import { PestanasTareas } from "./comun";
 import { FichaTareaFija, vence } from "./ficha";
@@ -27,6 +28,7 @@ export async function VistaTareas({ fid, sp, seccion }: { fid: string; sp: Filtr
   const actual = hoy.slice(0, 7);
   const mes = /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.mes ?? "") ? sp.mes! : actual;
   const equipo = await equipoDe(fid);
+  if (seccion === "firma" && mes === actual) await generarTareasDeImpuestos(fid, hoy);
   const tareas = await conUsuario(usuario.id, async (tx) => {
     if (mes >= actual) await generarTareas(tx, fid, mes);
     return tareasDelMes(tx, fid, mes, seccion, mes === actual);
