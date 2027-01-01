@@ -490,3 +490,17 @@ dialog.ventana-registrar .cuerpo { max-width: 900px; margin: 0 auto; }
 @media (max-width: 900px) { .dos-columnas { grid-template-columns: 1fr; } }
 
 .logo-laboratorio { width: 104px; margin: 6px 12px 8px; padding: 6px; border-radius: 8px; background: #fff; }
+
+/* Laboratorio, entrega 17: el resumen del reparto, concepto y monto. */
+.resumen-cierre { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 16px; max-width: 520px; margin: 0; }
+.resumen-cierre dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* En el celular cada fila es una tarjeta con «título: valor»: sin deslizar hacia los lados. */
+@media (max-width: 640px) {
+  .tabla-apilada table, .tabla-apilada tbody, .tabla-apilada tfoot, .tabla-apilada tr { display: block; width: 100%; }
+  .tabla-apilada thead { display: none; }
+  .tabla-apilada tr { padding: 8px 0; border-bottom: 1px solid var(--borde); }
+  .tabla-apilada td, .tabla-apilada td.num { display: flex; justify-content: space-between; gap: 12px; text-align: right; border: 0; padding: 3px 12px; }
+  .tabla-apilada td::before { content: attr(data-titulo); font-weight: 600; text-align: left; }
+  .tabla-apilada td:empty { display: none; }
+}

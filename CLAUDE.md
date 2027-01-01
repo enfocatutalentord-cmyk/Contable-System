@@ -2021,3 +2021,12 @@ Ojo: con FORCE RLS, consultar las tablas con `psql` como dueño devuelve 0 filas
   Las letras del certificado son las estándar del PDF, muy parecidas a las del modelo, no las mismas. Archivos de tareas hasta 4 MB.
   **No hecho:** que el estudiante entregue y vea sus notas en la aplicación (entrega 18) y editor libre del formato del certificado.
   **Por confirmar:** el 75 % de asistencia y que no haga falta estar pagado completo para el certificado. **No probado:** correo ni WhatsApp reales.
+- **Fase 3 · Entrega 17 · Cierre, reparto y reportes** («Sí, empieza la 17», 1-ene-2027; **migración 165**; en la rama, **sin publicar**). Laboratorio de
+  Imperios suma «Resumen», «Cierre y reparto» y «Reportes» (`lib/talleres-cierre.ts`, `lib/talleres-reportes.ts`, `repartoDeCierre` en
+  `lib/talleres-calculo.ts`; tablas `taller_cierres` y `taller_cierre_gastos`). Cerrar (solo pasada la última fecha; con deudas pide motivo):
+  ganancia = cobrado sin ITBIS − gastos reales; fondo según las reglas (se transfiere o queda apartado); 60 % a una cuenta personal (cuenta
+  corriente de la socia, como el reparto de la ganancia) o de la empresa; 40 % a la socia como honorarios: compra (B11 o su NCF) y pago con la
+  retención (606 e IR-17). Cada gasto es «ya pagado», «por pagar» o «por pagar con comprobante y retención». Todo o nada, y «Deshacer el cierre»
+  lo anula (si algo ya se pagó, no). Ocho reportes en pantalla, Excel y PDF. **Hace falta:** rango B11 cargado en Empire (o el NCF de la socia).
+  **Por confirmar con la contadora:** honorarios sin ITBIS (exento), retención del 15 % (el diseño dice 10 %). Lo cobrado después del cierre no
+  se reparte solo. 1044 pruebas: 2 fallaron corriendo juntas y solas pasan. Probado en local (cerrar, deshacer, reportes, 375 px).

@@ -56,3 +56,18 @@ export function estadoVisible(estado: string, fechas: string[], hoy: string): Es
   return orden[0] <= hoy ? "en_curso" : "abierto";
 }
 export const TONO_ESTADO = { programado: "neutro", abierto: "ok", en_curso: "info", realizado: "neutro", cancelado: "peligro" } as const;
+
+// ───────────── Cierre y reparto (entrega 17) ─────────────
+// Todo en centavos. Ganancia = lo cobrado sin ITBIS menos los gastos. Del fondo para abajo solo se reparte si hubo ganancia.
+export function repartoDeCierre(d: { cobrado: bigint; itbis: bigint; gastos: bigint; fondoPct: string; fondoBase: "ganancia" | "cobrado"; repartoPct: string; retencionPct: string }) {
+  const parte = (monto: bigint, pct: string) => (monto * centavos(pct) + 5000n) / 10000n;
+  const ganancia = d.cobrado - d.itbis - d.gastos;
+  const positiva = ganancia > 0n ? ganancia : 0n;
+  let fondo = parte(d.fondoBase === "cobrado" ? d.cobrado - d.itbis : positiva, d.fondoPct);
+  if (fondo > positiva) fondo = positiva;
+  const repartir = positiva - fondo;
+  const propia = parte(repartir, d.repartoPct);
+  const socia = repartir - propia;
+  const retencion = parte(socia, d.retencionPct);
+  return { ganancia, fondo, repartir, propia, socia, retencion, netoSocia: socia - retencion };
+}
