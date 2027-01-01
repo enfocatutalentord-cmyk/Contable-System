@@ -5,6 +5,7 @@ import { alEnviar } from "@/app/enviar";
 import { Cifra, Cifras, Panel } from "@/app/ui/componentes";
 import { DECISIONES_NOMINA, FUENTES_NOMINA, REGLAS_NOMINA, TIPOS_INGRESO } from "@/lib/nomina";
 import type { Estado } from "@/app/acciones-cuenta";
+import { hoyISO } from "@/lib/montos";
 import { buscarPorCedula } from "@/lib/empleados";
 import { calcularNominaAccion, guardarNominaEnExpediente, type EstadoNomina } from "../../nomina-acciones";
 
@@ -51,7 +52,7 @@ export function NominaForm({ firmaId, empresaId, empleados, puedeGuardar }: { fi
         <input type="hidden" name="empresa" value={empresaId} />
         <input type="hidden" name="n" value={filas.length} />
         <div className="fila">
-          <label>Mes de la nómina<input type="month" name="periodo" defaultValue={new Date().toISOString().slice(0, 7)} required /></label>
+          <label>Mes de la nómina<input type="month" name="periodo" defaultValue={hoyISO().slice(0, 7)} required /></label>
           <label>Archivo de la TSS
             <select name="proceso" defaultValue="AM"><option value="AM">Mensual (AM): mes vigente</option><option value="AR">Retroactiva (AR): mes vencido</option></select>
           </label>

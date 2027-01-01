@@ -4,6 +4,10 @@ export type Tx = postgres.TransactionSql;
 
 const global = globalThis as unknown as { _sql?: postgres.Sql };
 
+// La base guarda en UTC. Toda la aplicación le pide la hora dominicana: así «hoy» (current_date) y el día de una marca de tiempo son los de RD
+// también después de las 8 p. m.; antes, lo hecho de noche quedaba con la fecha del día siguiente (y el último día, en el mes siguiente).
+const ZONA = "America/Santo_Domingo";
+
 // Conexión con el usuario dueño de la base. Solo para lo que no pertenece a una empresa
 // (registro, sesiones, «mis empresas»). Todo lo contable va por conEmpresa().
 export function db(): postgres.Sql {
@@ -11,7 +15,7 @@ export function db(): postgres.Sql {
     const url = process.env.DATABASE_URL;
     if (!url) throw new Error("Falta DATABASE_URL");
     // prepare: false para funcionar detrás del pooler de Neon (modo transacción).
-    global._sql = postgres(url, { max: 5, prepare: false, onnotice: () => {} });
+    global._sql = postgres(url, { max: 5, prepare: false, onnotice: () => {}, connection: { TimeZone: ZONA } });
   }
   return global._sql;
 }
@@ -30,7 +34,7 @@ async function usuarioEnCurso(): Promise<string> {
 export async function conEmpresa<T>(empresaId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
   const usuarioId = await usuarioEnCurso();
   return db().begin(async (tx) => {
-    await tx`SELECT set_config('app.empresa_id', ${empresaId}, true), set_config('app.usuario_id', ${usuarioId}, true)`;
+    await tx`SELECT set_config('app.empresa_id', ${empresaId}, true), set_config('app.usuario_id', ${usuarioId}, true), set_config('TimeZone', ${ZONA}, true)`;
     await tx`SET LOCAL ROLE contable_app`;
     return fn(tx);
   }) as Promise<T>;
@@ -41,7 +45,7 @@ export async function conEmpresa<T>(empresaId: string, fn: (tx: Tx) => Promise<T
 export async function conEmpresas<T>(fn: (tx: Tx, en: (empresaId: string) => Promise<void>) => Promise<T>): Promise<T> {
   const usuarioId = await usuarioEnCurso();
   return db().begin(async (tx) => {
-    await tx`SELECT set_config('app.usuario_id', ${usuarioId}, true)`;
+    await tx`SELECT set_config('app.usuario_id', ${usuarioId}, true), set_config('TimeZone', ${ZONA}, true)`;
     await tx`SET LOCAL ROLE contable_app`;
     return fn(tx, async (empresaId) => { await tx`SELECT set_config('app.empresa_id', ${empresaId}, true)`; });
   }) as Promise<T>;
@@ -50,7 +54,7 @@ export async function conEmpresas<T>(fn: (tx: Tx, en: (empresaId: string) => Pro
 // Transacción con el usuario de conexión (para firma, equipo y accesos), registrando quién hace el cambio.
 export async function conUsuario<T>(usuarioId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
   return db().begin(async (tx) => {
-    await tx`SELECT set_config('app.usuario_id', ${usuarioId}, true)`;
+    await tx`SELECT set_config('app.usuario_id', ${usuarioId}, true), set_config('TimeZone', ${ZONA}, true)`;
     return fn(tx);
   }) as Promise<T>;
 }

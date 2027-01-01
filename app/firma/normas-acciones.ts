@@ -7,7 +7,7 @@ import { TAMANO_DIRECTO, tipoPorContenido } from "@/lib/documentos";
 import { leerPorcentaje, porcentajeTexto } from "@/lib/fiscal";
 import { anotar, cargarTasaNueva, empresasDeFirma, FORMATOS_CALENDARIO, FORMATOS_SIN_DIA, NOMBRE_FORMATO, TEXTO_RESULTADO, type Clase, type Resultado } from "@/lib/normas";
 import { fechaValida } from "@/lib/reportes";
-import { verFecha } from "@/lib/montos";
+import { hoyISO, verFecha } from "@/lib/montos";
 import type { Estado } from "../acciones-cuenta";
 
 // Entrega B · Normas y tasas: todo lo cambia un administrador de la firma (Patricia es la responsable por defecto).
@@ -32,7 +32,7 @@ export async function cargarTasa(firmaId: string, _: Estado, fd: FormData): Prom
   if (!marcadas.length || !marcadas.every(esUuid)) return { error: "Marca al menos una empresa." };
   const empresas = (await empresasDeFirma(firmaId)).filter((e) => marcadas.includes(e.id));
   if (empresas.length !== marcadas.length) return { error: "Una de las empresas marcadas no es de la firma." };
-  const nota = `${norma} · cargada desde Normas y tasas el ${verFecha(new Date().toISOString().slice(0, 10))}`;
+  const nota = `${norma} · cargada desde Normas y tasas el ${verFecha(hoyISO())}`;
   const resultados: { nombre: string; r: Resultado | "error"; msg?: string }[] = [];
   for (const e of empresas) {
     try {
@@ -131,7 +131,7 @@ export async function registrarRevision(firmaId: string, _: Estado, fd: FormData
   const fecha = texto(fd, "fecha");
   const revisado = texto(fd, "revisado");
   const cambios = fd.get("hubo_cambios") === "on";
-  if (!fechaValida(fecha) || fecha > new Date().toISOString().slice(0, 10)) return { error: "La fecha de la revisión no es válida (no puede ser futura)." };
+  if (!fechaValida(fecha) || fecha > hoyISO()) return { error: "La fecha de la revisión no es válida (no puede ser futura)." };
   if (revisado.length < 3) return { error: "Escribe qué revisaste (por ejemplo, «Avisos y normas generales de la DGII de octubre»)." };
   const archivo = fd.get("archivo");
   let nombre: string | null = null, tipo: string | null = null, bytes: Uint8Array | null = null;
