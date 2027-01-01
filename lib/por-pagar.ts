@@ -67,7 +67,8 @@ export async function lineasPorPagar(tx: Tx, d: { hoy: string; anio: number; mes
   const periodo = `${d.anio}-${String(d.mes).padStart(2, "0")}`;
   if (periodo >= d.hoy.slice(0, 7)) {
     const apartado = new Map((await tx<{ meta_id: string; monto: string }[]>`
-      SELECT meta_id, sum(monto)::text AS monto FROM salidas WHERE meta_id IS NOT NULL AND NOT anulada AND to_char(fecha, 'YYYY-MM') = ${periodo} GROUP BY 1`)
+      SELECT meta_id, sum(monto)::text AS monto FROM salidas s WHERE meta_id IS NOT NULL AND NOT anulada AND to_char(fecha, 'YYYY-MM') = ${periodo}
+         AND NOT EXISTS (SELECT 1 FROM reparto_destinos r WHERE r.salida_id = s.id) GROUP BY 1`)
       .map((x) => [x.meta_id, aCentavos(x.monto)]));
     const ultimo = new Date(Date.UTC(d.anio, d.mes, 0)).toISOString().slice(0, 10);
     for (const m of d.metas) {

@@ -370,7 +370,10 @@ export async function realDelAnio(tx: Tx, anio: number): Promise<RealDelMes[]> {
   };
 
   const salidas = await tx<{ mes: number; tipo: string; categoria: string | null; cuenta: string; negocio: boolean; total: string }[]>`
-    SELECT extract(month FROM s.fecha)::int AS mes, s.tipo, s.categoria, s.cuenta_destino_id AS cuenta, COALESCE(d.de_negocio, false) AS negocio,
+    SELECT extract(month FROM s.fecha)::int AS mes,
+           -- El ahorro que sale de repartir la ganancia de un mes es extra: no cuenta como el ahorro presupuestado del mes en que se mueve.
+           CASE WHEN s.tipo = 'ahorro' AND EXISTS (SELECT 1 FROM reparto_destinos r WHERE r.salida_id = s.id) THEN 'traspaso' ELSE s.tipo END AS tipo,
+           s.categoria, s.cuenta_destino_id AS cuenta, COALESCE(d.de_negocio, false) AS negocio,
            sum(s.monto)::text AS total
       FROM salidas s LEFT JOIN deudas_presupuesto d ON d.id = s.deuda_id
      WHERE NOT s.anulada AND s.fecha BETWEEN ${desde} AND ${hasta}

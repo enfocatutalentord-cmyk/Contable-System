@@ -34,7 +34,9 @@ export type Meta = {
 export async function listarMetas(tx: Tx, hoy: string): Promise<Meta[]> {
   const f = await tx<{ id: string; nombre: string; tipo: string; monto_meta: string; objetivo: string | null; cuenta_id: string | null; cuenta: string | null; activa: boolean; acumulado: string; plan: string; frecuencia: Frecuencia }[]>`
     SELECT m.aporte::text AS plan, m.frecuencia, m.id, m.nombre, m.tipo, m.monto_meta::text, to_char(m.fecha_objetivo, 'YYYY-MM-DD') AS objetivo, m.cuenta_id, c.codigo || ' · ' || c.nombre AS cuenta, m.activa,
-           COALESCE((SELECT sum(s.monto) FROM salidas s WHERE s.meta_id = m.id AND NOT s.anulada), 0)::text AS acumulado
+           (COALESCE((SELECT sum(s.monto) FROM salidas s WHERE s.meta_id = m.id AND NOT s.anulada), 0)
+            + COALESCE((SELECT sum(d.monto) FROM reparto_destinos d JOIN repartos r ON r.id = d.reparto_id
+                         WHERE d.meta_id = m.id AND d.salida_id IS NULL AND NOT r.anulado), 0))::text AS acumulado
       FROM metas_ahorro m LEFT JOIN cuentas c ON c.id = m.cuenta_id ORDER BY m.activa DESC, m.fecha_objetivo NULLS LAST, m.nombre`;
   return f.map((x) => {
     const meta = aCentavos(x.monto_meta), acumulado = aCentavos(x.acumulado), falta = meta > acumulado ? meta - acumulado : 0n;

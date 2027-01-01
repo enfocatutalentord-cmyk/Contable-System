@@ -1910,3 +1910,12 @@ Ojo: con FORCE RLS, consultar las tablas con `psql` como dueño devuelve 0 filas
   por lado, o la misma referencia); lo demás lo confirma la persona. Muestra lo del banco que no está (registrar con un clic) y lo del
   sistema que no está en el banco (en tránsito). «Cerrar conciliación» a la fecha del último movimiento (`conciliaciones_hechas`); el reporte
   y cierre del mes de antes siguen igual. **No probado:** un PDF real con la llave de Google ni un estado de cuenta real.
+- **Fases 2 y 3 · Entrega 8 · Distribución de la ganancia** («Sí, empieza la 8», 1-ene-2027; **migración 157**; rama
+  `claude/rediseno-sistema-firma-634271`, **sin publicar**). Presupuesto › Resumen del mes › «Meta de producción» y «Distribución de la
+  ganancia» (`/firma/[fid]/empire/presupuesto/reparto`, `lib/reparto.ts`, tablas `repartos` y `reparto_destinos`). Meta = presupuestado del
+  mes (gastos con el sueldo, cuotas y ahorro); producido = **lo cobrado**; por día = meta entre los días del mes (y por día laborable). Solo
+  con el mes terminado y sin dejar dinero sin asignar. Destinos: ahorro (con meta), negocio nuevo, para mí y otro; misma cuenta =
+  «apartado»; entre cuentas de la empresa = ahorro o traspaso; a una cuenta personal = salida a la **cuenta corriente de la socia** (no es
+  sueldo ni gasto; se liquida al cierre) más el movimiento personal. El ahorro repartido suma a la meta pero no cuenta como el ahorro
+  presupuestado del mes en que se mueve. «Deshacer el reparto» anula sus transferencias. **Por confirmar:** que «producido» sea lo cobrado
+  (no lo facturado) y, con la contadora, que lo que va a lo personal sea cuenta de la socia.

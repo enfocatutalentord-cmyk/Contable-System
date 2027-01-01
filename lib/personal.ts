@@ -31,7 +31,7 @@ export async function movimientosPersonales(tx: Tx, limite = 200): Promise<Movim
   return f.map((x) => ({ id: x.id, cuentaId: x.cuenta_id, fecha: x.fecha, monto: aCentavos(x.monto), tipo: x.tipo, concepto: x.concepto, deEmpresa: !!x.salida_id, foto: x.foto }));
 }
 
-async function anotar(tx: Tx, empresaId: string, usuarioId: string, d: { cuentaId: string; fecha: string; monto: bigint; tipo: string; concepto: string; salidaId?: string | null }) {
+export async function anotar(tx: Tx, empresaId: string, usuarioId: string, d: { cuentaId: string; fecha: string; monto: bigint; tipo: string; concepto: string; salidaId?: string | null }) {
   const [c] = await tx<{ id: string }[]>`SELECT id FROM cuentas_personales WHERE id = ${d.cuentaId} AND activa`;
   if (!c) throw new ErrorPresupuesto("Esa cuenta personal no existe.");
   const [{ id }] = await tx<{ id: string }[]>`INSERT INTO movimientos_personales (empresa_id, cuenta_id, fecha, monto, tipo, concepto, salida_id, creado_por)

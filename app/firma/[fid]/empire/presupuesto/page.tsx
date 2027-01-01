@@ -27,6 +27,7 @@ import { listarPendientes } from "@/lib/presupuesto-pendientes";
 import { fueraDelMes, reglaPresupuesto } from "@/lib/regla-presupuesto";
 import { CATEGORIAS_PERSONALES, cuentasParaSalida } from "@/lib/salidas";
 import { feriadosDe } from "@/lib/tramites";
+import { metaDelMes } from "@/lib/reparto";
 import { cuentaDeAhorro, cuentaParaPagar, USOS_BANCO } from "@/lib/uso-banco";
 import {
   anotarAhorroAccion, anotarIngresoAccion, reglaPresupuestoAccion, subirALoGastadoAccion,
@@ -96,6 +97,7 @@ export default async function Presupuesto({ params, searchParams }: {
       ], "cuentas"),
       bancos: await bancosDelPresupuesto(tx, inicioMes, finMes),
       metas, deudas,
+      produccion: await metaDelMes(tx, anio, mes, hoy),
       clientes: await ingresosPorCliente(tx, inicioMes, finMes),
       regla: await reglaPresupuesto(tx), fuera: await fueraDelMes(tx, anio, mes),
       cuentas: await cuentasDePresupuesto(tx), plan: await listarPlan(tx), fiscales: await cuentasFiscales(tx),
@@ -297,6 +299,17 @@ export default async function Presupuesto({ params, searchParams }: {
             <Cifra etiqueta="Por cobrar (hoy)" valor={verMonto(porCobrar)} href="#por-cobrar" />
           </Cifras>
           <div className="ui-pila">
+        <Panel titulo={`Meta de producción de ${nombreMes}`} total={d.produccion.meta > 0n ? `RD$ ${verMonto(d.produccion.producido)} de ${verMonto(d.produccion.meta)}` : "sin presupuesto"}
+          acciones={<Link className="ui-boton chico primario" href={`${base}/reparto?${vista}`}>Distribución de la ganancia</Link>}>
+          <Cifras>
+            <Cifra etiqueta="Hay que producir en el mes" valor={verMonto(d.produccion.meta)} nota="gastos, sueldo, cuotas y ahorro" />
+            <Cifra etiqueta="Por día" valor={verMonto(d.produccion.porDia)} nota={`${d.produccion.dias} días · ${verMonto(metaDiaria(d.produccion.meta, laborables))} por día laborable`} />
+            <Cifra etiqueta="Producido (cobrado)" valor={verMonto(d.produccion.producido)} />
+            <Cifra etiqueta={d.produccion.ganancia < 0n ? "Falta para la meta" : "Ganancia extra"} valor={verMonto(d.produccion.ganancia < 0n ? -d.produccion.ganancia : d.produccion.ganancia)}
+              tono={d.produccion.meta > 0n && d.produccion.ganancia >= 0n ? "ok" : "aviso"} />
+          </Cifras>
+          {d.produccion.meta === 0n && <p className="sub" style={{ margin: 0 }}>Escribe los montos del mes en <Link href={`${base}?ver=presupuesto&${vista}#montos`}>Presupuesto</Link> para tener la meta.</p>}
+        </Panel>
         <Panel id="resultado" titulo={`Resultado de ${nombreMes} por lo cobrado: ${netoOficina < 0n ? "se perdió" : "se ganó"}`} total={`RD$ ${verMonto(netoOficina)}`}
           acciones={<Link className="ui-boton chico" href={`${e}/estados`}>Ver los estados financieros</Link>}>
           <Cifras>
