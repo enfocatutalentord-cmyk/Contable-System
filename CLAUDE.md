@@ -2012,7 +2012,7 @@ Ojo: con FORCE RLS, consultar las tablas con `psql` como dueño devuelve 0 filas
   **No hecho:** entrada automática desde la web (entrega 18), devolución de reservas al cancelar una fecha, y factura electrónica (si Empire se marca
   emisor, no emite comprobantes B desde aquí). **Por confirmar:** con la contadora, si los talleres pagan ITBIS; que sin rango B02 cargado se ofrezca
   «Sin comprobante fiscal».
-- **Fase 3 · Entrega 16 · Asistencia, tareas, encuestas y certificados** («Sí, empieza la 16», 1-ene-2027; **migración 164**; en la rama, **sin publicar**). Menú
+- **Fase 3 · Entrega 16 · Asistencia, tareas, encuestas y certificados** («Sí, empieza la 16», 1-ene-2027; **migración 164**; **en `main` y producción el 1-ene-2027**, «Copia hecha, publica», `c2d861d`; la copia de Neon no se vio desde aquí; comprobado sin sesión: Vercel terminó bien, entrar, registro y recuperar abren, las pantallas nuevas piden entrar, un enlace de encuesta o certificado inventado responde «no disponible» (las tablas nuevas existen) y la tarea diaria y la entrada de Vendario responden 401; falta revisarla con la cuenta real). Menú
   «Asistencia, tareas y certificados» (`/firma/[fid]/talleres/asistencia?edicion=&parte=`; `lib/talleres-aula.ts`, `lib/talleres-encuestas.ts`, `lib/certificado.ts`).
   Asistencia por sesión; tareas por taller (Configuración › Tareas) asignadas al grupo, individual o en equipo, «cargar por él», calificar y descargar el grupo;
   una encuesta por taller (escrita o por plantilla de Excel), enlace público `/encuesta/[token]`, la letra que más se repite decide y las acciones quedan en la agenda;
