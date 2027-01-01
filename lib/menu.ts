@@ -156,7 +156,7 @@ function contabilidad(d: DatosMenu, firma: string, empire: Propia | null, e: (ru
         ...VISTAS_PRESUPUESTO.map(([k, n]) => firmaEnlace(`/empire/presupuesto?ver=${k}`, n)),
         firmaEnlace("/empire/presupuesto/configuracion", "Configuración del presupuesto"),
       ]],
-      ["Bancos", de("/bancos")],
+      ["Bancos", [...de("/bancos").map((x) => x && { ...x, nombre: "Mis cuentas" }), firmaEnlace("/empire/transferir", "Transferir")]],
       ["Asientos y libros", de("/asientos", "/plantillas", "/cierres", "/diario", "/mayor", "/balanza")],
       ["Estados financieros", de("/estados")],
       ["Impuestos", de("/dgii", "/comprobantes", "/fiscal", "/certificado", "/fiscal/impuestos", "/fiscal/retenciones")],

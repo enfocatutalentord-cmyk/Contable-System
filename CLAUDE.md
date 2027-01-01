@@ -1878,3 +1878,14 @@ Ojo: con FORCE RLS, consultar las tablas con `psql` como dueño devuelve 0 filas
   sigue cerrando la cuota. Movimientos y Ahorro y metas no cambiaron. Sin NCF no se adjunta archivo al registrar (sí al pagar). 983 pruebas
   (978 pasan, 3 omitidas y 2 vencieron por tiempo de conexión; repetidas, esos archivos pasan); probado en local (3 cuotas, pagar dos a la
   vez, factura con NCF, 375 px). No probado: adjuntar un comprobante desde la pantalla. El manual de uso sigue con las pantallas anteriores.
+- **Fases 2 y 3 · Entrega 5 · Bancos** («Sí, empieza la 5», 31-dic, con lo personal separado; **migración 154**; rama
+  `claude/rediseno-sistema-firma-634271`, **sin publicar**). Decisión de la usuaria: lo personal se marca aparte y queda fuera del 606, de los
+  estados y del IR-2. Se hizo con cuentas personales **sin asientos** (`cuentas_personales`, `movimientos_personales`, `lib/personal.ts`): se
+  agregan en Bancos, se anota lo que entra y sale y se ajusta el saldo; solo las ve quien administra y ve el negocio. Las cuentas de siempre
+  son «Empresa». **Transferir** (`/firma/[fid]/empire/transferir`): entre cuentas del mismo lado, pago del sueldo (salida de la empresa con
+  asiento en «Sueldo de la dueña» + ingreso personal; anular la salida lo quita en los dos lados) y ahorro; el sueldo fijo se escribe ahí y
+  queda en el presupuesto hasta diciembre. Menú Bancos: «Mis cuentas» y «Transferir» (Movimientos sigue en Presupuesto y enlazado desde
+  cada cuenta). **Sin hacer:** Conciliar como pantalla y la diferencia en rojo (entrega 7). Una cuenta ya registrada como de la empresa no se
+  pasa a personal. **Por confirmar con la contadora:** el sueldo de la dueña sale sin TSS ni retención de ISR. 986 pruebas (982 pasan, 3
+  omitidas y 1 de Vendario falló corriendo todas juntas; sola pasa); probado en local (cuenta personal, sueldo, 375 px). El manual de uso
+  sigue con las pantallas anteriores.

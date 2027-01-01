@@ -12,6 +12,8 @@ import { saldosDeBancos } from "@/lib/presupuesto-metas";
 import { puedeSubirPresupuesto } from "@/lib/regla-presupuesto";
 import { USOS_BANCO } from "@/lib/uso-banco";
 import { ajustarSaldoAccion } from "../bancos-acciones";
+import { cuentasPersonales, movimientosPersonales } from "@/lib/personal";
+import { Personales } from "./personales";
 
 export const metadata = { title: "Bancos · Empire Tax & Legal" };
 
@@ -20,7 +22,11 @@ export const metadata = { title: "Bancos · Empire Tax & Legal" };
 export default async function Bancos({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { permisos, autorizaDescuentos, empire, propia } = await accesoEmpresa(id);
-  const { bancos, saldos, contra, subir } = await conEmpresa(id, async (tx) => ({
+  // Lo personal solo en la empresa que factura y solo para quien administra y ve el negocio.
+  const vePersonal = empire && autorizaDescuentos;
+  const { bancos, saldos, contra, subir, personales, movPersonales } = await conEmpresa(id, async (tx) => ({
+    personales: vePersonal ? await cuentasPersonales(tx) : [],
+    movPersonales: vePersonal ? await movimientosPersonales(tx) : [],
     bancos: await listarCuentasBancarias(tx),
     // Las mismas cuentas de banco y caja que muestra el presupuesto, con su saldo en libros a hoy.
     saldos: await saldosDeBancos(tx, hoyISO(), hoyISO()),
@@ -41,11 +47,12 @@ export default async function Bancos({ params }: { params: Promise<{ id: string 
       descripcion="El saldo de cada cuenta según el sistema. Si no coincide con lo que dice el banco, «Ajustar saldo» hace el asiento por la diferencia. Subir el estado de cuenta y conciliar es opcional."
       acciones={<>
         {configura && <Link className="ui-boton" href={`/e/${id}/bancos/configurar`}>Configurar</Link>}
-        {firmaId && <Link className="ui-boton primario" href={`/firma/${firmaId}/empire/presupuesto?registrar=mover`}>Traspaso entre cuentas</Link>}
+        {firmaId && <Link className="ui-boton primario" href={`/firma/${firmaId}/empire/transferir`}>Traspaso entre cuentas</Link>}
       </>}
     >
       <Cifras>
-        <Cifra etiqueta="Total disponible" valor={verMonto(disponible)} nota="bancos y caja" tono={disponible < 0n ? "peligro" : "neutro"} />
+        <Cifra etiqueta="Total disponible" valor={verMonto(disponible)} nota={vePersonal ? "de la empresa: bancos y caja" : "bancos y caja"} tono={disponible < 0n ? "peligro" : "neutro"} />
+        {vePersonal && personales.length > 0 && <Cifra etiqueta="Personal" valor={verMonto(personales.reduce((a, c) => a + c.saldo, 0n))} nota="tus cuentas" />}
         {pendientes > 0 && <Cifra etiqueta="Movimientos por conciliar" valor={pendientes} tono="aviso" />}
       </Cifras>
       {tarjetas.length === 0 ? (
@@ -57,6 +64,7 @@ export default async function Bancos({ params }: { params: Promise<{ id: string 
             return (
               <section key={t.id} className="ui-panel">
                 <div className="cuerpo">
+                  {vePersonal && <div style={{ float: "right" }}><Chip tono="info">Empresa</Chip></div>}
                   <p className="sub" style={{ margin: 0 }}>{b ? `${b.banco}${b.numero ? ` · ****${b.numero}` : ""}${b.activa ? "" : " · inactiva"}` : `${t.codigo} · en el catálogo`}</p>
                   <h2 style={{ margin: "2px 0 6px", fontSize: "1.05rem" }}>{b ? <Link href={`/e/${id}/bancos/${b.id}`}>{b.nombre}</Link> : t.nombre}</h2>
                   <p style={{ margin: 0, fontSize: "1.45rem", fontWeight: 700, color: t.saldo < 0n ? "var(--peligro, #b3372f)" : undefined }}>
@@ -68,7 +76,8 @@ export default async function Bancos({ params }: { params: Promise<{ id: string 
                     {b && b.pendientes > 0 && <> <Chip tono="aviso">{b.pendientes} por conciliar</Chip></>}
                   </p>
                   <div className="fila" style={{ gap: 10, alignItems: "center" }}>
-                    {b && <Link href={`/e/${id}/bancos/${b.id}`}>Estado de cuenta</Link>}
+                    {firmaId && vePersonal && <Link href={`/firma/${firmaId}/empire/presupuesto?ver=movimientos&banco=${t.id}`}>Movimientos</Link>}
+                    {b && <Link href={`/e/${id}/bancos/${b.id}`}>Conciliar</Link>}
                     {!b && configura && !/^caja/i.test(t.nombre) && <Link href={`/e/${id}/bancos/configurar?cuenta=${t.id}`}>Conectar</Link>}
                   </div>
                   {ajusta && b?.moneda !== "USD" && (
@@ -90,6 +99,7 @@ export default async function Bancos({ params }: { params: Promise<{ id: string 
           })}
         </div>
       )}
+      {vePersonal && firmaId && <Personales fid={firmaId} cuentas={personales} movimientos={movPersonales} />}
     </Pagina>
   );
 }
