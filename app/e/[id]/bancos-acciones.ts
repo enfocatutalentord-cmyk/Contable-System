@@ -7,10 +7,12 @@ import { CAMPOS, MENSAJE_XLS, tipoEstadoCuenta, type Formato, type TipoArchivo }
 import { ajustarSaldo } from "@/lib/ajuste-saldo";
 import { bitacora, ErrorContable } from "@/lib/asientos";
 import { confirmarImportacion, deshacerImportacion } from "@/lib/bancos";
+import { unirSolo } from "@/lib/conciliar";
 import { conciliar, desconciliar, excluir, REGLAS_SUGERIDAS, registrarDesdeMovimiento, reincluir } from "@/lib/conciliacion";
-import { autorizaPresupuesto, conEmpresa, mensajeError, type Tx } from "@/lib/db";
+import { autorizaPresupuesto, conEmpresa, db, mensajeError, type Tx } from "@/lib/db";
 import { huella, nombreSeguro, TAMANO_DIRECTO } from "@/lib/documentos";
 import { aCentavos, leerMonto, verMonto } from "@/lib/montos";
+import { puede } from "@/lib/permisos";
 import { esUsoBanco } from "@/lib/uso-banco";
 import { cerrarConciliacion, reabrirConciliacion } from "@/lib/reporte-conciliacion";
 import type { Estado } from "../../acciones-cuenta";
@@ -154,15 +156,21 @@ export async function guardarFormato(empresaId: string, importacionId: string, _
 }
 
 export async function importarMovimientos(empresaId: string, importacionId: string, _: Estado, _fd: FormData): Promise<Estado> {
-  const { usuario } = await exigirPermiso(empresaId, "registrar", "/bancos");
+  const { usuario, permisos } = await exigirPermiso(empresaId, "registrar", "/bancos");
   if (!esUuid(importacionId)) return { error: "Importación no encontrada." };
   let destino: string;
   try {
-    destino = await conEmpresa(empresaId, async (tx) => {
+    const r = await conEmpresa(empresaId, async (tx) => {
       const v = await confirmarImportacion(tx, importacionId, usuario.id);
       const [{ cuenta }] = await tx<{ cuenta: string }[]>`SELECT cuenta_bancaria_id AS cuenta FROM importaciones_banco WHERE id = ${importacionId}`;
-      return `/e/${empresaId}/bancos/${cuenta}?importados=${v.nuevos}&repetidos=${v.repetidos}`;
+      return { v, cuenta };
     });
+    const conciliarEn = await pantallaConciliar(empresaId, r.cuenta);
+    if (conciliarEn) {
+      // «El sistema une solo cada línea del banco con lo registrado». Si no se puede, lo importado queda igual.
+      const unidos = puede(permisos, "contabilizar") ? await conEmpresa(empresaId, (tx) => unirSolo(tx, r.cuenta, usuario.id)).catch(() => 0) : 0;
+      destino = `${conciliarEn}?importados=${r.v.nuevos}&unidos=${unidos}`;
+    } else destino = `/e/${empresaId}/bancos/${r.cuenta}?importados=${r.v.nuevos}&repetidos=${r.v.repetidos}`;
   } catch (e) {
     const err = e as { code?: string };
     return { error: err.code === "23505" ? "Este mismo archivo ya se importó en esta cuenta." : mensajeError(e) };
@@ -205,6 +213,13 @@ export async function deshacer(empresaId: string, importacionId: string, _: Esta
 }
 
 // ───────────── Conciliación (parte 2) ─────────────
+// En la empresa que factura se vuelve a la pantalla «Conciliar» de la firma (la firma sale de la base, no del formulario).
+async function pantallaConciliar(empresaId: string, cuentaBancariaId: string): Promise<string | null> {
+  // Con la conexión dueña: el rol de la aplicación no lee las firmas.
+  const [f] = await db()<{ id: string }[]>`SELECT id FROM firmas WHERE empresa_propia_id = ${empresaId}`;
+  return f ? `/firma/${f.id}/empire/conciliar/${cuentaBancariaId}` : null;
+}
+
 // Conciliar crea o enlaza asientos contabilizados: lo hace quien puede contabilizar. Desconciliar, quien puede revertir.
 
 async function cuentaDe(tx: Tx, movimientoId: string) {
@@ -213,7 +228,7 @@ async function cuentaDe(tx: Tx, movimientoId: string) {
   return r.c;
 }
 
-async function enMovimiento(empresaId: string, movimientoId: string, aviso: string, fn: (tx: Tx) => Promise<unknown>): Promise<Estado> {
+async function enMovimiento(empresaId: string, movimientoId: string, aviso: string, fn: (tx: Tx) => Promise<unknown>, fd?: FormData): Promise<Estado> {
   if (!esUuid(movimientoId)) return { error: "Movimiento no encontrado." };
   let cuenta: string;
   try {
@@ -226,7 +241,9 @@ async function enMovimiento(empresaId: string, movimientoId: string, aviso: stri
     return { error: mensajeError(e) };
   }
   revalidatePath(`/e/${empresaId}`, "layout");
-  redirect(`/e/${empresaId}/bancos/${cuenta}?aviso=${aviso}`);
+  const volver = fd?.get("volver") === "conciliar" ? await pantallaConciliar(empresaId, cuenta) : null;
+  if (volver) revalidatePath(volver);
+  redirect(`${volver ?? `/e/${empresaId}/bancos/${cuenta}`}?aviso=${aviso}`);
 }
 
 const idsDe = (fd: FormData) => fd.getAll("linea").map(String).filter(esUuid);
@@ -235,7 +252,7 @@ export async function conciliarMovimiento(empresaId: string, movimientoId: strin
   const { usuario } = await exigirPermiso(empresaId, "contabilizar", "/bancos");
   const lineaIds = idsDe(fd);
   if (lineaIds.length === 0) return { error: "Marca los registros que explican este movimiento." };
-  return enMovimiento(empresaId, movimientoId, "conciliado", (tx) => conciliar(tx, { movimientoId, lineaIds, usuarioId: usuario.id }));
+  return enMovimiento(empresaId, movimientoId, "conciliado", (tx) => conciliar(tx, { movimientoId, lineaIds, usuarioId: usuario.id }), fd);
 }
 
 export async function registrarDesdeBanco(empresaId: string, movimientoId: string, _: Estado, fd: FormData): Promise<Estado> {
@@ -247,7 +264,7 @@ export async function registrarDesdeBanco(empresaId: string, movimientoId: strin
   return enMovimiento(empresaId, movimientoId, "registrado", async (tx) => {
     await autorizaPresupuesto(tx, !!autorizaDescuentos, fd);
     await registrarDesdeMovimiento(tx, { empresaId, movimientoId, cuentaId, concepto, tasa: texto(fd, "tasa") || null, usuarioId: usuario.id });
-  });
+  }, fd);
 }
 
 export async function desconciliarMovimiento(empresaId: string, movimientoId: string, _: Estado, _fd: FormData): Promise<Estado> {

@@ -77,7 +77,7 @@ export default async function Bancos({ params }: { params: Promise<{ id: string 
                   </p>
                   <div className="fila" style={{ gap: 10, alignItems: "center" }}>
                     {firmaId && vePersonal && <Link href={`/firma/${firmaId}/empire/presupuesto?ver=movimientos&banco=${t.id}`}>Movimientos</Link>}
-                    {b && <Link href={`/e/${id}/bancos/${b.id}`}>Conciliar</Link>}
+                    {b && <Link href={firmaId && vePersonal ? `/firma/${firmaId}/empire/conciliar/${b.id}` : `/e/${id}/bancos/${b.id}`}>Conciliar</Link>}
                     {!b && configura && !/^caja/i.test(t.nombre) && <Link href={`/e/${id}/bancos/configurar?cuenta=${t.id}`}>Conectar</Link>}
                   </div>
                   {ajusta && b?.moneda !== "USD" && (

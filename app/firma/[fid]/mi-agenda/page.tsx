@@ -11,7 +11,7 @@ import { verFecha } from "@/lib/montos";
 import { feriadosDe } from "@/lib/tramites";
 import { Calendario, celdasDelMes, lunesDe, sumarDias } from "./calendario";
 import { ListaAgenda, NuevoPendiente, Pestanas, TONO_ESTADO, type Contexto } from "./comun";
-import { base, cobrosDe, esDia, fichas } from "./datos";
+import { base, cobrosDe, conciliacionesDe, esDia, fichas } from "./datos";
 
 export const metadata = { title: "Mi agenda · Empire Tax & Legal" };
 
@@ -32,12 +32,14 @@ export default async function MiAgenda({ params, searchParams }: {
 
   const celdas = vista === "mes" ? celdasDelMes(mes) : Array.from({ length: 7 }, (_, i) => sumarDias(lunesDe(dia), i));
   const desde = vista === "dia" ? dia : celdas.find(Boolean)!, hasta = vista === "dia" ? dia : celdas.findLast(Boolean)!;
-  const [entradas, cobros, movidos] = await Promise.all([
+  const propiaNegocio = firma.administrador && !firma.sin_negocio ? firma.empresa_propia_id : null;
+  const [entradas, cobros, conciliar, movidos] = await Promise.all([
     entradasDeAgenda({ firmaId: fid, persona: usuario.id, empresas: b.empresas, desde, hasta }),
     cobrosDe(fid, b.propia, usuario.id, hoy, desde, hasta),
+    conciliacionesDe(fid, propiaNegocio, usuario.id, hoy, desde, hasta),
     reprogramados(fid, usuario.id, desde, hasta),
   ]);
-  const todo = [...entradas, ...cobros];
+  const todo = [...entradas, ...cobros, ...conciliar];
 
   // Un mensaje del chat que se quiere pasar a la agenda llega aquí ya escrito.
   let mensaje: { texto: string; empresa_id: string | null } | undefined;

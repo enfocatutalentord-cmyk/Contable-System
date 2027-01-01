@@ -6,6 +6,7 @@ import { propiaConCobros } from "@/lib/cobranza-acceso";
 import { conEmpresa } from "@/lib/db";
 import { clientesDeFirma, equipoDe } from "@/lib/firma";
 import { adjuntosDe } from "@/lib/adjuntos-agenda";
+import { cuentasPorConciliar } from "@/lib/conciliar";
 import { historialDe, type Entrada } from "@/lib/mi-agenda";
 import { hoyISO } from "@/lib/montos";
 import { auxiliarDe } from "@/lib/responsables";
@@ -42,5 +43,16 @@ export async function cobrosDe(fid: string, propia: string | null, persona: stri
     id: s.id, clase: "cobro", tipo: "cobro", estadoBase: "pendiente", titulo: s.promesa ? "Cobro · prometió pagar" : "Seguimiento de cobro", desde: s.fecha, hasta: s.fecha,
     hecha: null, enEspera: false, empresaId: s.clienteId, cliente: s.cliente, hora: null, fin: null, personaId: persona, persona: null, creadoPor: s.creadoPor, creador: null,
     contacto: null, telefono: null, detalle: s.nota, comentario: null, enlace: `/e/${propia}/cxc/lista?cliente=${s.clienteId}`, lugar: null, recordatorio: null, descartada: false,
+  }));
+}
+
+// «Toca conciliar»: en la agenda de quien administra y ve el negocio, el día desde el que ya se puede (fase 2, entrega 7).
+export async function conciliacionesDe(fid: string, empresaId: string | null, persona: string, hoy: string, desde: string, hasta: string): Promise<Entrada[]> {
+  if (!empresaId) return [];
+  const cuentas = await conEmpresa(empresaId, (tx) => cuentasPorConciliar(tx, hoy));
+  return cuentas.filter((c) => c.toca && (c.atrasada || (c.toca >= desde && c.toca <= hasta))).map((c): Entrada => ({
+    id: `conciliar-${c.id}`, clase: "trabajo", tipo: "conciliacion", estadoBase: "pendiente", titulo: `Conciliar ${c.nombre}`, desde: c.toca!, hasta: c.toca!,
+    hecha: null, enEspera: false, empresaId: null, cliente: c.banco, hora: null, fin: null, personaId: persona, persona: null, creadoPor: null, creador: null,
+    contacto: null, telefono: null, detalle: null, comentario: null, enlace: `/firma/${fid}/empire/conciliar/${c.id}`, lugar: null, recordatorio: null, descartada: false,
   }));
 }

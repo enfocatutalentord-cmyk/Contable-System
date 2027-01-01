@@ -26,11 +26,12 @@ export type Reporte = {
 
 const suma = (xs: { monto: bigint }[]) => xs.reduce((s, x) => s + x.monto, 0n);
 
-export async function reporteConciliacion(tx: Tx, cuentaBancariaId: string, periodo: string): Promise<Reporte> {
+// «alDia»: el reporte a una fecha de corte dentro del mes (pantalla Conciliar), no al último día.
+export async function reporteConciliacion(tx: Tx, cuentaBancariaId: string, periodo: string, alDia?: string): Promise<Reporte> {
   const p = periodoDe(periodo);
   if (!p) throw new ErrorContable("Mes no válido");
   const cuenta = await cuentaBancaria(tx, cuentaBancariaId);
-  const fin = p.fin;
+  const fin = alDia ?? p.fin;
   const [s] = await tx<{ banco: string; libros: string; antes: string }[]>`
     SELECT (b.saldo_inicial + COALESCE((SELECT sum(m.monto) FROM movimientos_banco m WHERE m.cuenta_bancaria_id = b.id AND m.fecha <= ${fin}), 0))::numeric(18,2)::text AS banco,
            COALESCE((SELECT sum(l.debe - l.haber) FROM lineas_asiento l JOIN asientos a ON a.id = l.asiento_id

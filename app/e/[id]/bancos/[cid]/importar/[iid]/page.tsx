@@ -17,8 +17,11 @@ const ORDENES: Record<string, string> = { dma: "Día/mes/año (31/12/2026)", mda
 
 // Vista previa de un estado de cuenta antes de importarlo: qué columna es cada dato, qué movimientos son nuevos y
 // cuáles ya estaban. Nada se guarda en los movimientos hasta «Importar».
-export default async function Importar({ params }: { params: Promise<{ id: string; cid: string; iid: string }> }) {
+export default async function Importar({ params, searchParams }: {
+  params: Promise<{ id: string; cid: string; iid: string }>; searchParams: Promise<{ pdf?: string; sin?: string }>;
+}) {
   const { id, cid, iid } = await params;
+  const { pdf, sin } = await searchParams;
   if (!esUuid(cid) || !esUuid(iid)) notFound();
   const { permisos } = await accesoEmpresa(id);
   if (!puede(permisos, "registrar")) redirect(`/e/${id}/bancos/${cid}?sin_permiso=1`);
@@ -44,6 +47,14 @@ export default async function Importar({ params }: { params: Promise<{ id: strin
       aLaVista
       descripcion={`${i.nombre} · ${NOMBRE_TIPO[i.tipo]} · ${filas.length} filas · a la cuenta ${cuenta.nombre} (${cuenta.banco})`}
     >
+      {pdf && (
+        <p className={`ui-nota ${pdf === "cuadra" && !Number(sin) ? "ok" : "error"}`} role="status">
+          {pdf === "cuadra" ? "Leído del PDF: el saldo inicial más los movimientos da el saldo final del estado."
+            : pdf === "nocuadra" ? "Leído del PDF: el saldo inicial más los movimientos NO da el saldo final. Puede faltar o sobrar una línea: compáralo antes de importar, o sube el Excel del banco."
+            : "Leído del PDF, que no trae saldo inicial y final para comprobarlo: compara cada línea con el papel antes de importar."}
+          {Number(sin) > 0 && ` No se pudieron leer ${Number(sin)} líneas y quedaron fuera.`}
+        </p>
+      )}
       <div style={{ display: "grid", gap: 14 }}>
       <Panel titulo="1. Qué columna es cada dato">
         <p className="sub" style={{ marginTop: 0 }}>Lo primero que se ve del archivo, tal como viene. Si el banco pone títulos arriba, indica en qué fila está el encabezado.</p>

@@ -1900,3 +1900,11 @@ Ojo: con FORCE RLS, consultar las tablas con `psql` como dueño devuelve 0 filas
   salida con su asiento y la foto; desde una cuenta personal = movimiento personal con la foto en `fotos_personales` (sin historial y solo
   para quien ve el negocio), fuera de la contabilidad y del presupuesto. **No probado:** lectura real con Google ni la cámara de un teléfono.
   Tres pruebas viejas se ajustaron porque dependían de estar en 2026.
+- **Fases 2 y 3 · Entrega 7 · Conciliar** («Sí, empieza la 7», 1-ene-2027; **migración 156**; rama `claude/rediseno-sistema-firma-634271`,
+  **sin publicar**). Bancos › Conciliar (`/firma/[fid]/empire/conciliar`, quien administra y ve el negocio; `lib/conciliar.ts`): cada cuenta
+  con su frecuencia (semanal, quincenal, mensual) y aviso «Conciliar …» en Mi agenda desde el día siguiente al corte. Sube PDF (lo lee la
+  IA, se envía a Google; pasa a tabla CSV, se comprueba saldo inicial + movimientos = final y se revisa en la vista previa de siempre),
+  Excel, CSV u OFX. Al importar en la empresa que factura se une solo lo que no deja duda (mismo monto a 5 días o menos y un solo candidato
+  por lado, o la misma referencia); lo demás lo confirma la persona. Muestra lo del banco que no está (registrar con un clic) y lo del
+  sistema que no está en el banco (en tránsito). «Cerrar conciliación» a la fecha del último movimiento (`conciliaciones_hechas`); el reporte
+  y cierre del mes de antes siguen igual. **No probado:** un PDF real con la llave de Google ni un estado de cuenta real.
