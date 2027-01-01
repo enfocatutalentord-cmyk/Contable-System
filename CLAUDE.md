@@ -1868,8 +1868,9 @@ Ojo: con FORCE RLS, consultar las tablas con `psql` como dueño devuelve 0 filas
   aparte anticipos y otros para cuadrar con lo cobrado. Comprobante, 606 y proveedores **solo se guardan**: el registro de pagos los usará en las
   entregas 4 y 6. No se incluyó el dinero personal de la dueña (falta decidirlo). 979 pruebas (975 pasan, 3 omitidas y 1 venció por tiempo de
   conexión y sola pasa); probado en local (gasto fijo, montos, configuración, menú, 375 px). El manual de uso sigue con las pantallas anteriores.
-- **Fases 2 y 3 · Entrega 4 · Por pagar** («Sí, empieza la 4», 31-dic; **migración 153**; rama `claude/rediseno-sistema-firma-634271`, **sin
-  publicar**). «Por pagar»: cuadros (vencido, esta semana, el mes, pagado), una lista con casillas (facturas, gastos, cuotas, préstamos y lo que
+- **Fases 2 y 3 · Entrega 4 · Por pagar** («Sí, empieza la 4», 31-dic; **migración 153**; **en `main` y producción el 31-dic-2026**, «Copia hecha, publica», `362cdb5`; la copia de Neon no se vio desde aquí; comprobado sin
+  sesión: Vercel terminó bien, los estilos nuevos se sirven, entrar, registro y recuperar abren, Presupuesto pide entrar, una dirección inventada
+  da 404 y la tarea diaria y la entrada de Vendario responden 401; falta revisarla con la cuenta real). «Por pagar»: cuadros (vencido, esta semana, el mes, pagado), una lista con casillas (facturas, gastos, cuotas, préstamos y lo que
   toca ahorrar) y «Pagar seleccionados» en pantalla completa (cuenta, fecha, forma, referencia, comprobante; pago parcial; todo o nada;
   `lib/por-pagar.ts`). «+ Registrar factura o deuda»: de una vez o en cuotas, con fechas y montos que se pueden cambiar y sugerencia según lo
   libre del mes; con NCF es una compra (va al 606) con su calendario (`cuotas_compra`), sin NCF un gasto pendiente por cuota. Las cuotas
