@@ -344,7 +344,7 @@ Notas de infraestructura que costaron tiempo:
   y obligaciones en `lib/fiscal.ts`; lo que la firma confirma se guarda en `obligaciones_empresa`. Pruebas: `pruebas/fiscal.test.mjs`.
   ISR de alquileres 15 % desde el 1-jul-2026 (migración 017, en `main` el 30-oct; la tasa sale del formulario oficial IR-17 2026,
   casilla 1); antes de julio no se cargó tasa de alquileres.
-- **Respaldos:** `.github/workflows/respaldo.yml` (**quincenal, días 1 y 15**, desde el 21-nov-2026 por pedido de Patricia; antes diario; pg_dump cifrado AES-256 con prueba de restauración; se puede sacar uno a mano con «Run workflow»). Necesita en
+- **Respaldos:** `.github/workflows/respaldo.yml` (**diario** desde el 1-ene-2027, guardando las dos últimas copias; antes quincenal desde el 21-nov-2026 por pedido de Patricia; antes diario; pg_dump cifrado AES-256 con prueba de restauración; se puede sacar uno a mano con «Run workflow»). Necesita en
   GitHub → Settings → Secrets: `DATABASE_URL` (conexión directa de Neon, sin pooler) y `RESPALDO_CLAVE`. Ver `docs/respaldos.md`.
   **31-dic-2026: secretos puestos y primer respaldo correcto** (corrida manual n.º 32, `respaldo-2026-12-31`, unos 181 MB, restaurado en prueba:
   47 empresas, 261 documentos, 28 asientos y 6 usuarios iguales a producción). Con 90 días de retención las copias pasarían de los 500 MB
@@ -1993,7 +1993,7 @@ Ojo: con FORCE RLS, consultar las tablas con `psql` como dueño devuelve 0 filas
   veces; y a los fijos con 606 sin nada enviado, las facturas del mes, una vez entre el 10 y el 15. Los recordatorios salen con la tarea
   diaria (pide `CRON_SECRET`). **Por confirmar:** IR-3 con la fecha del IR-17; TSS el tercer día laborable si el calendario no dice otro.
   **No probado:** correo real ni la tarea diaria en Vercel.
-- **Fases 2 y 3 · Entrega 13e · Respaldo diario** («Sí, prepáralo», 1-ene-2027; sin migración; **en la rama, sin publicar**). `respaldo.yml` pasa de quincenal
+- **Fases 2 y 3 · Entrega 13e · Respaldo diario** («Sí, prepáralo», 1-ene-2027; sin migración; **en `main` el 1-ene-2027**, «Sí, publica y pruébalo», `9ef2b07`). `respaldo.yml` pasa de quincenal
   a diario y deja solo las dos últimas copias: cuando la nueva ya se restauró bien, borra las anteriores menos la más reciente. Simulado sin borrar: al
   publicarlo, la primera corrida borra `respaldo-2026-12-31` y conserva la del 1-ene. La copia pesa unos 188 MB y crece; con más de 250 MB, dos ya no
-  caben en los 500 MB gratis de GitHub. **No probado en GitHub:** el borrado solo se puede probar publicado.
+  caben en los 500 MB gratis de GitHub. Probado en GitHub el mismo día (corrida manual 53185647529): copia restaurada igual a producción (50 empresas, 262 documentos), borró `respaldo-2026-12-31` y quedan dos copias del 1-ene.
