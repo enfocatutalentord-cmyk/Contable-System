@@ -1983,8 +1983,10 @@ Ojo: con FORCE RLS, consultar las tablas con `psql` como dueño devuelve 0 filas
   ninguno). Mensajes, calendario fiscal, tareas, feriados, formatos y «Creación de empresa» ya venían cargados. El Inicio de una firma sin
   clientes enlaza al asistente. **Por confirmar:** que otras firmas reciban los nombres de servicios de Empire. **No probado:** una firma
   recién registrada de punta a punta.
-- **Fases 2 y 3 · Entrega 13d · Impuestos según la iguala y recordatorios** («Sí, empiézalo», 1-ene-2027; **migración 161**; **en la rama, sin
-  publicar**). Los dos **nacen apagados**: Tareas del mes › Configuración › «Automático» (solo administradoras). Tareas de impuestos
+- **Fases 2 y 3 · Entrega 13d · Impuestos según la iguala y recordatorios** («Sí, empiézalo», 1-ene-2027; **migración 161**; **en `main` y producción el 1-ene-2027**,
+  «Copia hecha, publica», `d5499a3`; la copia de Neon no se vio desde aquí; comprobado sin sesión: Vercel terminó bien, entrar, registro y
+  recuperar abren, la configuración de tareas pide entrar, una dirección inventada da 404 y la tarea diaria y la entrada de Vendario
+  responden 401; la migración no se pudo ver desde aquí; falta revisarlo con la cuenta real). Los dos **nacen apagados**: Tareas del mes › Configuración › «Automático» (solo administradoras). Tareas de impuestos
   (`lib/impuestos-por-iguala.ts`): por cliente fijo, según los servicios incluidos de su iguala (606/607/608, IT-1, IR-17, IR-3, TSS y
   declaración anual de sociedades), en el mes en que vencen, una sola vez (`tareas.obligacion`); se marcan hechas al presentar o pagar
   la TSS. Recordatorios solo por correo (`lib/recordatorios-cliente.ts`): requisitos pendientes ya pedidos, cada 3 días laborables hasta 3
