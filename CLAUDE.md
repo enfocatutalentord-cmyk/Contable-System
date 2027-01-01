@@ -1940,8 +1940,8 @@ Ojo: con FORCE RLS, consultar las tablas con `psql` como dueño devuelve 0 filas
   asiento con el neto que sale del banco y TSS, IR-3, INFOTEP y pensión por pagar; pasa por la regla del presupuesto; se corrige
   revirtiendo el asiento. **Por confirmar con la contadora:** las cuentas del asiento y que otras remuneraciones y comisiones vayan a
   sueldos. Si la dueña cobra su sueldo por Transferir, no debe ir en la nómina.
-- **Fases 2 y 3 · Entrega 11 · Personas y accesos por módulo** («Sí, empieza la 11», 1-ene-2027; **migración 158**; en la rama, sin
-  publicar). `lib/modulos.ts`: a cada persona del equipo se le marcan los módulos con «Acceso» o «Solo ver» (casillas de inicio:
+- **Fases 2 y 3 · Entrega 11 · Personas y accesos por módulo** («Sí, empieza la 11», 1-ene-2027; **migración 158**; **en `main` y producción el 1-ene-2027**,
+  «Copia hecha, publica», `7da08f0`). `lib/modulos.ts`: a cada persona del equipo se le marcan los módulos con «Acceso» o «Solo ver» (casillas de inicio:
   Coordinadora, Auxiliar, Facturación, Contadora, Solo ver todo); dentro de un módulo ve todos los clientes. «Solo ver» deja en ver y
   descargar y rechaza cualquier envío desde esas pantallas (`x-guarda` en `proxy.ts`, que ahora cubre también `/firma`). **Nadie cambia al
   publicar:** quien no tenga módulos guardados (`miembros_firma.modulos` vacío) sigue con sus permisos propios o su rol. Contabilidad y
@@ -1949,3 +1949,6 @@ Ojo: con FORCE RLS, consultar las tablas con `psql` como dueño devuelve 0 filas
   permisos» y «Usuarios y permisos» (las páginas siguen) y «Actividad» e «Historial de cambios» quedan en una sola opción. El rol por
   cliente ya solo se elige para usuarios de clientes. Con módulos, el nivel de aprobación es uno para todo (antes, por permiso). **No
   probado:** con la cuenta de una persona real ni en celular la pantalla de módulos. El manual de uso sigue con las pantallas anteriores.
+  Comprobado sin sesión al publicar: Vercel terminó bien, entrar, registro y recuperar abren, las pantallas piden entrar, una dirección
+  inventada da 404 y la tarea diaria y la entrada de Vendario responden 401. La copia de Neon y la migración no se vieron desde aquí;
+  falta revisarla con la cuenta real.
