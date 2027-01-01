@@ -1,5 +1,6 @@
 "use server";
 
+import { guardarMarca } from "@/lib/marca-firma";
 import { TIPOS_CLIENTE } from "@/lib/ficha";
 import { revalidatePath } from "next/cache";
 import { accesoFirma, esUuid, exigirPermiso } from "@/lib/acceso";
@@ -253,6 +254,18 @@ export async function guardarFirma(firmaId: string, _: Estado, fd: FormData): Pr
   }
   revalidatePath(`/firma/${firmaId}`, "layout");
   return { ok: "Datos de la firma guardados." };
+}
+
+// Logo y colores de la firma (fase 2, entrega 13a). Solo administradoras.
+export async function guardarMarcaFirma(firmaId: string, _: Estado, fd: FormData): Promise<Estado> {
+  await accesoFirma(firmaId);
+  try {
+    await guardarMarca(firmaId, fd);
+  } catch (e) {
+    return { error: mensajeError(e) };
+  }
+  revalidatePath(`/firma/${firmaId}`, "layout");
+  return { ok: "Logo y colores guardados." };
 }
 
 // Empresa propia de la firma (bloque 1b): su contabilidad se lleva como un cliente más. Al marcarla, cada otra empresa de la
