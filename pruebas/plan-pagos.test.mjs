@@ -119,3 +119,17 @@ test("«Ajustar saldo» hace el asiento por la diferencia y deja el saldo que di
   assert.equal(r.diferencia < 0n, antes > -60000);
   await assert.rejects(ajusta(-6000000n), /nada que ajustar/);
 });
+
+test("quincenal: 15 y 30 de cada mes; lo creado con la fecha corrida se alinea sin repetir lo pagado", conBase, async () => {
+  const id = await leer((tx) => guardarPlan(tx, empresa, ana, "2027-03-01", null,
+    alquiler({ nombre: "Cuota quincenal", cuentaId: cuenta, frecuencia: "quincenal", primera: "2027-03-15", hasta: "2027-04-30" })));
+  const mias = async () => (await pendientes()).filter((x) => x.plan === id).map((x) => x.fecha);
+  assert.deepEqual(await mias(), ["2027-03-15", "2027-03-30"]);
+  // Como quedaban antes (cada quince días): el 14 de abril ya pagado y el 29 pendiente.
+  await leer((tx) => tx`INSERT INTO gastos_pendientes (empresa_id, tipo, fecha, categoria, descripcion, monto, cuenta_destino_id, creado_por, plan_id, vence, estado)
+    SELECT empresa_id, tipo, d.f::date, categoria, descripcion, monto, cuenta_destino_id, creado_por, plan_id, d.f::date, d.e
+      FROM gastos_pendientes, (VALUES ('2027-04-14', 'descartado'), ('2027-04-29', 'pendiente')) d(f, e) WHERE plan_id = ${id} AND vence = '2027-03-15'`);
+  await leer((tx) => prepararPlan(tx, empresa, ana, "2027-04-01"));
+  assert.deepEqual((await mias()).filter((f) => f >= "2027-04-01"), ["2027-04-30"], "el 29 se corrige al 30 y el 15 no se repite");
+  await leer((tx) => quitarPlan(tx, id, "2027-03-01"));
+});

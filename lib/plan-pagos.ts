@@ -41,11 +41,28 @@ export function horizonte(hoy: string): string {
   return finMes > enSiete ? finMes : enSiete;
 }
 
+// Las líneas quincenales creadas cuando se sumaban quince días: se quita lo pendiente de este mes en adelante que no cae en su fecha, y una
+// quincena que ya tiene su pago (pagado, descartado o atrasado con la fecha vieja) no se vuelve a crear.
+async function alinearQuincenas(tx: Tx, planId: string, hoy: string, fechas: string[]): Promise<string[]> {
+  await tx`DELETE FROM gastos_pendientes WHERE plan_id = ${planId} AND estado = 'pendiente' AND vence >= ${`${hoy.slice(0, 7)}-01`} AND NOT (vence = ANY (${fechas}::date[]))`;
+  const hay = await tx<{ vence: string }[]>`SELECT to_char(vence, 'YYYY-MM-DD') AS vence FROM gastos_pendientes WHERE plan_id = ${planId} ORDER BY vence`;
+  const libres = new Set(fechas);
+  const sueltas = hay.map((h) => h.vence).filter((v) => !libres.delete(v));
+  const dia = (f: string) => Number(f.slice(8));
+  for (const v of sueltas) {
+    const cerca = [...libres].filter((f) => f.slice(0, 7) === v.slice(0, 7)).sort((x, y) => Math.abs(dia(x) - dia(v)) - Math.abs(dia(y) - dia(v)))[0];
+    if (cerca) libres.delete(cerca);
+  }
+  return [...libres];
+}
+
 // Crea los pagos pendientes que ya tocan. Lo que ya se pagó o descartó no vuelve a salir.
 export async function prepararPlan(tx: Tx, empresaId: string, usuarioId: string, hoy: string): Promise<number> {
   let creados = 0;
   for (const p of await listarPlan(tx)) {
-    for (const fecha of fechasDePago(p, horizonte(hoy))) {
+    let fechas = fechasDePago(p, horizonte(hoy));
+    if (p.frecuencia === "quincenal") fechas = await alinearQuincenas(tx, p.id, hoy, fechas);
+    for (const fecha of fechas) {
       const r = await tx`
         INSERT INTO gastos_pendientes (empresa_id, tipo, fecha, categoria, descripcion, monto, cuenta_destino_id, creado_por, plan_id, vence)
         VALUES (${empresaId}, 'oficina', ${fecha}, ${p.categoria}, ${p.nombre}, ${deCentavos(p.monto)}, ${p.cuentaId}, ${usuarioId}, ${p.id}, ${fecha})

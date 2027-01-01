@@ -103,13 +103,13 @@ export function armarMenus(d: DatosMenu): SeccionMenu[] {
     seccion("inventario", "Inventario", [f("/inventario", "Conteos de inventario")]),
     seccion("vendario", "Vendario", [f("/vendario", "Solicitudes y clientes"), f("/vendario/salud", "Salud de la integración")]),
     d.sinNegocio ? seccion("contabilidad", "Contabilidad", []) : contabilidad(d, firma, empire, e),
-    d.sinNegocio ? seccion("laboratorio", "Laboratorio de Imperios", []) : seccion("laboratorio", "Laboratorio de Imperios", [], "Próximamente. Su contabilidad aparte se define en una fase aparte."),
-    seccion("talleres", "Talleres", [], "Próximamente. Se definen en una fase aparte."),
     seccion("administracion", "Administración", [
       ...si(d.admin, f("/equipo", "Personas y accesos"), f("/perfiles", "Roles y permisos"), f("/normas", "Normas y tasas")),
       ...si(d.admin && !d.sinNegocio, f("/respaldo", "Respaldo y descarga")),
       f("/manual", "Manual de uso"), f("/actividad", "Actividad"), c("/usuarios", "Usuarios y permisos"), c("/historial", "Historial de cambios"), { href: "/cuenta", nombre: "Mi cuenta" },
     ]),
+    // Laboratorio de Imperios va al final, con los talleres dentro (fase 2, 30-dic-2026); se construye en la fase 3.
+    d.sinNegocio ? seccion("laboratorio", "Laboratorio de Imperios", []) : seccion("laboratorio", "Laboratorio de Imperios", [], "Próximamente, con sus Talleres."),
   ];
 
   // Una pestaña de cliente que todavía no tenga su lugar (una nueva, o la contabilidad de un cliente marcado) no se pierde.
@@ -124,9 +124,9 @@ export function armarMenus(d: DatosMenu): SeccionMenu[] {
   return secciones.filter((s) => s.grupos.length || s.nota);
 }
 
-const EN_OTRO_LUGAR = ["/facturas", "/igualas", "/recurrentes", "/propuestas", "/cobros", "/anticipos", "/cxc", "/clientes", "/servicios", "/compras", "/pagos", "/cxp", "/salidas"];
+const EN_OTRO_LUGAR = ["/facturas", "/igualas", "/recurrentes", "/propuestas", "/cobros", "/anticipos", "/cxc", "/clientes", "/servicios", "/compras", "/pagos", "/cxp", "/salidas", "/usuarios"];
 
-// Menú «Contabilidad»: Empire con su presupuesto, sus cobros y todas sus herramientas; las demás empresas de la dueña, si quedan.
+// Menú «Contabilidad»: la de Empire, con su presupuesto y todas sus herramientas; las demás empresas de la dueña, si quedan.
 function contabilidad(d: DatosMenu, firma: string, empire: Propia | null, e: (ruta: string, nombre: string, permiso?: string) => Enlace | null): SeccionMenu {
   const grupos: Grupo[] = [];
   const agregar = (titulo: string | undefined, enlaces: (Enlace | null)[]) => {
@@ -142,21 +142,22 @@ function contabilidad(d: DatosMenu, firma: string, empire: Propia | null, e: (ru
       .map(([r, n]) => ({ grupo: s.grupo, enlace: { href: `/e/${empresa.id}${r}`, nombre: n, base: `/e/${empresa.id}`, ruta: r } })));
   // Los reportes del negocio son de Empire, así que van aquí (esta sección no sale a quien no ve el negocio).
   const negocio = d.admin ? { href: `${firma}/negocio`, nombre: "Reportes del negocio" } : null;
-  if (!(empire && d.pestanasPropia !== false)) agregar(undefined, [negocio]);
+  if (!(empire && d.pestanasPropia !== false && d.admin)) agregar(undefined, [negocio]);
   // Solo quien administra ve la contabilidad y el presupuesto; la facturación tiene su propio menú (11-dic-2026). Va por grupos que se
   // abren y se cierran, con el presupuesto primero (correcciones del 12-dic).
   if (empire && d.pestanasPropia !== false && d.admin) {
-    agregar(empire.nombre, [e("", "Resumen de Empire")]);
+    agregar(undefined, [e("", "Resumen")]);
     const propias = pestanas(empire, d.pestanasPropia);
     const de = (...rutas: string[]) => rutas.map((r) => propias.find((p) => p.enlace.ruta === r)?.enlace ?? null);
     const firmaEnlace = (ruta: string, nombre: string) => ({ href: firma + ruta, nombre });
     const grupos_: [string, (Enlace | null)[]][] = [
-      ["Presupuesto", [firmaEnlace("/empire/presupuesto", "Presupuesto"), firmaEnlace("/empire/reportes", "Reportes de Empire"), negocio]],
+      ["Presupuesto", [firmaEnlace("/empire/presupuesto", "Presupuesto"), ...de("/proveedores")]],
       ["Bancos", de("/bancos")],
       ["Asientos y libros", de("/asientos", "/plantillas", "/cierres", "/diario", "/mayor", "/balanza")],
       ["Estados financieros", de("/estados")],
       ["Impuestos", de("/dgii", "/comprobantes", "/fiscal", "/certificado", "/fiscal/impuestos", "/fiscal/retenciones")],
-      ["Configuración", de("/empresa", "/catalogo", "/configuracion", "/proveedores", "/usuarios", "/historial")],
+      ["Reportes", [firmaEnlace("/empire/reportes", "Reportes de contabilidad"), negocio]],
+      ["Configuración", de("/empresa", "/catalogo", "/configuracion", "/historial")],
     ];
     // Facturar y cobrar está en el menú Facturación; comprar y pagar, dentro del Presupuesto (rediseño, entrega 12).
     const puestas = new Set([...grupos_.flatMap(([, l]) => l), ...de(...EN_OTRO_LUGAR)].map((x) => x?.href));

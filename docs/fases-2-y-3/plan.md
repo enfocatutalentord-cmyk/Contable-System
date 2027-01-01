@@ -2,7 +2,7 @@
 
 Sobre los documentos de Patricia Paulino del 30-dic-2026: «Segunda fase del sistema – Contabilidad de Empire y Administración»
 (17 págs.) y «Tercera fase del sistema – Laboratorio de Imperios y aplicación» (20 págs.).
-Estado: **propuesto el 31-dic-2026, sin empezar.**
+Estado: **entrega 1 hecha en la rama el 31-dic-2026, sin publicar**; las demás sin empezar.
 
 ## Cómo se cuida lo que ya existe
 

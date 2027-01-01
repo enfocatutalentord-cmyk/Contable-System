@@ -2,7 +2,7 @@ import { Pagina, Panel } from "@/app/ui/componentes";
 import { exigirPermiso } from "@/lib/acceso";
 import { listarCuentas } from "@/lib/cuentas";
 import { conEmpresa } from "@/lib/db";
-import { listarUnidades } from "@/lib/empresa-propia";
+import { listarUnidades, UNIDAD_A_LA_VISTA } from "@/lib/empresa-propia";
 import { hoyISO } from "@/lib/montos";
 import type { LineaPlantilla } from "@/lib/plantillas";
 import { FormularioAsiento } from "../asientos/nuevo/formulario-asiento";
@@ -16,7 +16,7 @@ export type Inicial = {
 // Formulario de una plantilla (nueva o existente): las mismas líneas que un asiento, con el nombre y cada cuánto se repite.
 export async function PaginaPlantilla({ id, plantillaId, inicial }: { id: string; plantillaId: string | null; inicial: Inicial }) {
   const { empresa } = await exigirPermiso(id, "registrar", "/plantillas");
-  const [cuentas, unidades] = await conEmpresa(id, async (tx) => [(await listarCuentas(tx)).filter((c) => c.de_detalle && c.activa), await listarUnidades(tx)] as const);
+  const [cuentas, unidades] = await conEmpresa(id, async (tx) => [(await listarCuentas(tx)).filter((c) => c.de_detalle && c.activa), UNIDAD_A_LA_VISTA ? await listarUnidades(tx) : []] as const);
   return (
     <Pagina
       migas={[{ texto: "Contabilidad" }, { texto: "Asientos frecuentes", href: `/e/${id}/plantillas` }, { texto: plantillaId ? inicial.nombre || "Plantilla" : "Nueva plantilla" }]}

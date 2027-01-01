@@ -15,6 +15,7 @@ import { puede } from "@/lib/permisos";
 import { borrarCorte, guardarFirmasEstados, guardarSaldosRegistro } from "../estados-acciones";
 import { llevaContabilidad } from "@/lib/reportes";
 import { CONCEPTOS_BALANCE, corteA, cortesDe, sugeridosA } from "@/lib/saldos-registro";
+import { UNIDAD_A_LA_VISTA } from "@/lib/empresa-propia";
 
 export const metadata = { title: "Estados financieros · Empire Tax & Legal" };
 
@@ -87,7 +88,7 @@ export default async function Estados({ params, searchParams }: {
             </select>
           </label>
         )}
-        {f.tipo === "resultados" && unidades.length > 0 && (
+        {UNIDAD_A_LA_VISTA && f.tipo === "resultados" && unidades.length > 0 && (
           <label>Unidad de negocio
             <select name="unidad" defaultValue={f.unidad}>
               <option value="">General (todas)</option>

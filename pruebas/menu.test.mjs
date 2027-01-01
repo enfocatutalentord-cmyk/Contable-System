@@ -13,9 +13,9 @@ const enlace = (menus, clave, nombre) => enlacesDe(menus, clave).find((x) => x.n
 const todos = (menus) => menus.flatMap((s) => s.grupos.flatMap((g) => g.enlaces));
 const delCliente = pestanasEn(null, false, false); // lo que ve una administradora en un cliente
 
-test("dieciséis menús: Trámites y solicitudes entre los tres primeros (ajustes del 11-dic-2026)", () => {
+test("quince menús: Trámites y solicitudes entre los tres primeros (ajustes del 11-dic-2026)", () => {
   assert.deepEqual(armarMenus(admin).map((s) => s.titulo), ["Firma", "Clientes", "Trámites y solicitudes", "Facturación", "Facturas y documentos", "Impuestos", "Reportes y análisis",
-    "Documentos", "Laboral", "Auditoría", "Inventario", "Vendario", "Contabilidad", "Laboratorio de Imperios", "Talleres", "Administración"]);
+    "Documentos", "Laboral", "Auditoría", "Inventario", "Vendario", "Contabilidad", "Administración", "Laboratorio de Imperios"]);
 });
 
 test("cada menú despliega lo suyo: el chat no está en ninguno, la ficha va en Clientes y la rentabilidad en Firma", () => {
@@ -90,13 +90,15 @@ test("Contabilidad tiene todas las herramientas de Empire, aunque se esté en ot
   const todas = PESTANAS_CLIENTE.filter((s) => s.grupo !== "Cliente elegido").flatMap((s) => s.enlaces.map(([r]) => r)).filter((r) => !["/cxc/estado", "/cxp/estado", "/socia"].includes(r));
   assert.ok(!rutas.has("/socia"), "la cuenta de la socia ya no está en el menú: lo personal va aparte");
   // Facturar está en el menú Facturación y comprar y pagar dentro del Presupuesto (rediseño, entrega 12).
-  const enOtroLugar = ["/facturas", "/igualas", "/recurrentes", "/propuestas", "/cobros", "/anticipos", "/cxc", "/clientes", "/servicios", "/compras", "/pagos", "/cxp", "/salidas"];
+  const enOtroLugar = ["/facturas", "/igualas", "/recurrentes", "/propuestas", "/cobros", "/anticipos", "/cxc", "/clientes", "/servicios", "/compras", "/pagos", "/cxp", "/salidas", "/usuarios"];
   assert.deepEqual(todas.filter((r) => !rutas.has(r) && !enOtroLugar.includes(r)), ["/fiscal/retenciones"], "apagadas, las retenciones no salen");
   assert.deepEqual(enOtroLugar.filter((r) => rutas.has(r)), []);
   const con = armarMenus({ ...admin, propias: [{ ...empire, retenciones: true }] });
   assert.ok(enlacesDe(con, "contabilidad").some((x) => x.ruta === "/fiscal/retenciones"));
   assert.deepEqual(con.find((s) => s.clave === "contabilidad").grupos.filter((g) => g.plegable).map((g) => g.titulo),
-    ["Presupuesto", "Bancos", "Asientos y libros", "Estados financieros", "Impuestos", "Configuración"]);
+    ["Presupuesto", "Bancos", "Asientos y libros", "Estados financieros", "Impuestos", "Reportes", "Configuración"]);
+  assert.deepEqual(con.find((s) => s.clave === "contabilidad").grupos[0].enlaces.map((x) => x.nombre), ["Resumen"]);
+  assert.equal(enlacesDe(con, "contabilidad").some((x) => /Empire/.test(x.nombre)), false, "no se repite «Empire»");
 });
 
 test("ninguna pantalla de un cliente se queda sin su lugar en los menús", () => {

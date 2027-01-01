@@ -21,7 +21,7 @@ export default async function InicioEmpresa({ params, searchParams }: {
 }) {
   const { id } = await params;
   const { sin_permiso, sin_pestana, solo_empire, sin_contabilidad } = await searchParams;
-  const { empresa, permisos, pestanas, usuario, paraClientes, propia: deLaDuena, adminFirma } = await accesoEmpresa(id);
+  const { empresa, permisos, pestanas, usuario, paraClientes, propia: deLaDuena, empire, adminFirma } = await accesoEmpresa(id);
   // Los usuarios de los clientes ven la pantalla de inicio de la aplicación (bloque 8a; todos los roles de clientes desde el rediseño R3).
   if (paraClientes) return <InicioClienteApp id={id} nombre={empresa.nombre} usuario={usuario.nombre} firmaId={empresa.firma_id} />;
   const ve = (r: string) => puedeVer(pestanas, r);
@@ -68,14 +68,14 @@ export default async function InicioEmpresa({ params, searchParams }: {
   };
   const resultado = mov("4") + mov("5") + mov("6");
 
-  const titulo = deLaDuena ? `Resumen de ${nombreCorto(empresa.nombre)}` : "Inicio";
+  const titulo = empire ? "Resumen" : deLaDuena ? `Resumen de ${nombreCorto(empresa.nombre)}` : "Inicio";
   const vencidoCxc = cxc ? cxc.total - cxc.totales[0] : 0n;
 
   return (
     <Pagina
       migas={[{ texto: "Contabilidad" }, { texto: titulo }]}
       titulo={titulo}
-      descripcion={<>{empresa.nombre} · cifras al {verFecha(hoy)}{empresa.fecha_bloqueo && <> · período cerrado hasta el {verFecha(empresa.fecha_bloqueo)}</>}</>}
+      descripcion={<>{!empire && <>{empresa.nombre} · </>}{empire ? "Cifras" : "cifras"} al {verFecha(hoy)}{empresa.fecha_bloqueo && <> · período cerrado hasta el {verFecha(empresa.fecha_bloqueo)}</>}</>}
       acciones={puede(permisos, "registrar") && <>
         {ve("/facturas") && <Link className="ui-boton" href={`/e/${id}/facturas/nueva`}>+ Nueva factura</Link>}
         {ve("/compras") && <Link className="ui-boton" href={`/e/${id}/compras/nueva`}>+ Nueva compra</Link>}

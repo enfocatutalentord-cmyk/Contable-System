@@ -5,7 +5,7 @@ import { Chip, Cifra, Cifras, Pagina, Panel, Vacio } from "@/app/ui/componentes"
 import { RangoFechas } from "@/app/ui/rango-fechas";
 import { accesoEmpresa } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
-import { listarUnidades } from "@/lib/empresa-propia";
+import { listarUnidades, UNIDAD_A_LA_VISTA } from "@/lib/empresa-propia";
 import { hoyISO, verFecha, verMonto } from "@/lib/montos";
 import { puedeOPide } from "@/lib/permisos";
 import { categoriasDe, categoriasPresupuesto, sembrarCategorias } from "@/lib/presupuesto";
@@ -41,7 +41,7 @@ export default async function Salidas({ params, searchParams }: { params: Promis
   const { cuentas, unidades, categorias, oficina, metas, deudas, salidas } = await conEmpresa(id, async (tx) => {
     await sembrarCategorias(tx, id);
     return {
-      cuentas: await cuentasParaSalida(tx), unidades: await listarUnidades(tx), categorias: await categoriasPresupuesto(tx), oficina: await categoriasDe(tx, "oficina"),
+      cuentas: await cuentasParaSalida(tx), unidades: UNIDAD_A_LA_VISTA ? await listarUnidades(tx) : [], categorias: await categoriasPresupuesto(tx), oficina: await categoriasDe(tx, "oficina"),
       metas: await listarMetas(tx, hoy), deudas: await listarDeudas(tx, hoy), salidas: await listarSalidas(tx, desde, hasta, tipo),
     };
   });

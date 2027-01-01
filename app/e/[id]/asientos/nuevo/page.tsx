@@ -1,7 +1,7 @@
 import { Pagina, Panel } from "@/app/ui/componentes";
 import { esUuid, exigirPermiso } from "@/lib/acceso";
 import { listarCuentas } from "@/lib/cuentas";
-import { listarUnidades } from "@/lib/empresa-propia";
+import { listarUnidades, UNIDAD_A_LA_VISTA } from "@/lib/empresa-propia";
 import { conEmpresa } from "@/lib/db";
 import { hoyISO, verFecha } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
@@ -15,7 +15,7 @@ export default async function NuevoAsiento({ params, searchParams }: { params: P
   const { empresa, permisos, autorizaDescuentos } = await exigirPermiso(id, "registrar");
   // «Usar» una plantilla de Asientos frecuentes: el formulario viene lleno con sus líneas.
   const [cuentas, unidades, plantilla] = await conEmpresa(id, async (tx) => [
-    (await listarCuentas(tx)).filter((c) => c.de_detalle && c.activa), await listarUnidades(tx),
+    (await listarCuentas(tx)).filter((c) => c.de_detalle && c.activa), UNIDAD_A_LA_VISTA ? await listarUnidades(tx) : [],
     pid && esUuid(pid) ? (await tx<{ nombre: string; concepto: string; referencia: string | null; lineas: Linea[] }[]>`
       SELECT nombre, concepto, referencia, lineas FROM plantillas_asiento WHERE id = ${pid}`)[0] ?? null : null,
   ] as const);

@@ -9,7 +9,7 @@ import { hoyISO, verFecha, verMonto } from "@/lib/montos";
 import { periodoReporte, reporteEmpire, revisionContable } from "@/lib/reportes-empire";
 import { asentarDeudaAccion, deudaRegistradaAccion } from "../../../reportes-empire-acciones";
 
-export const metadata = { title: "Reportes de Empire · Empire Tax & Legal" };
+export const metadata = { title: "Reportes de contabilidad · Empire Tax & Legal" };
 
 // Reportes de Empire (reconstrucción 4c): quiénes deben, qué hay que pagar, en qué se gastó, los estados financieros y la revisión de que
 // todo tenga su asiento. Solo quien ve el negocio.
@@ -20,11 +20,11 @@ export default async function ReportesEmpire({ params, searchParams }: { params:
   const hoy = hoyISO();
   const p = periodoReporte(sp.mes, sp.periodo, hoy);
   const propia = firma.empresa_propia_id;
-  const migas = [{ texto: "Contabilidad" }, { texto: "Reportes de Empire" }];
+  const migas = [{ texto: "Contabilidad" }, { texto: "Reportes de contabilidad" }];
 
   if (!propia) {
     return (
-      <Pagina migas={migas} titulo="Reportes de Empire">
+      <Pagina migas={migas} titulo="Reportes de contabilidad">
         <p className="ui-nota aviso">Primero marca la empresa que factura a los clientes de la firma en <Link href={`/firma/${fid}/contabilidad`}>Contabilidad</Link>.</p>
       </Pagina>
     );
@@ -46,7 +46,7 @@ export default async function ReportesEmpire({ params, searchParams }: { params:
   return (
     <Pagina
       migas={migas}
-      titulo="Reportes de Empire"
+      titulo="Reportes de contabilidad"
       descripcion="Quiénes deben, qué hay que pagar, en qué se gastó y cómo va la empresa, según la contabilidad. Lo que deben y hay que pagar es a hoy."
       acciones={<>
         <a className="ui-boton" href={archivo("xlsx")}>Excel</a>

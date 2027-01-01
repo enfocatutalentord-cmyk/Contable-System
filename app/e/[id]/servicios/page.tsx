@@ -7,7 +7,7 @@ import { Icono } from "@/app/ui/icono";
 import { accesoEmpresa, misFirmas } from "@/lib/acceso";
 import { listarCuentas } from "@/lib/cuentas";
 import { conEmpresa } from "@/lib/db";
-import { listarUnidades } from "@/lib/empresa-propia";
+import { listarUnidades, UNIDAD_A_LA_VISTA } from "@/lib/empresa-propia";
 import { CATEGORIAS } from "@/lib/ficha";
 import { listarImpuestos } from "@/lib/fiscal";
 import { aCentavos, hoyISO, verFecha, verMonto } from "@/lib/montos";
@@ -115,7 +115,8 @@ export default async function Servicios({ params, searchParams }: {
             {ingresos.map((c) => <option key={c.id} value={c.id}>{c.codigo} · {c.nombre}</option>)}
           </select>
         </label>
-        {unidades.length > 0 && (
+        {!UNIDAD_A_LA_VISTA && <input type="hidden" name="unidad" defaultValue={enEdicion?.unidad_id ?? ""} />}
+        {UNIDAD_A_LA_VISTA && unidades.length > 0 && (
           <label>Unidad de negocio
             <select name="unidad" defaultValue={enEdicion?.unidad_id ?? ""}>
               <option value="">Sin unidad</option>

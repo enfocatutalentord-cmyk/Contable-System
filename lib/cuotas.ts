@@ -12,10 +12,22 @@ export const alMes = (monto: bigint, f: Frecuencia) =>
 
 export function fechaCuota(primera: string, n: number, f: Frecuencia = "mensual"): string {
   const [a, m, d] = primera.split("-").map(Number);
-  if (f === "semanal" || f === "quincenal") return new Date(Date.UTC(a, m - 1, d + n * (f === "semanal" ? 7 : 15))).toISOString().slice(0, 10);
+  if (f === "semanal") return new Date(Date.UTC(a, m - 1, d + n * 7)).toISOString().slice(0, 10);
+  if (f === "quincenal") return fechaQuincena(a, m, d, n);
   if (f !== "mensual") n *= f === "trimestral" ? 3 : 12;
   const ultimo = new Date(Date.UTC(a, m + n, 0)).getUTCDate();
   return new Date(Date.UTC(a, m - 1 + n, Math.min(d, ultimo))).toISOString().slice(0, 10);
+}
+
+// Dos fechas fijas cada mes (15 y 30, o el día elegido y quince días antes o después); si el mes no tiene ese día, el último.
+// Sumar quince días corría las fechas un poco cada mes (fase 2, 30-dic-2026).
+function fechaQuincena(a: number, m: number, d: number, n: number): string {
+  const dias = (mes: number) => new Date(Date.UTC(a, mes, 0)).getUTCDate();
+  const dia = d >= 28 && d === dias(m) && d < 31 ? 30 : d; // fin de mes (28 feb, 30 abr) es «el 30»
+  const baja = dia <= 15 ? dia : dia - 15;
+  const k = n + (dia <= 15 ? 0 : 1);
+  const mes = m + Math.floor(k / 2);
+  return new Date(Date.UTC(a, mes - 1, Math.min(k % 2 ? baja + 15 : baja, dias(mes)))).toISOString().slice(0, 10);
 }
 
 // Con cuántos días de anticipación se avisa una cuota.

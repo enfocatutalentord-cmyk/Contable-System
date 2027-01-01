@@ -8,6 +8,10 @@ import type { Tx } from "./db";
 export const UNIDADES_EMPRESA_PROPIA = ["Firma contable", "Sistema"];
 export const BANCOS_EMPRESA_PROPIA = ["Banco Popular – cuenta corriente", "Banreservas – cuenta corriente", "BHD – cuenta corriente"];
 
+// Fase 2 (30-dic-2026): «Unidad de negocio» ya no se pide en pantalla. Lo guardado se conserva y la unidad del servicio sigue pasando sola a
+// la factura; los talleres usarán sus propias cuentas.
+export const UNIDAD_A_LA_VISTA: boolean = false;
+
 export type Preparacion = { unidades: string[]; cuentas: string[]; avisos: string[] };
 
 // Crea una cuenta de detalle bajo `padre` con el siguiente código libre, si no hay ya una con ese nombre debajo.

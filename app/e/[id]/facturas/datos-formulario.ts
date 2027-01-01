@@ -1,5 +1,5 @@
 import type { Tx } from "@/lib/db";
-import { listarUnidades } from "@/lib/empresa-propia";
+import { listarUnidades, UNIDAD_A_LA_VISTA } from "@/lib/empresa-propia";
 import { listarImpuestos } from "@/lib/fiscal";
 import { preciosVigentes } from "@/lib/precios";
 import type { ClienteFactura, ImpuestoFactura, ServicioFactura } from "./nueva/formulario-factura";
@@ -15,7 +15,7 @@ export async function datosFormulario(tx: Tx, hoy: string) {
     ? impuestos.filter((i) => i.tipo === "itbis" && vigenteHoy(i)).sort((a, b) => Number(b.tasa) - Number(a.tasa))[0]
     : impuestos.find((i) => i.tipo === "exento" && vigenteHoy(i));
   return {
-    unidades: (await listarUnidades(tx)).map(({ id, nombre }) => ({ id, nombre })),
+    unidades: (UNIDAD_A_LA_VISTA ? await listarUnidades(tx) : []).map(({ id, nombre }) => ({ id, nombre })),
     impuestos,
     impuestoPorDefecto: porDefecto?.id ?? impuestos.find((i) => i.tipo === "exento")?.id ?? "",
     clientes: await tx<ClienteFactura[]>`

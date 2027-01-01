@@ -2,7 +2,7 @@ import { Pagina, Panel } from "@/app/ui/componentes";
 import { notFound, redirect } from "next/navigation";
 import { esUuid, exigirPermiso } from "@/lib/acceso";
 import { listarCuentas } from "@/lib/cuentas";
-import { listarUnidades } from "@/lib/empresa-propia";
+import { listarUnidades, UNIDAD_A_LA_VISTA } from "@/lib/empresa-propia";
 import { conEmpresa } from "@/lib/db";
 import { hoyISO } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
@@ -20,7 +20,7 @@ export default async function EditarBorrador({ params }: { params: Promise<{ id:
     if (!a) return null;
     const lineas = await tx<{ cuenta_id: string; descripcion: string | null; debe: string; haber: string; unidad_id: string | null; categoria_personal: string | null }[]>`
       SELECT cuenta_id, descripcion, debe::text, haber::text, unidad_id, categoria_personal FROM lineas_asiento WHERE asiento_id = ${aid} ORDER BY orden`;
-    return { a, lineas, cuentas: (await listarCuentas(tx)).filter((c) => c.de_detalle && c.activa), unidades: await listarUnidades(tx) };
+    return { a, lineas, cuentas: (await listarCuentas(tx)).filter((c) => c.de_detalle && c.activa), unidades: UNIDAD_A_LA_VISTA ? await listarUnidades(tx) : [] };
   });
   if (!datos) notFound();
   if (datos.a.estado !== "borrador") redirect(`/e/${id}/asientos/${aid}`);
