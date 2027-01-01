@@ -1900,8 +1900,10 @@ Ojo: con FORCE RLS, consultar las tablas con `psql` como dueño devuelve 0 filas
   salida con su asiento y la foto; desde una cuenta personal = movimiento personal con la foto en `fotos_personales` (sin historial y solo
   para quien ve el negocio), fuera de la contabilidad y del presupuesto. **No probado:** lectura real con Google ni la cámara de un teléfono.
   Tres pruebas viejas se ajustaron porque dependían de estar en 2026.
-- **Fases 2 y 3 · Entrega 7 · Conciliar** («Sí, empieza la 7», 1-ene-2027; **migración 156**; rama `claude/rediseno-sistema-firma-634271`,
-  **sin publicar**). Bancos › Conciliar (`/firma/[fid]/empire/conciliar`, quien administra y ve el negocio; `lib/conciliar.ts`): cada cuenta
+- **Fases 2 y 3 · Entrega 7 · Conciliar** («Sí, empieza la 7», 1-ene-2027; **migración 156**; **en `main` y producción el 1-ene-2027**,
+  «Copia hecha, publica», `397523d`; la copia de Neon no se vio desde aquí; comprobado sin sesión: Vercel terminó bien, entrar, registro y
+  recuperar abren, Conciliar pide entrar, una dirección inventada da 404 y la tarea diaria y la entrada de Vendario responden 401; falta
+  revisarla con la cuenta real). Bancos › Conciliar (`/firma/[fid]/empire/conciliar`, quien administra y ve el negocio; `lib/conciliar.ts`): cada cuenta
   con su frecuencia (semanal, quincenal, mensual) y aviso «Conciliar …» en Mi agenda desde el día siguiente al corte. Sube PDF (lo lee la
   IA, se envía a Google; pasa a tabla CSV, se comprueba saldo inicial + movimientos = final y se revisa en la vista previa de siempre),
   Excel, CSV u OFX. Al importar en la empresa que factura se une solo lo que no deja duda (mismo monto a 5 días o menos y un solo candidato
