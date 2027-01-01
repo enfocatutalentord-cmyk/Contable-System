@@ -1997,7 +1997,7 @@ Ojo: con FORCE RLS, consultar las tablas con `psql` como dueño devuelve 0 filas
   a diario y deja solo las dos últimas copias: cuando la nueva ya se restauró bien, borra las anteriores menos la más reciente. Simulado sin borrar: al
   publicarlo, la primera corrida borra `respaldo-2026-12-31` y conserva la del 1-ene. La copia pesa unos 188 MB y crece; con más de 250 MB, dos ya no
   caben en los 500 MB gratis de GitHub. Probado en GitHub el mismo día (corrida manual 53185647529): copia restaurada igual a producción (50 empresas, 262 documentos), borró `respaldo-2026-12-31` y quedan dos copias del 1-ene.
-- **Fase 3 · Entrega 14 · Talleres y costos** («Sí, empieza la 14», 1-ene-2027; **migración 162**; **en la rama, sin publicar**). Menú Laboratorio de
+- **Fase 3 · Entrega 14 · Talleres y costos** («Sí, empieza la 14», 1-ene-2027; **migración 162**; **en `main` y producción el 1-ene-2027**, «Copia hecha, publica», `efde832`; la copia de Neon no se vio desde aquí; comprobado sin sesión: Vercel terminó bien, entrar, registro y recuperar abren, Talleres pide entrar, una dirección inventada da 404 y la tarea diaria y la entrada de Vendario responden 401; falta revisarla con la cuenta real). Menú Laboratorio de
   Imperios (administradoras que ven el negocio): «Calendario de talleres» (mes y año), «Talleres» (ediciones, fechas, equipo y la hoja «Costos del
   curso» con precio sugerido, punto de equilibrio y Excel) y «Configuración de talleres» (talleres, reglas, equipo y roles). `lib/talleres-calculo.ts`
   (puro) y `lib/talleres.ts`; tablas de Empire con RLS. No hay talleres ni precios cargados. **Por confirmar:** retención a la socia (se puso 15 %;
