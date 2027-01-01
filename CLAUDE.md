@@ -2021,7 +2021,7 @@ Ojo: con FORCE RLS, consultar las tablas con `psql` como dueño devuelve 0 filas
   Las letras del certificado son las estándar del PDF, muy parecidas a las del modelo, no las mismas. Archivos de tareas hasta 4 MB.
   **No hecho:** que el estudiante entregue y vea sus notas en la aplicación (entrega 18) y editor libre del formato del certificado.
   **Por confirmar:** el 75 % de asistencia y que no haga falta estar pagado completo para el certificado. **No probado:** correo ni WhatsApp reales.
-- **Fase 3 · Entrega 17 · Cierre, reparto y reportes** («Sí, empieza la 17», 1-ene-2027; **migración 165**; en la rama, **sin publicar**). Laboratorio de
+- **Fase 3 · Entrega 17 · Cierre, reparto y reportes** («Sí, empieza la 17», 1-ene-2027; **migración 165**; **en `main` y producción el 1-ene-2027**, «Copia hecha, publica», `3ea36a4`; la copia de Neon no se vio desde aquí; comprobado sin sesión: Vercel terminó bien, entrar, registro y recuperar abren, las pantallas nuevas piden entrar, una dirección inventada da 404 y la tarea diaria y la entrada de Vendario responden 401; la migración no se pudo ver desde aquí; falta revisarla con la cuenta real). Laboratorio de
   Imperios suma «Resumen», «Cierre y reparto» y «Reportes» (`lib/talleres-cierre.ts`, `lib/talleres-reportes.ts`, `repartoDeCierre` en
   `lib/talleres-calculo.ts`; tablas `taller_cierres` y `taller_cierre_gastos`). Cerrar (solo pasada la última fecha; con deudas pide motivo):
   ganancia = cobrado sin ITBIS − gastos reales; fondo según las reglas (se transfiere o queda apartado); 60 % a una cuenta personal (cuenta
