@@ -1962,8 +1962,10 @@ Ojo: con FORCE RLS, consultar las tablas con `psql` como dueño devuelve 0 filas
   pantalla. El manual de uso sigue con las pantallas anteriores.
   Comprobado sin sesión al publicar: Vercel terminó bien, entrar, registro y recuperar abren, las pantallas de documentos piden entrar, una
   dirección inventada da 404 y la tarea diaria y la entrada de Vendario responden 401; falta revisarla con la cuenta real.
-- **Fases 2 y 3 · Entrega 13a · Logo y colores por firma** («Sí, empieza la 13», 1-ene-2027; **migración 159**; en la rama, sin
-  publicar). Firma › Clientes › Configuración › «Logo y colores de la firma» (`lib/marca-firma.ts`, solo administradoras): logo PNG/JPG,
+- **Fases 2 y 3 · Entrega 13a · Logo y colores por firma** («Sí, empieza la 13», 1-ene-2027; **migración 159**; **en `main` y producción el 1-ene-2027**,
+  «Copia hecha, publica», `1c3d903`; la copia de Neon no se vio desde aquí; comprobado sin sesión: Vercel terminó bien, entrar, registro y
+  recuperar abren, la configuración de clientes pide entrar, una dirección inventada da 404 y la tarea diaria y la entrada de Vendario
+  responden 401; la migración no se pudo ver desde aquí; falta revisarla con la cuenta real). Firma › Clientes › Configuración › «Logo y colores de la firma» (`lib/marca-firma.ts`, solo administradoras): logo PNG/JPG,
   color principal y de acento (con revisión de que se lean). Cambia la barra de arriba, el menú y los botones del equipo y de los clientes;
   sin nada guardado se ve la marca de Empire. **Todavía no** en la pantalla de entrada, los enlaces públicos, los correos, los PDF/Excel ni
   los títulos de la pestaña. La 13 va en partes; faltan: asistente de arranque y plantillas listas; tareas según la iguala y recordatorios
