@@ -73,6 +73,8 @@ export function Menu({ soloCliente, ...datos }: DatosMenu & { soloCliente: boole
         <details key={s.clave} className="seccion" open={abierto === s.clave} onToggle={(ev) => alternar(s.clave, (ev.currentTarget as HTMLDetailsElement).open)}>
           <summary aria-current={actual === s.clave ? "true" : undefined}>{s.titulo}</summary>
           <div className="seccion-cuerpo">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {s.clave === "laboratorio" && <img className="logo-laboratorio" src="/marca/laboratorio.png" alt="Laboratorio de Imperios" />}
             {s.grupos.map((g, i) => {
               const enlaces = g.enlaces.map((x) => <Link key={x.href + x.nombre} href={x.href} aria-current={activos.has(x.href) ? "page" : undefined}>{x.nombre}</Link>);
               return g.plegable ? (

@@ -30,15 +30,17 @@ const porciento = (fd: FormData, c: string, nombre: string, tope = 100) => {
 // ───────────── Reglas ─────────────
 export type Reglas = {
   reserva: string; reserva_devuelve: boolean; fondo_pct: string; fondo_base: "ganancia" | "cobrado";
-  reparto_pct: string; facilitacion: string; factura_empresas: "consumo" | "credito"; retencion_pct: string; itbis: "incluido" | "exento";
+  reparto_pct: string; facilitacion: string; factura_empresas: "consumo" | "credito"; retencion_pct: string; itbis: "incluido" | "exento"; asistencia_minima: number; firma_nombre: string; firma_cargo: string; seguimiento_usuario_id: string | null; con_firma: boolean; con_sello: boolean;
 };
 const REGLAS_INICIALES: Reglas = {
   reserva: "0.00", reserva_devuelve: false, fondo_pct: "5.00", fondo_base: "ganancia", reparto_pct: "60.00", facilitacion: "5000.00",
   factura_empresas: "consumo", retencion_pct: "15.00", itbis: "incluido",
+  asistencia_minima: 75, firma_nombre: "Patricia Paulino", firma_cargo: "CEO y Fundadora · Empire Tax’N Legal", seguimiento_usuario_id: null, con_firma: false, con_sello: false,
 };
 
 export async function reglasDe(tx: Tx): Promise<Reglas> {
-  const [r] = await tx<Reglas[]>`SELECT reserva::text, reserva_devuelve, fondo_pct::text, fondo_base, reparto_pct::text, facilitacion::text, factura_empresas, retencion_pct::text, itbis FROM talleres_reglas`;
+  const [r] = await tx<Reglas[]>`SELECT reserva::text, reserva_devuelve, fondo_pct::text, fondo_base, reparto_pct::text, facilitacion::text, factura_empresas, retencion_pct::text, itbis, asistencia_minima, firma_nombre, firma_cargo, seguimiento_usuario_id,
+           firma_imagen IS NOT NULL AS con_firma, sello_imagen IS NOT NULL AS con_sello FROM talleres_reglas`;
   return r ?? REGLAS_INICIALES;
 }
 

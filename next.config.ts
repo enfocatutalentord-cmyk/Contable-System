@@ -12,6 +12,10 @@ const config: NextConfig = {
     // Representaciones impresas de la certificación e-CF: logo de la marca y fuentes del PDF.
     "/e/[id]/fiscal/ecf/pruebas/archivo": ["./public/marca/logo.png", "./public/marca/logo-inverso.png", "./node_modules/pdfkit/js/data/**/*", "./node_modules/pdfmake/**/*"],
     "/firma/[fid]/manual/pdf": ["./public/manual/*", "./node_modules/pdfkit/js/data/**/*", "./node_modules/pdfmake/**/*"],
+    // El certificado de los talleres lleva el logo de Laboratorio de Imperios.
+    "/firma/[fid]/talleres/asistencia/archivo": ["./public/marca/laboratorio.png"],
+    "/firma/[fid]/talleres/asistencia": ["./public/marca/laboratorio.png"],
+    "/cert/[token]": ["./public/marca/laboratorio.png"],
     "/e/[id]/exportar/[reporte]": ["./node_modules/pdfkit/js/data/**/*", "./node_modules/pdfmake/**/*"],
   },
 };

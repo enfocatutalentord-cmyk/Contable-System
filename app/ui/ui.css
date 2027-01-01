@@ -484,3 +484,9 @@ dialog.ventana-registrar .cuerpo { max-width: 900px; margin: 0 auto; }
 }
 /* Botones de apoyo (abrir, cancelar, quitar): sin el relleno del botón principal. */
 .contenido .acciones-secundarias button.primario { background: transparent; color: var(--texto); border: 1px solid var(--borde); }
+
+/* Calificar: el trabajo a la izquierda y la nota a la derecha. */
+.dos-columnas { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 14px; align-items: start; }
+@media (max-width: 900px) { .dos-columnas { grid-template-columns: 1fr; } }
+
+.logo-laboratorio { width: 104px; margin: 6px 12px 8px; padding: 6px; border-radius: 8px; background: #fff; }

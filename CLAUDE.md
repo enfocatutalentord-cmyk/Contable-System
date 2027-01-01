@@ -2012,3 +2012,12 @@ Ojo: con FORCE RLS, consultar las tablas con `psql` como dueño devuelve 0 filas
   **No hecho:** entrada automática desde la web (entrega 18), devolución de reservas al cancelar una fecha, y factura electrónica (si Empire se marca
   emisor, no emite comprobantes B desde aquí). **Por confirmar:** con la contadora, si los talleres pagan ITBIS; que sin rango B02 cargado se ofrezca
   «Sin comprobante fiscal».
+- **Fase 3 · Entrega 16 · Asistencia, tareas, encuestas y certificados** («Sí, empieza la 16», 1-ene-2027; **migración 164**; en la rama, **sin publicar**). Menú
+  «Asistencia, tareas y certificados» (`/firma/[fid]/talleres/asistencia?edicion=&parte=`; `lib/talleres-aula.ts`, `lib/talleres-encuestas.ts`, `lib/certificado.ts`).
+  Asistencia por sesión; tareas por taller (Configuración › Tareas) asignadas al grupo, individual o en equipo, «cargar por él», calificar y descargar el grupo;
+  una encuesta por taller (escrita o por plantilla de Excel), enlace público `/encuesta/[token]`, la letra que más se repite decide y las acciones quedan en la agenda;
+  certificado en PDF con el formato oficial (logo `public/marca/laboratorio.png`), firma y sello que se cargan (el navegador les quita el fondo), por WhatsApp
+  (`/cert/[token]`) o correo. Cumple quien asiste al menos 75 % (se cambia) y aprueba las tareas marcadas como necesarias.
+  Las letras del certificado son las estándar del PDF, muy parecidas a las del modelo, no las mismas. Archivos de tareas hasta 4 MB.
+  **No hecho:** que el estudiante entregue y vea sus notas en la aplicación (entrega 18) y editor libre del formato del certificado.
+  **Por confirmar:** el 75 % de asistencia y que no haga falta estar pagado completo para el certificado. **No probado:** correo ni WhatsApp reales.

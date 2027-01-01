@@ -40,6 +40,11 @@ export default async function Configuracion({ params, searchParams }: { params: 
       <nav className="ui-pastillas" aria-label="Partes" style={{ marginBottom: 14 }}>
         {Object.entries(VISTAS).map(([k, v]) => <Link key={k} className="ui-pastilla" aria-current={ver === k ? "true" : undefined} href={`${base}/configuracion?ver=${k}`}>{v}</Link>)}
       </nav>
+      <p className="fila acciones-secundarias" style={{ marginBottom: 14 }}>
+        <Link className="ui-boton" href={`${base}/configuracion/certificado`}>Certificado, firma y sello</Link>
+        <Link className="ui-boton" href={`${base}/configuracion/tareas`}>Tareas de cada taller</Link>
+        <Link className="ui-boton" href={`${base}/configuracion/encuestas`}>Encuestas</Link>
+      </p>
       {sp.creado && <p className="exito" role="status">Taller creado.</p>}
 
       {ver === "talleres" && (d.talleres.length === 0 ? (
