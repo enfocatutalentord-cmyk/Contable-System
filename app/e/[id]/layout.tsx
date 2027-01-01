@@ -34,7 +34,7 @@ export default async function LayoutEmpresa({ children, params }: { children: Re
         </div>
       )}>
       {/* El cliente se elige dentro de la pestaña (rediseño por menú, entrega C). En una empresa de la dueña solo se dice cuál es. */}
-      {!cliente && (abierta?.propia
+      {!cliente && (id === propiaId ? null : abierta?.propia
         ? <p className="cliente-pestana sub no-imprimir">Contabilidad · {nombreCorto(abierta.nombre)}</p>
         : <div className="cliente-pestana no-imprimir"><SelectorCliente firmaId={empresa.firma_id} clientes={clientes} actual={id} /></div>)}
       {/* La ficha única del cliente: encabezado y pestañas sobre sus pantallas (rediseño, entrega 9). */}

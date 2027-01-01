@@ -15,7 +15,7 @@ async function propia(firmaId: string) {
 }
 
 function alDia(firmaId: string, empresaId: string) {
-  revalidatePath(`/firma/${firmaId}/empire/reportes`);
+  revalidatePath(`/firma/${firmaId}/empire/reportes/contabilidad`);
   revalidatePath(`/firma/${firmaId}/empire/presupuesto`);
   revalidatePath(`/e/${empresaId}`, "layout");
 }

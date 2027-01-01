@@ -246,7 +246,7 @@ export function PanelDeudas({ fid, hoy, deudas, cuentas, contra }: { fid: string
         <label>Fecha del asiento<input type="date" name="fecha_asiento" defaultValue={hoy} /></label>
         <p className="sub" style={{ flex: "1 1 100%" }}>
           Las dos cuentas ya vienen puestas. «Contra qué cuenta» es el banco donde cayó el préstamo, lo que se compró o el gasto que quedó
-          debiendo; si ya se debía desde antes, pregúntale a la contadora. Las que queden sin asiento salen en <Link href={`/firma/${fid}/empire/reportes#revision`}>Reportes de contabilidad</Link>.
+          debiendo; si ya se debía desde antes, pregúntale a la contadora. Las que queden sin asiento salen en <Link href={`/firma/${fid}/empire/reportes/contabilidad#revision`}>Reportes › Contabilidad</Link>.
         </p>
       </Formulario>
       {deudas.filter((x) => !x.aprobada).map((x) => {

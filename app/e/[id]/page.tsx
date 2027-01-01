@@ -9,6 +9,7 @@ import { puede } from "@/lib/permisos";
 import { puedeVer } from "@/lib/pestanas";
 import { InicioClienteApp } from "./inicio-cliente";
 import { ResumenTrabajo } from "./resumen-trabajo";
+import { ResumenEmpire } from "./resumen-empire";
 import { NotaConFecha } from "@/app/nota-con-fecha";
 import { nombreCorto } from "@/lib/nombre-corto";
 import { antiguedad } from "@/lib/cxc";
@@ -17,11 +18,11 @@ import { primerDiaMes, saldoNatural, saldosPorCuenta } from "@/lib/reportes";
 
 export default async function InicioEmpresa({ params, searchParams }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ sin_permiso?: string; sin_pestana?: string; solo_empire?: string; sin_contabilidad?: string }>;
+  searchParams: Promise<{ sin_permiso?: string; sin_pestana?: string; solo_empire?: string; sin_contabilidad?: string; mes?: string; periodo?: string }>;
 }) {
   const { id } = await params;
-  const { sin_permiso, sin_pestana, solo_empire, sin_contabilidad } = await searchParams;
-  const { empresa, permisos, pestanas, usuario, paraClientes, propia: deLaDuena, empire, adminFirma } = await accesoEmpresa(id);
+  const { sin_permiso, sin_pestana, solo_empire, sin_contabilidad, mes, periodo } = await searchParams;
+  const { empresa, permisos, pestanas, usuario, paraClientes, propia: deLaDuena, empire, adminFirma, autorizaDescuentos } = await accesoEmpresa(id);
   // Los usuarios de los clientes ven la pantalla de inicio de la aplicación (bloque 8a; todos los roles de clientes desde el rediseño R3).
   if (paraClientes) return <InicioClienteApp id={id} nombre={empresa.nombre} usuario={usuario.nombre} firmaId={empresa.firma_id} />;
   const ve = (r: string) => puedeVer(pestanas, r);
@@ -41,6 +42,23 @@ export default async function InicioEmpresa({ params, searchParams }: {
   if (!deLaDuena && !ve("/asientos")) return <ResumenTrabajo id={id} nombre={empresa.nombre} hoy={hoy} ve={ve} arriba={avisosArriba}
     cobros={<CobrosDelCliente firmaId={empresa.firma_id} empresaId={id} usuarioId={usuario.id} administrador={adminFirma} />}
     nota={<div id="nota"><NotaConFecha firmaId={empresa.firma_id} empresaId={id} origen="cliente" origenId={id} /></div>} />;
+  // Empire (fase 2, entrega 9): el Resumen es solo de quien administra y ve el negocio (la misma condición que autoriza descuentos).
+  // Quien solo factura no ve cifras contables.
+  if (empire) {
+    if (autorizaDescuentos) return <ResumenEmpire id={id} firmaId={empresa.firma_id} hoy={hoy} mes={mes} periodo={periodo} arriba={avisosArriba} />;
+    const porCobrar = ve("/cxc") ? await conEmpresa(id, (tx) => antiguedad(tx, hoy)) : null;
+    return (
+      <Pagina migas={[{ texto: "Facturación" }, { texto: "Resumen" }]} titulo="Resumen" descripcion={`${empresa.nombre} · cifras al ${verFecha(hoy)}`}>
+        {avisosArriba}
+        {porCobrar && (
+          <Cifras>
+            <Cifra etiqueta="Por cobrar" valor={verMonto(porCobrar.total)} href={`/e/${id}/cxc`} />
+            <Cifra etiqueta="Por cobrar vencido" valor={verMonto(porCobrar.total - porCobrar.totales[0])} tono={porCobrar.total > porCobrar.totales[0] ? "peligro" : "neutro"} href={`/e/${id}/cxc?detalle=1`} />
+          </Cifras>
+        )}
+      </Pagina>
+    );
+  }
   const { cuentas, delMes, recientes, cxc, cxp, borradores, avisos } = await conEmpresa(id, async (tx) => {
     const cuentas = await saldosPorCuenta(tx, inicioAnio, hoy);
     const [{ n }] = await tx<{ n: number }[]>`
@@ -68,14 +86,14 @@ export default async function InicioEmpresa({ params, searchParams }: {
   };
   const resultado = mov("4") + mov("5") + mov("6");
 
-  const titulo = empire ? "Resumen" : deLaDuena ? `Resumen de ${nombreCorto(empresa.nombre)}` : "Inicio";
+  const titulo = deLaDuena ? `Resumen de ${nombreCorto(empresa.nombre)}` : "Inicio";
   const vencidoCxc = cxc ? cxc.total - cxc.totales[0] : 0n;
 
   return (
     <Pagina
       migas={[{ texto: "Contabilidad" }, { texto: titulo }]}
       titulo={titulo}
-      descripcion={<>{!empire && <>{empresa.nombre} · </>}{empire ? "Cifras" : "cifras"} al {verFecha(hoy)}{empresa.fecha_bloqueo && <> · período cerrado hasta el {verFecha(empresa.fecha_bloqueo)}</>}</>}
+      descripcion={<>{empresa.nombre} · cifras al {verFecha(hoy)}{empresa.fecha_bloqueo && <> · período cerrado hasta el {verFecha(empresa.fecha_bloqueo)}</>}</>}
       acciones={puede(permisos, "registrar") && <>
         {ve("/facturas") && <Link className="ui-boton" href={`/e/${id}/facturas/nueva`}>+ Nueva factura</Link>}
         {ve("/compras") && <Link className="ui-boton" href={`/e/${id}/compras/nueva`}>+ Nueva compra</Link>}

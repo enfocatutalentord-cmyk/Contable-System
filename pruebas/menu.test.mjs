@@ -30,7 +30,7 @@ test("cada menú despliega lo suyo: el chat no está en ninguno, la ficha va en 
   assert.deepEqual(nombresDe(m, "tramites"), ["Trámites abiertos", "Solicitudes", "Calendario de trabajo", "Documentos de los trámites", "Formularios", "Configuración de trámites", "Tipos de solicitud"]);
   assert.deepEqual(nombresDe(m, "documentos"), ["Ver documentos del cliente", "Documentos y plantillas", "Documentos de empresa", "Cartas", "Documentos de Empire", "Formatos guardados", "Firma digital"]);
   assert.equal(todos(m).some((x) => x.nombre === "Alertas"), false);
-  assert.ok(nombresDe(m, "contabilidad").includes("Reportes del negocio"));
+  assert.ok(nombresDe(m, "contabilidad").includes("Reportes"));
   assert.deepEqual(nombresDe(m, "reportes"), ["Estados financieros", "Dictamen y estados", "Estados financieros a mano", "Análisis financiero"]);
   assert.equal(todos(m).some((x) => x.href.endsWith("/chat")), false);
   assert.equal(nombresDe(m, "administracion").includes("Ficha del cliente"), false);
@@ -100,7 +100,7 @@ test("Contabilidad tiene todas las herramientas de Empire, aunque se esté en ot
   const con = armarMenus({ ...admin, propias: [{ ...empire, retenciones: true }] });
   assert.ok(enlacesDe(con, "contabilidad").some((x) => x.ruta === "/fiscal/retenciones"));
   assert.deepEqual(con.find((s) => s.clave === "contabilidad").grupos.filter((g) => g.plegable).map((g) => g.titulo),
-    ["Presupuesto", "Bancos", "Asientos y libros", "Estados financieros", "Impuestos", "Reportes", "Configuración"]);
+    ["Presupuesto", "Bancos", "Asientos y libros", "Estados financieros", "Impuestos", "Configuración"]); // «Reportes» es una opción suelta, no un grupo
   assert.deepEqual(con.find((s) => s.clave === "contabilidad").grupos[0].enlaces.map((x) => x.nombre), ["Cargar gasto", "Resumen"]);
   assert.equal(enlacesDe(con, "contabilidad").some((x) => /Empire/.test(x.nombre)), false, "no se repite «Empire»");
 });
@@ -129,7 +129,7 @@ test("una persona con pocas pantallas solo ve esas en el cliente y en Empire", (
 test("Empire no se elige: Contabilidad no ofrece agregar ni quitar empresas, y sin RNC de la firma lo explica", () => {
   assert.equal(todos(armarMenus(admin)).some((x) => /Agregar/.test(x.nombre)), false);
   const a = armarMenus({ ...admin, propias: [], pestanasPropia: false });
-  assert.deepEqual(nombresDe(a, "contabilidad"), ["Reportes del negocio"]);
+  assert.deepEqual(nombresDe(a, "contabilidad"), ["Reportes"]);
   assert.match(a.find((s) => s.clave === "contabilidad").nota, /RNC de la firma/);
   const b = armarMenus({ ...admin, admin: false, propias: [], pestanasPropia: false });
   assert.match(b.find((s) => s.clave === "contabilidad").nota, /quienes tienen acceso/);

@@ -610,7 +610,7 @@ export default async function Presupuesto({ params, searchParams }: {
           <p className="sub">
             Lo que Empire debe con un acuerdo de pago: a un banco, un suplidor o una persona. Con la fecha de la próxima cuota, cada una sale en
             «Por pagar» y en las alertas. De cada pago, el capital baja la deuda y los intereses son gasto. Una factura ya registrada en Compras no
-            se carga aquí: ya sale en «Por pagar». Al cargarla puedes hacer su asiento; las que queden sin él salen en <Link href={`/firma/${fid}/empire/reportes#revision`}>Reportes de contabilidad</Link>.
+            se carga aquí: ya sale en «Por pagar». Al cargarla puedes hacer su asiento; las que queden sin él salen en <Link href={`/firma/${fid}/empire/reportes/contabilidad#revision`}>Reportes › Contabilidad</Link>.
           </p>
           <div className="ui-tabla">
             <table>

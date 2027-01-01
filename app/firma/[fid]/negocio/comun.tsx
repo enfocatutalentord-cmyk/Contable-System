@@ -26,7 +26,7 @@ export async function entrarAlNegocio(fid: string, q: Consulta) {
 
 export function SinEmpresa({ fid }: { fid: string }) {
   return (
-    <Pagina migas={[{ texto: "Reportes y análisis" }, { texto: "Reportes del negocio" }]} titulo="Reportes del negocio">
+    <Pagina migas={[{ texto: "Contabilidad" }, { texto: "Reportes", href: `/firma/${fid}/empire/reportes` }]} titulo="Reportes del negocio">
       <p className="ui-nota aviso">Primero elige la empresa que factura en <Link href={`/firma/${fid}/contabilidad`}>Contabilidad</Link>: estos reportes son los de esa empresa.</p>
     </Pagina>
   );
@@ -49,8 +49,8 @@ export function MarcoNegocio({ fid, actual, periodo, filtro, hoy, descripcion, o
   const filtrado = !!(filtro.clienteId || filtro.tipoCliente);
   return (
     <Pagina
-      migas={[{ texto: "Reportes y análisis" }, { texto: "Reportes del negocio", href: `${base}?${aConsulta(periodo)}` }, { texto: REPORTES[actual][1] }]}
-      titulo="Reportes del negocio"
+      migas={[{ texto: "Contabilidad" }, { texto: "Reportes", href: `/firma/${fid}/empire/reportes` }, { texto: REPORTES[actual][1] }]}
+      titulo={actual === "resumen" ? "Resumen del negocio" : REPORTES[actual][1]}
       descripcion={descripcion}
       acciones={<><a className="ui-boton chico" href={descarga("xlsx")}>Excel</a><a className="ui-boton chico" href={descarga("pdf")} target="_blank" rel="noreferrer">PDF</a></>}
     >

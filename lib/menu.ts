@@ -142,7 +142,7 @@ function contabilidad(d: DatosMenu, firma: string, empire: Propia | null, e: (ru
       && (r !== "/fiscal/retenciones" || !empresa.empire || empresa.retenciones))
       .map(([r, n]) => ({ grupo: s.grupo, enlace: { href: `/e/${empresa.id}${r}`, nombre: n, base: `/e/${empresa.id}`, ruta: r } })));
   // Los reportes del negocio son de Empire, así que van aquí (esta sección no sale a quien no ve el negocio).
-  const negocio = d.admin ? { href: `${firma}/negocio`, nombre: "Reportes del negocio" } : null;
+  const negocio = d.admin ? { href: `${firma}/negocio`, nombre: "Reportes" } : null;
   if (!(empire && d.pestanasPropia !== false && d.admin)) agregar(undefined, [negocio]);
   // Solo quien administra ve la contabilidad y el presupuesto; la facturación tiene su propio menú (11-dic-2026). Va por grupos que se
   // abren y se cierran, con el presupuesto primero (correcciones del 12-dic).
@@ -160,7 +160,7 @@ function contabilidad(d: DatosMenu, firma: string, empire: Propia | null, e: (ru
       ["Asientos y libros", de("/asientos", "/plantillas", "/cierres", "/diario", "/mayor", "/balanza")],
       ["Estados financieros", de("/estados")],
       ["Impuestos", de("/dgii", "/comprobantes", "/fiscal", "/certificado", "/fiscal/impuestos", "/fiscal/retenciones")],
-      ["Reportes", [firmaEnlace("/empire/reportes", "Reportes de contabilidad"), negocio]],
+      ["", [firmaEnlace("/empire/reportes", "Reportes")]],
       ["Configuración", de("/empresa", "/catalogo", "/configuracion", "/historial")],
     ];
     // Facturar y cobrar está en el menú Facturación; comprar y pagar, dentro del Presupuesto (rediseño, entrega 12).
@@ -168,7 +168,7 @@ function contabilidad(d: DatosMenu, firma: string, empire: Propia | null, e: (ru
     grupos_[grupos_.length - 1][1].push(...propias.filter((p) => !puestas.has(p.enlace.href)).map((p) => p.enlace)); // una pestaña nueva no se pierde
     for (const [titulo, enlaces] of grupos_) {
       const l = enlaces.filter((x): x is Enlace => !!x);
-      if (l.length) grupos.push({ titulo, enlaces: l, plegable: true });
+      if (l.length) grupos.push(titulo ? { titulo, enlaces: l, plegable: true } : { enlaces: l }); // sin título: una opción suelta
     }
   }
   const otras = d.propias.filter((p) => !p.empire);
@@ -206,6 +206,8 @@ export function enlaceActivo(secciones: SeccionMenu[], ruta: string): Set<string
   const dentroDe = /^\/e\/[^/]+\/(servicios|igualas|recurrentes|comprobantes|clientes)(\/|$)/.test(ruta) ? "/facturas/configuracion"
     : /^\/e\/[^/]+\/(cxc\/(pagar|lista)|anticipos)(\/|$)/.test(ruta) ? "/cobros"
     : /^\/e\/[^/]+\/(facturas|cxc)(\/|$)/.test(ruta) ? "/facturas/reportes" : null;
+  // Los reportes del negocio se abren desde «Reportes».
+  if (!activos.length && /^\/firma\/[^/]+\/negocio(\/|$)/.test(ruta)) return new Set(todos.filter((x) => x.href.endsWith("/empire/reportes")).map((x) => x.href));
   if (!activos.length && dentroDe) return new Set(todos.filter((x) => x.ruta === dentroDe).map((x) => x.href));
   return new Set(activos.map((x) => x.href));
 }
