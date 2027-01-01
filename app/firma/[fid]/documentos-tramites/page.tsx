@@ -30,7 +30,6 @@ export default async function DocumentosDeTramites({ params }: { params: Promise
       migas={[{ texto: "Trámites y solicitudes" }, { texto: "Documentos de los trámites" }]}
       titulo="Documentos de los trámites"
       descripcion="Lo que se va trabajando en cada trámite abierto y, aparte, los definitivos. Los documentos fijos del cliente están en Clientes › Documentos del cliente."
-      acciones={<Link className="ui-boton" href={`/firma/${fid}/documentos-cliente`}>Ver documentos del cliente</Link>}
     >
       <PestanasTramites fid={fid} actual="documentos" administrador={firma.administrador} />
       <Cifras>

@@ -33,9 +33,9 @@ export default async function Formatos({ params, searchParams }: {
 
   return (
     <Pagina
-      migas={[{ texto: "Cargar formatos" }, { texto: "Formatos guardados" }]}
+      migas={[{ texto: "Documentos" }, { texto: "Formatos guardados" }]}
       titulo="Cargar formatos"
-      descripcion={<>Todos los formatos de trabajo de la firma —estados financieros, levantamientos, cartas y demás, cada uno con su tipo— guardados como respaldo. Los de Word que tengan espacios como {"{{nombre_empresa}}"} se pueden usar como plantilla: el sistema los llena con los datos del cliente en <Link href={`/firma/${fid}/plantillas`}>Documentos y plantillas</Link>.</>}
+      descripcion={<>Todos los formatos de trabajo de la firma —estados financieros, levantamientos, cartas y demás, cada uno con su tipo— guardados como respaldo. Los de Word que tengan espacios como {"{{nombre_empresa}}"} se pueden usar como plantilla: el sistema los llena con los datos del cliente en <Link href={`/firma/${fid}/plantillas`}>Generar documento</Link>.</>}
       acciones={firma.administrador ? <a className="ui-boton primario" href="#guardar-formatos"><Icono nombre="mas" />Guardar formatos</a> : undefined}
     >
       <Cifras>

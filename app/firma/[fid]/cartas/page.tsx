@@ -16,7 +16,7 @@ export const metadata = { title: "Cartas de trabajo · Empire Tax & Legal" };
 // Cartas de trabajo (Prioridad 3, P3i): constancias, comunicaciones y avisos para los empleados de un cliente, hechos con las plantillas de Word de la P3d. Al elegir al
 // empleado de la ficha, el sistema llena su nombre, cédula, cargo, fecha de ingreso, tiempo de servicio y salario (también en letras).
 export default async function Cartas({ params, searchParams }: {
-  params: Promise<{ fid: string }>; searchParams: Promise<{ empresa?: string; plantilla?: string; empleado?: string; hecho?: string; e?: string; ref?: string }>;
+  params: Promise<{ fid: string }>; searchParams: Promise<{ empresa?: string; plantilla?: string; empleado?: string; hecho?: string; e?: string; ref?: string; f?: string }>;
 }) {
   const { fid } = await params;
   const sp = await searchParams;
@@ -35,7 +35,7 @@ export default async function Cartas({ params, searchParams }: {
       descripcion="Constancias de trabajo, comunicaciones y avisos para los empleados de un cliente. Eliges al cliente, la carta y al empleado de su ficha, y el sistema llena sus datos (nombre, cédula, cargo, fecha de ingreso, tiempo de servicio y salario, también en letras). El documento sale en Word, con su número de referencia, y queda en el expediente del cliente."
     >
 
-      <DocumentoHecho hecho={sp.hecho} empresa={sp.e} referencia={sp.ref} />
+      <DocumentoHecho firmaId={fid} hecho={sp.hecho} empresa={sp.e} referencia={sp.ref} formato={sp.f} />
 
       {/* Todo en la misma pestaña: se elige el cliente y la carta, y abajo se llena y se genera. */}
       <Panel titulo="Hacer una carta">
@@ -56,7 +56,7 @@ export default async function Cartas({ params, searchParams }: {
         </form>
         {cartas.length === 0 && (
           <p className="ui-nota aviso" style={{ marginBottom: 0 }}>
-            Todavía no hay cartas de trabajo. {firma.administrador ? "Agrega las de ejemplo aquí abajo o sube la tuya en Documentos y plantillas." : "Pídele a una administradora que las agregue."}
+            Todavía no hay cartas de trabajo. {firma.administrador ? "Agrega las de ejemplo aquí abajo o sube la tuya en Documentos › Plantillas." : "Pídele a una administradora que las agregue."}
           </p>
         )}
         {clientes.length === 0 && <p className="ui-nota aviso" style={{ marginBottom: 0 }}>No tienes clientes activos para hacerles una carta.</p>}
@@ -72,7 +72,7 @@ export default async function Cartas({ params, searchParams }: {
         <Panel titulo="Cartas de ejemplo">
           <p className="sub" style={{ marginTop: 0 }}>
             Tres borradores para empezar: <strong>constancia de trabajo</strong>, <strong>comunicación de desahucio</strong> (artículos 75 a 80 y 86 del Código de Trabajo) y <strong>aviso de vacaciones</strong>{" "}
-            (artículos 177 a 182). Son textos de ejemplo: revísalos y ajústalos antes de usarlos con un cliente. Se agregan a Documentos y plantillas, donde puedes bajarlos, cambiarles el texto en Word y
+            (artículos 177 a 182). Son textos de ejemplo: revísalos y ajústalos antes de usarlos con un cliente. Se agregan a Documentos › Plantillas, donde puedes bajarlos, cambiarles el texto en Word y
             volver a subirlos, o subir las tuyas con los mismos espacios.
           </p>
           <Formulario accion={agregarCartasAccion.bind(null, fid)} boton="Agregar las cartas de ejemplo" className="fila"><span /></Formulario>

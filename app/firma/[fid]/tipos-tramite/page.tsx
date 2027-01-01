@@ -128,7 +128,7 @@ export default async function TiposDeTramite({ params }: { params: Promise<{ fid
           </Formulario>
         </Panel>
         <p className="sub">
-          Cambiar una plantilla no cambia los trámites que ya se crearon. Los formatos de Word salen de <Link href={`/firma/${fid}/plantillas`}>Documentos y plantillas</Link> y el mensaje predeterminado para
+          Cambiar una plantilla no cambia los trámites que ya se crearon. Los formatos de Word salen de <Link href={`/firma/${fid}/plantillas/configuracion`}>Documentos › plantillas</Link> y el mensaje predeterminado para
           pedir requisitos se cambia en <Link href={`/firma/${fid}/mensajes`}>Mensajes predeterminados</Link>.
         </p>
       </div>

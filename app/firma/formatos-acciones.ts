@@ -61,7 +61,7 @@ export async function usarComoPlantilla(firmaId: string, id: string, _: Estado, 
   try {
     const r = await formatoComoPlantilla(firmaId, usuario.id, id, { codigo: texto(fd, "codigo"), carpeta: texto(fd, "carpeta") });
     alDia(firmaId);
-    return { ok: `Listo: ya es una plantilla con ${r.campos.length} ${r.campos.length === 1 ? "espacio" : "espacios"}. Se usa en Documentos y plantillas.` };
+    return { ok: `Listo: ya es una plantilla con ${r.campos.length} ${r.campos.length === 1 ? "espacio" : "espacios"}. Se usa en Generar documento.` };
   } catch (e) {
     return { error: msg(e) };
   }

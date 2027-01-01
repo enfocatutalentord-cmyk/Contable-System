@@ -35,6 +35,7 @@ export const ESPACIOS: { clave: string; nombre: string; grupo: string }[] = [
   { clave: "contacto_telefono", nombre: "Teléfono del contacto", grupo: "Personas" },
   { clave: "contacto_correo", nombre: "Correo del contacto", grupo: "Personas" },
   { clave: "socios", nombre: "Socios, uno por línea (nombre, cédula y %)", grupo: "Socios" },
+  ...[1, 2, 3, 4].map((n) => ({ clave: `socio_${n}`, nombre: `Socio ${n}`, grupo: "Socios" })),
   { clave: "socios_nombres", nombre: "Nombres de los socios, en una línea", grupo: "Socios" },
   { clave: "numero_socios", nombre: "Cantidad de socios", grupo: "Socios" },
   // Se llenan al elegir al empleado de la ficha del cliente (P3i, cartas de trabajo); sin elegirlo, se escriben a mano.

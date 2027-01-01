@@ -100,7 +100,7 @@ export function armarMenus(d: DatosMenu): SeccionMenu[] {
       c("/fiscal"), f("/firmantes", "Firmantes de e-CF"), c("/fiscal/impuestos", "Tasas"), c("/fiscal/retenciones"),
     ]),
     seccion("reportes", "Reportes y análisis", [c("/estados"), f("/informe", "Dictamen y estados"), f("/estados-manuales", "Estados financieros a mano"), f("/analisis", "Análisis financiero")]),
-    seccion("documentos", "Documentos", [f("/documentos-cliente", "Ver documentos del cliente"), f("/plantillas", "Documentos y plantillas"), f("/documentos-empresa", "Documentos de empresa"), f("/cartas-empresa", "Cartas"), f("/documentos-empire", "Documentos de Empire"), f("/formatos", "Formatos guardados"), f("/firmas", "Firma digital")]),
+    seccion("documentos", "Documentos", [f("/plantillas", "Generar documento"), ...si(d.admin, f("/plantillas/configuracion", "Plantillas")), f("/firmas", "Firma digital")]),
     seccion("laboral", "Laboral", [f("/empleados", "Empleados por cliente"), f("/laboral", "Prestaciones laborales"), f("/navidad", "Salario de Navidad"), f("/vacaciones", "Vacaciones"), f("/nomina", "Nómina y archivo TSS"), f("/cartas", "Cartas de trabajo")]),
     seccion("auditoria", "Auditoría", [f("/auditoria", "Auditorías")]),
     seccion("inventario", "Inventario", [f("/inventario", "Conteos de inventario")]),

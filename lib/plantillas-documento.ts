@@ -1,4 +1,6 @@
 import { db, type Tx } from "./db.ts";
+import { armarPdf } from "./exportar.ts";
+import { docDeWord } from "./word-pdf.ts";
 import { WORD } from "./expediente.ts";
 import { leerFicha } from "./ficha.ts";
 import { huella, nombreSeguro, TAMANO_DIRECTO } from "./documentos.ts";
@@ -57,6 +59,19 @@ export async function guardarPlantilla(firmaId: string, usuarioId: string, d: Om
   return { id, campos };
 }
 
+// Cambia los datos de una plantilla y, si se sube otro Word, también su texto y sus espacios.
+export async function actualizarPlantilla(firmaId: string, id: string, d: DatosPlantilla): Promise<void> {
+  const campos = d.archivo ? leerEspacios(d.archivo.bytes) : null;
+  if (campos && !campos.length) throw new ErrorPlantilla("El documento no tiene ningún espacio para llenar. Escríbelos entre llaves dobles, por ejemplo {{nombre_empresa}}.");
+  const r = await db()`UPDATE plantillas_documento SET nombre = ${d.nombre}, codigo = ${d.codigo}, carpeta = ${d.carpeta}, descripcion = ${d.descripcion}
+     WHERE id = ${id} AND firma_id = ${firmaId} AND activa`;
+  if (!r.count) throw new ErrorPlantilla("Esa plantilla ya no está.");
+  await cambiarTipoPlantilla(firmaId, id, d.tipoId ?? null);
+  if (d.archivo && campos) {
+    await db()`UPDATE plantillas_documento SET archivo = ${Buffer.from(d.archivo.bytes)}, archivo_nombre = ${nombreSeguro(d.archivo.nombre)}, campos = ${campos} WHERE id = ${id} AND firma_id = ${firmaId}`;
+  }
+}
+
 export const quitarPlantilla = (firmaId: string, id: string) => db()`UPDATE plantillas_documento SET activa = false WHERE id = ${id} AND firma_id = ${firmaId} AND activa`;
 
 // 130000051 → 1-30-00005-1 (RNC); 40212345678 → 402-1234567-8 (cédula).
@@ -85,6 +100,7 @@ export async function valoresDeCliente(tx: Tx, empresaId: string, ctx: { firmaNo
     representante: s(contacto("representante")?.nombre), representante_cedula: s(contacto("representante")?.cedula),
     contacto: s(principal?.nombre), contacto_telefono: s(principal?.whatsapp || principal?.telefono), contacto_correo: s(principal?.correo),
     socios: socios.map((x, i) => `${i + 1}. ${x.nombre}${x.cedula ? `, cédula ${x.cedula}` : ""}${x.porcentaje ? `, ${Number(x.porcentaje)} %` : ""}`).join("\n"),
+    ...Object.fromEntries(socios.flatMap((x, i) => [[`socio_${i + 1}`, x.nombre], [`socio_${i + 1}_cedula`, x.cedula ?? ""], [`cedula_socio_${i + 1}`, x.cedula ?? ""]])),
     socios_nombres: socios.map((x) => x.nombre).join(", "), numero_socios: socios.length ? String(socios.length) : "",
     fecha: fechaConAnio(ctx.hoy), fecha_corta: `${ctx.hoy.slice(8)}/${ctx.hoy.slice(5, 7)}/${ctx.hoy.slice(0, 4)}`, dia: String(Number(ctx.hoy.slice(8))),
     mes: nombreDelMes(ctx.hoy), anio: ctx.hoy.slice(0, 4), referencia: "",
@@ -100,6 +116,7 @@ export async function generarDocumento(tx: Tx, d: {
   empresaId: string; usuarioId: string; hoy: string; nombreCliente: string;
   plantilla: { id: string; nombre: string; codigo: string; carpeta: string; archivo: Uint8Array }; valores: Record<string, string>;
   membrete?: Membrete;
+  formato?: "word" | "pdf"; // el mismo documento, guardado como Word o convertido a PDF (fase 2, entrega 12)
 }): Promise<{ documentoId: string; referencia: string; sinLlenar: string[]; llenados: string[]; nombre: string }> {
   const anio = Number(d.hoy.slice(0, 4));
   const [{ n }] = await tx<{ n: number }[]>`SELECT siguiente_referencia_documento(${d.plantilla.codigo}, ${anio}) AS n`;
@@ -107,10 +124,12 @@ export async function generarDocumento(tx: Tx, d: {
   const valores = { ...d.valores, referencia };
   const r = llenarDocx(d.plantilla.archivo, valores);
   if (d.membrete) r.bytes = ponerMembrete(r.bytes, d.membrete);
-  const nombre = nombreSeguro(`${referencia} ${d.plantilla.nombre} - ${d.nombreCliente}.docx`);
+  const pdf = d.formato === "pdf";
+  if (pdf) r.bytes = new Uint8Array(await armarPdf(docDeWord(r.bytes)));
+  const nombre = nombreSeguro(`${referencia} ${d.plantilla.nombre} - ${d.nombreCliente}.${pdf ? "pdf" : "docx"}`);
   const [{ id: documentoId }] = await tx<{ id: string }[]>`
     INSERT INTO documentos (empresa_id, entidad, entidad_id, nombre, tipo, tamano, sha256, contenido, descripcion, subido_por, carpeta, anio)
-    VALUES (${d.empresaId}, 'expediente', ${d.empresaId}, ${nombre}, ${WORD}, ${r.bytes.length}, ${huella(r.bytes)}, ${Buffer.from(r.bytes)},
+    VALUES (${d.empresaId}, 'expediente', ${d.empresaId}, ${nombre}, ${pdf ? "application/pdf" : WORD}, ${r.bytes.length}, ${huella(r.bytes)}, ${Buffer.from(r.bytes)},
             ${`${referencia} · ${d.plantilla.nombre}`}, ${d.usuarioId}, ${d.plantilla.carpeta}, ${anio}) RETURNING id`;
   await tx`
     INSERT INTO documentos_generados (empresa_id, plantilla_id, plantilla_nombre, referencia, documento_id, valores, sin_llenar, generado_por)

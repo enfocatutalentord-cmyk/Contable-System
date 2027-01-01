@@ -1,7 +1,6 @@
-import { FormatosPorGrupo, type Busqueda } from "../plantillas/por-grupo";
+import { redirect } from "next/navigation";
 
-export const metadata = { title: "Documentos de empresa · Empire Tax & Legal" };
-
-export default async function Pantalla({ params, searchParams }: { params: Promise<{ fid: string }>; searchParams: Promise<Busqueda> }) {
-  return <FormatosPorGrupo fid={(await params).fid} grupo="documentos" sp={await searchParams} />;
+// Fase 2, entrega 12: hay un solo generador de documentos; estas direcciones llevan a él.
+export default async function Pantalla({ params }: { params: Promise<{ fid: string }> }) {
+  redirect(`/firma/${(await params).fid}/plantillas`);
 }

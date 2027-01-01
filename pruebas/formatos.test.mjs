@@ -44,11 +44,11 @@ test("con la cédula completa sale el empleado; si no, dice por qué", () => {
   assert.equal(buscarPorCedula(lista, "00000000000").empleado, null, "nunca toma al que no tiene cédula");
 });
 
-test("el menú «Documentos» lleva a los formatos guardados y a las plantillas", () => {
+test("el menú «Documentos» lleva a generar y a las plantillas", () => {
   const m = armarMenus({ firmaId: "f", empresaId: null, admin: true, crearClientes: true, auditoria: true, pestanas: null, propias: [], pestanasPropia: null });
   const s = m.find((x) => x.clave === "documentos");
   const rutas = s.grupos.flatMap((g) => g.enlaces.map((e) => e.href));
-  for (const r of ["/firma/f/formatos", "/firma/f/plantillas"]) assert.ok(rutas.includes(r), r);
+  for (const r of ["/firma/f/plantillas", "/firma/f/plantillas/configuracion"]) assert.ok(rutas.includes(r), r);
 });
 
 const url = process.env.DATABASE_URL;

@@ -10,17 +10,15 @@ import { membreteDe } from "@/lib/membrete";
 import { hoyISO } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
 import { plantillaDe, valoresDeCliente } from "@/lib/plantillas-documento";
-import { ESPACIOS } from "@/lib/plantillas-word";
+import { nombreDeCampo } from "@/lib/nombres-campos";
 import { generarDocumentoAccion } from "../../plantillas-acciones";
 import { ElegirEmpleado } from "./elegir-empleado";
-
-const NOMBRE = new Map(ESPACIOS.map((e) => [e.clave, e.nombre]));
 
 // Los datos de un documento (P3d): cada espacio de la plantilla viene lleno con lo que el sistema sabe del cliente. Se revisa, se corrige lo que
 // haga falta y se escribe a mano lo que no se sabe; al generar, sale el Word con su número de referencia y queda en el expediente. Lo usan
 // «Generar un documento» y «Cartas de trabajo», cada una en su propia pantalla (rediseño por menú, entrega C): volver dice a cuál regresar.
 export async function FormularioDocumento({ firma, usuario, empresaId, plantillaId, empleadoId, volver, solicitudId, tramite }: {
-  firma: Firma; usuario: Usuario; empresaId: string; plantillaId: string; empleadoId?: string; volver: "plantillas" | "cartas" | "documentos-empresa" | "cartas-empresa" | "documentos-empire" | "solicitud" | "tramite"; solicitudId?: string; tramite?: { id: string; paso: string };
+  firma: Firma; usuario: Usuario; empresaId: string; plantillaId: string; empleadoId?: string; volver: "plantillas" | "cartas" | "solicitud" | "tramite"; solicitudId?: string; tramite?: { id: string; paso: string };
 }) {
   if (!esUuid(empresaId) || !esUuid(plantillaId)) notFound();
   const cliente = (await clientesDeFirma(firma.id, usuario.id, firma.administrador)).find((c) => c.id === empresaId);
@@ -41,13 +39,24 @@ export async function FormularioDocumento({ firma, usuario, empresaId, plantilla
   const sabidos = { ...sabidosCliente, ...(elegido ? valoresDeEmpleado(elegido, hoy) : {}) };
   const campos = plantilla.campos.filter((c) => c !== "referencia");
   const vacios = campos.filter((c) => !sabidos[c]);
+  const llenos = campos.filter((c) => sabidos[c]);
+  const entrada = (c: string) => {
+    const largo = c === "socios" || (sabidos[c] ?? "").length > 90;
+    return (
+      <label key={c} style={{ flex: largo ? "1 1 100%" : "1 1 280px" }}>
+        {nombreDeCampo(c)}
+        {largo
+          ? <textarea name={`v_${c}`} rows={Math.min(8, Math.max(2, (sabidos[c] ?? "").split("\n").length))} defaultValue={sabidos[c] ?? ""} maxLength={4000} />
+          : <input name={`v_${c}`} defaultValue={sabidos[c] ?? ""} maxLength={4000} />}
+      </label>
+    );
+  };
 
   return (
     <>
       <p className="sub">
-        <strong>{plantilla.nombre}</strong> para <strong>{cliente.nombre}</strong>. Revisa lo que el sistema llenó con sus datos y corrige o escribe lo que haga falta. Al generar, el documento
-        sale en Word con su número <strong>ETL-{plantilla.codigo}-{hoy.slice(0, 4)}-NNNN</strong>{plantilla.campos.includes("referencia") ? "" : " (esta plantilla no lo muestra en el texto)"} y
-        se guarda en la carpeta {plantilla.carpeta} · {CARPETAS[plantilla.carpeta]?.nombre} de su expediente.
+        <strong>{plantilla.nombre}</strong> para <strong>{cliente.nombre}</strong>. El documento lleva su número <strong>ETL-{plantilla.codigo}-{hoy.slice(0, 4)}-NNNN</strong> y se guarda
+        en la carpeta {plantilla.carpeta} · {CARPETAS[plantilla.carpeta]?.nombre} de su expediente.
       </p>
       {conEmpleado && (
         empleados.length > 0 ? (
@@ -59,17 +68,25 @@ export async function FormularioDocumento({ firma, usuario, empresaId, plantilla
           </p>
         )
       )}
-      {vacios.length > 0 && (
-        <p className="aviso">
-          Falta escribir: {vacios.map((c) => NOMBRE.get(c) ?? c).join(", ")}. Lo que dejes vacío queda en el Word con sus llaves, por ejemplo <code>{`{{${vacios[0]}}}`}</code>, para llenarlo allá.
-        </p>
-      )}
-      <Formulario key={`${cliente.id}:${plantilla.id}:${elegido?.id ?? "manual"}`} accion={generarDocumentoAccion.bind(null, firma.id, cliente.id, plantilla.id)} boton="Generar el Word" className="">
+      <Formulario key={`${cliente.id}:${plantilla.id}:${elegido?.id ?? "manual"}`} accion={generarDocumentoAccion.bind(null, firma.id, cliente.id, plantilla.id)} boton="Generar y guardar" className="">
         <input type="hidden" name="volver" value={volver} />
         {solicitudId && <input type="hidden" name="solicitud" value={solicitudId} />}
         {tramite && <><input type="hidden" name="tramite" value={tramite.id} /><input type="hidden" name="paso" value={tramite.paso} /></>}
+        {vacios.length > 0 ? (
+          <>
+            <h3 style={{ margin: "8px 0" }}>Datos que faltan</h3>
+            <p className="sub" style={{ marginTop: 0 }}>Lo que dejes vacío queda marcado entre llaves en el documento.</p>
+            <div className="fila">{vacios.map(entrada)}</div>
+          </>
+        ) : <p className="ui-nota ok">No falta ningún dato: todo se llenó desde la ficha.</p>}
+        {llenos.length > 0 && (
+          <details style={{ margin: "8px 0 12px" }}>
+            <summary><strong>Revisar lo que se llenó solo</strong> <span className="sub">· {llenos.length} {llenos.length === 1 ? "dato" : "datos"}</span></summary>
+            <div className="fila">{llenos.map(entrada)}</div>
+          </details>
+        )}
         <label className="casilla">
-          <input type="checkbox" name="membrete" value="si" defaultChecked={conEmpleado || volver === "cartas-empresa"} />
+          <input type="checkbox" name="membrete" value="si" defaultChecked={plantilla.codigo !== "EM"} />
           Poner arriba el logo y los datos de contacto del cliente
         </label>
         {!membrete.logo && (
@@ -77,19 +94,12 @@ export async function FormularioDocumento({ firma, usuario, empresaId, plantilla
             Este cliente no tiene logo en su ficha. <a href={`/e/${cliente.id}/empresa`}>Subirlo</a>
           </p>
         )}
-        <div className="fila">
-          {campos.map((c) => {
-            const largo = c === "socios" || (sabidos[c] ?? "").length > 90;
-            return (
-              <label key={c} style={{ flex: largo ? "1 1 100%" : "1 1 280px" }}>
-                {NOMBRE.get(c) ?? <>Escribe: <code>{c}</code></>}
-                {largo
-                  ? <textarea name={`v_${c}`} rows={Math.min(8, Math.max(2, (sabidos[c] ?? "").split("\n").length))} defaultValue={sabidos[c] ?? ""} maxLength={4000} />
-                  : <input name={`v_${c}`} defaultValue={sabidos[c] ?? ""} maxLength={4000} />}
-              </label>
-            );
-          })}
-        </div>
+        <fieldset style={{ border: 0, padding: 0, margin: "0 0 12px" }}>
+          <legend style={{ fontWeight: 700 }}>En qué formato</legend>
+          <label className="casilla"><input type="radio" name="formato" value="word" defaultChecked={!!solicitudId || !!tramite} /> Word (se puede editar)</label>
+          <label className="casilla"><input type="radio" name="formato" value="pdf" defaultChecked={!solicitudId && !tramite} /> PDF (para enviar o firmar)</label>
+          <p className="sub" style={{ margin: 0 }}>El PDF respeta el texto, las tablas y el logo, pero puede variar un poco del Word. Revísalo antes de enviarlo.</p>
+        </fieldset>
       </Formulario>
     </>
   );

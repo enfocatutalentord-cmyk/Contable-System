@@ -8,7 +8,7 @@ import { conEmpresa, mensajeError } from "@/lib/db";
 import { agregarCartasDeEjemplo } from "@/lib/cartas-trabajo";
 import { membreteDe } from "@/lib/membrete";
 import { hoyISO } from "@/lib/montos";
-import { generarDocumento, guardarPlantilla, leerPlantilla, plantillaDe, quitarPlantilla } from "@/lib/plantillas-documento";
+import { actualizarPlantilla, generarDocumento, guardarPlantilla, leerPlantilla, plantillaDe, quitarPlantilla } from "@/lib/plantillas-documento";
 import { ErrorPlantilla } from "@/lib/plantillas-word";
 import type { Estado } from "../acciones-cuenta";
 
@@ -23,6 +23,18 @@ export async function subirPlantilla(firmaId: string, _: Estado, fd: FormData): 
     const r = await guardarPlantilla(firmaId, usuario.id, { ...d, archivo: d.archivo });
     revalidatePath(`/firma/${firmaId}/plantillas`);
     return { ok: `Plantilla guardada. Reconocí ${r.campos.length} ${r.campos.length === 1 ? "espacio" : "espacios"}.` };
+  } catch (e) {
+    return { error: e instanceof ErrorPlantilla ? e.message : mensajeError(e) };
+  }
+}
+
+export async function actualizarPlantillaAccion(firmaId: string, id: string, _: Estado, fd: FormData): Promise<Estado> {
+  await accesoFirma(firmaId);
+  if (!esUuid(id)) return { error: "Esa plantilla no existe." };
+  try {
+    await actualizarPlantilla(firmaId, id, await leerPlantilla(fd));
+    revalidatePath(`/firma/${firmaId}/plantillas`, "layout");
+    return { ok: "Plantilla guardada." };
   } catch (e) {
     return { error: e instanceof ErrorPlantilla ? e.message : mensajeError(e) };
   }
@@ -50,9 +62,10 @@ export async function generarDocumentoAccion(firmaId: string, empresaId: string,
     const valores: Record<string, string> = {};
     for (const campo of plantilla.campos) valores[campo] = String(fd.get(`v_${campo}`) ?? "").replace(/\r\n?/g, "\n").trim().slice(0, 4000);
     const hoy = hoyISO();
+    const formato = fd.get("formato") === "pdf" ? "pdf" as const : "word" as const;
     resultado = await conEmpresa(empresaId, async (tx) => {
       const membrete = fd.get("membrete") ? await membreteDe(tx, empresaId) : undefined;
-      return generarDocumento(tx, { empresaId, usuarioId: usuario.id, hoy, nombreCliente: empresa.nombre, plantilla, valores, membrete });
+      return generarDocumento(tx, { empresaId, usuarioId: usuario.id, hoy, nombreCliente: empresa.nombre, plantilla, valores, membrete, formato });
     });
   } catch (e) {
     return { error: e instanceof ErrorPlantilla ? e.message : mensajeError(e) };
@@ -65,8 +78,8 @@ export async function generarDocumentoAccion(firmaId: string, empresaId: string,
   // Desde un paso de un trámite se vuelve a él, con el documento escogido (6a).
   const tramite = String(fd.get("tramite") ?? ""), paso = String(fd.get("paso") ?? "");
   if (fd.get("volver") === "tramite" && esUuid(tramite) && esUuid(paso)) redirect(`/firma/${firmaId}/tramites/${empresaId}/${tramite}?paso=${paso}&hecho=${resultado.documentoId}#paso-${paso}`);
-  const destino = ["cartas", "documentos-empresa", "cartas-empresa", "documentos-empire"].find((d) => d === fd.get("volver")) ?? "plantillas";
-  redirect(`/firma/${firmaId}/${destino}?hecho=${resultado.documentoId}&e=${empresaId}&ref=${encodeURIComponent(resultado.referencia)}`);
+  const destino = fd.get("volver") === "cartas" ? "cartas" : "plantillas";
+  redirect(`/firma/${firmaId}/${destino}?hecho=${resultado.documentoId}&e=${empresaId}&ref=${encodeURIComponent(resultado.referencia)}${fd.get("formato") === "pdf" ? "&f=pdf" : ""}`);
 }
 
 // P3i: agrega las cartas de trabajo de ejemplo (constancia, desahucio y vacaciones) que la firma todavía no tenga. Solo administradoras, como cualquier plantilla.

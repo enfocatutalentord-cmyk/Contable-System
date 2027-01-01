@@ -1952,3 +1952,11 @@ Ojo: con FORCE RLS, consultar las tablas con `psql` como dueño devuelve 0 filas
   Comprobado sin sesión al publicar: Vercel terminó bien, entrar, registro y recuperar abren, las pantallas piden entrar, una dirección
   inventada da 404 y la tarea diaria y la entrada de Vendario responden 401. La copia de Neon y la migración no se vieron desde aquí;
   falta revisarla con la cuenta real.
+- **Fases 2 y 3 · Entrega 12 · Documentos** («Sí, empieza la 12», 1-ene-2027; sin migración; en la rama, sin publicar). Menú Documentos:
+  «Generar documento» (`/firma/[fid]/plantillas`), «Plantillas» (`/plantillas/configuracion`, solo administradoras: subir, modificar y
+  quitar) y «Firma digital». Los datos se piden con nombres normales (`lib/nombres-campos.ts`), los socios salen de la ficha, lo que falta
+  va primero y lo lleno queda para revisar. Sale en Word o en **PDF** (`lib/word-pdf.ts`, conversor propio: texto, listas, tablas,
+  imágenes, encabezado y pie; puede variar un poco del Word) y desde el PDF se envía a firmar. «Documentos de empresa», «Cartas»,
+  «Documentos de Empire» y «Ver documentos del cliente» redirigen; «Formatos guardados» sigue, enlazado desde estas dos pantallas.
+  «Cartas de trabajo» sigue en Laboral. **No probado:** con una plantilla propia de Patricia ni subir o modificar un archivo desde la
+  pantalla. El manual de uso sigue con las pantallas anteriores.

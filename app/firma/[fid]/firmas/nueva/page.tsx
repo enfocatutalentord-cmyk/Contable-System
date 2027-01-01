@@ -11,7 +11,7 @@ import { crearSolicitudFirma } from "../../../firma-digital-acciones";
 export const metadata = { title: "Pedir una firma · Empire Tax & Legal" };
 
 // Pedir una firma (P3e), paso 2: de qué cliente es y qué documento va a firmar (un PDF de su expediente, una propuesta de Empire o uno que se sube).
-export default async function NuevaFirma({ params, searchParams }: { params: Promise<{ fid: string }>; searchParams: Promise<{ empresa?: string }> }) {
+export default async function NuevaFirma({ params, searchParams }: { params: Promise<{ fid: string }>; searchParams: Promise<{ empresa?: string; documento?: string }> }) {
   const { fid } = await params;
   const sp = await searchParams;
   const { firma, usuario } = await accesoFirma(fid, false);
@@ -40,7 +40,7 @@ export default async function NuevaFirma({ params, searchParams }: { params: Pro
               <p className="sub" style={{ marginTop: 0 }}>Un PDF de su expediente:</p>
               {pdfs.map((d) => (
                 <label key={d.id} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                  <input type="radio" name="fuente" value={`exp:${d.id}`} style={{ minHeight: 0 }} />
+                  <input type="radio" name="fuente" value={`exp:${d.id}`} defaultChecked={d.id === sp.documento} style={{ minHeight: 0 }} />
                   <span>{d.descripcion || d.nombre} <span className="sub">· {d.carpeta ? CARPETAS[d.carpeta]?.nombre : "Expediente"} · {verFecha(d.fecha)}</span></span>
                 </label>
               ))}
