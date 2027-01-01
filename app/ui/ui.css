@@ -452,3 +452,35 @@ dialog.ventana-registrar .cuerpo { max-width: 900px; margin: 0 auto; }
 .lista-pagos .num { font-weight: 700; text-align: right; white-space: nowrap; }
 .chip-vencido { color: #c0392b; font-weight: 700; }
 @media (max-width: 560px) { .lista-pagos li { grid-template-columns: 22px minmax(0, 1fr); } .lista-pagos li > :last-child { grid-column: 2; justify-self: start; text-align: left; } }
+
+/* Laboratorio de Imperios: tarjetas de taller, calendario y la hoja «Costos del curso» (sin nada que se mueva hacia los lados). */
+.tarjeta-taller { color: inherit; text-decoration: none; display: block; margin-top: 0; }
+.tarjeta-taller:hover { border-color: var(--acento); }
+.tarjeta-taller h2 { font-size: 1.05rem; margin: 0 0 6px; }
+.tarjeta-taller p { margin: 0 0 6px; }
+.fechas-taller { border: 1px solid var(--borde); border-radius: var(--radio); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.cal-taller-programado { border-left-color: var(--suave); }
+.cal-taller-abierto { border-left-color: var(--ok); }
+.cal-taller-en_curso { border-left-color: #2f7fb8; }
+.cal-taller-realizado { color: var(--suave); }
+.cal-taller-cancelado { border-left-color: var(--peligro); color: var(--suave); text-decoration: line-through; }
+.hoja-costos { display: flex; flex-direction: column; gap: 14px; }
+.hoja-costos > .ui-panel { margin-top: 0; }
+.hoja-arriba { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; align-items: end; }
+.hoja-arriba > span { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.hoja-costos small { color: var(--suave); }
+.hoja-linea { display: grid; grid-template-columns: minmax(0, 2.4fr) minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: 10px; align-items: end; padding: 8px 0; border-bottom: 1px solid var(--borde); }
+.hoja-linea input, .hoja-linea select { width: 100%; min-width: 0; }
+.hoja-total { display: flex; flex-direction: column; text-align: right; font-variant-numeric: tabular-nums; padding-bottom: 8px; }
+.hoja-linea + .ui-boton { margin-top: 10px; }
+.hoja-resumen { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 10px; margin: 14px 0 0; }
+.hoja-resumen dt { color: var(--suave); font-size: 0.85rem; }
+.hoja-resumen dd { margin: 0; font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.hoja-resumen dd.negativo { color: var(--peligro); }
+@media (max-width: 720px) {
+  .hoja-linea { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .hoja-linea > label:first-child { grid-column: 1 / -1; }
+  .hoja-total { text-align: left; }
+}
+/* Botones de apoyo (abrir, cancelar, quitar): sin el relleno del botón principal. */
+.contenido .acciones-secundarias button.primario { background: transparent; color: var(--texto); border: 1px solid var(--borde); }
