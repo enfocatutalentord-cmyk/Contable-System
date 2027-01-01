@@ -126,7 +126,8 @@ export function EnviarWhatsApp({ empresaId, clave, opciones, docRef = null, extr
   return (
     <div className="velo-whatsapp no-imprimir" role="dialog" aria-modal="true" aria-label={p.nombre}>
       <div className="tarjeta">
-        <h3 style={{ marginTop: 0 }}>{p.nombre}</h3>
+        <button type="button" onClick={cerrar}>← Volver</button>
+        <h3>{p.nombre}</h3>
         <p className="sub" style={{ margin: "0 0 8px" }}>
           {p.telefono ? <>Contacto: <strong>{p.contacto ?? "principal"}</strong> ({verTelefono(p.telefono)}).</> : "La ficha no tiene teléfono del contacto: elige el chat en WhatsApp."}
           {p.grupo && <> Grupo de contabilidad: <strong>{p.grupo}</strong>.</>}

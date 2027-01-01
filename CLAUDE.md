@@ -1852,3 +1852,10 @@ Ojo: con FORCE RLS, consultar las tablas con `psql` como dueño devuelve 0 filas
 - **Hora dominicana en la base** (31-dic-2026; sin migración; **en `main` y producción el 31-dic-2026**, «Sí, publica los dos», `523b8ed`): la base guarda en UTC y lo hecho
   después de las 8 p. m. quedaba con la fecha del día siguiente (el último día, en el mes siguiente). `lib/db.ts` pide `America/Santo_Domingo` en la
   conexión y en cada transacción. No reescribe las fechas ya guardadas. Prueba `pruebas/hora-rd.test.mjs`. Falta confirmarlo con un registro hecho de noche en producción.
+- **Fases 2 y 3 · Entrega 2 · Pantalla completa** («Sí, empieza la 2», 31-dic; sin migración; rama `claude/rediseno-sistema-firma-634271`,
+  **sin publicar**). Nada se despliega ni se abre al lado: cada `<details>` dentro de `.contenido` es un cuadrito o botón que al tocarlo ocupa la
+  pantalla completa con «← Volver» o Escape (`app/abrir-cajas.tsx` pone `data-pantalla`; estilos al final de `app/ui/ui.css`); las fichas, la
+  ventana «+ Registrar», el panel de formularios y la de WhatsApp también. No cambian el menú, la ayuda «?» ni «⋯». Lo que una página trae ya
+  abierto (`abierto`/`open`) se queda a la vista en la misma pantalla. Las pantallas nuevas deben seguir usando `<details>`/`Panel total`. 978
+  pruebas (975 pasan, 3 omitidas); probado en local (presupuesto, formatos, Inicio, 375 px); **no probados en pantalla** el panel de Impuestos
+  del mes ni la ventana de WhatsApp, y el manual de uso conserva las capturas anteriores.

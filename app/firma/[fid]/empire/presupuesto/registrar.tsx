@@ -58,7 +58,7 @@ export function Registrar({ datos: d, acciones, inicial }: { datos: DatosRegistr
           <strong>{titulo ?? "¿Qué vas a registrar?"}</strong>
           <span className="fila" style={{ gap: 8 }}>
             {que && <button type="button" className="ui-boton chico" onClick={() => setQue("")}>Cambiar</button>}
-            <button type="button" className="ui-boton chico" onClick={() => setAbierto(false)}>Cerrar</button>
+            <button type="button" className="ui-boton chico" onClick={() => setAbierto(false)}>← Volver</button>
           </span>
         </div>
         <div className="cuerpo">

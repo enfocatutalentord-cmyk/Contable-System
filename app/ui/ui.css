@@ -162,8 +162,6 @@ details.ui-panel[open] > summary { border-bottom: 1px solid var(--borde); }
 details.ui-panel > .cuerpo { padding: 14px 16px; }
 details.ui-caja > summary { display: flex; align-items: center; gap: 10px; list-style: none; }
 details.ui-caja > summary::-webkit-details-marker { display: none; }
-details.ui-caja > summary::before { content: ""; flex: none; width: 7px; height: 7px; border: solid var(--borde); border-color: currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg); opacity: .6; }
-details.ui-caja[open] > summary::before { transform: rotate(45deg); }
 details.ui-caja > summary h2 { margin: 0; font-size: 1rem; flex: 1; min-width: 0; }
 details.ui-caja > summary .total { font-size: 1.15rem; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
 details.ui-caja > .cuerpo > .ui-acciones { justify-content: flex-end; margin-bottom: 10px; }
@@ -393,3 +391,51 @@ a.ui-linea:hover { background: var(--fila-alterna); text-decoration: none; }
 .ui-barra-factura { grid-column: 1 / -1; position: sticky; bottom: 0; z-index: 10; display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; justify-content: space-between; padding: 10px 14px; background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); }
 .ui-barra-factura .montos { display: flex; flex-wrap: wrap; gap: 4px 18px; font-variant-numeric: tabular-nums; }
 .ui-barra-factura .botones { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Fase 2, entrega 2: sin flechitas ni paneles al lado. Cada plegable es un cuadrito (o un botón) que, al tocarlo, ocupa la pantalla
+   completa con «← Volver» (app/abrir-cajas.tsx). La ayuda «?» y el menú «⋯» siguen igual. */
+.contenido details:not(.ui-ayuda):not(.ui-menu-puntos) > summary { list-style: none; cursor: pointer; }
+.contenido details:not(.ui-ayuda):not(.ui-menu-puntos) > summary::-webkit-details-marker { display: none; }
+.contenido details:not(.ui-panel):not(.ui-ayuda):not(.ui-menu-puntos):not([data-pantalla]) > summary { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; max-width: 100%; padding: 7px 12px; border: 1px solid var(--borde); border-radius: var(--radio); background: var(--superficie); }
+.contenido details:not(.ui-panel):not(.ui-ayuda):not(.ui-menu-puntos):not([data-pantalla]) > summary:hover { border-color: var(--acento); }
+.contenido details:not(.ui-ayuda):not(.ui-menu-puntos) > summary:focus-visible { outline: 2px solid var(--dorado); outline-offset: 2px; }
+.contenido details.ui-panel:not([open]) > summary:hover { background: color-mix(in srgb, var(--dorado) 8%, transparent); }
+
+/* Los grupos con total se ven como cuadritos. */
+.contenido details.ui-caja:not([open]) { display: inline-block; vertical-align: top; width: min(100%, 260px); margin: 0 12px 12px 0; }
+.contenido .ui-pila:has(> details.ui-caja) { grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); align-items: stretch; }
+.contenido .ui-pila:has(> details.ui-caja) > :not(details.ui-caja), .contenido .ui-pila > details.ui-caja[open] { grid-column: 1 / -1; }
+.contenido .ui-pila > details.ui-caja:not([open]) { width: auto; margin: 0; }
+.contenido details.ui-caja:not([open]) > summary { flex-direction: column; align-items: flex-start; gap: 6px; min-height: 100%; }
+.contenido details.ui-caja:not([open]) > summary .total { text-align: left; }
+
+/* Pantalla completa. */
+html:has(.contenido details[data-pantalla][open]) { overflow: hidden; }
+.contenido details[data-pantalla][open] { position: fixed; inset: 0; z-index: 900; display: block; overflow: auto; width: auto; max-width: none; height: auto; margin: 0 !important; padding: 0 16px 48px; border: 0; border-radius: 0; background: var(--fondo); color: var(--texto); text-align: left; white-space: normal; font-size: 1rem; opacity: 1; }
+.contenido details[data-pantalla][open] > summary { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 -16px 16px; padding: 12px 16px; border: 0; border-bottom: 2px solid var(--dorado); border-radius: 0; background: var(--superficie); opacity: 1; font-size: 1rem; }
+.contenido details[data-pantalla][open] > summary::before { content: "← Volver"; flex: none; padding: 7px 14px; border: 1px solid var(--borde); border-radius: var(--radio); font-weight: 600; }
+.contenido details[data-pantalla][open] > summary:hover::before { border-color: var(--acento); }
+.contenido details[data-pantalla][open] > :not(summary) { max-width: 1100px; margin-left: auto; margin-right: auto; }
+.contenido details[data-pantalla][open] > .cuerpo { padding: 0; }
+
+/* Las partidas que se abren (presupuesto) también son cuadritos. */
+.contenido .ui-partidas:has(> li > details) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 10px; border-top: 0; }
+.contenido .ui-partidas:has(> li > details) > li { border: 0; display: grid; }
+.contenido .ui-partidas.ui-partidas.ui-partidas details:not([data-pantalla]) > summary { display: flex; flex-direction: column; flex-wrap: nowrap; align-items: flex-start; justify-content: flex-start; width: 100%; height: 100%; }
+
+/* Fichas y ventanas: también a pantalla completa. */
+dialog.ui-ficha { inset: 0; width: 100vw; max-width: 100vw; height: 100%; max-height: 100%; margin: 0; border: 0; box-shadow: none; background: var(--fondo); }
+.ui-ficha-caja > header { justify-content: flex-start; align-items: center; border-bottom: 2px solid var(--dorado); }
+.ui-ficha-caja > header > button { order: -1; flex: none; }
+.ui-ficha-caja > .cuerpo { width: 100%; max-width: 900px; margin: 0 auto; }
+dialog.panel-formulario, dialog.ventana-registrar { width: 100vw; max-width: 100vw; height: 100%; max-height: 100%; margin: 0; border: 0; border-radius: 0; }
+dialog.panel-formulario .panel-cabeza, dialog.ventana-registrar .panel-cabeza { justify-content: flex-start; }
+dialog.ventana-registrar .cuerpo { max-width: 900px; margin: 0 auto; }
+.velo-whatsapp { padding: 0; align-items: stretch; background: var(--fondo); }
+.velo-whatsapp > .tarjeta { width: 100%; max-width: 900px; max-height: none; height: 100%; overflow: auto; margin: 0; }
+
+@media print {
+  .contenido details[data-pantalla][open] { position: static; overflow: visible; padding: 0; }
+  .contenido details[data-pantalla][open] > summary { position: static; margin: 0 0 10px; }
+  .contenido details[data-pantalla][open] > summary::before { content: none; }
+}

@@ -29,10 +29,10 @@ export function AbrirEnPanel({ href, titulo, children, className, extra }: { hre
       <a href={href} title={titulo} className={className} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); setAbierto(true); }}>{children}</a>
       <dialog ref={dialogo} className="panel-formulario" aria-label={titulo} onClose={() => { if (abierto) cerrar(); }}>
         <div className="panel-cabeza">
-          <strong>{titulo}</strong>
+          <strong style={{ marginRight: "auto" }}>{titulo}</strong>
           <span className="fila" style={{ gap: 8 }}>
             <a href={href} className="boton" target="_blank" rel="noreferrer">Abrir aparte</a>
-            <button type="button" className="primario" onClick={cerrar}>Cerrar</button>
+            <button type="button" className="primario" style={{ order: -1 }} onClick={cerrar}>← Volver</button>
           </span>
         </div>
         {extra && <div className="panel-extra">{extra}</div>}
