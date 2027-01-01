@@ -112,7 +112,7 @@ export function armarMenus(d: DatosMenu): SeccionMenu[] {
       ...si(d.admin, f("/arranque", "Asistente de arranque")), f("/manual", "Manual de uso"), f("/actividad", "Historial de cambios"), { href: "/cuenta", nombre: "Mi cuenta" },
     ]),
     // Laboratorio de Imperios va al final, con los talleres dentro (fase 2, 30-dic-2026). Lo ven las administradoras que ven el negocio; lo demás llega por entregas.
-    seccion("laboratorio", "Laboratorio de Imperios", d.admin && !d.sinNegocio ? [f("/talleres/calendario", "Calendario de talleres"), f("/talleres", "Talleres"), f("/talleres/configuracion", "Configuración de talleres")] : []),
+    seccion("laboratorio", "Laboratorio de Imperios", d.admin && !d.sinNegocio ? [f("/talleres/calendario", "Calendario de talleres"), f("/talleres", "Talleres"), f("/talleres/interesados", "Interesados"), f("/talleres/inscripciones", "Inscripciones y pagos"), f("/talleres/estudiantes", "Estudiantes y empresas"), f("/talleres/configuracion", "Configuración de talleres")] : []),
   ];
 
   // Una pestaña de cliente que todavía no tenga su lugar (una nueva, o la contabilidad de un cliente marcado) no se pierde.

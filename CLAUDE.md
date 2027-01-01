@@ -2004,3 +2004,11 @@ Ojo: con FORCE RLS, consultar las tablas con `psql` como dueño devuelve 0 filas
   el diseño dice 10 %); el costo en porcentaje se calcula sobre el ingreso; el documento dice que Jenises ve todo, pero quien esté marcado «sin
   negocio» no ve el Laboratorio. **Queda para después:** casillas de acceso por rol (hoy solo administradoras), formatos de certificado, encuestas
   y tareas (entrega 16), inscritos (15). 1030 pruebas: 8 vencieron por tiempo al correr todas y solas pasan.
+- **Fase 3 · Entrega 15 · Interesados e inscripciones** («Sí, empieza la 15», 1-ene-2027; **migración 163**; en la rama, **sin publicar**). Menú Laboratorio de
+  Imperios: «Interesados», «Inscripciones y pagos» y «Estudiantes y empresas» (`lib/talleres-inscripciones.ts`; `taller_contactos`, `taller_inscripciones`,
+  `taller_pagos`). Cada reserva o abono emite su factura y su cobro (banco y asiento, cuenta «Ingresos – Talleres»); «Reservó» e «Inscrito» salen de lo
+  cobrado (anular el recibo los devuelve). La reserva ocupa el cupo. Regla nueva «ITBIS de los talleres»: incluido en el precio (por defecto) o exento.
+  Mensaje de WhatsApp «Talleres: información del taller» (texto para que Patricia lo revise). «Pasar a cliente de Empire» crea el negocio como prospecto.
+  **No hecho:** entrada automática desde la web (entrega 18), devolución de reservas al cancelar una fecha, y factura electrónica (si Empire se marca
+  emisor, no emite comprobantes B desde aquí). **Por confirmar:** con la contadora, si los talleres pagan ITBIS; que sin rango B02 cargado se ofrezca
+  «Sin comprobante fiscal».

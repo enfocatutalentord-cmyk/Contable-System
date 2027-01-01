@@ -29,7 +29,7 @@ export default async function Edicion({ params }: { params: Promise<{ fid: strin
     <Pagina migas={[{ texto: "Laboratorio de Imperios" }, { texto: "Talleres", href: base }, { texto: e.taller, href: `${base}/${e.taller_id}` }, { texto: e.nombre }]}
       titulo={`${e.taller} · ${e.nombre}`} aLaVista
       descripcion={<><Chip tono={TONO_ESTADO[estado]}>{ESTADOS[estado]}</Chip> {e.fechas.map(verFecha).join(", ")}</>}
-      acciones={<Link className="ui-boton primario" href={`${base}/edicion/${e.id}/costos`}>Costos del curso</Link>}>
+      acciones={<><Link className="ui-boton" href={`${base}/inscripciones?edicion=${e.id}`}>Inscripciones y pagos</Link><Link className="ui-boton primario" href={`${base}/edicion/${e.id}/costos`}>Costos del curso</Link></>}>
       <Cifras>
         <Cifra etiqueta="Costo total del curso" valor={`RD$ ${verMonto(r.costo)}`} href={`${base}/edicion/${e.id}/costos`} />
         <Cifra etiqueta={`Costo por estudiante (cupo ${e.cupo})`} valor={r.porEstudiante === null ? "Falta el cupo" : `RD$ ${verMonto(r.porEstudiante)}`} />

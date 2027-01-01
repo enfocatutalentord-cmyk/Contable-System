@@ -4,7 +4,10 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { accesoFirma, esUuid } from "@/lib/acceso";
 import { conEmpresa, mensajeError, type Tx } from "@/lib/db";
+import { clienteDeFormulario } from "@/lib/cliente-rapido";
+import { verMonto } from "@/lib/montos";
 import * as t from "@/lib/talleres";
+import * as ins from "@/lib/talleres-inscripciones";
 import type { Estado } from "../acciones-cuenta";
 
 // Laboratorio de Imperios (fase 3, entrega 14). Solo administradoras.
@@ -97,4 +100,69 @@ export async function asignarPersonaAccion(fid: string, id: string, _: Estado, f
 }
 export async function sacarDeEdicionAccion(fid: string, id: string, persona: string, _: Estado): Promise<Estado> {
   return dicho(await en(fid, [id, persona], (tx) => t.sacarDeEdicion(tx, id, persona)), "Fuera de esta edición.");
+}
+
+// ───────────── Interesados e inscripciones (entrega 15) ─────────────
+
+export async function registrarInteresadoAccion(fid: string, _: Estado, fd: FormData): Promise<Estado> {
+  const { usuario } = await accesoFirma(fid, true, true);
+  const r = await en(fid, [], (tx, e) => ins.registrarInteresado(tx, e, usuario.id, fd));
+  if (r.error) return { error: r.error };
+  redirect(`${ruta(fid)}/interesados/${r.valor}`);
+}
+
+const abonoDe = (fd: FormData) => {
+  const c = (n: string) => String(fd.get(n) ?? "").trim();
+  return {
+    edicionId: esUuid(c("edicion")) ? c("edicion") : null, precio: c("precio"), monto: c("monto"), fecha: c("fecha"), forma: c("forma"),
+    cuentaId: c("cuenta"), referencia: c("referencia").slice(0, 100) || null, comprobante: c("comprobante"), aLaEmpresa: c("a_la_empresa") === "on",
+  };
+};
+
+export async function cobrarTallerAccion(fid: string, iid: string, _: Estado, fd: FormData): Promise<Estado> {
+  const { usuario } = await accesoFirma(fid, true, true);
+  const datos = abonoDe(fd);
+  if (!esUuid(datos.cuentaId)) return { error: "Elige el banco o la caja donde entró el dinero." };
+  const r = await en(fid, [iid], (tx, e) => ins.cobrarTaller(tx, { ...datos, empresaId: e, usuarioId: usuario.id, inscripcionId: iid }));
+  if (r.error) return { error: r.error };
+  const { ncf, recibo, saldo } = r.valor!;
+  return { ok: `Listo: factura ${ncf} y recibo ${recibo}. ${saldo === "0.00" ? "Quedó pagado completo." : `Le faltan RD$${verMonto(saldo)}.`}` };
+}
+
+export async function guardarPersonaDeTallerAccion(fid: string, cid: string, _: Estado, fd: FormData): Promise<Estado> {
+  return dicho(await en(fid, [cid], (tx) => ins.guardarPersona(tx, cid, fd)), "Datos guardados.");
+}
+export async function contactadoAccion(fid: string, iid: string): Promise<void> {
+  await en(fid, [iid], (tx) => ins.marcarContactado(tx, iid));
+}
+export async function noInteresadoAccion(fid: string, iid: string, _: Estado, fd: FormData): Promise<Estado> {
+  return dicho(await en(fid, [iid], (tx) => ins.marcarNoInteresado(tx, iid, String(fd.get("motivo") ?? ""))), "Quedó como no interesado.");
+}
+export async function volverAInteresadoAccion(fid: string, iid: string, _: Estado): Promise<Estado> {
+  return dicho(await en(fid, [iid], (tx) => ins.volverAInteresado(tx, iid)), "Volvió a la lista.");
+}
+export async function quitarInscripcionAccion(fid: string, iid: string, _: Estado): Promise<Estado> {
+  const r = await en(fid, [iid], (tx) => ins.quitarInscripcion(tx, iid));
+  if (r.error) return { error: r.error };
+  redirect(`${ruta(fid)}/interesados`);
+}
+
+// «Pasar a cliente de Empire»: el negocio del estudiante queda como prospecto en Clientes.
+export async function pasarEstudianteAClienteAccion(fid: string, cid: string, _: Estado): Promise<Estado> {
+  const previo = await en(fid, [cid], (tx) => ins.contactoDe(tx, cid));
+  const c = previo.valor;
+  if (previo.error || !c) return { error: previo.error ?? "Esa persona ya no existe." };
+  if (c.firma_cliente_id) return { error: "Ya es cliente de Empire." };
+  if (!c.negocio_nombre) return { error: "Escribe primero el nombre del negocio y guarda." };
+  const fd = new FormData();
+  fd.set("empresa", "nuevo");
+  fd.set("cliente_nombre", c.negocio_nombre);
+  fd.set("cliente_rnc", c.negocio_rnc ?? "");
+  let id: string;
+  try {
+    ({ id } = await clienteDeFormulario(fid, fd, { prospecto: true }));
+  } catch (e) {
+    return { error: mensajeError(e) };
+  }
+  return dicho(await en(fid, [cid], (tx) => ins.ligarClienteDeFirma(tx, cid, id)), "Quedó en Clientes como prospecto.");
 }

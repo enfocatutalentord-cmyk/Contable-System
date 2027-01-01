@@ -30,15 +30,15 @@ const porciento = (fd: FormData, c: string, nombre: string, tope = 100) => {
 // ───────────── Reglas ─────────────
 export type Reglas = {
   reserva: string; reserva_devuelve: boolean; fondo_pct: string; fondo_base: "ganancia" | "cobrado";
-  reparto_pct: string; facilitacion: string; factura_empresas: "consumo" | "credito"; retencion_pct: string;
+  reparto_pct: string; facilitacion: string; factura_empresas: "consumo" | "credito"; retencion_pct: string; itbis: "incluido" | "exento";
 };
 const REGLAS_INICIALES: Reglas = {
   reserva: "0.00", reserva_devuelve: false, fondo_pct: "5.00", fondo_base: "ganancia", reparto_pct: "60.00", facilitacion: "5000.00",
-  factura_empresas: "consumo", retencion_pct: "15.00",
+  factura_empresas: "consumo", retencion_pct: "15.00", itbis: "incluido",
 };
 
 export async function reglasDe(tx: Tx): Promise<Reglas> {
-  const [r] = await tx<Reglas[]>`SELECT reserva::text, reserva_devuelve, fondo_pct::text, fondo_base, reparto_pct::text, facilitacion::text, factura_empresas, retencion_pct::text FROM talleres_reglas`;
+  const [r] = await tx<Reglas[]>`SELECT reserva::text, reserva_devuelve, fondo_pct::text, fondo_base, reparto_pct::text, facilitacion::text, factura_empresas, retencion_pct::text, itbis FROM talleres_reglas`;
   return r ?? REGLAS_INICIALES;
 }
 
@@ -48,6 +48,7 @@ export async function guardarReglas(tx: Tx, empresaId: string, fd: FormData) {
     fondo_pct: porciento(fd, "fondo_pct", "El fondo"), fondo_base: txt(fd, "fondo_base") === "cobrado" ? "cobrado" : "ganancia",
     reparto_pct: porciento(fd, "reparto_pct", "El reparto"), facilitacion: monto(fd, "facilitacion", "la facilitación"),
     factura_empresas: txt(fd, "factura_empresas") === "credito" ? "credito" : "consumo", retencion_pct: porciento(fd, "retencion_pct", "La retención"),
+    itbis: txt(fd, "itbis") === "exento" ? "exento" : "incluido",
   };
   await tx`INSERT INTO talleres_reglas ${tx({ empresa_id: empresaId, ...r })} ON CONFLICT (empresa_id) DO UPDATE SET ${tx(r)}`;
 }
@@ -95,6 +96,8 @@ export async function activarTaller(tx: Tx, id: string, activo: boolean) {
 export async function eliminarTaller(tx: Tx, id: string) {
   const [e] = await tx`SELECT 1 FROM taller_ediciones WHERE taller_id = ${id} LIMIT 1`;
   if (e) throw mal("Este taller ya tiene fechas: no se elimina. Puedes inactivarlo.");
+  const [i] = await tx`SELECT 1 FROM taller_inscripciones WHERE taller_id = ${id} LIMIT 1`;
+  if (i) throw mal("Este taller tiene interesados anotados: no se elimina. Puedes inactivarlo.");
   await tx`DELETE FROM talleres WHERE id = ${id}`;
 }
 
@@ -169,6 +172,8 @@ export async function cambiarEstadoEdicion(tx: Tx, id: string, estado: "programa
 export async function eliminarEdicion(tx: Tx, id: string) {
   const [e] = await tx<{ estado: string }[]>`SELECT estado FROM taller_ediciones WHERE id = ${id}`;
   if (e?.estado !== "programado") throw mal("Solo se quita una fecha programada que no se ha abierto. Esta se puede cancelar.");
+  const [i] = await tx`SELECT 1 FROM taller_inscripciones WHERE edicion_id = ${id} LIMIT 1`;
+  if (i) throw mal("Esta fecha tiene personas anotadas: no se quita. Se puede cancelar.");
   await tx`DELETE FROM taller_ediciones WHERE id = ${id}`;
 }
 

@@ -73,6 +73,10 @@ export default async function Configuracion({ params, searchParams }: { params: 
             <label>Factura a empresas
               <select name="factura_empresas" key={g.factura_empresas} defaultValue={g.factura_empresas}><option value="consumo">De consumo</option><option value="credito">Crédito fiscal</option></select>
             </label>
+            <label>ITBIS de los talleres
+              <select name="itbis" key={g.itbis} defaultValue={g.itbis}><option value="incluido">El precio ya trae el ITBIS</option><option value="exento">Exentos de ITBIS</option></select>
+            </label>
+            <p className="sub">Confirma con la contadora si los talleres pagan ITBIS.</p>
             <label>Retención a la socia (%)<input name="retencion_pct" inputMode="decimal" defaultValue={g.retencion_pct} /></label>
             <p className="sub">El diseño dice 10 %, pero la retención de honorarios subió a 15 % desde julio de 2026. Confírmalo con la contadora.</p>
           </Formulario>
