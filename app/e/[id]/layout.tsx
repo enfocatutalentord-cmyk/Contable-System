@@ -27,6 +27,7 @@ export default async function LayoutEmpresa({ children, params }: { children: Re
     <Marco firma={{ id: empresa.firma_id, nombre: empresa.firma }} clientes={clientes} actual={id} usuario={usuario} perfil={perfil}
       admin={adminFirma} crearClientes={!supervision && !!firmas.find((f) => f.id === empresa.firma_id)?.crear_clientes}
       auditoria={puede(permisos, "auditoria")} pestanas={pestanas} pestanasPropia={pestanasPropia} soloCliente={cliente} chatSinLeer={chatSinLeer} sinNegocio={!!firmas.find((f) => f.id === empresa.firma_id)?.sin_negocio}
+      modulos={supervision || cliente ? null : firmas.find((f) => f.id === empresa.firma_id)?.modulos}
       franja={supervision && (
         <div className="franja-supervision" role="status">
           <span>Supervisión de la plataforma · <b>solo lectura</b> · termina a las {supervision.expira.toLocaleTimeString("es-DO", { timeZone: "America/Santo_Domingo", timeStyle: "short" })} · motivo: {supervision.motivo}</span>

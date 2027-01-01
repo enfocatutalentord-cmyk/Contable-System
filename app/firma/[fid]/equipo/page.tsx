@@ -4,12 +4,13 @@ import { accesoFirma } from "@/lib/acceso";
 import { db } from "@/lib/db";
 import Link from "next/link";
 import { SupervisionFirma } from "./supervision";
-import { PermisosPersona } from "./permisos-persona";
+import { ModulosPersona } from "./modulos-persona";
+import { MODULOS, type Modulos } from "@/lib/modulos";
 import { ResponsableDe } from "./responsable-de";
 import { auxiliarDe, responsabilidadesDe, responsableEntregas } from "@/lib/responsables";
-import { PERMISOS } from "@/lib/permisos";
-import { PESTANAS_CLIENTE, PESTANAS_PRIVADAS, ROLES_ESCONDIDOS, SOLO_EMPRESAS_PROPIAS } from "@/lib/pestanas";
-import { agregarPersona, enviarAcceso, guardarAccesos, guardarPermisosPersona, quitarDeFirma, reiniciarDosPasos } from "../../acciones";
+import { leerNiveles } from "@/lib/permisos";
+import { ROLES_ESCONDIDOS } from "@/lib/pestanas";
+import { agregarPersona, enviarAcceso, guardarAccesos, guardarModulos, quitarDeFirma, reiniciarDosPasos } from "../../acciones";
 
 export const metadata = { title: "Personas y accesos · Empire Tax & Legal" };
 
@@ -21,10 +22,10 @@ export default async function Equipo({ params }: { params: Promise<{ fid: string
     db()<{ id: string; nombre: string; email: string; administrador: boolean; verificado: boolean; dos_pasos: boolean;
            permisos_clientes: string[] | null; pestanas_clientes: string[] | null; alcance: string; clientes: string[];
            permisos_empire: string[] | null; pestanas_empire: string[] | null; crear_clientes: boolean; plantillas: string[];
-           permisos_por: string | null; permisos_en: Date | null; sin_negocio: boolean }[]>`
+           permisos_por: string | null; permisos_en: Date | null; sin_negocio: boolean; modulos: Modulos | null }[]>`
       SELECT u.id, u.nombre, u.email, mf.administrador, u.correo_verificado IS NOT NULL AS verificado,
              u.dos_pasos_desde IS NOT NULL AS dos_pasos, mf.permisos_clientes, mf.pestanas_clientes, mf.alcance, mf.clientes::text[] AS clientes,
-             mf.permisos_empire, mf.pestanas_empire, mf.crear_clientes, mf.plantillas, mf.permisos_por, mf.permisos_en, mf.sin_negocio
+             mf.permisos_empire, mf.pestanas_empire, mf.crear_clientes, mf.plantillas, mf.permisos_por, mf.permisos_en, mf.sin_negocio, mf.modulos
         FROM miembros_firma mf JOIN usuarios u ON u.id = mf.usuario_id
        WHERE mf.firma_id = ${fid} ORDER BY mf.administrador DESC, u.nombre`,
     db()<{ id: string; nombre: string }[]>`SELECT id, nombre FROM empresas WHERE firma_id = ${fid} AND activa ORDER BY nombre`,
@@ -40,12 +41,6 @@ export default async function Equipo({ params }: { params: Promise<{ fid: string
     const suyos = accesos.filter((a) => a.usuario_id === p.id);
     return !p.administrador && !p.permisos_clientes && !p.permisos_empire && suyos.length > 0 && suyos.every((a) => deCliente.has(a.perfil_id));
   };
-  // Casillas por sección (rediseño R6): las pantallas de un cliente (sin lo que es solo de Empire) y las de Contabilidad Empire.
-  const nombreGrupo = (g?: string) => (g === "Cliente elegido" ? "General" : g ?? "General");
-  const gruposClientes = PESTANAS_CLIENTE.map((s) => ({ grupo: nombreGrupo(s.grupo), enlaces: s.enlaces.filter(([r]) => !SOLO_EMPRESAS_PROPIAS.includes(r)) }))
-    .filter((g) => g.enlaces.length);
-  const gruposEmpire = PESTANAS_CLIENTE.map((s) => ({ grupo: nombreGrupo(s.grupo), enlaces: s.enlaces }));
-  const roles = perfiles.filter((p) => !p.para_clientes).map((p) => ({ nombre: p.nombre, permisos: p.permisos, pestanas: p.pestanas }));
   const sinDosPasos = personas.filter((p) => !esDeCliente(p) && !p.dos_pasos);
   const opcionesRol = (
     <>
@@ -59,9 +54,9 @@ export default async function Equipo({ params }: { params: Promise<{ fid: string
       migas={[{ texto: "Administración" }, { texto: "Personas y accesos" }]}
       titulo="Personas y accesos"
       descripcion={<>
-        Los administradores de la firma ven todo. A las demás personas se les da, cliente por cliente, un rol: los <b>roles del equipo</b>
-        son para la gente de la firma y los <b>roles para clientes</b>, para los usuarios de cada empresa, que solo ven su empresa.
-        Qué pestañas ve cada rol se define en «Roles y permisos». En «Responsable de» se elige qué trabajo le cae a cada persona.
+        Las administradoras ven todo. A las demás personas del equipo se les marcan los módulos que trabajan, con «Acceso» o «Solo ver»;
+        dentro de un módulo marcado ven todos los clientes. Los usuarios de un cliente solo ven su empresa. En «Responsable de» se elige qué
+        trabajo le cae a cada persona.
       </>}
     >
       {!firma.exigir_dos_pasos && sinDosPasos.length > 0 && (
@@ -71,19 +66,13 @@ export default async function Equipo({ params }: { params: Promise<{ fid: string
           quien no la tenga la activa al entrar.
         </p>
       )}
-      <p className="sub">
-        <b>Permisos propios (nuevo):</b> a cada persona del equipo se le marcan sus casillas por sección (Firma y Contabilidad Empire), con qué
-        clientes trabaja y si puede crear clientes. Los roles sirven de plantillas que se suman. Quien no tenga permisos propios sigue con su
-        rol cliente por cliente.
-      </p>
-
       <div style={{ marginBottom: 20 }}>
       <Panel titulo="Agregar a una persona">
         <p className="sub" style={{ marginTop: 0 }}>Le llega un correo con un enlace para verificar su correo y crear su propia contraseña (vale 72 horas).</p>
         <Formulario accion={agregarPersona.bind(null, fid)} boton="Agregar" className="fila">
           <label style={{ flex: "1 1 220px" }}>Correo<input name="email" type="email" required /></label>
           <label style={{ flex: "1 1 200px" }}>Nombre (si es nueva)<input name="nombre" /></label>
-          <label style={{ flex: "1 1 200px" }}>Cliente
+          <label style={{ flex: "1 1 200px" }}>Cliente (solo si es usuario de un cliente)
             <select name="empresa" defaultValue="">
               <option value="">Ninguno por ahora</option>
               {empresas.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}
@@ -92,7 +81,7 @@ export default async function Equipo({ params }: { params: Promise<{ fid: string
           <label style={{ flex: "1 1 200px" }}>Rol en ese cliente
             <select name="perfil" defaultValue="">
               <option value="">Elige…</option>
-              {opcionesRol}
+              {perfiles.filter((p) => p.para_clientes).map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
             </select>
           </label>
           <label style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -126,21 +115,15 @@ export default async function Equipo({ params }: { params: Promise<{ fid: string
           </div>
           {titulo === "Equipo de la firma" && <ResponsableDe fid={fid} personaId={p.id} nombre={p.nombre.split(" ")[0]} lista={responsabilidades} entregas={entregas} auxiliar={auxiliar} />}
           {titulo === "Equipo de la firma" && !p.administrador && (
-            <details style={{ margin: "12px 0" }} open={!!(p.permisos_clientes || p.permisos_empire) || undefined}>
+            <details style={{ margin: "12px 0" }}>
               <summary>
-                <strong>Permisos propios</strong>
-                {p.permisos_clientes || p.permisos_empire
-                  ? <span className="sub"> · {[p.permisos_clientes && `clientes: ${p.alcance === "todos" ? "todos" : p.alcance === "mis_clientes" ? "los suyos" : `${p.clientes.length} elegidos`}`, p.permisos_empire && "Contabilidad Empire", p.crear_clientes && "crea clientes"].filter(Boolean).join(" · ")}{p.permisos_por && ` · por ${p.permisos_por}`}</span>
-                  : <span className="sub"> · sin marcar (usa sus roles cliente por cliente)</span>}
+                <strong>Módulos</strong>
+                <span className="sub"> · {p.modulos ? `${MODULOS.filter((x) => p.modulos![x.clave]).length} marcados${p.permisos_por ? ` · por ${p.permisos_por}` : ""}` : "sin marcar (sigue con el acceso anterior)"}</span>
               </summary>
-              <Formulario accion={guardarPermisosPersona.bind(null, fid, p.id)} boton="Guardar permisos" className="">
-                <PermisosPersona nombre={p.nombre.split(" ")[0]} permisos={PERMISOS.map((x) => ({ clave: x.clave, nombre: x.nombre }))} roles={roles}
-                  gruposClientes={gruposClientes} gruposEmpire={gruposEmpire} privadas={PESTANAS_PRIVADAS} clientes={empresas}
-                  inicial={{
-                    clientes: p.permisos_clientes ? { permisos: p.permisos_clientes, pestanas: p.pestanas_clientes ?? [""] } : null,
-                    empire: p.permisos_empire ? { permisos: p.permisos_empire, pestanas: p.pestanas_empire ?? [""] } : null,
-                    alcance: p.alcance, elegidos: p.clientes, crearClientes: p.crear_clientes, plantillas: p.plantillas,
-                  }} />
+              {!p.modulos && <p className="sub">Mientras no se guarden sus módulos, {p.nombre.split(" ")[0]} ve y hace lo mismo que hasta ahora.</p>}
+              <Formulario accion={guardarModulos.bind(null, fid, p.id)} boton="Guardar módulos" className="">
+                <ModulosPersona nombre={p.nombre.split(" ")[0]} inicial={p.modulos ?? {}} crearClientes={p.crear_clientes}
+                  aprobar={leerNiveles(p.permisos_clientes ?? []).permisos.includes("aprobar")} conAprobacion={leerNiveles(p.permisos_clientes ?? []).conAprobacion.length > 0} />
               </Formulario>
             </details>
           )}
@@ -151,10 +134,10 @@ export default async function Equipo({ params }: { params: Promise<{ fid: string
             <label style={{ flexDirection: "row", alignItems: "center", gap: 6, margin: "0 0 12px" }}>
               <input type="checkbox" name="sin_negocio" defaultChecked={p.sin_negocio} style={{ minHeight: 0 }} /> Sin Contabilidad Empire, presupuesto ni reportes del negocio (no los ve ni los abre)
             </label>
-            {empresas.length > 0 && (
+            {empresas.length > 0 && (titulo !== "Equipo de la firma" || (!p.modulos && !p.administrador)) && (
               <div className="ui-tabla" style={{ marginBottom: 12 }}>
                 <table>
-                  <thead><tr><th>Cliente</th><th>Rol {p.administrador ? "(no aplica a administradores)" : p.permisos_clientes ? "(solo cuenta fuera del alcance de sus permisos propios)" : ""}</th></tr></thead>
+                  <thead><tr><th>Cliente</th><th>{titulo === "Equipo de la firma" ? "Acceso anterior (rol)" : "Rol"}</th></tr></thead>
                   <tbody>
                     {empresas.map((e) => (
                       <tr key={e.id}>

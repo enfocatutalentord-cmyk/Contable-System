@@ -1,3 +1,4 @@
+import type { Modulos } from "@/lib/modulos";
 import Link from "next/link";
 import { Suspense } from "react";
 import type { Usuario } from "@/lib/auth";
@@ -19,7 +20,7 @@ import { Icono } from "./ui/icono";
 // Marco único de la aplicación (reconstrucción, entrega 1): barra de arriba con la marca, el buscador (Ctrl+K), el chat del equipo, los dos
 // íconos de alertas y el menú de la persona; a la izquierda, un menú aparte por cada trabajo. El cliente se elige dentro de cada pestaña; los
 // usuarios de los clientes con más de una empresa sí la cambian bajo la barra.
-export function Marco({ firma, clientes, actual, usuario, perfil, admin, crearClientes = false, auditoria, pestanas = null, pestanasPropia = false, soloCliente = false, chatSinLeer = 0, sinNegocio = false, franja, children }: {
+export function Marco({ firma, clientes, actual, usuario, perfil, admin, crearClientes = false, auditoria, pestanas = null, pestanasPropia = false, soloCliente = false, chatSinLeer = 0, sinNegocio = false, modulos = null, franja, children }: {
   firma: { id: string; nombre: string };
   clientes: { id: string; nombre: string; propia?: boolean; empire?: boolean; usa_retenciones?: boolean }[];
   actual: string | null;
@@ -33,12 +34,13 @@ export function Marco({ firma, clientes, actual, usuario, perfil, admin, crearCl
   soloCliente?: boolean;
   chatSinLeer?: number; // mensajes del chat del equipo sin leer
   sinNegocio?: boolean; // sin Contabilidad Empire, presupuesto ni reportes del negocio (migración 092)
+  modulos?: Modulos | null; // módulos marcados a la persona (fase 2, entrega 11)
   franja?: React.ReactNode; // aviso fijo arriba (supervisión de la plataforma)
   children: React.ReactNode;
 }) {
   // Las empresas de la dueña van en «Contabilidad» (Prioridad 1.1), sin «SRL» al final para que el menú quede corto.
   const propias = soloCliente ? [] : clientes.filter((c) => c.propia).map((p) => ({ id: p.id, nombre: nombreCorto(p.nombre), empire: !!p.empire, retenciones: !!p.usa_retenciones }));
-  const datosMenu = { firmaId: firma.id, empresaId: actual, admin, crearClientes, auditoria, pestanas, propias, pestanasPropia, sinNegocio };
+  const datosMenu = { firmaId: firma.id, empresaId: actual, admin, crearClientes, auditoria, pestanas, propias, pestanasPropia, sinNegocio, modulos };
   // Las pantallas del menú también se buscan desde el buscador de arriba.
   const pantallas = soloCliente ? [] : [...accesosDirectos(firma.id).map((x) => ({ ...x, seccion: "A la vista" })),
     ...armarMenus(datosMenu).flatMap((m) => m.grupos.flatMap((g) => g.enlaces.map((x) => ({ nombre: x.nombre, href: x.href, seccion: m.titulo }))))];

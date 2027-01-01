@@ -4,7 +4,7 @@ import { accesoFirma } from "@/lib/acceso";
 import { actividad, clientesDeFirma } from "@/lib/firma";
 import { fechaValida } from "@/lib/reportes";
 
-export const metadata = { title: "Actividad · Empire Tax & Legal" };
+export const metadata = { title: "Historial de cambios · Empire Tax & Legal" };
 
 // Todo lo que hacen el equipo y los clientes: facturas, compras, cobros, pagos, asientos, documentos y cierres.
 export default async function Actividad({ params, searchParams }: {
@@ -21,9 +21,9 @@ export default async function Actividad({ params, searchParams }: {
   const fmt = (d: Date) => d.toLocaleString("es-DO", { timeZone: "America/Santo_Domingo", dateStyle: "medium", timeStyle: "short" });
   return (
     <Pagina
-      migas={[{ texto: "Administración" }, { texto: "Actividad" }]}
-      titulo="Actividad"
-      descripcion="Lo que hacen tu equipo y tus clientes, lo más nuevo primero. El detalle de cada cambio está en el «Historial de cambios» de cada cliente."
+      migas={[{ texto: "Administración" }, { texto: "Historial de cambios" }]}
+      titulo="Historial de cambios"
+      descripcion="Lo que hacen tu equipo y tus clientes, lo más nuevo primero. Elige un cliente para ver el detalle de cada cambio."
     >
       <form className="ui-filtros" aria-label="Filtros">
         <label>Cliente
@@ -35,6 +35,7 @@ export default async function Actividad({ params, searchParams }: {
         <label>Desde<input type="date" name="desde" defaultValue={desde} /></label>
         <button className="ui-boton">Ver</button>
       </form>
+      {sp.cliente && elegidos.length > 0 && <p><Link href={`/e/${elegidos[0].id}/historial`}>Ver el detalle de cada cambio de {elegidos[0].nombre}</Link></p>}
       {eventos.length === 0 ? (
         <div className="ui-panel"><Vacio titulo="No hay movimientos" texto="Prueba con otro cliente u otra fecha." /></div>
       ) : (

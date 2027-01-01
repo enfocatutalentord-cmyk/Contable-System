@@ -1,3 +1,4 @@
+import { MODULOS, type Modulo, type Modulos } from "./modulos.ts";
 import { VISTAS_PRESUPUESTO } from "./vistas-presupuesto.ts";
 import { FUERA_DEL_MENU, GRUPO_PRIVADO, PESTANAS_CLIENTE, PESTANAS_CONTABLES, PESTANAS_SOLO_PROPIA, puedeVer } from "./pestanas.ts";
 
@@ -20,6 +21,7 @@ export type DatosMenu = {
   propias: Propia[];                 // las empresas de la dueña que la persona puede abrir
   pestanasPropia: string[] | null | false; // lo que ve en Empire (false = sin acceso)
   sinNegocio?: boolean;              // marca de la persona (migración 092): sin Contabilidad Empire, presupuesto ni reportes del negocio
+  modulos?: Modulos | null;          // módulos marcados a la persona (fase 2, entrega 11); sin marcar, como antes
 };
 
 // base y ruta: para los enlaces a una pestaña de una empresa, con ellos se sabe cuál está abierta.
@@ -103,11 +105,11 @@ export function armarMenus(d: DatosMenu): SeccionMenu[] {
     seccion("auditoria", "Auditoría", [f("/auditoria", "Auditorías")]),
     seccion("inventario", "Inventario", [f("/inventario", "Conteos de inventario")]),
     seccion("vendario", "Vendario", [f("/vendario", "Solicitudes y clientes"), f("/vendario/salud", "Salud de la integración")]),
-    d.sinNegocio ? seccion("contabilidad", "Contabilidad", []) : contabilidad(d, firma, empire, e),
+    d.sinNegocio || d.modulos ? seccion("contabilidad", "Contabilidad", []) : contabilidad(d, firma, empire, e),
     seccion("administracion", "Administración", [
-      ...si(d.admin, f("/equipo", "Personas y accesos"), f("/perfiles", "Roles y permisos"), f("/normas", "Normas y tasas")),
+      ...si(d.admin, f("/equipo", "Personas y accesos"), f("/normas", "Normas y tasas")),
       ...si(d.admin && !d.sinNegocio, f("/respaldo", "Respaldo y descarga")),
-      f("/manual", "Manual de uso"), f("/actividad", "Actividad"), c("/usuarios", "Usuarios y permisos"), c("/historial", "Historial de cambios"), { href: "/cuenta", nombre: "Mi cuenta" },
+      f("/manual", "Manual de uso"), f("/actividad", "Historial de cambios"), { href: "/cuenta", nombre: "Mi cuenta" },
     ]),
     // Laboratorio de Imperios va al final, con los talleres dentro (fase 2, 30-dic-2026); se construye en la fase 3.
     d.sinNegocio ? seccion("laboratorio", "Laboratorio de Imperios", []) : seccion("laboratorio", "Laboratorio de Imperios", [], "Próximamente, con sus Talleres."),
@@ -119,10 +121,16 @@ export function armarMenus(d: DatosMenu): SeccionMenu[] {
     const otros = limpios(PESTANAS_CLIENTE.flatMap((s) => s.enlaces.map(([r]) => r))
       // Lo que el cliente sube se atiende en «Facturas y documentos», no desde su menú.
       // Las pantallas de la ficha del cliente tampoco: se llega por sus pestañas.
-      .filter((r) => r !== "/facturas-subidas" && r !== "/recepcion" && !DE_LA_FICHA.includes(r) && !ubicadas.has(r)).map((r) => c(r)));
+      .filter((r) => r !== "/facturas-subidas" && r !== "/recepcion" && r !== "/usuarios" && r !== "/historial" && !DE_LA_FICHA.includes(r) && !ubicadas.has(r)).map((r) => c(r)));
     if (otros.length) secciones.find((s) => s.clave === "clientes")!.grupos.push({ titulo: "Otros", enlaces: otros });
   }
-  return secciones.filter((s) => s.grupos.length || s.nota);
+  // Con módulos marcados, cada quien ve solo los suyos; el Inicio, Contabilidad y Administración tienen su propia regla.
+  const marcado = (s: SeccionMenu): SeccionMenu => {
+    if (!d.modulos || !MODULOS.some((m) => m.clave === s.clave) || d.modulos[s.clave as Modulo]) return s;
+    const inicio = s.clave === "firma" ? s.grupos.flatMap((g) => g.enlaces.filter((x) => x.href === firma)) : [];
+    return { ...s, grupos: inicio.length ? [{ enlaces: inicio }] : [] };
+  };
+  return secciones.map(marcado).filter((s) => s.grupos.length || s.nota);
 }
 
 const EN_OTRO_LUGAR = ["/facturas", "/igualas", "/recurrentes", "/propuestas", "/cobros", "/anticipos", "/cxc", "/clientes", "/servicios", "/compras", "/pagos", "/cxp", "/salidas", "/usuarios", "/proveedores"];

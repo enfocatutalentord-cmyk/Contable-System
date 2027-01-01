@@ -41,7 +41,7 @@ export default async function Usuarios({ params }: { params: Promise<{ id: strin
       titulo="Usuarios y permisos"
       descripcion={<>
         Quién trabaja en este cliente y con qué perfil.
-        {adminFirma && <> Los perfiles se ajustan en <Link href={`/firma/${empresa.firma_id}/perfiles`}>Roles y permisos</Link> de la firma.</>}
+        {adminFirma && <> El equipo de la firma se maneja en <Link href={`/firma/${empresa.firma_id}/equipo`}>Personas y accesos</Link>.</>}
       </>}
     >
       <div className="ui-pila">

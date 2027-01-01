@@ -1940,3 +1940,12 @@ Ojo: con FORCE RLS, consultar las tablas con `psql` como dueño devuelve 0 filas
   asiento con el neto que sale del banco y TSS, IR-3, INFOTEP y pensión por pagar; pasa por la regla del presupuesto; se corrige
   revirtiendo el asiento. **Por confirmar con la contadora:** las cuentas del asiento y que otras remuneraciones y comisiones vayan a
   sueldos. Si la dueña cobra su sueldo por Transferir, no debe ir en la nómina.
+- **Fases 2 y 3 · Entrega 11 · Personas y accesos por módulo** («Sí, empieza la 11», 1-ene-2027; **migración 158**; en la rama, sin
+  publicar). `lib/modulos.ts`: a cada persona del equipo se le marcan los módulos con «Acceso» o «Solo ver» (casillas de inicio:
+  Coordinadora, Auxiliar, Facturación, Contadora, Solo ver todo); dentro de un módulo ve todos los clientes. «Solo ver» deja en ver y
+  descargar y rechaza cualquier envío desde esas pantallas (`x-guarda` en `proxy.ts`, que ahora cubre también `/firma`). **Nadie cambia al
+  publicar:** quien no tenga módulos guardados (`miembros_firma.modulos` vacío) sigue con sus permisos propios o su rol. Contabilidad y
+  Administración siguen siendo de las administradoras; con «Facturación», en Empire solo factura y cobra. Salen del menú «Roles y
+  permisos» y «Usuarios y permisos» (las páginas siguen) y «Actividad» e «Historial de cambios» quedan en una sola opción. El rol por
+  cliente ya solo se elige para usuarios de clientes. Con módulos, el nivel de aprobación es uno para todo (antes, por permiso). **No
+  probado:** con la cuenta de una persona real ni en celular la pantalla de módulos. El manual de uso sigue con las pantallas anteriores.

@@ -41,6 +41,9 @@ export async function clientesDeFirma(firmaId: string, usuarioId: string, admini
       JOIN firmas f ON f.id = e.firma_id
       LEFT JOIN usuarios r ON r.id = e.responsable_id
      WHERE e.firma_id = ${firmaId} AND (${conInactivos} OR e.activa)
+       -- Con módulos marcados, de las empresas propias solo se abre Empire y solo con Facturación (fase 2, entrega 11).
+       AND NOT (e.contabilidad_propia AND EXISTS (SELECT 1 FROM miembros_firma x WHERE x.firma_id = e.firma_id AND x.usuario_id = ${usuarioId} AND NOT x.administrador
+                  AND x.modulos IS NOT NULL AND (e.id IS DISTINCT FROM f.empresa_propia_id OR x.permisos_empire IS NULL)))
        -- Quien lleva la marca «sin negocio» no ve las empresas propias que no facturan (Contabilidad aparte), aunque administre la firma; Empire sí (solo su facturación).
        AND NOT (e.contabilidad_propia AND e.id IS DISTINCT FROM f.empresa_propia_id AND EXISTS (SELECT 1 FROM miembros_firma x WHERE x.firma_id = e.firma_id AND x.usuario_id = ${usuarioId} AND x.sin_negocio))
        AND (${administrador} OR EXISTS (SELECT 1 FROM miembros m WHERE m.empresa_id = e.id AND m.usuario_id = ${usuarioId})

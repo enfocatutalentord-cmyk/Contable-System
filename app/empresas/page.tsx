@@ -93,7 +93,6 @@ export default async function PanelDeFirmas({ searchParams }: { searchParams: Pr
               <>
                 <Link className="ui-boton chico" href={`/firma/${firma.id}`}>Abrir</Link>
                 <Link className="ui-boton chico" href={`/firma/${firma.id}/equipo`}>Equipo</Link>
-                <Link className="ui-boton chico" href={`/firma/${firma.id}/perfiles`}>Perfiles y permisos</Link>
                 <Link className="ui-boton chico primario" href={`/firma/${firma.id}/clientes/nuevo`}><Icono nombre="mas" />Nuevo cliente</Link>
               </>
             )}>

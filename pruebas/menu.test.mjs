@@ -45,7 +45,7 @@ test("sin ser administradora no salen Rentabilidad, la configuración de cliente
   assert.equal(nombresDe(m, "firma").some((n) => n === "Rentabilidad por cliente"), false);
   assert.deepEqual(nombresDe(m, "clientes"), ["Lista de clientes", "Reportes de clientes"]);
   assert.equal(armarMenus({ ...admin, admin: false, pestanasPropia: false }).some((s) => s.clave === "facturacion"), false, "sin acceso a Empire no hay Facturación");
-  assert.deepEqual(nombresDe(m, "administracion"), ["Manual de uso", "Actividad", "Usuarios y permisos", "Historial de cambios", "Mi cuenta"]);
+  assert.deepEqual(nombresDe(m, "administracion"), ["Manual de uso", "Historial de cambios", "Mi cuenta"]);
   assert.deepEqual(todos(m).filter((x) => x.href.startsWith("/e/emp")), [], "sin acceso a Empire no hay enlaces a ella");
 });
 
@@ -55,8 +55,8 @@ test("sin un cliente abierto, lo de un cliente pide elegirlo; con uno abierto, v
   assert.equal(enlace(sin, "clientes", "Lista de clientes").href, "/firma/f/clientes");
   const con = armarMenus({ ...admin, empresaId: "c1", pestanas: delCliente });
   assert.equal(enlace(con, "impuestos", "Reportes DGII").href, "/e/c1/dgii");
-  assert.equal(enlace(con, "administracion", "Historial de cambios").href, "/e/c1/historial");
-  assert.equal(enlace(armarMenus({ ...admin, empresaId: "c1", pestanas: delCliente, auditoria: false }), "administracion", "Historial de cambios"), undefined);
+  // Fase 2, entrega 11: Actividad e Historial son una sola opción; el detalle de un cliente se abre desde ella.
+  assert.equal(enlace(con, "administracion", "Historial de cambios").href, "/firma/f/actividad");
 });
 
 test("dentro de Empire, lo de un cliente pide elegirlo y Contabilidad lleva a sus pantallas", () => {
@@ -109,7 +109,7 @@ test("ninguna pantalla de un cliente se queda sin su lugar en los menús", () =>
   const m = armarMenus({ ...admin, empresaId: "c1", pestanas: delCliente });
   const rutas = new Set(todos(m).filter((x) => x.base === "/e/c1").map((x) => x.ruta));
   // «Documentos recibidos» se atiende desde «Facturas y documentos»; en Clientes queda «Documentos del cliente» (los legales).
-  const delMenu = delCliente.filter((r) => !["", "/empresa", "/expediente", "/bitacora", "/cxc/estado", "/cxp/estado", "/facturas-subidas", "/recepcion"].includes(r));
+  const delMenu = delCliente.filter((r) => !["", "/empresa", "/expediente", "/bitacora", "/cxc/estado", "/cxp/estado", "/facturas-subidas", "/recepcion", "/usuarios", "/historial"].includes(r));
   assert.deepEqual(delMenu.filter((r) => !rutas.has(r)), []);
   assert.deepEqual([...rutas].filter((r) => PESTANAS_CONTABLES.includes(r) || PESTANAS_SOLO_PROPIA.includes(r)), [], "a un cliente no se le ofrece contabilidad");
   // Un cliente marcado con contabilidad (si lo hubiera) la ve en «Otros», sin perderla.
