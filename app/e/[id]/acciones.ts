@@ -8,6 +8,7 @@ import { esUuid, exigirPermiso } from "@/lib/acceso";
 import {
   actualizarBorrador, bitacora, contabilizarAsiento, ErrorContable, insertarAsiento, revertirAsiento, type LineaAsiento,
 } from "@/lib/asientos";
+import { completarCatalogo } from "@/lib/catalogo-ampliado";
 import { nivelDeCodigo } from "@/lib/catalogo-rd";
 import { autorizaPresupuesto, conEmpresa, conUsuario, mensajeError, type Tx } from "@/lib/db";
 import { huella, nombreSeguro, TAMANO_MAXIMO, tipoPorContenido } from "@/lib/documentos";
@@ -391,3 +392,15 @@ export async function fijarBloqueo(empresaId: string, _: Estado, fd: FormData): 
   return { ok: nueva ? `Período cerrado hasta el ${verFecha(nueva)}.` : "Se quitó la fecha de bloqueo." };
 }
 
+// Fase 2, entrega 10: agrega a una empresa de la dueña las cuentas del catálogo completo que le falten.
+export async function completarCatalogoAccion(empresaId: string, _: Estado, _fd: FormData): Promise<Estado> {
+  const { propia } = await exigirPermiso(empresaId, "catalogo", "/catalogo");
+  if (!propia) return { error: "El catálogo completo es para las empresas propias." };
+  try {
+    const n = await conEmpresa(empresaId, (tx) => completarCatalogo(tx, empresaId));
+    revalidatePath(`/e/${empresaId}/catalogo`);
+    return { ok: n ? `Se agregaron ${n} cuentas.` : "El catálogo ya estaba completo." };
+  } catch (e) {
+    return { error: mensajeError(e) };
+  }
+}

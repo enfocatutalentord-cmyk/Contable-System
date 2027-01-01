@@ -1930,3 +1930,11 @@ Ojo: con FORCE RLS, consultar las tablas con `psql` como dueño devuelve 0 filas
   únicamente lo que está por cobrar (antes veía activos y pasivos). «Reportes» es una sola opción (`/firma/[fid]/empire/reportes`) con un
   cuadrito por reporte; el de contabilidad pasó a `…/reportes/contabilidad`. **No probado:** la vista de alguien sin administración en
   pantalla.
+- **Fases 2 y 3 · Entrega 10 · Asientos, catálogo y Laboral** («Sí, empieza la 10», 1-ene-2027; sin migración; rama
+  `claude/rediseno-sistema-firma-634271`, **sin publicar**). Catálogo: botón «Completar el catálogo» en las empresas propias
+  (`lib/catalogo-ampliado.ts`, 40 cuentas; no cambia ni borra las que hay; las nuevas de clientes y empresas no cambian). Contabilidad ›
+  «Laboral» abre las pantallas de siempre con Empire elegida (empleados, nómina y TSS, Navidad, vacaciones, prestaciones, cartas). En la
+  nómina de Empire, «Registrar la nómina como gasto» (`lib/nomina-gasto.ts`, solo quien administra y ve el negocio, una por mes):
+  asiento con el neto que sale del banco y TSS, IR-3, INFOTEP y pensión por pagar; pasa por la regla del presupuesto; se corrige
+  revirtiendo el asiento. **Por confirmar con la contadora:** las cuentas del asiento y que otras remuneraciones y comisiones vayan a
+  sueldos. Si la dueña cobra su sueldo por Transferir, no debe ir en la nómina.

@@ -160,6 +160,8 @@ function contabilidad(d: DatosMenu, firma: string, empire: Propia | null, e: (ru
       ["Asientos y libros", de("/asientos", "/plantillas", "/cierres", "/diario", "/mayor", "/balanza")],
       ["Estados financieros", de("/estados")],
       ["Impuestos", de("/dgii", "/comprobantes", "/fiscal", "/certificado", "/fiscal/impuestos", "/fiscal/retenciones")],
+      ["Laboral", [["/empleados", "Empleados"], ["/nomina", "Nómina y TSS"], ["/navidad", "Salario de Navidad"], ["/vacaciones", "Vacaciones"], ["/laboral", "Prestaciones"], ["/cartas", "Cartas de trabajo"]]
+        .map(([r, n]) => firmaEnlace(`${r}?empresa=${empire.id}`, n))],
       ["", [firmaEnlace("/empire/reportes", "Reportes")]],
       ["Configuración", de("/empresa", "/catalogo", "/configuracion", "/historial")],
     ];

@@ -100,7 +100,7 @@ test("Contabilidad tiene todas las herramientas de Empire, aunque se esté en ot
   const con = armarMenus({ ...admin, propias: [{ ...empire, retenciones: true }] });
   assert.ok(enlacesDe(con, "contabilidad").some((x) => x.ruta === "/fiscal/retenciones"));
   assert.deepEqual(con.find((s) => s.clave === "contabilidad").grupos.filter((g) => g.plegable).map((g) => g.titulo),
-    ["Presupuesto", "Bancos", "Asientos y libros", "Estados financieros", "Impuestos", "Configuración"]); // «Reportes» es una opción suelta, no un grupo
+    ["Presupuesto", "Bancos", "Asientos y libros", "Estados financieros", "Impuestos", "Laboral", "Configuración"]); // «Reportes» es una opción suelta, no un grupo
   assert.deepEqual(con.find((s) => s.clave === "contabilidad").grupos[0].enlaces.map((x) => x.nombre), ["Cargar gasto", "Resumen"]);
   assert.equal(enlacesDe(con, "contabilidad").some((x) => /Empire/.test(x.nombre)), false, "no se repite «Empire»");
 });

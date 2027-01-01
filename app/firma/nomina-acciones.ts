@@ -7,7 +7,9 @@ import { ErrorExpediente, guardarArchivos } from "@/lib/expediente";
 import { deCentavos } from "@/lib/montos";
 import { calcularNomina, CARPETA_NOMINA, descripcionNomina, leerNomina, tablaNomina } from "@/lib/nomina";
 import { membreteDe } from "@/lib/membrete";
+import { registrarNomina } from "@/lib/nomina-gasto";
 import { puede } from "@/lib/permisos";
+import { fechaValida } from "@/lib/reportes";
 import { revalidatePath } from "next/cache";
 import type { Estado } from "../acciones-cuenta";
 
@@ -72,4 +74,25 @@ export async function guardarNominaEnExpediente(firmaId: string, empresaId: stri
   revalidatePath(`/firma/${firmaId}/nomina`);
   revalidatePath(`/e/${empresaId}/expediente`);
   return { ok: "Hoja de la nómina guardada en el expediente del cliente, carpeta 04 · Declaraciones." };
+}
+
+// La nómina de Empire como gasto (fase 2, entrega 10): un asiento con el neto que sale del banco y lo que queda por pagar. Solo quien
+// administra y ve el negocio; la nómina se vuelve a calcular aquí.
+export async function registrarNominaAccion(firmaId: string, empresaId: string, _: Estado, fd: FormData): Promise<Estado> {
+  const { usuario, firma } = await accesoFirma(firmaId, true, true);
+  if (!esUuid(empresaId) || firma.empresa_propia_id !== empresaId) return { error: "Solo la nómina de Empire se registra como gasto." };
+  const { empresa } = await exigirPermiso(empresaId, "contabilizar");
+  const entrada = leerNomina(fd, empresa.rnc ?? "");
+  if (typeof entrada === "string") return { error: entrada };
+  const fecha = String(fd.get("fecha_pago") ?? ""), cuentaId = String(fd.get("cuenta_pago") ?? "");
+  if (!fechaValida(fecha)) return { error: "Escribe la fecha en que se pagó." };
+  if (!esUuid(cuentaId)) return { error: "Elige de qué caja o banco se pagó." };
+  try {
+    const numero = await conEmpresa(empresaId, (tx) => registrarNomina(tx, { empresaId, usuarioId: usuario.id, fecha, cuentaId, entrada, r: calcularNomina(entrada) }));
+    revalidatePath(`/e/${empresaId}`, "layout");
+    revalidatePath(`/firma/${firmaId}/empire`, "layout");
+    return { ok: `Nómina registrada como gasto (asiento ${numero}). La TSS, el IR-3 y el INFOTEP quedaron por pagar.` };
+  } catch (e) {
+    return { error: e instanceof Error && !("code" in e) ? e.message : mensajeError(e) };
+  }
 }

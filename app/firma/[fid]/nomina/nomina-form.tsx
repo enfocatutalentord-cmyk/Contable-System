@@ -7,7 +7,7 @@ import { DECISIONES_NOMINA, FUENTES_NOMINA, REGLAS_NOMINA, TIPOS_INGRESO } from 
 import type { Estado } from "@/app/acciones-cuenta";
 import { hoyISO } from "@/lib/montos";
 import { buscarPorCedula } from "@/lib/empleados";
-import { calcularNominaAccion, guardarNominaEnExpediente, type EstadoNomina } from "../../nomina-acciones";
+import { calcularNominaAccion, guardarNominaEnExpediente, registrarNominaAccion, type EstadoNomina } from "../../nomina-acciones";
 
 export type EmpleadoNomina = { nombre: string; cedula: string; sueldo: string };
 type Fila = { incluir: boolean; nombre: string; cedula: string; salario: string; comisiones: string; vacaciones: string; otras: string; regalia: string; indemnizacion: string; pension: string; isr: string; tipo: string };
@@ -25,9 +25,13 @@ const CAMPOS: { k: keyof Fila; titulo: string; ancho: number; ayuda?: string }[]
 ];
 
 // La nómina del mes: una fila por empleado (de la ficha del cliente o escritos), los aportes y retenciones, y las descargas (hoja y archivo de la TSS).
-export function NominaForm({ firmaId, empresaId, empleados, puedeGuardar }: { firmaId: string; empresaId: string; empleados: EmpleadoNomina[]; puedeGuardar: boolean }) {
+export function NominaForm({ firmaId, empresaId, empleados, puedeGuardar, pago }: {
+  firmaId: string; empresaId: string; empleados: EmpleadoNomina[]; puedeGuardar: boolean;
+  pago?: { hoy: string; cuentas: { id: string; nombre: string }[] }; // solo en Empire: registrar la nómina como gasto
+}) {
   const [estado, enviar, enviando] = useActionState<EstadoNomina, FormData>(calcularNominaAccion.bind(null, firmaId, empresaId), {});
   const [guardado, guardar, guardando] = useActionState<Estado, FormData>(guardarNominaEnExpediente.bind(null, firmaId, empresaId), {});
+  const [gasto, registrar, registrando] = useActionState<Estado, FormData>(registrarNominaAccion.bind(null, firmaId, empresaId), {});
   const [filas, setFilas] = useState<Fila[]>(empleados.length ? empleados.map((e) => ({ ...vacia(), nombre: e.nombre, cedula: e.cedula, salario: e.sueldo })) : [vacia()]);
   const cambiar = (i: number, k: keyof Fila, v: string | boolean) => setFilas(filas.map((f, j) => (j === i ? { ...f, [k]: v } : f)));
   // Con la cédula basta: si está en la ficha, salen su nombre y su sueldo (sin pisar lo ya escrito).
@@ -43,7 +47,7 @@ export function NominaForm({ firmaId, empresaId, empleados, puedeGuardar }: { fi
     // Los botones de descarga mandan el formulario tal cual a su dirección (en otra pestaña); solo «Calcular» pasa por la acción.
     const boton = (e.nativeEvent as SubmitEvent).submitter as HTMLElement | null;
     if (boton?.dataset.descarga) return;
-    alEnviar(boton?.dataset.guardar ? guardar : enviar)(e);
+    alEnviar(boton?.dataset.guardar ? guardar : boton?.dataset.gasto ? registrar : enviar)(e);
   };
 
   return (
@@ -107,6 +111,21 @@ export function NominaForm({ firmaId, empresaId, empleados, puedeGuardar }: { fi
           <button type="submit" className="ui-boton" data-descarga="1" formAction={`/firma/${firmaId}/nomina/archivo`} formTarget="_blank">Archivo para la TSS</button>
           {puedeGuardar && <button type="submit" className="ui-boton" data-guardar="1" disabled={guardando}>{guardando ? "Guardando…" : "Guardar la hoja en el expediente"}</button>}
         </div>
+        {pago && (
+          <fieldset className="fila" style={{ border: "1px solid var(--borde)", borderRadius: 10, padding: 12, flexWrap: "wrap", alignItems: "flex-end" }}>
+            <legend><strong>Registrar como gasto de Empire</strong></legend>
+            <label>Fecha en que se pagó<input type="date" name="fecha_pago" defaultValue={pago.hoy} /></label>
+            <label style={{ flex: "1 1 240px" }}>Se pagó de
+              <select name="cuenta_pago" defaultValue="">
+                <option value="">Elige…</option>{pago.cuentas.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+              </select>
+            </label>
+            <button type="submit" className="ui-boton primario" data-gasto="1" disabled={registrando}>{registrando ? "Registrando…" : "Registrar la nómina como gasto"}</button>
+            <p className="sub" style={{ margin: 0, flexBasis: "100%" }}>Del banco sale el neto; la TSS, el IR-3 y el INFOTEP quedan por pagar. Si tu sueldo ya lo pagas en Bancos › Transferir, no te incluyas aquí.</p>
+          </fieldset>
+        )}
+        {gasto.ok && <p className="ui-nota ok" role="status" style={{ margin: 0 }}>{gasto.ok}</p>}
+        {gasto.error && <p className="ui-nota error" role="alert" style={{ margin: 0 }}>{gasto.error}</p>}
         {guardado.ok && <p className="ui-nota ok" role="status" style={{ margin: 0 }}>{guardado.ok}</p>}
         {guardado.error && <p className="ui-nota error" role="alert" style={{ margin: 0 }}>{guardado.error}</p>}
       </form>

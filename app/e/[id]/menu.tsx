@@ -52,8 +52,12 @@ export function Menu({ soloCliente, ...datos }: DatosMenu & { soloCliente: boole
 
   const secciones = armarMenus(datos);
   // Las pantallas del presupuesto comparten dirección: las distingue «ver».
-  const ver = useSearchParams().get("ver");
-  const activos = enlaceActivo(secciones, /\/empire\/presupuesto$/.test(ruta) ? `${ruta}?ver=${ver ?? "resumen"}` : ruta);
+  const consulta = useSearchParams();
+  const ver = consulta.get("ver");
+  // El Laboral de Empire es la pantalla de siempre con la empresa elegida: así se marca en Contabilidad y no en Laboral.
+  const deEmpire = datos.propias.find((p) => p.empire)?.id;
+  const laboralEmpire = !!deEmpire && consulta.get("empresa") === deEmpire && /\/(empleados|nomina|navidad|vacaciones|laboral|cartas)$/.test(ruta);
+  const activos = enlaceActivo(secciones, /\/empire\/presupuesto$/.test(ruta) ? `${ruta}?ver=${ver ?? "resumen"}` : laboralEmpire ? `${ruta}?empresa=${deEmpire}` : ruta);
   const directos = accesosDirectos(datos.firmaId);
   const aqui = enlaceActivo([{ clave: "directos", titulo: "", grupos: [{ enlaces: directos }] }], ruta);
   const enContabilidad = datos.propias.some((p) => p.id === datos.empresaId) || ruta.startsWith(`/firma/${datos.firmaId}/empire`)

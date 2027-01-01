@@ -7,7 +7,7 @@ import { conEmpresa } from "@/lib/db";
 import { ACTIVIDADES, actividadSugerida, type Actividad } from "@/lib/estados-flujo";
 import { A1, ASIGNABLES, B1, casillaSugerida, nombreCasilla } from "@/lib/ir2";
 import { puede } from "@/lib/permisos";
-import { crearCuenta, editarCuenta } from "../acciones";
+import { completarCatalogoAccion, crearCuenta, editarCuenta } from "../acciones";
 
 const CORTAS: Record<Actividad, string> = { efectivo: "Efectivo", operacion: "Operación", ajuste: "No es efectivo", inversion: "Inversión", financiamiento: "Financiamiento" };
 const TIPOS: Record<string, string> = {
@@ -22,7 +22,7 @@ export default async function Catalogo({ params, searchParams }: {
 }) {
   const { id } = await params;
   const { editar } = await searchParams;
-  const { permisos } = await accesoEmpresa(id);
+  const { permisos, propia } = await accesoEmpresa(id);
   const cuentas = await conEmpresa(id, listarCuentas);
   const editable = puede(permisos, "catalogo");
   const enEdicion = editable ? cuentas.find((c) => c.id === editar) : undefined;
@@ -39,6 +39,12 @@ export default async function Catalogo({ params, searchParams }: {
         <Cifra etiqueta="De detalle" valor={cuentas.filter((c) => c.de_detalle).length} nota="Reciben asientos" />
         <Cifra etiqueta="Inactivas" valor={cuentas.filter((c) => !c.activa).length} />
       </Cifras>
+
+      {editable && propia && (
+        <Formulario accion={completarCatalogoAccion.bind(null, id)} boton="Completar el catálogo" className="fila">
+          <p className="sub" style={{ margin: 0, flex: "1 1 320px" }}>Agrega las cuentas que faltan del catálogo completo. No cambia ni borra las que ya tienes.</p>
+        </Formulario>
+      )}
 
       {editable && (
         <div style={{ marginBottom: 14 }}>
