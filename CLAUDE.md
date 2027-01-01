@@ -1993,3 +1993,7 @@ Ojo: con FORCE RLS, consultar las tablas con `psql` como dueño devuelve 0 filas
   veces; y a los fijos con 606 sin nada enviado, las facturas del mes, una vez entre el 10 y el 15. Los recordatorios salen con la tarea
   diaria (pide `CRON_SECRET`). **Por confirmar:** IR-3 con la fecha del IR-17; TSS el tercer día laborable si el calendario no dice otro.
   **No probado:** correo real ni la tarea diaria en Vercel.
+- **Fases 2 y 3 · Entrega 13e · Respaldo diario** («Sí, prepáralo», 1-ene-2027; sin migración; **en la rama, sin publicar**). `respaldo.yml` pasa de quincenal
+  a diario y deja solo las dos últimas copias: cuando la nueva ya se restauró bien, borra las anteriores menos la más reciente. Simulado sin borrar: al
+  publicarlo, la primera corrida borra `respaldo-2026-12-31` y conserva la del 1-ene. La copia pesa unos 188 MB y crece; con más de 250 MB, dos ya no
+  caben en los 500 MB gratis de GitHub. **No probado en GitHub:** el borrado solo se puede probar publicado.
