@@ -1859,8 +1859,7 @@ Ojo: con FORCE RLS, consultar las tablas con `psql` como dueño devuelve 0 filas
   abierto (`abierto`/`open`) se queda a la vista en la misma pantalla. Las pantallas nuevas deben seguir usando `<details>`/`Panel total`. 978
   pruebas (975 pasan, 3 omitidas); probado en local (presupuesto, formatos, Inicio, 375 px); **no probados en pantalla** el panel de Impuestos
   del mes ni la ventana de WhatsApp, y el manual de uso conserva las capturas anteriores.
-- **Fases 2 y 3 · Entrega 3 · Presupuesto** («Sí, empieza la 3», 31-dic; **migración 152**; rama `claude/rediseno-sistema-firma-634271`, **sin
-  publicar**). En el menú, Contabilidad › «Presupuesto» despliega Resumen del mes, Presupuesto, Por pagar, Movimientos, Ahorro y metas y
+- **Fases 2 y 3 · Entrega 3 · Presupuesto** («Sí, empieza la 3», 31-dic; **migración 152**; **en `main` y producción el 31-dic-2026**, «Copia hecha, publica», `b314c62`; la copia de Neon no se vio desde aquí; comprobado sin sesión: Vercel terminó bien, entrar, registro y recuperar abren, Presupuesto pide entrar, una dirección inventada da 404 y la tarea diaria y la entrada de Vendario responden 401; falta revisarla con la cuenta real). En el menú, Contabilidad › «Presupuesto» despliega Resumen del mes, Presupuesto, Por pagar, Movimientos, Ahorro y metas y
   Configuración del presupuesto (sin pestañas dentro de la pantalla; `lib/vistas-presupuesto.ts`). **Presupuesto:** cinco cuadros y cuatro
   bloques (ingresos, gastos por tipo, cuotas y ahorro) con clase, cuándo se paga, presupuestado, real y avance; ahí se agregan líneas, se
   escriben los montos (también los ingresos esperados, lista «ingreso») y los gastos fijos. **Configuración:** solo tipos de gasto (clase fijo,
