@@ -1910,8 +1910,10 @@ Ojo: con FORCE RLS, consultar las tablas con `psql` como dueño devuelve 0 filas
   por lado, o la misma referencia); lo demás lo confirma la persona. Muestra lo del banco que no está (registrar con un clic) y lo del
   sistema que no está en el banco (en tránsito). «Cerrar conciliación» a la fecha del último movimiento (`conciliaciones_hechas`); el reporte
   y cierre del mes de antes siguen igual. **No probado:** un PDF real con la llave de Google ni un estado de cuenta real.
-- **Fases 2 y 3 · Entrega 8 · Distribución de la ganancia** («Sí, empieza la 8», 1-ene-2027; **migración 157**; rama
-  `claude/rediseno-sistema-firma-634271`, **sin publicar**). Presupuesto › Resumen del mes › «Meta de producción» y «Distribución de la
+- **Fases 2 y 3 · Entrega 8 · Distribución de la ganancia** («Sí, empieza la 8», 1-ene-2027; **migración 157**; **en `main` y producción el
+  1-ene-2027**, «Copia hecha, publica», `e2c69cb`; la copia de Neon no se vio desde aquí; comprobado sin sesión: Vercel terminó bien, entrar,
+  registro y recuperar abren, la pantalla del reparto pide entrar, una dirección inventada da 404 y la tarea diaria y la entrada de Vendario
+  responden 401; falta revisarla con la cuenta real). Presupuesto › Resumen del mes › «Meta de producción» y «Distribución de la
   ganancia» (`/firma/[fid]/empire/presupuesto/reparto`, `lib/reparto.ts`, tablas `repartos` y `reparto_destinos`). Meta = presupuestado del
   mes (gastos con el sueldo, cuotas y ahorro); producido = **lo cobrado**; por día = meta entre los días del mes (y por día laborable). Solo
   con el mes terminado y sin dejar dinero sin asignar. Destinos: ahorro (con meta), negocio nuevo, para mí y otro; misma cuenta =
