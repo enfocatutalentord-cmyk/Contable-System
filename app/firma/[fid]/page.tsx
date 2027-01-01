@@ -277,7 +277,7 @@ export default async function InicioFirma({ params, searchParams }: {
       {clientes.length === 0 && (
         <div className="ui-panel">
           {firma.administrador
-            ? <Vacio icono="usuarios" titulo="Todavía no hay clientes" texto="Crea el primero para empezar a trabajar." accion={<Link className="ui-boton primario" href={`/firma/${fid}/clientes/nuevo`}><Icono nombre="mas" />Nuevo cliente</Link>} />
+            ? <Vacio icono="usuarios" titulo="Todavía no hay clientes" texto="Crea el primero para empezar a trabajar." accion={<div className="ui-acciones"><Link className="ui-boton primario" href={`/firma/${fid}/arranque`}>Asistente de arranque</Link><Link className="ui-boton" href={`/firma/${fid}/clientes/nuevo`}><Icono nombre="mas" />Nuevo cliente</Link></div>} />
             : <Vacio icono="usuarios" titulo="Todavía no tienes clientes asignados" texto="Pídele a un administrador de la firma que te asigne en «Personas y accesos»." />}
         </div>
       )}

@@ -45,5 +45,5 @@ test("el menú muestra solo los módulos marcados; Administración sin roles ni 
   assert.deepEqual(menu.map((s) => s.clave), ["firma", "tramites", "administracion", "laboratorio"]);
   assert.deepEqual(menu[0].grupos[0].enlaces.map((x) => x.nombre), ["Inicio de la firma"]);
   const admin = armarMenus({ ...base, admin: true }).find((s) => s.clave === "administracion").grupos[0].enlaces.map((x) => x.nombre);
-  assert.deepEqual(admin, ["Personas y accesos", "Normas y tasas", "Respaldo y descarga", "Manual de uso", "Historial de cambios", "Mi cuenta"]);
+  assert.deepEqual(admin, ["Personas y accesos", "Normas y tasas", "Respaldo y descarga", "Asistente de arranque", "Manual de uso", "Historial de cambios", "Mi cuenta"]);
 });

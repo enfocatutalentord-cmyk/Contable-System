@@ -1975,3 +1975,10 @@ Ojo: con FORCE RLS, consultar las tablas con `psql` como dueño devuelve 0 filas
   «Elegir mis cuadros» en el Inicio de la firma: cada persona marca los cinco cuadros y «Cobros», «Otros avisos» y «Por aprobar»; solo
   cambia el suyo (`miembros_firma.inicio_ocultos`). Lo escondido con algo vencido o de hoy sigue nombrado debajo, y «Lo más urgente» no se
   quita. No se puede cambiar el orden.
+- **Fases 2 y 3 · Entrega 13c · Asistente de arranque y plantillas listas** («Sí, empiézalo», 1-ene-2027; sin migración; **en la rama, sin
+  publicar**). Administración › «Asistente de arranque» (`/firma/[fid]/arranque`, solo administradoras; `lib/asistente.ts`): ocho pasos
+  que se marcan solos según lo cargado y llevan a las pantallas de siempre. Dos botones de plantillas, que no pisan nada: los 37 nombres de
+  servicios de la lista de Empire **sin precios** (solo con el catálogo vacío) y diez tipos de solicitud **sin requisitos** (solo si no hay
+  ninguno). Mensajes, calendario fiscal, tareas, feriados, formatos y «Creación de empresa» ya venían cargados. El Inicio de una firma sin
+  clientes enlaza al asistente. **Por confirmar:** que otras firmas reciban los nombres de servicios de Empire. **No probado:** una firma
+  recién registrada de punta a punta.

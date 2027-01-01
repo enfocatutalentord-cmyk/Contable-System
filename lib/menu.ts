@@ -109,7 +109,7 @@ export function armarMenus(d: DatosMenu): SeccionMenu[] {
     seccion("administracion", "Administración", [
       ...si(d.admin, f("/equipo", "Personas y accesos"), f("/normas", "Normas y tasas")),
       ...si(d.admin && !d.sinNegocio, f("/respaldo", "Respaldo y descarga")),
-      f("/manual", "Manual de uso"), f("/actividad", "Historial de cambios"), { href: "/cuenta", nombre: "Mi cuenta" },
+      ...si(d.admin, f("/arranque", "Asistente de arranque")), f("/manual", "Manual de uso"), f("/actividad", "Historial de cambios"), { href: "/cuenta", nombre: "Mi cuenta" },
     ]),
     // Laboratorio de Imperios va al final, con los talleres dentro (fase 2, 30-dic-2026); se construye en la fase 3.
     d.sinNegocio ? seccion("laboratorio", "Laboratorio de Imperios", []) : seccion("laboratorio", "Laboratorio de Imperios", [], "Próximamente, con sus Talleres."),
