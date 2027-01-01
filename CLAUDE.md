@@ -1890,8 +1890,10 @@ Ojo: con FORCE RLS, consultar las tablas con `psql` como dueño devuelve 0 filas
   pasa a personal. **Por confirmar con la contadora:** el sueldo de la dueña sale sin TSS ni retención de ISR. 986 pruebas (982 pasan, 3
   omitidas y 1 de Vendario falló corriendo todas juntas; sola pasa); probado en local (cuenta personal, sueldo, 375 px). El manual de uso
   sigue con las pantallas anteriores.
-- **Fases 2 y 3 · Entrega 6 · Cargar gasto por foto** («Sí, empieza la 6», 1-ene-2027; **migración 155**; rama
-  `claude/rediseno-sistema-firma-634271`, **sin publicar**). Contabilidad › «Cargar gasto» (`/firma/[fid]/empire/cargar-gasto`, quien administra
+- **Fases 2 y 3 · Entrega 6 · Cargar gasto por foto** («Sí, empieza la 6», 1-ene-2027; **migración 155**; **en `main` y
+  producción el 1-ene-2027**, «Copia hecha, publica», `2538db5`; la copia de Neon no se vio desde aquí; comprobado sin sesión: Vercel terminó
+  bien, entrar, registro y recuperar abren, Cargar gasto pide entrar, una dirección inventada da 404 y la tarea diaria y la entrada de Vendario
+  responden 401; falta revisarla con la cuenta real). Contabilidad › «Cargar gasto» (`/firma/[fid]/empire/cargar-gasto`, quien administra
   y ve el negocio; `lib/cargar-gasto.ts`): foto o varias (se reducen en el navegador, hasta 4 MB), lectura con IA (la foto se envía a Google,
   junto con los nombres de los tipos de gasto), tipo sugerido (lo último de ese proveedor, sus proveedores de siempre o la IA) y, antes de
   guardar, presupuestado, gastado, lo que queda y el saldo de la cuenta. Factura con NCF desde la empresa = compra pagada (606); sin NCF =
