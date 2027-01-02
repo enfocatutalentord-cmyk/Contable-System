@@ -2030,7 +2030,7 @@ Ojo: con FORCE RLS, consultar las tablas con `psql` como dueño devuelve 0 filas
   lo anula (si algo ya se pagó, no). Ocho reportes en pantalla, Excel y PDF. **Hace falta:** rango B11 cargado en Empire (o el NCF de la socia).
   **Por confirmar con la contadora:** honorarios sin ITBIS (exento), retención del 15 % (el diseño dice 10 %). Lo cobrado después del cierre no
   se reparte solo. 1044 pruebas: 2 fallaron corriendo juntas y solas pasan. Probado en local (cerrar, deshacer, reportes, 375 px).
-- **Fase 3 · Entrega 18a · Web de talleres y espacio del estudiante** («Sí, empieza la 18», 1-ene-2027; **migración 166**; en la rama, **sin publicar**).
+- **Fase 3 · Entrega 18a · Web de talleres y espacio del estudiante** («Sí, empieza la 18», 1-ene-2027; **migración 166**; **en `main` y producción el 1-ene-2027**, «Copia hecha, publica», `3554a13`; la copia de Neon no se vio desde aquí; comprobado sin sesión: Vercel terminó bien, entrar, registro y recuperar abren, un enlace de estudiante inventado dice «Enlace no disponible» (la tabla nueva existe), la página de una firma inventada dice que no hay talleres y la tarea diaria y la entrada de Vendario responden 401; falta revisarla con la cuenta real).
   La 18 se parte en dos: 18a (esto) y 18b (clientes: pedir cita y lo que falte de su aplicación). Página pública `/talleres-empire/<firma>` con los
   talleres marcados «Publicar en la web» y sus fechas abiertas, y «Solicite información», que entra como interesado «Nuevo» (origen web; límite
   por dirección). Enlace personal `/estudiante/<token>` (120 días; se envía, copia o quita desde la ficha del interesado; solo se guarda su huella):
