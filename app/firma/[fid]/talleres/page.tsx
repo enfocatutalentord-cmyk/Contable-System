@@ -19,7 +19,7 @@ export default async function Talleres({ params }: { params: Promise<{ fid: stri
   const visibles = talleres.filter((t) => t.activo || t.ediciones > 0);
   return (
     <Pagina migas={migas} titulo="Talleres" descripcion="Cada taller y las veces que se da. Los talleres se crean en Configuración de talleres."
-      acciones={<><Link className="ui-boton" href={`${base}/configuracion`}>Configuración de talleres</Link>{talleres.some((t) => t.activo) && <Link className="ui-boton primario" href={`${base}/programar`}>Programar fecha</Link>}</>}>
+      acciones={<><a className="ui-boton" href={`/talleres-empire/${fid}`} target="_blank">Ver la página web</a><Link className="ui-boton" href={`${base}/configuracion`}>Configuración de talleres</Link>{talleres.some((t) => t.activo) && <Link className="ui-boton primario" href={`${base}/programar`}>Programar fecha</Link>}</>}>
       {visibles.length === 0 ? (
         <div className="ui-panel"><Vacio titulo="Todavía no hay talleres" texto="Crea el primero: nombre, sesiones, cupo y precio." accion={<Link className="ui-boton primario" href={`${base}/configuracion/nuevo`}>Crear taller</Link>} /></div>
       ) : (

@@ -2030,3 +2030,11 @@ Ojo: con FORCE RLS, consultar las tablas con `psql` como dueño devuelve 0 filas
   lo anula (si algo ya se pagó, no). Ocho reportes en pantalla, Excel y PDF. **Hace falta:** rango B11 cargado en Empire (o el NCF de la socia).
   **Por confirmar con la contadora:** honorarios sin ITBIS (exento), retención del 15 % (el diseño dice 10 %). Lo cobrado después del cierre no
   se reparte solo. 1044 pruebas: 2 fallaron corriendo juntas y solas pasan. Probado en local (cerrar, deshacer, reportes, 375 px).
+- **Fase 3 · Entrega 18a · Web de talleres y espacio del estudiante** («Sí, empieza la 18», 1-ene-2027; **migración 166**; en la rama, **sin publicar**).
+  La 18 se parte en dos: 18a (esto) y 18b (clientes: pedir cita y lo que falte de su aplicación). Página pública `/talleres-empire/<firma>` con los
+  talleres marcados «Publicar en la web» y sus fechas abiertas, y «Solicite información», que entra como interesado «Nuevo» (origen web; límite
+  por dirección). Enlace personal `/estudiante/<token>` (120 días; se envía, copia o quita desde la ficha del interesado; solo se guarda su huella):
+  taller, saldo, facturas en PDF, asistencia con el código del día, materiales, tareas, encuesta, certificado y «enviar mi comprobante», que no toca
+  la contabilidad hasta que una administradora lo confirma (hace factura, recibo y asiento). `lib/talleres-portal.ts`. **Sin hacer:** pago en línea
+  (hace falta contratar una pasarela), enlazar la página desde empiretaxnlegal.com.do (otro repositorio) y cuenta con contraseña o tienda de
+  aplicaciones para estudiantes. 1048 pruebas (1045 pasan, 3 omitidas); probado en local (web, enlace, celular, confirmar un pago).

@@ -6,11 +6,11 @@ import { hoyISO, verFecha } from "@/lib/montos";
 import { edicionesDe } from "@/lib/talleres";
 import { ESTADOS, estadoVisible } from "@/lib/talleres-calculo";
 import { empireDe, SinEmpire } from "../comun";
-import { Asistencia, Certificados, Encuestas, Tareas } from "./partes";
+import { Asistencia, Certificados, Encuestas, Materiales, Tareas } from "./partes";
 
 export const metadata = { title: "Asistencia, tareas y certificados · Empire Tax & Legal" };
 
-const PARTES = { asistencia: "Asistencia", tareas: "Tareas y trabajos", encuestas: "Encuestas", certificados: "Certificados" } as const;
+const PARTES = { asistencia: "Asistencia", tareas: "Tareas y trabajos", encuestas: "Encuestas", certificados: "Certificados", materiales: "Materiales" } as const;
 
 export default async function Aula({ params, searchParams }: { params: Promise<{ fid: string }>; searchParams: Promise<{ edicion?: string; parte?: string; dia?: string }> }) {
   const { fid } = await params;
@@ -60,6 +60,7 @@ export default async function Aula({ params, searchParams }: { params: Promise<{
       {parte === "tareas" && <Tareas {...propios} />}
       {parte === "encuestas" && <Encuestas {...propios} />}
       {parte === "certificados" && <Certificados {...propios} />}
+      {parte === "materiales" && <Materiales {...propios} />}
     </Pagina>
   );
 }

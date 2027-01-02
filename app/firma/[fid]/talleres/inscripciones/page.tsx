@@ -5,8 +5,10 @@ import { conEmpresa } from "@/lib/db";
 import { aCentavos, deCentavos, hoyISO, verFecha, verMonto } from "@/lib/montos";
 import { edicionesDe } from "@/lib/talleres";
 import { ESTADOS, estadoVisible } from "@/lib/talleres-calculo";
-import { ESTADOS_INTERESADO, inscripcionesDe, pagosDe, TONO_INTERESADO } from "@/lib/talleres-inscripciones";
+import { cuentasDeBanco, ESTADOS_INTERESADO, hayComprobante, inscripcionesDe, pagosDe, TONO_INTERESADO } from "@/lib/talleres-inscripciones";
+import { avisosPendientes } from "@/lib/talleres-portal";
 import { empireDe, SinEmpire } from "../comun";
+import { PagosPorConfirmar } from "./por-confirmar";
 
 export const metadata = { title: "Inscripciones y pagos · Empire Tax & Legal" };
 
@@ -19,6 +21,7 @@ export default async function Inscripciones({ params, searchParams }: { params: 
   const elegida = edicion && esUuid(edicion) ? edicion : null;
   const d = await conEmpresa(empresaId, async (tx) => ({
     ediciones: await edicionesDe(tx), todas: await inscripcionesDe(tx), pagos: elegida ? await pagosDe(tx, { edicionId: elegida }) : [],
+    avisos: await avisosPendientes(tx, elegida), cuentas: await cuentasDeBanco(tx), b02: await hayComprobante(tx, "B02", hoyISO()),
   }));
   const base = `/firma/${fid}/talleres`;
   const hoy = hoyISO();
@@ -28,6 +31,7 @@ export default async function Inscripciones({ params, searchParams }: { params: 
   if (!e) {
     return (
       <Pagina migas={migas} titulo="Inscripciones y pagos" descripcion="Elige la fecha del taller." acciones={<Link className="ui-boton" href={`${base}/interesados`}>Interesados</Link>}>
+        <PagosPorConfirmar fid={fid} avisos={d.avisos} cuentas={d.cuentas} b02={d.b02} />
         {d.ediciones.length === 0 ? (
           <div className="ui-panel"><Vacio titulo="Todavía no hay fechas programadas" accion={<Link className="ui-boton primario" href={`${base}/programar`}>Programar fecha</Link>} /></div>
         ) : (
@@ -65,6 +69,7 @@ export default async function Inscripciones({ params, searchParams }: { params: 
         <Cifra etiqueta="Por cobrar" valor={`RD$ ${verMonto(deCentavos(porCobrar))}`} tono={porCobrar > 0n ? "aviso" : "neutro"} />
         <Cifra etiqueta="Facturas emitidas" valor={d.pagos.filter((p) => !p.anulada).length} />
       </Cifras>
+      <PagosPorConfirmar fid={fid} avisos={d.avisos} cuentas={d.cuentas} b02={d.b02} />
       {suyos.length === 0 ? (
         <div className="ui-panel"><Vacio titulo="Todavía nadie ha reservado" texto="Sin reserva la persona no queda en el taller." /></div>
       ) : (

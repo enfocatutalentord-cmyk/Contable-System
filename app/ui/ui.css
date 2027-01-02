@@ -504,3 +504,9 @@ dialog.ventana-registrar .cuerpo { max-width: 900px; margin: 0 auto; }
   .tabla-apilada td::before { content: attr(data-titulo); font-weight: 600; text-align: left; }
   .tabla-apilada td:empty { display: none; }
 }
+
+/* Laboratorio, entrega 18a: página pública de talleres y espacio del estudiante. */
+.taller-web { border-top: 1px solid var(--borde); padding-top: 10px; margin-top: 10px; }
+.taller-web:first-of-type { border-top: 0; }
+.ui-portada-tarjeta + .ui-portada-tarjeta { margin-top: 14px; }
+.codigo-sesion { display: block; font-size: 2.4rem; letter-spacing: 0.18em; font-variant-numeric: tabular-nums; }

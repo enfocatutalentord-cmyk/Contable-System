@@ -14,6 +14,9 @@ import { reglasDe } from "@/lib/talleres";
 import {
   cobrarTallerAccion, contactadoAccion, guardarPersonaDeTallerAccion, noInteresadoAccion, quitarInscripcionAccion, volverAInteresadoAccion,
 } from "../../../../talleres-acciones";
+import { enlaceVigente } from "@/lib/talleres-portal";
+import { copiarEnlaceAccion, quitarEnlaceAccion, whatsappEnlaceAccion } from "../../../../portal-estudiante-acciones";
+import { AbrirWhatsApp } from "../../asistencia/abrir";
 import { empireDe } from "../../comun";
 import { CamposPersona } from "../campos-persona";
 import { EnviarInfo } from "./whatsapp";
@@ -32,6 +35,7 @@ export default async function Ficha({ params }: { params: Promise<{ fid: string;
     return {
       i, persona: (await contactoDe(tx, i.contacto_id))!, pagos: await pagosDe(tx, { inscripcionId: iid }), ediciones: await edicionesDe(tx),
       cuentas: await cuentasDeBanco(tx), reglas: await reglasDe(tx), taller: (await talleresDe(tx)).find((t) => t.id === i.taller_id), b02,
+      enlaceHasta: await enlaceVigente(tx, i.contacto_id),
     };
   });
   if (!d) notFound();
@@ -132,6 +136,12 @@ export default async function Ficha({ params }: { params: Promise<{ fid: string;
             <p className="sub">Para corregir un pago, anula su recibo y su factura desde la factura.</p>
           </Panel>
         )}
+        <Panel titulo="Enlace del estudiante" total={d.enlaceHasta ? `hasta ${verFecha(d.enlaceHasta)}` : "enviar"}>
+          <p className="sub">Con su enlace ve su taller, lo que debe, sus facturas, materiales, tareas, encuesta y certificado. Cada vez que lo envías, el anterior deja de servir.</p>
+          <p className="fila"><AbrirWhatsApp texto="Enviar por WhatsApp" obtener={whatsappEnlaceAccion.bind(null, fid, persona.id)} /></p>
+          <Formulario accion={copiarEnlaceAccion.bind(null, fid, persona.id)} boton="Ver el enlace para copiarlo"><span /></Formulario>
+          {d.enlaceHasta && <Formulario accion={quitarEnlaceAccion.bind(null, fid, persona.id)} boton="Quitar el acceso"><span /></Formulario>}
+        </Panel>
         <Panel titulo="Datos de la persona" total={i.telefono ?? "editar"}>
           <Formulario key={JSON.stringify(persona)} accion={guardarPersonaDeTallerAccion.bind(null, fid, persona.id)} boton="Guardar">
             <CamposPersona p={persona} />

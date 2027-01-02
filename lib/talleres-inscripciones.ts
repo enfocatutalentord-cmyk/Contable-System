@@ -99,7 +99,7 @@ export async function inscripcionesDe(tx: Tx, f: { id?: string | null; edicionId
 }
 
 // «+ Registrar interesado» (y el primer paso de «+ Inscribir»).
-export async function registrarInteresado(tx: Tx, empresaId: string, usuarioId: string, fd: FormData): Promise<string> {
+export async function registrarInteresado(tx: Tx, empresaId: string, usuarioId: string | null, fd: FormData): Promise<string> {
   const persona = datosPersona(fd);
   const tallerId = txt(fd, "taller") || null;
   const edicionId = txt(fd, "edicion") || null;

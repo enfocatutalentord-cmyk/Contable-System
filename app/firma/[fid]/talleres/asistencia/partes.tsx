@@ -11,15 +11,41 @@ import {
   asignarTareaAccion, asistenciaAccion, cargarEntregaAccion, correoCertificadoAccion, correoEncuestaAccion, formarEquiposAccion,
   generarCertificadoAccion, quitarCertificadoAccion, quitarTareaAccion, whatsappCertificadoAccion, whatsappEncuestaAccion, whatsappTareaAccion,
 } from "../../../aula-acciones";
+import { codigoPuesto, materialesDe } from "@/lib/talleres-portal";
+import { agregarMaterialAccion, codigoAccion, quitarMaterialAccion } from "../../../portal-estudiante-acciones";
 import { AbrirWhatsApp } from "./abrir";
 
 type Props = { fid: string; empresaId: string; edicion: Edicion; base: string };
+
+// Lo que los participantes de esta fecha ven y bajan desde su enlace.
+export async function Materiales({ fid, empresaId, edicion }: Props) {
+  const lista = await conEmpresa(empresaId, (tx) => materialesDe(tx, edicion.id));
+  return (
+    <div className="ui-pila">
+      {lista.length === 0 ? <div className="ui-panel"><Vacio titulo="Todavía no hay materiales" texto="Sube presentaciones, PDF o enlaces: los ven quienes ya reservaron." /></div> : (
+        lista.map((m) => (
+          <div key={m.id} className="ui-panel"><div className="cuerpo fila">
+            <span>{m.enlace ? <a href={m.enlace} target="_blank" rel="noreferrer">{m.titulo}</a> : <>{m.titulo} <span className="sub">({m.archivo_nombre})</span></>}</span>
+            <Formulario accion={quitarMaterialAccion.bind(null, fid, m.id)} boton="Quitar" className="fila"><span /></Formulario>
+          </div></div>
+        ))
+      )}
+      <Panel titulo="Agregar material" total="+">
+        <Formulario accion={agregarMaterialAccion.bind(null, fid, edicion.id)} boton="Agregar">
+          <label>Título<input name="titulo" required maxLength={160} /></label>
+          <label>Archivo (PDF, foto, Word o Excel, hasta 4 MB)<input type="file" name="archivo" /></label>
+          <label>O un enlace<input type="url" name="enlace" placeholder="https://…" maxLength={500} /></label>
+        </Formulario>
+      </Panel>
+    </div>
+  );
+}
 const SinGente = ({ base, edicion }: { base: string; edicion: Edicion }) => (
   <div className="ui-panel"><Vacio titulo="Todavía nadie ha reservado en esta fecha" accion={<Link className="ui-boton primario" href={`${base}/inscripciones?edicion=${edicion.id}`}>Ver inscripciones</Link>} /></div>
 );
 
 export async function Asistencia({ fid, empresaId, edicion, base, dia }: Props & { dia?: string }) {
-  const d = await conEmpresa(empresaId, async (tx) => ({ gente: await participantesDe(tx, edicion.id), marcas: await asistenciaDe(tx, edicion.id) }));
+  const d = await conEmpresa(empresaId, async (tx) => ({ gente: await participantesDe(tx, edicion.id), marcas: await asistenciaDe(tx, edicion.id), codigo: await codigoPuesto(tx, edicion.id) }));
   if (!d.gente.length) return <SinGente base={base} edicion={edicion} />;
   const hoy = hoyISO();
   const pasadas = edicion.fechas.filter((f) => f <= hoy);
@@ -43,6 +69,12 @@ export async function Asistencia({ fid, empresaId, edicion, base, dia }: Props &
           </tbody>
         </table>
       </div>
+      {edicion.fechas.includes(hoy) && (
+        <div className="ui-panel"><div className="cuerpo">
+          <p>{d.codigo ? <>Código de hoy para que cada quien marque su asistencia desde su enlace: <strong className="codigo-sesion">{d.codigo}</strong></> : "Muestra el código del día y cada participante marca su asistencia desde su enlace."}</p>
+          {!d.codigo && <Formulario accion={codigoAccion.bind(null, fid, edicion.id)} boton="Mostrar el código de hoy"><span /></Formulario>}
+        </div></div>
+      )}
       {pasadas.length === 0 ? <p className="sub">La asistencia se marca desde el día de la primera sesión.</p> : (
         <Panel titulo={elegida === hoy ? "Marcar asistencia de hoy" : elegida ? `Asistencia del ${verFecha(elegida)}` : "Marcar asistencia"} total={elegida ? verFecha(elegida) : "elegir día"} abierto={!!dia}>
           <p className="fila acciones-secundarias">{pasadas.map((f) => <Link key={f} className="ui-pastilla" aria-current={f === elegida ? "true" : undefined} href={`${base}/asistencia?edicion=${edicion.id}&dia=${f}`}>{verFecha(f)}</Link>)}</p>
