@@ -7,6 +7,9 @@ import { RangoFechas } from "@/app/ui/rango-fechas";
 import { accesoEmpresa } from "@/lib/acceso";
 import { conEmpresa } from "@/lib/db";
 import { leerFiltrosPagos, listarCobros } from "@/lib/listas";
+import { pagosPorConfirmar } from "@/lib/portal-cliente";
+import { cuentasDeBanco } from "@/lib/talleres-inscripciones";
+import { PagosAvisados } from "./por-confirmar";
 import { hoyISO, verFecha, verMonto } from "@/lib/montos";
 import { puede } from "@/lib/permisos";
 import { puedeVer } from "@/lib/pestanas";
@@ -40,6 +43,8 @@ export default async function Cobros({ params, searchParams }: {
         FROM cobros c WHERE c.empresa_id = empresa_actual()`,
     anticipos: await anticiposSinAplicar(tx),
     retiene: await usaRetenciones(tx, id, !!empire),
+    avisos: empire && puede(permisos, "contabilizar") ? await pagosPorConfirmar(tx) : [],
+    bancos: empire && puede(permisos, "contabilizar") ? await cuentasDeBanco(tx) : [],
   }));
   const porNumero = new Map(d.datos.map((x) => [x.numero, x]));
   const vigentes = d.filas.filter((f) => !f.anulado);
@@ -60,6 +65,7 @@ export default async function Cobros({ params, searchParams }: {
     >
       <PestanasFacturacion id={id} actual="pagos" pestanas={pestanas} />
       <PestanasPagos id={id} actual="recibidos" pestanas={pestanas} />
+      <PagosAvisados id={id} avisos={d.avisos} cuentas={d.bancos} />
       <Cifras>
         <Cifra etiqueta="Recibido en el período" valor={`RD$ ${verMonto(recibido)}`} nota={`${vigentes.length} pago${vigentes.length === 1 ? "" : "s"}`} tono="ok" href={enlace("")} activa={sp.envio !== "sin"} />
         <Cifra etiqueta="Recibos sin enviar" valor={sinEnviar.length} tono={sinEnviar.length ? "aviso" : "neutro"} href={enlace("sin")} activa={sp.envio === "sin"} />

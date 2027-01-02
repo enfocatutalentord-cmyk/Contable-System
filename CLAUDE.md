@@ -2038,3 +2038,13 @@ Ojo: con FORCE RLS, consultar las tablas con `psql` como dueño devuelve 0 filas
   la contabilidad hasta que una administradora lo confirma (hace factura, recibo y asiento). `lib/talleres-portal.ts`. **Sin hacer:** pago en línea
   (hace falta contratar una pasarela), enlazar la página desde empiretaxnlegal.com.do (otro repositorio) y cuenta con contraseña o tienda de
   aplicaciones para estudiantes. 1048 pruebas (1045 pasan, 3 omitidas); probado en local (web, enlace, celular, confirmar un pago).
+- **Fase 3 · Entrega 18b · Aplicación del cliente** («Sí, empieza la 18b», 1-ene-2027; **migración 167**; **en la rama de trabajo, sin publicar**).
+  El cliente suma tres pantallas (menú e inicio): **Pedir una cita** (`/e/<id>/citas`: horas libres del «Horario de citas», de mañana a 30 días,
+  60 minutos, máximo 2 pendientes, queda anotada de una vez y avisa a quien la recibe; puede cancelar las suyas), **Firmar documentos**
+  (`/firmas`: lo enviado y vigente; abre la página de firma de siempre sin alargar el plazo, y el enlace de WhatsApp anterior deja de servir) y
+  **Mi cuenta** (`/mi-cuenta`: facturas en PDF, saldo y «Ya pagué» con comprobante). El pago avisado (`pagos_avisados`) no toca la contabilidad
+  hasta que alguien con «contabilizar» lo confirma en Abonos y pagos (registra desde la factura más vieja), dice que ya lo registró aparte o que
+  no entró. El inicio muestra firmas pendientes, próxima cita, reportes anteriores y enlace a los talleres. Firmar y ver la cuenta piden
+  «exportar» (rol «Cliente · Con aplicación»). `lib/portal-cliente.ts`. **Sin hacer:** pago en línea (pide pasarela), chat (se quitó a pedido),
+  avisos al celular del cliente. **Por confirmar:** 60 minutos y 2 citas; que la cita quede anotada sin que la firma la apruebe; que cualquiera
+  con la aplicación de esa empresa pueda firmar. 1052 pruebas (1049 pasan, 3 omitidas); probado en local en tamaño celular.

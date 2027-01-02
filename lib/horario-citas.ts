@@ -30,6 +30,17 @@ export function huecos(horario: Horario, fecha: string, ocupadas: Ocupada[], blo
   return libres;
 }
 
+// Las horas en que empieza una cita de esa duración y cabe: de la hora de apertura, una detrás de otra.
+export function turnos(horario: Horario, fecha: string, duracion: number, ocupadas: Ocupada[], bloqueos: Bloqueo[] = []): string[] {
+  const franja = horario[new Date(`${fecha}T00:00:00Z`).getUTCDay()];
+  if (!franja) return [];
+  const horas: string[] = [];
+  for (let m = minutos(franja.desde); m + duracion <= minutos(franja.hasta); m += duracion) {
+    if (!porQueNo(horario, fecha, aHora(m), duracion, ocupadas, bloqueos)) horas.push(aHora(m));
+  }
+  return horas;
+}
+
 // Devuelve por qué no se puede agendar, o null si cabe.
 export function porQueNo(horario: Horario, fecha: string, hora: string, duracion: number, ocupadas: Ocupada[], bloqueos: Bloqueo[] = []): string | null {
   const b = bloqueoDe(fecha, bloqueos);

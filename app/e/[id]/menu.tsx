@@ -46,6 +46,11 @@ export function Menu({ soloCliente, ...datos }: DatosMenu & { soloCliente: boole
             })}
           </div>
         ))}
+        <div className="subgrupo">
+          {([["/mi-cuenta", "Mi cuenta"], ["/firmas", "Firmar documentos"], ["/citas", "Pedir una cita"]] as const).map(([r, nombre]) => (
+            <Link key={r} href={base + r} aria-current={ruta === base + r ? "page" : undefined}>{nombre}</Link>
+          ))}
+        </div>
       </>
     );
   }

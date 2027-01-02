@@ -23,7 +23,11 @@ export async function InicioClienteApp({ id, nombre, usuario, firmaId }: { id: s
       <h1>Hola, {usuario.split(" ")[0]}</h1>
       <p className="sub">{nombre} · {verFecha(hoy)}</p>
       <Instalar />
-      {!prospecto && <p><Link className="ui-boton primario" href={`${base}/facturas-subidas`}>Subir una factura</Link></p>}
+      <div className="ui-fila" style={{ marginBottom: 14 }}>
+        {!prospecto && <Link className="ui-boton primario" href={`${base}/facturas-subidas`}>Subir una factura</Link>}
+        <Link className="ui-boton" href={`${base}/citas`}>Pedir una cita</Link>
+        {!prospecto && <Link className="ui-boton" href={`${base}/mi-cuenta`}>Mi cuenta</Link>}
+      </div>
 
       <div className="ui-pila">
       {pedir.length > 0 && (
@@ -89,11 +93,13 @@ export async function InicioClienteApp({ id, nombre, usuario, firmaId }: { id: s
             <ul style={{ margin: 0, paddingLeft: 20 }}>
               <li>{d.reporte ? <a href={descargar("reporte", d.reporte.id)}>Reporte de {mes(d.reporte.periodo)} (PDF)</a> : "El reporte del mes estará aquí cuando Empire lo apruebe."}</li>
               <li>{d.proyeccion ? <a href={descargar("proyeccion", d.proyeccion.id)}>Proyección del cierre fiscal hasta {mes(d.proyeccion.periodo)} (PDF)</a> : "La proyección del IR-2 estará aquí cuando esté lista."}</li>
+              {d.anteriores.map((r) => <li key={r.id}><a href={descargar("reporte", r.id)}>Reporte de {mes(r.periodo)} (PDF)</a></li>)}
             </ul>
           </Panel>
 
           {d.cuenta && (
             <Panel titulo="Mi cuenta con Empire">
+              <p style={{ marginTop: 0 }}><Link href={`${base}/mi-cuenta`}>Ver mis facturas y avisar un pago</Link></p>
               {d.cuenta.facturas.length === 0 ? <p className="sub" style={{ margin: 0 }}>No tienes facturas pendientes.</p> : (
                 <div className="ui-tabla">
                   <table>
@@ -112,7 +118,7 @@ export async function InicioClienteApp({ id, nombre, usuario, firmaId }: { id: s
       )}
 
       <Panel titulo="Talleres del Laboratorio de Imperios">
-        <p className="sub" style={{ margin: 0 }}>Muy pronto podrás ver e inscribirte en los talleres desde aquí.</p>
+        <p style={{ margin: 0 }}><Link href={`/talleres-empire/${firmaId}`}>Ver los talleres y pedir información</Link></p>
       </Panel>
       </div>
     </div>
