@@ -2038,7 +2038,7 @@ Ojo: con FORCE RLS, consultar las tablas con `psql` como dueño devuelve 0 filas
   la contabilidad hasta que una administradora lo confirma (hace factura, recibo y asiento). `lib/talleres-portal.ts`. **Sin hacer:** pago en línea
   (hace falta contratar una pasarela), enlazar la página desde empiretaxnlegal.com.do (otro repositorio) y cuenta con contraseña o tienda de
   aplicaciones para estudiantes. 1048 pruebas (1045 pasan, 3 omitidas); probado en local (web, enlace, celular, confirmar un pago).
-- **Fase 3 · Entrega 18b · Aplicación del cliente** («Sí, empieza la 18b», 1-ene-2027; **migración 167**; **en la rama de trabajo, sin publicar**).
+- **Fase 3 · Entrega 18b · Aplicación del cliente** («Sí, empieza la 18b», 1-ene-2027; **migración 167**; **en `main` y producción el 1-ene-2027**, «Copia hecha, publica», `8396991`; la copia de Neon no se vio desde aquí; comprobado sin sesión: Vercel terminó bien, entrar, registro y recuperar abren, las tres pantallas nuevas piden entrar, una dirección inventada da 404 y la tarea diaria y la entrada de Vendario responden 401; la migración no se pudo ver desde aquí; falta revisarla con la cuenta real).
   El cliente suma tres pantallas (menú e inicio): **Pedir una cita** (`/e/<id>/citas`: horas libres del «Horario de citas», de mañana a 30 días,
   60 minutos, máximo 2 pendientes, queda anotada de una vez y avisa a quien la recibe; puede cancelar las suyas), **Firmar documentos**
   (`/firmas`: lo enviado y vigente; abre la página de firma de siempre sin alargar el plazo, y el enlace de WhatsApp anterior deja de servir) y
